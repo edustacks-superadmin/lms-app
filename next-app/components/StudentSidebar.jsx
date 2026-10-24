@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { User, LogOut, Bookmark, BarChart2, MessageSquare, X, Sparkles, Shield, LayoutDashboard, BookOpen, ShoppingCart, Trophy, Users } from 'lucide-react';
+import { User, LogOut, Bookmark, BarChart2, MessageSquare, X, Sparkles, Shield, LayoutDashboard, BookOpen, FileText, ShoppingCart, Trophy, Users } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '../context/AuthContext';
 import { useSidebar } from '../context/SidebarContext';
@@ -69,6 +69,12 @@ const StudentSidebar = () => {
                             onClick={() => handleNavigate('/student/courses')}
                         >
                             <BookOpen size={18} /> My Courses
+                        </button>
+                        <button
+                            className={getButtonClass('/student/exams')}
+                            onClick={() => handleNavigate('/student/exams')}
+                        >
+                            <FileText size={18} /> Exams
                         </button>
                         <button
                             className={getButtonClass('/student/store')}

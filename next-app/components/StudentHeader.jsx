@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
-import { LogOut, User, BookOpen, ShoppingCart, LayoutDashboard, Trophy, Menu } from 'lucide-react';
+import { LogOut, User, BookOpen, FileText, ShoppingCart, LayoutDashboard, Trophy, Menu } from 'lucide-react';
 import { useInstitute } from '../context/InstituteContext';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
@@ -116,6 +116,15 @@ const StudentHeader = () => {
                     >
                         <BookOpen size={18} />
                         My Courses
+                    </Link>
+
+                    <Link
+                        href="/student/exams"
+                        className={`flex items-center gap-2 py-2 px-4 rounded-md no-underline font-medium text-sm transition-all ${isActive('/student/exams') ? 'text-blue-600 bg-blue-50' : 'text-gray-600 bg-transparent hover:bg-gray-100'
+                            }`}
+                    >
+                        <FileText size={18} />
+                        Exams
                     </Link>
 
                     <Link

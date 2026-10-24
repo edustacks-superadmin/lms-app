@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
-import { X, LayoutDashboard, BookOpen, ShoppingCart, Trophy, User, LogOut, Sparkles, Shield, Bookmark, BarChart2 } from 'lucide-react';
+import { X, LayoutDashboard, BookOpen, FileText, ShoppingCart, Trophy, User, LogOut, Sparkles, Shield, Bookmark, BarChart2 } from 'lucide-react';
 import { useSidebar } from '../context/SidebarContext';
 import { useAuth } from '../context/AuthContext';
 import { useFeatureFlags } from '../context/FeatureFlagsContext';
@@ -23,6 +23,7 @@ const MobileSidebar = () => {
     const allNavItems = [
         { path: '/student/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
         { path: '/student/courses', icon: BookOpen, label: 'My Courses' },
+        { path: '/student/exams', icon: FileText, label: 'Exams' },
         { path: '/student/store', icon: ShoppingCart, label: 'Store' },
         { path: '/student/ranking', icon: Trophy, label: 'Ranking', featureFlag: 'leaderboard' },
         { path: '/student/bookmarks', icon: Bookmark, label: 'Bookmarks', featureFlag: 'bookmarks' },
