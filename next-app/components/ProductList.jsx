@@ -366,7 +366,7 @@ const ProductList = () => {
 
                     <div className="flex items-center gap-2 sm:ml-2">
                         <button
-                            onClick={() => router.push('/store/categories')}
+                            onClick={() => router.push('/admin/store/categories')}
                             className="p-2.5 bg-white border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 hover:border-slate-300 transition-all shadow-sm"
                             title="Manage Categories"
                         >

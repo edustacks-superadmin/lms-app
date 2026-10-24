@@ -25,6 +25,16 @@ const nextConfig = {
         destination: '/student/signup',
         permanent: true,
       },
+      {
+        source: '/store/categories',
+        destination: '/admin/store/categories',
+        permanent: true,
+      },
+      {
+        source: '/store/categories/:path*',
+        destination: '/admin/store/categories/:path*',
+        permanent: true,
+      },
     ]
   },
   images: {

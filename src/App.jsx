@@ -938,6 +938,9 @@ function App() {
                                                       </div>
                                                     </AdminLayout>
                                                   } />
+                                                  <Route path="/admin/store/categories" element={<Navigate to="/store/categories" replace />} />
+                                                  <Route path="/admin/store/categories/create" element={<Navigate to="/store/categories/create" replace />} />
+                                                  <Route path="/admin/store/categories/edit/:id" element={<Navigate to="/store/categories/edit/:id" replace />} />
 
                                                   {/* Offers Routes */}
                                                   <Route path="/offers/create-coupon" element={
