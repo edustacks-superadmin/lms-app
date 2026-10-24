@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '../supabaseClient';
-import { FileText, Video, File, ArrowLeft, PlayCircle, Eye, ExternalLink, X, Plus, Minus, RotateCw, Maximize, Minimize, CheckCircle } from 'lucide-react';
+import { FileText, Video, File, ArrowLeft, PlayCircle, Eye, ExternalLink, X, Plus, Minus, RotateCw, Maximize, Minimize, CheckCircle, ChevronRight, Folder } from 'lucide-react';
 import { pdfjs, Document, Page } from 'react-pdf';
 import { useAuth } from '../context/AuthContext';
 
@@ -14,6 +14,8 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const router = useRouter();
     const { user } = useAuth();
     const [contents, setContents] = useState([]);
+    const [subChapters, setSubChapters] = useState([]);
+    const [parentChapter, setParentChapter] = useState(null);
     const [examAttempts, setExamAttempts] = useState({});
     const [loading, setLoading] = useState(true);
     const [chapter, setChapter] = useState(null);
@@ -38,28 +40,64 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     useEffect(() => {
         const fetchContents = async () => {
             if (!chapterId) return;
+            setLoading(true);
 
             try {
                 // Fetch chapter details
-                const { data: chapterData } = await supabase
+                const { data: chapterData, error: chapterError } = await supabase
                     .from('chapters')
-                    .select('name, course_id')
+                    .select('id, name, course_id, parent_id')
                     .eq('id', chapterId)
                     .single();
 
-                if (chapterData) setChapter(chapterData);
+                if (chapterError) throw chapterError;
+                if (chapterData) {
+                    setChapter(chapterData);
 
-                // Fetch contents
-                const { data, error } = await supabase
+                    // If it has a parent_id, fetch parent chapter details for breadcrumbs
+                    if (chapterData.parent_id) {
+                        const { data: parentData } = await supabase
+                            .from('chapters')
+                            .select('id, name')
+                            .eq('id', chapterData.parent_id)
+                            .maybeSingle();
+                        setParentChapter(parentData || null);
+                    } else {
+                        setParentChapter(null);
+                    }
+                }
+
+                // Fetch sub-chapters of this chapter
+                const { data: subChaptersData, error: subError } = await supabase
+                    .from('chapters')
+                    .select(`
+                        id,
+                        name,
+                        icon,
+                        order,
+                        parent_id,
+                        chapter_contents (count)
+                    `)
+                    .eq('parent_id', chapterId)
+                    .order('order', { ascending: true });
+
+                if (!subError && subChaptersData) {
+                    setSubChapters(subChaptersData);
+                } else {
+                    setSubChapters([]);
+                }
+
+                // Fetch direct contents
+                const { data: contentsData, error } = await supabase
                     .from('chapter_contents')
                     .select('*')
                     .eq('chapter_id', chapterId)
                     .order('order', { ascending: true });
 
                 if (error) throw error;
-                setContents(data);
+                setContents(contentsData || []);
             } catch (err) {
-                console.error('Error fetching contents:', err);
+                console.error('Error fetching chapter details and contents:', err);
             } finally {
                 setLoading(false);
             }
@@ -172,34 +210,185 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
         );
     }
 
+    const hasSubChapters = subChapters.length > 0;
+    const hasContents = contents.length > 0;
+
     return (
         <div className="min-h-screen bg-slate-50 p-4 md:p-8">
             <div className="max-w-5xl mx-auto">
                 {/* Header */}
                 <div className="mb-8">
                     <button
-                        onClick={() => router.push(`/student/course/${courseId}`)}
+                        onClick={() => {
+                            if (parentChapter) {
+                                router.push(`/student/course/${courseId}/chapter/${parentChapter.id}`);
+                            } else {
+                                router.push(`/student/course/${courseId}`);
+                            }
+                        }}
                         className="flex items-center gap-2 text-slate-500 hover:text-slate-900 transition-colors mb-4 text-sm font-medium"
                     >
-                        <ArrowLeft size={16} /> Back to Chapters
+                        <ArrowLeft size={16} /> Back to {parentChapter?.name ? parentChapter.name : 'Chapters'}
                     </button>
                     <div className="flex items-center gap-4">
                         <div className="p-3 bg-pink-50 rounded-xl text-pink-600 shadow-sm border border-pink-100">
-                            <FileText size={28} />
+                            {hasSubChapters ? <Folder size={28} /> : <FileText size={28} />}
                         </div>
                         <div>
                             <h1 className="text-2xl md:text-3xl font-bold text-slate-900 tracking-tight">
                                 {chapter?.name || 'Chapter Content'}
                             </h1>
                             <p className="text-slate-500 text-sm mt-1 font-medium">
-                                {contents.length} {contents.length === 1 ? 'Content' : 'Contents'} inside
+                                {hasSubChapters && (
+                                    <span>{subChapters.length} {subChapters.length === 1 ? 'Sub-chapter' : 'Sub-chapters'}</span>
+                                )}
+                                {hasSubChapters && hasContents && <span> • </span>}
+                                {hasContents && (
+                                    <span>{contents.length} {contents.length === 1 ? 'Content' : 'Contents'}</span>
+                                )}
+                                {!hasSubChapters && !hasContents && '0 Contents inside'}
                             </p>
                         </div>
                     </div>
                 </div>
 
-                {/* Contents List */}
-                {contents.length === 0 ? (
+                {/* Sub-chapters List */}
+                {hasSubChapters && (
+                    <div className="mb-8">
+                        <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-2">
+                            <Folder size={16} className="text-blue-500" /> Sub-chapters ({subChapters.length})
+                        </h2>
+                        <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm divide-y divide-gray-100">
+                            {subChapters.map((sub, index) => {
+                                const directCount = sub.chapter_contents ? sub.chapter_contents[0]?.count || 0 : 0;
+                                return (
+                                    <div
+                                        key={sub.id}
+                                        onClick={() => router.push(`/student/course/${courseId}/chapter/${sub.id}`)}
+                                        className="p-5 flex items-center gap-4 transition-all duration-200 hover:bg-slate-50 cursor-pointer group"
+                                    >
+                                        <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 font-semibold text-sm">
+                                            {index + 1}
+                                        </div>
+                                        <div className="flex-1 min-w-0">
+                                            <h3 className="text-base font-semibold text-slate-900 group-hover:text-blue-600 transition-colors m-0 mb-1 truncate">
+                                                {sub.name}
+                                            </h3>
+                                            <p className="text-xs text-slate-500 font-medium m-0 flex items-center gap-1.5">
+                                                <FileText size={13} className="text-slate-400" />
+                                                <span>{directCount} {directCount === 1 ? 'Content' : 'Contents'}</span>
+                                            </p>
+                                        </div>
+                                        <ChevronRight size={20} className="text-slate-400 group-hover:text-blue-500 group-hover:translate-x-0.5 transition-all shrink-0" />
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+
+                {/* Chapter Direct Contents List */}
+                {hasContents && (
+                    <div>
+                        {hasSubChapters && (
+                            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-2">
+                                <FileText size={16} className="text-emerald-500" /> Contents ({contents.length})
+                            </h2>
+                        )}
+                        <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm divide-y divide-gray-100">
+                            {contents.map((content) => {
+                                const isExam = content.type === 'exam';
+                                const hasExamId = isExam && content.exam_id;
+                                const isLegacyUrl = content.url && content.url.includes('testpress.in');
+                                const isDisabled = isExam && !hasExamId;
+
+                                const examId = isExam ? Number(content.exam_id) : null;
+                                const attempts = (isExam && examId && examAttempts[examId]) ? examAttempts[examId] : [];
+                                const isAttempted = attempts.length > 0;
+                                const latestAttempt = isAttempted ? attempts[0] : null;
+                                const bestScore = isAttempted ? Math.max(...attempts.map(a => a.score ?? 0)) : null;
+                                const totalMarks = isAttempted ? latestAttempt?.total_marks : null;
+                                const percentage = (isAttempted && totalMarks) ? Math.round((bestScore / totalMarks) * 100) : null;
+
+                                return (
+                                    <div
+                                        key={content.id}
+                                        onClick={() => !isDisabled && handleContentClick(content)}
+                                        className={`
+                                            group p-5 flex items-center gap-4 transition-all duration-200
+                                            ${isDisabled ? 'bg-slate-50 opacity-60 cursor-not-allowed' : isAttempted ? 'bg-[#fcfdfd] hover:bg-emerald-50/40 cursor-pointer' : 'hover:bg-slate-50 cursor-pointer'}
+                                        `}
+                                    >
+                                        {/* Icon */}
+                                        <div className={`
+                                            w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border
+                                            ${isAttempted ? 'bg-emerald-50 border-emerald-200 text-emerald-600' : isDisabled ? 'bg-gray-100 border-gray-200' : 'bg-gray-50 border-gray-100 group-hover:bg-white group-hover:shadow-sm'}
+                                        `}>
+                                            {isAttempted ? <CheckCircle size={22} className="text-emerald-600" /> : getIcon(content.type)}
+                                        </div>
+
+                                        {/* Content Info */}
+                                        <div className="flex-1 min-w-0">
+                                            <h3 className={`text-base font-semibold mb-1 truncate flex items-center gap-2 ${isDisabled ? 'text-slate-500' : 'text-slate-900 group-hover:text-blue-600 transition-colors'}`}>
+                                                {content.title}
+                                                {isLegacyUrl && (
+                                                    <span className="text-[10px] uppercase font-bold bg-red-100 text-red-600 px-2 py-0.5 rounded-full tracking-wide">
+                                                        Legacy
+                                                    </span>
+                                                )}
+                                                {isDisabled && (
+                                                    <span className="text-[10px] uppercase font-bold bg-gray-200 text-gray-500 px-2 py-0.5 rounded-full tracking-wide">
+                                                        Unavailable
+                                                    </span>
+                                                )}
+                                            </h3>
+                                            <div className="flex items-center flex-wrap gap-2 text-xs font-medium">
+                                                <span className="text-slate-500">{getTypeLabel(content.type)}</span>
+
+                                                {isExam && isAttempted && (
+                                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
+                                                        <CheckCircle size={12} />
+                                                        Attempted {attempts.length > 1 ? `(${attempts.length}x)` : ''} • Score: {bestScore}{totalMarks ? `/${totalMarks}` : ''} {percentage !== null ? `(${percentage}%)` : ''}
+                                                    </span>
+                                                )}
+
+                                                {isExam && !isAttempted && !isDisabled && (
+                                                    <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[11px]">
+                                                        Not Attempted
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+
+                                        {/* Action Icon */}
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            {isAttempted ? (
+                                                <button
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        router.push(`/student/exam/${examId}/results?courseId=${courseId}`);
+                                                    }}
+                                                    className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
+                                                >
+                                                    <Eye size={13} /> View Result
+                                                </button>
+                                            ) : (
+                                                <div className={`
+                                                    ${isDisabled ? 'text-slate-300' : 'text-slate-300 group-hover:text-blue-500 scale-90 group-hover:scale-100 transition-all'}
+                                                `}>
+                                                    {content.type === 'video' ? <PlayCircle size={24} /> : <ExternalLink size={20} />}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+
+                {/* Empty State */}
+                {!hasSubChapters && !hasContents && (
                     <div className="text-center py-16 bg-white rounded-2xl border-2 border-dashed border-gray-200">
                         <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4">
                             <File size={32} className="text-slate-300" />
@@ -210,96 +399,6 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                         <p className="text-slate-500 text-sm">
                             This chapter is currently empty.
                         </p>
-                    </div>
-                ) : (
-                    <div className="bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-sm divide-y divide-gray-100">
-                        {contents.map((content, index) => {
-                            const isExam = content.type === 'exam';
-                            const hasExamId = isExam && content.exam_id;
-                            const isLegacyUrl = content.url && content.url.includes('testpress.in');
-                            const isDisabled = isExam && !hasExamId;
-
-                            const examId = isExam ? Number(content.exam_id) : null;
-                            const attempts = (isExam && examId && examAttempts[examId]) ? examAttempts[examId] : [];
-                            const isAttempted = attempts.length > 0;
-                            const latestAttempt = isAttempted ? attempts[0] : null;
-                            const bestScore = isAttempted ? Math.max(...attempts.map(a => a.score ?? 0)) : null;
-                            const totalMarks = isAttempted ? latestAttempt?.total_marks : null;
-                            const percentage = (isAttempted && totalMarks) ? Math.round((bestScore / totalMarks) * 100) : null;
-
-                            return (
-                                <div
-                                    key={content.id}
-                                    onClick={() => !isDisabled && handleContentClick(content)}
-                                    className={`
-                                        group p-5 flex items-center gap-4 transition-all duration-200
-                                        ${isDisabled ? 'bg-slate-50 opacity-60 cursor-not-allowed' : isAttempted ? 'bg-[#fcfdfd] hover:bg-emerald-50/40 cursor-pointer' : 'hover:bg-slate-50 cursor-pointer'}
-                                    `}
-                                >
-                                    {/* Icon */}
-                                    <div className={`
-                                        w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border
-                                        ${isAttempted ? 'bg-emerald-50 border-emerald-200 text-emerald-600' : isDisabled ? 'bg-gray-100 border-gray-200' : 'bg-gray-50 border-gray-100 group-hover:bg-white group-hover:shadow-sm'}
-                                    `}>
-                                        {isAttempted ? <CheckCircle size={22} className="text-emerald-600" /> : getIcon(content.type)}
-                                    </div>
-
-                                    {/* Content Info */}
-                                    <div className="flex-1 min-w-0">
-                                        <h3 className={`text-base font-semibold mb-1 truncate flex items-center gap-2 ${isDisabled ? 'text-slate-500' : 'text-slate-900 group-hover:text-blue-600 transition-colors'}`}>
-                                            {content.title}
-                                            {isLegacyUrl && (
-                                                <span className="text-[10px] uppercase font-bold bg-red-100 text-red-600 px-2 py-0.5 rounded-full tracking-wide">
-                                                    Legacy
-                                                </span>
-                                            )}
-                                            {isDisabled && (
-                                                <span className="text-[10px] uppercase font-bold bg-gray-200 text-gray-500 px-2 py-0.5 rounded-full tracking-wide">
-                                                    Unavailable
-                                                </span>
-                                            )}
-                                        </h3>
-                                        <div className="flex items-center flex-wrap gap-2 text-xs font-medium">
-                                            <span className="text-slate-500">{getTypeLabel(content.type)}</span>
-
-                                            {isExam && isAttempted && (
-                                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
-                                                    <CheckCircle size={12} />
-                                                    Attempted {attempts.length > 1 ? `(${attempts.length}x)` : ''} • Score: {bestScore}{totalMarks ? `/${totalMarks}` : ''} {percentage !== null ? `(${percentage}%)` : ''}
-                                                </span>
-                                            )}
-
-                                            {isExam && !isAttempted && !isDisabled && (
-                                                <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 text-[11px]">
-                                                    Not Attempted
-                                                </span>
-                                            )}
-                                        </div>
-                                    </div>
-
-                                    {/* Action Icon */}
-                                    <div className="flex items-center gap-2 shrink-0">
-                                        {isAttempted ? (
-                                            <button
-                                                onClick={(e) => {
-                                                    e.stopPropagation();
-                                                    router.push(`/student/exam/${examId}/results?courseId=${courseId}`);
-                                                }}
-                                                className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-600 text-emerald-700 hover:text-white border border-emerald-200 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors"
-                                            >
-                                                <Eye size={13} /> View Result
-                                            </button>
-                                        ) : (
-                                            <div className={`
-                                                ${isDisabled ? 'text-slate-300' : 'text-slate-300 group-hover:text-blue-500 scale-90 group-hover:scale-100 transition-all'}
-                                            `}>
-                                                {content.type === 'video' ? <PlayCircle size={24} /> : <ExternalLink size={20} />}
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        })}
                     </div>
                 )}
 
@@ -388,10 +487,10 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                         onLoadSuccess={handleDocumentLoadSuccess}
                                         className="flex flex-col gap-6"
                                         loading={
-                                            <div className="flex flex-col items-center gap-3 mt-40">
-                                                <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-600"></div>
-                                                <p className="text-slate-500 font-medium">Loading Document...</p>
-                                            </div>
+                                             <div className="flex flex-col items-center gap-3 mt-40">
+                                                 <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-600"></div>
+                                                 <p className="text-slate-500 font-medium">Loading Document...</p>
+                                             </div>
                                         }
                                         error={(error) => (
                                             <div className="text-red-400 text-center py-10 px-4 mt-20 bg-white p-8 rounded-xl shadow-sm border border-red-100 max-w-md mx-auto">
@@ -436,4 +535,3 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
 };
 
 export default StudentChapterContents;
-

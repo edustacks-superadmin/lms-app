@@ -25,7 +25,6 @@ const StudentCourseChapters = ({ courseId }) => {
 
                 if (courseError) throw courseError;
 
-                const currentPlatform = 'web';
                 const platformAvailability = courseData?.platform_availability || {};
 
                 if (platformAvailability && platformAvailability.web === false) {
@@ -43,6 +42,7 @@ const StudentCourseChapters = ({ courseId }) => {
                         name,
                         icon,
                         order,
+                        parent_id,
                         chapter_contents (count)
                     `)
                     .eq('course_id', courseId)
@@ -50,12 +50,27 @@ const StudentCourseChapters = ({ courseId }) => {
 
                 if (error) throw error;
 
-                const formattedChapters = data.map(ch => ({
-                    ...ch,
-                    title: ch.name,
-                    image: ch.icon,
-                    contentsCount: ch.chapter_contents ? ch.chapter_contents[0]?.count : 0
-                }));
+                // Filter to only ROOT chapters (parent_id is null/falsy)
+                const allChapters = data || [];
+                const rootChapters = allChapters.filter(ch => !ch.parent_id);
+
+                const formattedChapters = rootChapters.map(ch => {
+                    const directCount = ch.chapter_contents ? ch.chapter_contents[0]?.count || 0 : 0;
+                    const subChapters = allChapters.filter(sub => sub.parent_id === ch.id);
+                    const subContentsCount = subChapters.reduce((acc, sub) => {
+                        const count = sub.chapter_contents ? sub.chapter_contents[0]?.count || 0 : 0;
+                        return acc + count;
+                    }, 0);
+
+                    return {
+                        ...ch,
+                        title: ch.name,
+                        image: ch.icon,
+                        directContentsCount: directCount,
+                        subChaptersCount: subChapters.length,
+                        totalContentsCount: directCount + subContentsCount
+                    };
+                });
 
                 setChapters(formattedChapters);
             } catch (err) {
@@ -137,7 +152,7 @@ const StudentCourseChapters = ({ courseId }) => {
                     </p>
                 </div>
             ) : (
-                <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+                <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
                     {chapters.map((chapter, index) => (
                         <div
                             key={chapter.id}
@@ -154,9 +169,21 @@ const StudentCourseChapters = ({ courseId }) => {
                                 <h3 className="text-base font-semibold text-gray-900 m-0 mb-1 truncate">
                                     {chapter.title}
                                 </h3>
-                                <div className="text-sm text-gray-500 flex items-center gap-1.5">
-                                    <FileText size={14} />
-                                    <span>{chapter.contentsCount || 0} {(chapter.contentsCount || 0) === 1 ? 'Content' : 'Contents'}</span>
+                                <div className="flex items-center gap-2 text-xs text-gray-500">
+                                    {chapter.subChaptersCount > 0 ? (
+                                        <div className="flex items-center gap-1.5 text-xs text-blue-600 font-medium">
+                                            <Folder size={14} className="text-blue-500" />
+                                            <span>
+                                                {chapter.subChaptersCount} {chapter.subChaptersCount === 1 ? 'Sub-chapter' : 'Sub-chapters'}
+                                                {chapter.totalContentsCount > 0 && ` • ${chapter.totalContentsCount} Contents`}
+                                            </span>
+                                        </div>
+                                    ) : (
+                                        <div className="flex items-center gap-1.5 text-xs text-gray-500">
+                                            <FileText size={14} className="text-gray-400" />
+                                            <span>{chapter.directContentsCount} {chapter.directContentsCount === 1 ? 'Content' : 'Contents'}</span>
+                                        </div>
+                                    )}
                                 </div>
                             </div>
 
