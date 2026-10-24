@@ -35,7 +35,7 @@ export const PostProvider = ({ children }) => {
             : options;
 
         const {
-            instituteId = institute?.id,
+            instituteId = (config.instituteId || institute?.id || 10),
             page = 1,
             limit = 10,
             filters = {},
