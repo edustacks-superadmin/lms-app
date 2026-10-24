@@ -1041,7 +1041,19 @@ const CourseChapters = () => {
                                                     <input
                                                         type="file"
                                                         accept={contentModal.type === 'pdf' ? '.pdf' : contentModal.type === 'video' ? 'video/*' : '*/*'}
-                                                        onChange={(e) => setContentFormData({ ...contentFormData, file: e.target.files[0], url: '' })}
+                                                        onChange={(e) => {
+                                                            const file = e.target.files[0];
+                                                            if (file) {
+                                                                const cleanName = file.name.replace(/\.[^/.]+$/, '');
+                                                                setContentFormData(prev => ({
+                                                                    ...prev,
+                                                                    file,
+                                                                    url: '',
+                                                                    title: (!prev.title || prev.title.trim() === '' || prev.title === prev.autoFilledTitle) ? cleanName : prev.title,
+                                                                    autoFilledTitle: cleanName
+                                                                }));
+                                                            }
+                                                        }}
                                                         className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
                                                     />
                                                     <div className="w-full px-4 py-3 bg-slate-50 border border-dashed border-slate-300 rounded-xl flex items-center justify-center gap-2 group-hover:bg-slate-100 group-hover:border-slate-400 transition-all">

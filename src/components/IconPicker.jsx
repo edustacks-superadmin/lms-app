@@ -3,7 +3,7 @@ import { X, Search, Image as ImageIcon, Upload, Check } from 'lucide-react';
 import PRELOADED_ICONS from '../data/preloadedIcons.json';
 import { supabase } from '../supabaseClient';
 
-const IconPicker = ({ isOpen, onClose, onSelect, currentIcon }) => {
+const IconPicker = ({ isOpen, onClose, onSelect, currentIcon, title = 'Select Icon' }) => {
     const categories = Object.keys(PRELOADED_ICONS || {});
     const [activeCategory, setActiveCategory] = useState(categories[0] || 'General');
     const [searchTerm, setSearchTerm] = useState('');
@@ -80,7 +80,7 @@ const IconPicker = ({ isOpen, onClose, onSelect, currentIcon }) => {
             right: 0,
             bottom: 0,
             backgroundColor: 'rgba(0, 0, 0, 0.5)',
-            zIndex: 9999,
+            zIndex: 10005,
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'center',
@@ -121,7 +121,7 @@ const IconPicker = ({ isOpen, onClose, onSelect, currentIcon }) => {
                             <ImageIcon size={18} />
                         </div>
                         <h3 style={{ margin: 0, fontSize: '18px', fontWeight: '600', color: '#111827' }}>
-                            Select Course Icon
+                            {title}
                         </h3>
                     </div>
 

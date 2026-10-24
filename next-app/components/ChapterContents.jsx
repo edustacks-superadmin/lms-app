@@ -846,7 +846,19 @@ const ChapterContents = () => {
                                                     ) : (
                                                         <input
                                                             type="file"
-                                                            onChange={(e) => setContentFormData({ ...contentFormData, file: e.target.files[0], url: '' })}
+                                                            onChange={(e) => {
+                                                                const file = e.target.files[0];
+                                                                if (file) {
+                                                                    const cleanName = file.name.replace(/\.[^/.]+$/, '');
+                                                                    setContentFormData(prev => ({
+                                                                        ...prev,
+                                                                        file,
+                                                                        url: '',
+                                                                        title: (!prev.title || prev.title.trim() === '' || prev.title === prev.autoFilledTitle) ? cleanName : prev.title,
+                                                                        autoFilledTitle: cleanName
+                                                                    }));
+                                                                }
+                                                            }}
                                                             accept="video/*"
                                                             className="w-full p-2.5 border border-gray-200 rounded-md text-sm outline-none"
                                                             required={videoTab === 'upload'}
@@ -854,7 +866,24 @@ const ChapterContents = () => {
                                                     )
                                                 ) : (
                                                     contentModal.type === 'pdf' || contentModal.type === 'file' ? (
-                                                        <input type="file" onChange={(e) => setContentFormData({ ...contentFormData, file: e.target.files[0] })} accept={contentModal.type === 'pdf' ? '.pdf' : '*'} className="w-full p-2.5 border border-gray-200 rounded-md text-sm outline-none" required />
+                                                        <input
+                                                            type="file"
+                                                            onChange={(e) => {
+                                                                const file = e.target.files[0];
+                                                                if (file) {
+                                                                    const cleanName = file.name.replace(/\.[^/.]+$/, '');
+                                                                    setContentFormData(prev => ({
+                                                                        ...prev,
+                                                                        file,
+                                                                        title: (!prev.title || prev.title.trim() === '' || prev.title === prev.autoFilledTitle) ? cleanName : prev.title,
+                                                                        autoFilledTitle: cleanName
+                                                                    }));
+                                                                }
+                                                            }}
+                                                            accept={contentModal.type === 'pdf' ? '.pdf' : '*'}
+                                                            className="w-full p-2.5 border border-gray-200 rounded-md text-sm outline-none"
+                                                            required
+                                                        />
                                                     ) : (
                                                         <input type="url" value={contentFormData.url} onChange={(e) => setContentFormData({ ...contentFormData, url: e.target.value })} placeholder="https://..." className="w-full p-2.5 border border-gray-200 rounded-md text-sm outline-none focus:border-teal-500 transition-colors" required />
                                                     )

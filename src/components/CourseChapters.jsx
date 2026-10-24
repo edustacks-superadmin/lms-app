@@ -6,6 +6,7 @@ import { useExams } from '../context/ExamContext';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { Plus, GripVertical, Edit2, Trash2, X, Save, ArrowLeft, FileText, Video, File, MoreVertical, ChevronDown, ChevronUp, ExternalLink, Eye, ArrowRight, Search, BarChart3, Folder } from 'lucide-react';
 import PDFViewer from './PDFViewer';
+import IconPicker from './IconPicker';
 import { supabase } from '../supabaseClient';
 import DeleteConfirmationModal from './DeleteConfirmationModal';
 
@@ -25,6 +26,16 @@ const CourseChapters = () => {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [editingChapter, setEditingChapter] = useState(null);
     const [formData, setFormData] = useState({ title: '', description: '', image: '', imageFile: null });
+    const [showIconPicker, setShowIconPicker] = useState(false);
+
+    const handleIconSelect = (iconUrl) => {
+        setFormData(prev => ({
+            ...prev,
+            image: iconUrl,
+            imageFile: null
+        }));
+        setShowIconPicker(false);
+    };
 
     // Edit Content Modal State
     const [editContentModal, setEditContentModal] = useState({ isOpen: false, content: null, chapterId: null });
@@ -657,17 +668,78 @@ const CourseChapters = () => {
                             </div>
                             <div style={{ marginBottom: '20px' }}>
                                 <label style={labelStyle}>Chapter Icon</label>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
+                                    <div
+                                        onClick={() => setShowIconPicker(true)}
+                                        style={{
+                                            width: '46px',
+                                            height: '46px',
+                                            borderRadius: '8px',
+                                            border: '1px solid #0088cc',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            overflow: 'hidden',
+                                            backgroundColor: formData.image ? 'transparent' : '#f0f0f0',
+                                            cursor: 'pointer',
+                                            boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
+                                            flexShrink: 0
+                                        }}
+                                        title="Click to choose from icon library"
+                                    >
+                                        {formData.image ? (
+                                            <img src={formData.image} alt="Chapter Icon" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                                        ) : (
+                                            <Folder size={22} color="#0088cc" />
+                                        )}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowIconPicker(true)}
+                                        style={{
+                                            padding: '6px 14px',
+                                            border: '1px solid #0088cc',
+                                            background: '#f0f9ff',
+                                            color: '#0088cc',
+                                            borderRadius: '6px',
+                                            cursor: 'pointer',
+                                            fontSize: '13px',
+                                            fontWeight: '500'
+                                        }}
+                                    >
+                                        Choose from Icon Library
+                                    </button>
+                                    {formData.image && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setFormData(prev => ({ ...prev, image: '', imageFile: null }))}
+                                            style={{
+                                                padding: '6px 10px',
+                                                border: '1px solid #e2e8f0',
+                                                background: '#fff',
+                                                color: '#ef4444',
+                                                borderRadius: '6px',
+                                                cursor: 'pointer',
+                                                fontSize: '13px'
+                                            }}
+                                        >
+                                            Remove
+                                        </button>
+                                    )}
+                                </div>
+                                <div style={{ fontSize: '11px', color: '#888', marginBottom: '6px' }}>Or upload from your computer:</div>
                                 <input
                                     type="file"
-                                    onChange={(e) => setFormData({ ...formData, imageFile: e.target.files[0] })}
+                                    onChange={(e) => {
+                                        const file = e.target.files[0];
+                                        if (file) {
+                                            const url = URL.createObjectURL(file);
+                                            setFormData(prev => ({ ...prev, image: url, imageFile: file }));
+                                        }
+                                    }}
                                     accept="image/*"
                                     style={inputStyle}
                                 />
-                                {formData.image && !formData.imageFile && (
-                                    <div style={{ marginTop: '8px', fontSize: '12px', color: '#666' }}>
-                                        Current icon: <a href={formData.image} target="_blank" rel="noopener noreferrer" style={{ color: '#00bfa5' }}>View</a>
-                                    </div>
-                                )}
                             </div>
                             <div style={{ marginBottom: '32px' }}>
                                 <label style={labelStyle}>Description</label>
@@ -876,7 +948,18 @@ const CourseChapters = () => {
                                         </label>
                                         <input
                                             type="file"
-                                            onChange={(e) => setContentFormData({ ...contentFormData, file: e.target.files[0] })}
+                                            onChange={(e) => {
+                                                const file = e.target.files[0];
+                                                if (file) {
+                                                    const cleanName = file.name.replace(/\.[^/.]+$/, '');
+                                                    setContentFormData(prev => ({
+                                                        ...prev,
+                                                        file,
+                                                        title: (!prev.title || prev.title.trim() === '' || prev.title === prev.autoFilledTitle) ? cleanName : prev.title,
+                                                        autoFilledTitle: cleanName
+                                                    }));
+                                                }
+                                            }}
                                             required
                                             accept={contentModal.type === 'pdf' ? '.pdf' : contentModal.type === 'video' ? 'video/*' : '*/*'}
                                             style={inputStyle}
@@ -1166,6 +1249,15 @@ const CourseChapters = () => {
                 message="This content will be permanently removed from the chapter."
                 itemName={deleteContentModal.content?.title || (deleteContentModal.content?.type === 'exam' && deleteContentModal.content?.exams?.title)}
                 confirmText="Delete Content"
+            />
+
+            {/* Icon Picker Modal */}
+            <IconPicker
+                isOpen={showIconPicker}
+                onClose={() => setShowIconPicker(false)}
+                onSelect={handleIconSelect}
+                currentIcon={formData.image}
+                title="Select Chapter Icon"
             />
         </div>
     );

@@ -7,6 +7,7 @@ import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import { ArrowLeft, Plus, Folder, FileText, Video, File, GripVertical, ArrowRight, Eye, ExternalLink, BarChart3, X, Search, Edit2, Trash2, Save } from 'lucide-react';
 import PDFViewer from './PDFViewer';
 import DeleteConfirmationModal from './DeleteConfirmationModal';
+import IconPicker from './IconPicker';
 import { supabase } from '../supabaseClient';
 
 const ChapterContents = () => {
@@ -42,6 +43,16 @@ const ChapterContents = () => {
     const [subChapterModal, setSubChapterModal] = useState({ isOpen: false, subChapter: null });
     const [subChapterFormData, setSubChapterFormData] = useState({ title: '', description: '', image: '', imageFile: null });
     const [deleteSubChapterModal, setDeleteSubChapterModal] = useState({ isOpen: false, subChapter: null });
+    const [showIconPicker, setShowIconPicker] = useState(false);
+
+    const handleSubChapterIconSelect = (iconUrl) => {
+        setSubChapterFormData(prev => ({
+            ...prev,
+            image: iconUrl,
+            imageFile: null
+        }));
+        setShowIconPicker(false);
+    };
 
     // PDF/Video Viewer State
     const [pdfViewerUrl, setPdfViewerUrl] = useState(null);
@@ -373,6 +384,26 @@ const ChapterContents = () => {
         }
     };
 
+    const onContentDragEnd = async (result) => {
+        if (!result.destination) return;
+
+        const items = Array.from(contents);
+        const [reorderedItem] = items.splice(result.source.index, 1);
+        items.splice(result.destination.index, 0, reorderedItem);
+
+        setContents(items);
+
+        // Update orders in DB
+        const updates = items.map((c, index) => ({
+            id: c.id,
+            order: index
+        }));
+
+        for (const update of updates) {
+            await supabase.from('chapter_contents').update({ order: update.order }).eq('id', update.id);
+        }
+    };
+
     if (loading) return <div style={{ padding: '40px', textAlign: 'center' }}>Loading...</div>;
     if (!chapter) return <div style={{ padding: '40px', textAlign: 'center' }}>Chapter not found</div>;
 
@@ -669,116 +700,150 @@ const ChapterContents = () => {
                     {contents.length > 0 && (
                         <div>
                             <h3 style={{ fontSize: '16px', fontWeight: '600', color: '#6b7280', marginBottom: '12px', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Contents</h3>
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '0', border: '1px solid #e5e7eb', borderRadius: '12px', overflow: 'hidden' }}>
-                                {contents.map((content, index) => (
-                                    <div
-                                        key={content.id}
-                                        style={{
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            padding: '20px',
-                                            borderTop: index === 0 ? 'none' : '1px solid var(--border-color)',
-                                            background: 'white',
-                                            gap: '16px'
-                                        }}
-                                    >
-                                        {/* Content Icon */}
-                                        <div style={{
-                                            width: '48px',
-                                            height: '48px',
-                                            borderRadius: '8px',
-                                            background: content.type === 'exam' ? '#e3f2fd' : content.type === 'video' ? '#fce4ec' : '#f0f0f0',
-                                            display: 'flex',
-                                            alignItems: 'center',
-                                            justifyContent: 'center',
-                                            color: content.type === 'exam' ? '#1976d2' : content.type === 'video' ? '#c2185b' : '#666',
-                                            flexShrink: 0
-                                        }}>
-                                            {content.type === 'pdf' && <FileText size={24} />}
-                                            {content.type === 'video' && <Video size={24} />}
-                                            {content.type === 'file' && <File size={24} />}
-                                            {content.type === 'exam' && <FileText size={24} />}
-                                        </div>
-
-                                        {/* Content Info */}
-                                        <div style={{ flex: 1 }}>
-                                            <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-                                                <div>
-                                                    <h4 style={{ fontSize: '16px', fontWeight: '500', color: '#111', margin: '0 0 4px 0', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                                                        {content.type === 'exam' && content.exams ? content.exams.title : content.title}
-                                                        {content.type === 'exam' && <span style={{ fontSize: '11px', color: '#1976d2', fontWeight: 'bold', backgroundColor: '#e3f2fd', padding: '2px 8px', borderRadius: '4px' }}>EXAM</span>}
-                                                        {content.free_preview && (
-                                                            <span style={{ fontSize: '11px', color: '#15803d', fontWeight: 'bold', backgroundColor: '#dcfce7', padding: '2px 8px', borderRadius: '4px' }}>
-                                                                FREE PREVIEW
-                                                            </span>
-                                                        )}
-                                                    </h4>
-                                                    {content.description && <p style={{ fontSize: '14px', color: '#666', margin: 0 }}>{content.description}</p>}
-                                                </div>
-                                            </div>
-
-                                            {/* Actions */}
-                                            <div style={{ display: 'flex', gap: '12px', fontSize: '13px', color: 'var(--primary-color)', marginTop: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                                                {(content.url || content.content_url || content.type === 'exam') && (
-                                                    <>
-                                                        <span
-                                                            style={{ cursor: 'pointer', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                                                            onClick={() => {
-                                                                const viewUrl = content.url || content.content_url;
-                                                                if (content.type === 'pdf') {
-                                                                    setPdfViewerUrl(viewUrl);
-                                                                } else if (content.type === 'video') {
-                                                                    setVideoViewerUrl(viewUrl);
-                                                                } else if (content.type === 'exam') {
-                                                                    navigate(`/student/exam/${content.exam_id || viewUrl}/take`);
-                                                                } else {
-                                                                    window.open(viewUrl, '_blank');
-                                                                }
+                            <DragDropContext onDragEnd={onContentDragEnd}>
+                                <Droppable droppableId="chapter-contents">
+                                    {(provided) => (
+                                        <div
+                                            {...provided.droppableProps}
+                                            ref={provided.innerRef}
+                                            style={{ display: 'flex', flexDirection: 'column', gap: '0', border: '1px solid #e5e7eb', borderRadius: '12px', overflow: 'hidden' }}
+                                        >
+                                            {contents.map((content, index) => (
+                                                <Draggable key={content.id.toString()} draggableId={content.id.toString()} index={index}>
+                                                    {(provided, snapshot) => (
+                                                        <div
+                                                            ref={provided.innerRef}
+                                                            {...provided.draggableProps}
+                                                            style={{
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                padding: '18px 20px',
+                                                                borderTop: index === 0 ? 'none' : '1px solid var(--border-color)',
+                                                                background: snapshot.isDragging ? '#f8fafc' : 'white',
+                                                                boxShadow: snapshot.isDragging ? '0 10px 25px rgba(0,0,0,0.1)' : 'none',
+                                                                gap: '16px',
+                                                                ...provided.draggableProps.style
                                                             }}
                                                         >
-                                                            {content.type === 'pdf' ? <Eye size={14} /> : content.type === 'exam' ? <ArrowRight size={14} /> : <ExternalLink size={14} />}
-                                                            {content.type === 'exam' ? 'Take Exam' : 'View'}
-                                                        </span>
-                                                        <span>•</span>
-                                                    </>
-                                                )}
-                                                <span
-                                                    style={{ cursor: 'pointer', textDecoration: 'underline', color: '#0284c7', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                                                    onClick={() => handleOpenEditModal(content)}
-                                                >
-                                                    Update
-                                                </span>
-                                                <span>•</span>
-                                                {(content.type === 'video' || content.type === 'exam') && (
-                                                    <>
-                                                        <span
-                                                            style={{ cursor: 'pointer', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#8b5cf6' }}
-                                                            onClick={() => {
-                                                                if (content.type === 'video') {
-                                                                    navigate(`/courses/${courseId}/content/${content.id}/statistics`);
-                                                                } else if (content.type === 'exam') {
-                                                                    navigate(`/exams/${content.exam_id || content.url || content.content_url}/statistics`);
-                                                                }
-                                                            }}
-                                                        >
-                                                            <BarChart3 size={14} />
-                                                            Statistics
-                                                        </span>
-                                                        <span>•</span>
-                                                    </>
-                                                )}
-                                                <span
-                                                    style={{ cursor: 'pointer', textDecoration: 'underline', color: '#d32f2f', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
-                                                    onClick={() => handleDeleteContentClick(content)}
-                                                >
-                                                    <X size={14} />
-                                                    Delete
-                                                </span>
-                                            </div>
+                                                            {/* Drag Handle */}
+                                                            <div
+                                                                {...provided.dragHandleProps}
+                                                                style={{
+                                                                    cursor: 'grab',
+                                                                    color: '#94a3b8',
+                                                                    display: 'flex',
+                                                                    alignItems: 'center',
+                                                                    padding: '4px',
+                                                                    marginRight: '-4px'
+                                                                }}
+                                                                title="Click and drag to reorder"
+                                                            >
+                                                                <GripVertical size={20} />
+                                                            </div>
+
+                                                            {/* Content Icon */}
+                                                            <div style={{
+                                                                width: '48px',
+                                                                height: '48px',
+                                                                borderRadius: '8px',
+                                                                background: content.type === 'exam' ? '#e3f2fd' : content.type === 'video' ? '#fce4ec' : '#f0f0f0',
+                                                                display: 'flex',
+                                                                alignItems: 'center',
+                                                                justifyContent: 'center',
+                                                                color: content.type === 'exam' ? '#1976d2' : content.type === 'video' ? '#c2185b' : '#666',
+                                                                flexShrink: 0
+                                                            }}>
+                                                                {content.type === 'pdf' && <FileText size={24} />}
+                                                                {content.type === 'video' && <Video size={24} />}
+                                                                {content.type === 'file' && <File size={24} />}
+                                                                {content.type === 'exam' && <FileText size={24} />}
+                                                            </div>
+
+                                                            {/* Content Info */}
+                                                            <div style={{ flex: 1 }}>
+                                                                <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+                                                                    <div>
+                                                                        <h4 style={{ fontSize: '16px', fontWeight: '500', color: '#111', margin: '0 0 4px 0', display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                                                                            {content.type === 'exam' && content.exams ? content.exams.title : content.title}
+                                                                            {content.type === 'exam' && <span style={{ fontSize: '11px', color: '#1976d2', fontWeight: 'bold', backgroundColor: '#e3f2fd', padding: '2px 8px', borderRadius: '4px' }}>EXAM</span>}
+                                                                            {content.free_preview && (
+                                                                                <span style={{ fontSize: '11px', color: '#15803d', fontWeight: 'bold', backgroundColor: '#dcfce7', padding: '2px 8px', borderRadius: '4px' }}>
+                                                                                    FREE PREVIEW
+                                                                                </span>
+                                                                            )}
+                                                                        </h4>
+                                                                        {content.description && <p style={{ fontSize: '14px', color: '#666', margin: 0 }}>{content.description}</p>}
+                                                                    </div>
+                                                                </div>
+
+                                                                {/* Actions */}
+                                                                <div style={{ display: 'flex', gap: '12px', fontSize: '13px', color: 'var(--primary-color)', marginTop: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+                                                                    {(content.url || content.content_url || content.type === 'exam') && (
+                                                                        <>
+                                                                            <span
+                                                                                style={{ cursor: 'pointer', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                                                                onClick={() => {
+                                                                                    const viewUrl = content.url || content.content_url;
+                                                                                    if (content.type === 'pdf') {
+                                                                                        setPdfViewerUrl(viewUrl);
+                                                                                    } else if (content.type === 'video') {
+                                                                                        setVideoViewerUrl(viewUrl);
+                                                                                    } else if (content.type === 'exam') {
+                                                                                        navigate(`/student/exam/${content.exam_id || viewUrl}/take`);
+                                                                                    } else {
+                                                                                        window.open(viewUrl, '_blank');
+                                                                                    }
+                                                                                }}
+                                                                            >
+                                                                                {content.type === 'pdf' ? <Eye size={14} /> : content.type === 'exam' ? <ArrowRight size={14} /> : <ExternalLink size={14} />}
+                                                                                {content.type === 'exam' ? 'Take Exam' : 'View'}
+                                                                            </span>
+                                                                            <span>•</span>
+                                                                        </>
+                                                                    )}
+                                                                    <span
+                                                                        style={{ cursor: 'pointer', textDecoration: 'underline', color: '#0284c7', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                                                        onClick={() => handleOpenEditModal(content)}
+                                                                    >
+                                                                        Update
+                                                                    </span>
+                                                                    <span>•</span>
+                                                                    {(content.type === 'video' || content.type === 'exam') && (
+                                                                        <>
+                                                                            <span
+                                                                                style={{ cursor: 'pointer', textDecoration: 'underline', display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#8b5cf6' }}
+                                                                                onClick={() => {
+                                                                                    if (content.type === 'video') {
+                                                                                        navigate(`/courses/${courseId}/content/${content.id}/statistics`);
+                                                                                    } else if (content.type === 'exam') {
+                                                                                        navigate(`/exams/${content.exam_id || content.url || content.content_url}/statistics`);
+                                                                                    }
+                                                                                }}
+                                                                            >
+                                                                                <BarChart3 size={14} />
+                                                                                Statistics
+                                                                            </span>
+                                                                            <span>•</span>
+                                                                        </>
+                                                                    )}
+                                                                    <span
+                                                                        style={{ cursor: 'pointer', textDecoration: 'underline', color: '#d32f2f', display: 'inline-flex', alignItems: 'center', gap: '4px' }}
+                                                                        onClick={() => handleDeleteContentClick(content)}
+                                                                    >
+                                                                        <X size={14} />
+                                                                        Delete
+                                                                    </span>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    )}
+                                                </Draggable>
+                                            ))}
+                                            {provided.placeholder}
                                         </div>
-                                    </div>
-                                ))}
-                            </div>
+                                    )}
+                                </Droppable>
+                            </DragDropContext>
                         </div>
                     )}
                 </>
@@ -1017,7 +1082,24 @@ const ChapterContents = () => {
                                     <div style={{ marginBottom: '32px' }}>
                                         <label style={labelStyle}>{contentModal.type === 'video' ? 'Video URL' : contentModal.type === 'pdf' ? 'PDF File' : 'File'}</label>
                                         {contentModal.type === 'pdf' || contentModal.type === 'file' ? (
-                                            <input type="file" onChange={(e) => setContentFormData({ ...contentFormData, file: e.target.files[0] })} accept={contentModal.type === 'pdf' ? '.pdf' : '*'} style={inputStyle} required />
+                                            <input
+                                                type="file"
+                                                onChange={(e) => {
+                                                    const file = e.target.files[0];
+                                                    if (file) {
+                                                        const cleanName = file.name.replace(/\.[^/.]+$/, '');
+                                                        setContentFormData(prev => ({
+                                                            ...prev,
+                                                            file,
+                                                            title: (!prev.title || prev.title.trim() === '' || prev.title === prev.autoFilledTitle) ? cleanName : prev.title,
+                                                            autoFilledTitle: cleanName
+                                                        }));
+                                                    }
+                                                }}
+                                                accept={contentModal.type === 'pdf' ? '.pdf' : '*'}
+                                                style={inputStyle}
+                                                required
+                                            />
                                         ) : (
                                             <input type="url" value={contentFormData.url} onChange={(e) => setContentFormData({ ...contentFormData, url: e.target.value })} placeholder="https://..." style={inputStyle} required />
                                         )}
@@ -1083,18 +1165,79 @@ const ChapterContents = () => {
                                 />
                             </div>
                             <div style={{ marginBottom: '20px' }}>
-                                <label style={labelStyle}>Icon (Optional)</label>
+                                <label style={labelStyle}>Sub-Chapter Icon</label>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '10px' }}>
+                                    <div
+                                        onClick={() => setShowIconPicker(true)}
+                                        style={{
+                                            width: '46px',
+                                            height: '46px',
+                                            borderRadius: '8px',
+                                            border: '1px solid #0088cc',
+                                            display: 'flex',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            overflow: 'hidden',
+                                            backgroundColor: subChapterFormData.image ? 'transparent' : '#f0f0f0',
+                                            cursor: 'pointer',
+                                            boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
+                                            flexShrink: 0
+                                        }}
+                                        title="Click to choose from icon library"
+                                    >
+                                        {subChapterFormData.image ? (
+                                            <img src={subChapterFormData.image} alt="Sub-Chapter Icon" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
+                                        ) : (
+                                            <Folder size={22} color="#0088cc" />
+                                        )}
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowIconPicker(true)}
+                                        style={{
+                                            padding: '6px 14px',
+                                            border: '1px solid #0088cc',
+                                            background: '#f0f9ff',
+                                            color: '#0088cc',
+                                            borderRadius: '6px',
+                                            cursor: 'pointer',
+                                            fontSize: '13px',
+                                            fontWeight: '500'
+                                        }}
+                                    >
+                                        Choose from Icon Library
+                                    </button>
+                                    {subChapterFormData.image && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setSubChapterFormData(prev => ({ ...prev, image: '', imageFile: null }))}
+                                            style={{
+                                                padding: '6px 10px',
+                                                border: '1px solid #e2e8f0',
+                                                background: '#fff',
+                                                color: '#ef4444',
+                                                borderRadius: '6px',
+                                                cursor: 'pointer',
+                                                fontSize: '13px'
+                                            }}
+                                        >
+                                            Remove
+                                        </button>
+                                    )}
+                                </div>
+                                <div style={{ fontSize: '11px', color: '#888', marginBottom: '6px' }}>Or upload from your computer:</div>
                                 <input
                                     type="file"
-                                    onChange={(e) => setSubChapterFormData({ ...subChapterFormData, imageFile: e.target.files[0] })}
+                                    onChange={(e) => {
+                                        const file = e.target.files[0];
+                                        if (file) {
+                                            const url = URL.createObjectURL(file);
+                                            setSubChapterFormData(prev => ({ ...prev, image: url, imageFile: file }));
+                                        }
+                                    }}
                                     accept="image/*"
                                     style={inputStyle}
                                 />
-                                {subChapterFormData.image && !subChapterFormData.imageFile && (
-                                    <div style={{ marginTop: '8px', fontSize: '12px', color: '#666' }}>
-                                        Current icon: <a href={subChapterFormData.image} target="_blank" rel="noopener noreferrer" style={{ color: '#00bfa5' }}>View</a>
-                                    </div>
-                                )}
                             </div>
                             <div style={{ marginBottom: '32px' }}>
                                 <label style={labelStyle}>Description (Optional)</label>
@@ -1117,6 +1260,15 @@ const ChapterContents = () => {
                     </div>
                 </div>
             )}
+
+            {/* Sub-Chapter Icon Picker Modal */}
+            <IconPicker
+                isOpen={showIconPicker}
+                onClose={() => setShowIconPicker(false)}
+                onSelect={handleSubChapterIconSelect}
+                currentIcon={subChapterFormData.image}
+                title="Select Sub-chapter Icon"
+            />
         </div>
     );
 };
