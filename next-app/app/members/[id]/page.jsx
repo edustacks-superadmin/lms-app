@@ -4,7 +4,7 @@ import React, { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { useUsers } from '../../../context/UserContext';
 import { supabase } from '../../../supabaseClient';
-import { ChevronLeft, Edit, Mail, Phone, MapPin, Calendar, User, Shield, Layers, Plus, ShoppingBag, Monitor, Smartphone, Globe, Trash2, MoreVertical, Key } from 'lucide-react';
+import { ChevronLeft, Edit, Mail, Phone, MapPin, Calendar, User, Shield, Layers, Plus, ShoppingBag, Monitor, Smartphone, Globe, Trash2, MoreVertical, Key, TrendingUp } from 'lucide-react';
 import { getUserSessions, revokeSession, revokeAllSessions } from '../../actions/user';
 import ConfirmationModal from '../../../components/ConfirmationModal';
 
@@ -26,6 +26,12 @@ const MemberDetails = ({ params }) => {
     const [selectedSubscription, setSelectedSubscription] = useState(null);
     const [newExpiryDate, setNewExpiryDate] = useState('');
     const [changePasswordModalOpen, setChangePasswordModalOpen] = useState(false);
+    const [loadingExams, setLoadingExams] = useState(false);
+    const [examStats, setExamStats] = useState({
+        totalTestsTaken: 0,
+        totalQuestionsAttempted: 0,
+        totalCorrectAnswers: 0
+    });
     const [confirmationModal, setConfirmationModal] = useState({
         isOpen: false,
         title: '',
@@ -131,6 +137,65 @@ const MemberDetails = ({ params }) => {
             fetchDetails();
         }
     }, [user]);
+
+    // Fetch Exams summary for this member
+    useEffect(() => {
+        const fetchExamData = async () => {
+            const memberId = user?.id || id;
+            if (!memberId) return;
+
+            setLoadingExams(true);
+            try {
+                // 1. Fetch attempts count for this member
+                const { data: attempts, error: attError } = await supabase
+                    .from('exam_attempts')
+                    .select('id')
+                    .eq('member_id', memberId);
+
+                if (attError) throw attError;
+                if (!attempts || attempts.length === 0) {
+                    setExamStats({ totalTestsTaken: 0, totalQuestionsAttempted: 0, totalCorrectAnswers: 0 });
+                    return;
+                }
+
+                // 2. Fetch answers to compute attempted and correct questions
+                const attemptIds = attempts.map(a => a.id);
+                let totalAttempted = 0;
+                let totalCorrect = 0;
+
+                if (attemptIds.length > 0) {
+                    const { data: answersData } = await supabase
+                        .from('exam_answers')
+                        .select('is_correct, selected_option_index')
+                        .in('attempt_id', attemptIds);
+
+                    (answersData || []).forEach(a => {
+                        const hasChosen = a.selected_option_index !== null && a.selected_option_index !== undefined && a.selected_option_index >= 0;
+                        if (hasChosen) {
+                            totalAttempted++;
+                            if (a.is_correct) {
+                                totalCorrect++;
+                            }
+                        }
+                    });
+                }
+
+                setExamStats({
+                    totalTestsTaken: attempts.length,
+                    totalQuestionsAttempted: totalAttempted,
+                    totalCorrectAnswers: totalCorrect
+                });
+            } catch (err) {
+                console.error('Error fetching member exam details:', err);
+            } finally {
+                setLoadingExams(false);
+            }
+        };
+
+        if (user || id) {
+            fetchExamData();
+        }
+    }, [user, id]);
 
     const handleBlockUser = async () => {
         setConfirmationModal({
@@ -437,12 +502,20 @@ const MemberDetails = ({ params }) => {
                             <p className="text-sm text-slate-500 mt-1">View member information</p>
                         </div>
                     </div>
-                    <button
-                        className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium shadow-sm"
-                        onClick={() => router.push(`/members/${id}/edit`)}
-                    >
-                        <Edit size={16} /> Edit Member
-                    </button>
+                    <div className="flex items-center gap-3">
+                        <button
+                            className="flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors font-medium shadow-sm"
+                            onClick={() => router.push(`/members/${id}/progress`)}
+                        >
+                            <TrendingUp size={16} /> Progress Report
+                        </button>
+                        <button
+                            className="flex items-center gap-2 px-4 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium shadow-sm"
+                            onClick={() => router.push(`/members/${id}/edit`)}
+                        >
+                            <Edit size={16} /> Edit Member
+                        </button>
+                    </div>
                 </div>
 
                 <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
@@ -644,6 +717,51 @@ const MemberDetails = ({ params }) => {
                                 </tbody>
                             </table>
                         </div>
+                    </div>
+                </div>
+
+                {/* Exams Section */}
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200 mt-8 max-w-5xl mx-auto">
+                    <div className="p-8">
+                        <div className="flex items-center justify-between mb-6">
+                            <h3 className="text-lg font-bold text-slate-900">Exams</h3>
+                            <button
+                                className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors shadow-sm"
+                                onClick={() => router.push(`/members/${id}/progress`)}
+                            >
+                                <TrendingUp size={14} /> Full Progress Report
+                            </button>
+                        </div>
+
+                        {loadingExams ? (
+                            <div className="py-4 text-slate-500 text-sm">Loading exam details...</div>
+                        ) : (
+                            <div>
+                                <div className="border-t border-slate-100 mb-4 divide-y divide-slate-100">
+                                    <div className="flex justify-between py-3.5">
+                                        <span className="text-slate-600 text-sm">Number of Tests Taken</span>
+                                        <span className="font-semibold text-slate-900 text-sm">{examStats.totalTestsTaken}</span>
+                                    </div>
+                                    <div className="flex justify-between py-3.5">
+                                        <span className="text-slate-600 text-sm">Number of Questions Attempted</span>
+                                        <span className="font-semibold text-slate-900 text-sm">{examStats.totalQuestionsAttempted}</span>
+                                    </div>
+                                    <div className="flex justify-between py-3.5">
+                                        <span className="text-slate-600 text-sm">Number of Correct Answers</span>
+                                        <span className="font-semibold text-slate-900 text-sm">{examStats.totalCorrectAnswers}</span>
+                                    </div>
+                                </div>
+
+                                <div className="pt-2">
+                                    <button
+                                        onClick={() => router.push(`/members/${id}/progress`)}
+                                        className="text-blue-600 hover:text-blue-800 text-sm font-medium hover:underline inline-flex items-center gap-1.5"
+                                    >
+                                        View all {user?.display_name || user?.email || 'student'}'s Exams →
+                                    </button>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </div>
 

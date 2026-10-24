@@ -1,12 +1,15 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useParams } from 'next/navigation';
 import { ArrowLeft, User, BookOpen, PlayCircle, FileText, Calendar, TrendingUp, Download, Filter } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 
-const StudentProgressReport = ({ studentId }) => {
+const StudentProgressReport = ({ studentId: propStudentId }) => {
     const router = useRouter();
+    const routeParams = useParams();
+    const studentId = propStudentId || routeParams?.id;
+
     const [loading, setLoading] = useState(true);
     const [student, setStudent] = useState(null);
     const [courses, setCourses] = useState([]);
@@ -23,7 +26,9 @@ const StudentProgressReport = ({ studentId }) => {
     const [filterCourse, setFilterCourse] = useState('all');
 
     useEffect(() => {
-        fetchStudentProgress();
+        if (studentId) {
+            fetchStudentProgress();
+        }
     }, [studentId]);
 
     const fetchStudentProgress = async () => {
@@ -37,80 +42,99 @@ const StudentProgressReport = ({ studentId }) => {
                 .eq('id', studentId)
                 .single();
 
-            if (studentError) throw studentError;
+            if (studentError) {
+                console.warn('Error fetching member:', studentError);
+            }
             setStudent(studentData);
 
             // Fetch student's batch memberships
-            const { data: batchMemberships } = await supabase
-                .from('batch_members')
-                .select('batch_id')
-                .eq('member_id', studentId);
-
-            const studentBatches = (batchMemberships || []).map(bm => bm.batch_id);
-
-            // 1. Fetch manually enrolled courses
-            const { data: manualEnrollments, error: enrollmentsError } = await supabase
-                .from('enrollments')
-                .select(`
-                    *,
-                    courses:course_id (
-                        id,
-                        title
-                    )
-                `)
-                .eq('member_id', studentId);
-
-            if (enrollmentsError) throw enrollmentsError;
-
-            // 2. Fetch courses from student's batches
-            let batchCourses = [];
-            if (studentBatches.length > 0) {
-                const { data: batchCourseLinks } = await supabase
-                    .from('batch_courses')
-                    .select('course_id')
-                    .in('batch_id', studentBatches);
-
-                if (batchCourseLinks && batchCourseLinks.length > 0) {
-                    const courseIds = batchCourseLinks.map(bc => bc.course_id);
-
-                    const { data: courseData } = await supabase
-                        .from('courses')
-                        .select('id, title')
-                        .in('id', courseIds);
-
-                    batchCourses = (courseData || []).map(course => ({
-                        courses: course,
-                        course_id: course.id,
-                        created_at: null,
-                        source: 'batch'
-                    }));
-                }
+            let studentBatches = [];
+            try {
+                const { data: batchMemberships } = await supabase
+                    .from('batch_members')
+                    .select('batch_id')
+                    .eq('member_id', studentId);
+                studentBatches = (batchMemberships || []).map(bm => bm.batch_id);
+            } catch (err) {
+                console.warn('Error fetching batch memberships:', err);
             }
 
-            // 3. Fetch courses from product purchases
-            const { data: purchases } = await supabase
-                .from('purchases')
-                .select(`
-                    *,
-                    products:product_id (
-                        course_id,
+            // 1. Fetch manually enrolled courses
+            let manualEnrollments = [];
+            try {
+                const { data, error: enrollmentsError } = await supabase
+                    .from('enrollments')
+                    .select(`
+                        *,
                         courses:course_id (
                             id,
                             title
                         )
-                    )
-                `)
-                .eq('student_id', studentId)
-                .eq('payment_status', 'paid');
+                    `)
+                    .eq('member_id', studentId);
+                if (!enrollmentsError && data) manualEnrollments = data;
+            } catch (err) {
+                console.warn('Error fetching manual enrollments:', err);
+            }
 
-            const productCourses = (purchases || [])
-                .filter(p => p.products?.courses)
-                .map(p => ({
-                    courses: p.products.courses,
-                    course_id: p.products.course_id,
-                    created_at: p.created_at,
-                    source: 'product'
-                }));
+            // 2. Fetch courses from student's batches
+            let batchCourses = [];
+            if (studentBatches.length > 0) {
+                try {
+                    const { data: batchCourseLinks } = await supabase
+                        .from('batch_courses')
+                        .select('course_id')
+                        .in('batch_id', studentBatches);
+
+                    if (batchCourseLinks && batchCourseLinks.length > 0) {
+                        const courseIds = batchCourseLinks.map(bc => bc.course_id);
+
+                        const { data: courseData } = await supabase
+                            .from('courses')
+                            .select('id, title')
+                            .in('id', courseIds);
+
+                        batchCourses = (courseData || []).map(course => ({
+                            courses: course,
+                            course_id: course.id,
+                            created_at: null,
+                            source: 'batch'
+                        }));
+                    }
+                } catch (err) {
+                    console.warn('Error fetching batch courses:', err);
+                }
+            }
+
+            // 3. Fetch courses from product purchases
+            let productCourses = [];
+            try {
+                const { data: purchases } = await supabase
+                    .from('purchases')
+                    .select(`
+                        *,
+                        products:product_id (
+                            course_id,
+                            courses:course_id (
+                                id,
+                                title
+                            )
+                        )
+                    `)
+                    .eq('student_id', studentId)
+                    .eq('payment_status', 'paid');
+
+                productCourses = (purchases || [])
+                    .filter(p => p.products?.courses)
+                    .map(p => ({
+                        courses: p.products.courses,
+                        course_id: p.products.course_id,
+                        created_at: p.created_at,
+                        source: 'product'
+                    }));
+            } catch (err) {
+                console.warn('Error fetching purchases:', err);
+            }
 
             // Combine and deduplicate courses
             const allEnrollments = [...(manualEnrollments || []), ...batchCourses, ...productCourses];
@@ -128,17 +152,23 @@ const StudentProgressReport = ({ studentId }) => {
             // Fetch course progress for each enrollment
             const coursesWithProgress = await Promise.all(
                 enrollmentsData.map(async (enrollment) => {
-                    const { data: progressData } = await supabase
-                        .rpc('calculate_course_progress', {
-                            p_member_id: studentId,
-                            p_course_id: enrollment.course_id
-                        });
+                    let progress = 0;
+                    try {
+                        const { data: progressData } = await supabase
+                            .rpc('calculate_course_progress', {
+                                p_member_id: studentId,
+                                p_course_id: enrollment.course_id
+                            });
+                        progress = progressData ?? enrollment.progress ?? 0;
+                    } catch (e) {
+                        progress = enrollment.progress ?? 0;
+                    }
 
                     return {
                         ...enrollment.courses,
-                        enrollment_date: enrollment.created_at,
+                        enrollment_date: enrollment.enrolled_at || enrollment.created_at,
                         last_accessed: enrollment.last_accessed_at,
-                        progress: progressData || 0
+                        progress: progress
                     };
                 })
             );
@@ -146,79 +176,97 @@ const StudentProgressReport = ({ studentId }) => {
             setCourses(coursesWithProgress);
 
             // Fetch all exam attempts
-            const { data: attemptsData, error: attemptsError } = await supabase
-                .from('exam_attempts')
-                .select(`
-                    *,
-                    exams (
-                        id,
-                        title,
-                        total_marks,
-                        course_id,
-                        courses (
-                            title
-                        )
-                    )
-                `)
-                .eq('member_id', studentId)
-                .order('created_at', { ascending: false });
-
-            if (attemptsError) throw attemptsError;
-
-            // Calculate scores for each attempt
-            const attemptsWithScores = await Promise.all(
-                attemptsData.map(async (attempt) => {
-                    const { data: answers } = await supabase
-                        .from('exam_answers')
-                        .select('is_correct')
-                        .eq('attempt_id', attempt.id);
-
-                    const totalQuestions = answers?.length || 0;
-                    const correctAnswers = answers?.filter(a => a.is_correct).length || 0;
-                    const score = totalQuestions > 0 ? ((correctAnswers / totalQuestions) * 100).toFixed(1) : 0;
-
-                    return {
-                        ...attempt,
-                        score: parseFloat(score),
-                        totalQuestions,
-                        correctAnswers
-                    };
-                })
-            );
-
-            setExamAttempts(attemptsWithScores);
-
-            // Fetch video progress
-            const { data: videoData, error: videoError } = await supabase
-                .from('content_progress')
-                .select(`
-                    *,
-                    chapter_contents:content_id (
-                        id,
-                        title,
-                        type,
-                        chapters (
+            let attemptsWithScores = [];
+            try {
+                const { data: attemptsData, error: attemptsError } = await supabase
+                    .from('exam_attempts')
+                    .select(`
+                        *,
+                        exams (
+                            id,
                             title,
+                            total_marks,
                             course_id,
                             courses (
                                 title
                             )
                         )
-                    )
-                `)
-                .eq('member_id', studentId)
-                .eq('content_type', 'video')
-                .order('updated_at', { ascending: false });
+                    `)
+                    .eq('member_id', studentId)
+                    .order('created_at', { ascending: false });
 
-            if (videoError) console.error('Error fetching videos:', videoError);
-            setVideoProgress(videoData || []);
+                if (!attemptsError && attemptsData) {
+                    attemptsWithScores = await Promise.all(
+                        attemptsData.map(async (attempt) => {
+                            let totalQuestions = 0;
+                            let correctAnswers = 0;
+                            try {
+                                const { data: answers } = await supabase
+                                    .from('exam_answers')
+                                    .select('is_correct')
+                                    .eq('attempt_id', attempt.id);
+
+                                totalQuestions = answers?.length || 0;
+                                correctAnswers = answers?.filter(a => a.is_correct).length || 0;
+                            } catch (e) {
+                                console.warn('Could not load answers for attempt', attempt.id);
+                            }
+
+                            const score = totalQuestions > 0 ? ((correctAnswers / totalQuestions) * 100).toFixed(1) : (attempt.score || 0);
+
+                            return {
+                                ...attempt,
+                                score: parseFloat(score),
+                                totalQuestions,
+                                correctAnswers
+                            };
+                        })
+                    );
+                }
+            } catch (err) {
+                console.warn('Error fetching exam attempts:', err);
+            }
+
+            setExamAttempts(attemptsWithScores);
+
+            // Fetch video progress
+            let videoData = [];
+            try {
+                const { data, error: videoError } = await supabase
+                    .from('content_progress')
+                    .select(`
+                        *,
+                        chapter_contents:content_id (
+                            id,
+                            title,
+                            type,
+                            chapters (
+                                title,
+                                course_id,
+                                courses (
+                                    title
+                                )
+                            )
+                        )
+                    `)
+                    .eq('member_id', studentId)
+                    .eq('content_type', 'video');
+
+                if (!videoError && data) {
+                    videoData = data;
+                }
+            } catch (err) {
+                console.warn('Error fetching video progress:', err);
+            }
+
+            setVideoProgress(videoData);
 
             // Calculate statistics
             const totalCourses = coursesWithProgress.length;
             const completedCourses = coursesWithProgress.filter(c => c.progress >= 100).length;
             const totalExams = attemptsWithScores.length;
             const averageExamScore = totalExams > 0
-                ? (attemptsWithScores.reduce((sum, a) => sum + a.score, 0) / totalExams).toFixed(1)
+                ? (attemptsWithScores.reduce((sum, a) => sum + (a.score || 0), 0) / totalExams).toFixed(1)
                 : 0;
             const totalVideos = videoData?.length || 0;
             const completedVideos = videoData?.filter(v => v.completed).length || 0;
@@ -234,11 +282,12 @@ const StudentProgressReport = ({ studentId }) => {
 
         } catch (error) {
             console.error('Error fetching student progress:', error);
-            alert('Error loading student progress: ' + error.message);
         } finally {
             setLoading(false);
         }
     };
+
+    const studentDisplayName = student?.display_name || `${student?.first_name || ''} ${student?.last_name || ''}`.trim() || student?.email || 'Student';
 
     const exportToCSV = () => {
         const headers = ['Type', 'Title', 'Course', 'Score/Progress', 'Date', 'Status'];
@@ -272,7 +321,7 @@ const StudentProgressReport = ({ studentId }) => {
         const url = window.URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `${student?.name || 'student'}-progress-report-${new Date().toISOString().split('T')[0]}.csv`;
+        a.download = `${studentDisplayName.replace(/\s+/g, '_')}-progress-report-${new Date().toISOString().split('T')[0]}.csv`;
         a.click();
     };
 
@@ -290,7 +339,7 @@ const StudentProgressReport = ({ studentId }) => {
 
     if (loading) {
         return (
-            <div className="p-10 text-center">
+            <div className="p-10 text-center text-slate-500">
                 <p>Loading student progress...</p>
             </div>
         );
@@ -300,16 +349,18 @@ const StudentProgressReport = ({ studentId }) => {
     const filteredVideoProgress = getFilteredData(videoProgress, 'video');
 
     return (
-        <div className="flex-1 p-5 font-sans">
+        <div className="flex-1 p-6 max-w-7xl mx-auto font-sans">
             {/* Breadcrumb */}
             <div className="mb-6 flex items-center gap-2 text-sm">
                 <button
-                    onClick={() => router.push('/users')}
+                    onClick={() => router.push(`/members/${studentId}`)}
                     className="flex items-center p-0 text-slate-500 hover:text-slate-700 transition-colors border-none bg-transparent cursor-pointer"
                 >
                     <ArrowLeft size={18} />
                 </button>
-                <span className="text-slate-500">Members</span>
+                <span className="text-slate-500 cursor-pointer hover:underline" onClick={() => router.push('/members')}>Members</span>
+                <span className="text-slate-300">/</span>
+                <span className="text-slate-500 cursor-pointer hover:underline" onClick={() => router.push(`/members/${studentId}`)}>{studentDisplayName}</span>
                 <span className="text-slate-300">/</span>
                 <span className="text-slate-900 font-semibold">Progress Report</span>
             </div>
@@ -319,14 +370,14 @@ const StudentProgressReport = ({ studentId }) => {
                 <div>
                     <div className="flex items-center gap-3 mb-2">
                         <User size={32} className="text-blue-600" />
-                        <h1 className="text-2xl font-bold m-0">{student?.name || 'Student'}</h1>
+                        <h1 className="text-2xl font-bold m-0 text-slate-900">{studentDisplayName}</h1>
                     </div>
                     <p className="text-slate-500 text-sm m-0">{student?.email}</p>
-                    <p className="text-slate-400 text-xs mt-1">Role: {student?.role}</p>
+                    <p className="text-slate-400 text-xs mt-1 capitalize">Role: {student?.role || 'Student'}</p>
                 </div>
                 <button
                     onClick={exportToCSV}
-                    className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white border-none rounded-lg text-sm font-semibold cursor-pointer hover:bg-blue-700 transition-colors"
+                    className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white border-none rounded-lg text-sm font-semibold cursor-pointer hover:bg-blue-700 transition-colors shadow-sm"
                 >
                     <Download size={18} />
                     Export Report
@@ -335,7 +386,7 @@ const StudentProgressReport = ({ studentId }) => {
 
             {/* Statistics Cards */}
             <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-5 mb-8">
-                <div className="bg-white p-5 rounded-xl border border-slate-200">
+                <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                     <div className="flex items-center gap-3 mb-3">
                         <BookOpen size={24} className="text-blue-600" />
                         <div className="text-xs text-slate-500">Enrolled Courses</div>
@@ -346,7 +397,7 @@ const StudentProgressReport = ({ studentId }) => {
                     </div>
                 </div>
 
-                <div className="bg-white p-5 rounded-xl border border-slate-200">
+                <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                     <div className="flex items-center gap-3 mb-3">
                         <FileText size={24} className="text-violet-500" />
                         <div className="text-xs text-slate-500">Exam Attempts</div>
@@ -357,7 +408,7 @@ const StudentProgressReport = ({ studentId }) => {
                     </div>
                 </div>
 
-                <div className="bg-white p-5 rounded-xl border border-slate-200">
+                <div className="bg-white p-5 rounded-xl border border-slate-200 shadow-sm">
                     <div className="flex items-center gap-3 mb-3">
                         <PlayCircle size={24} className="text-emerald-500" />
                         <div className="text-xs text-slate-500">Videos Watched</div>
@@ -370,7 +421,7 @@ const StudentProgressReport = ({ studentId }) => {
             </div>
 
             {/* Course Filter */}
-            <div className="bg-white p-4 rounded-xl border border-slate-200 mb-6">
+            <div className="bg-white p-4 rounded-xl border border-slate-200 mb-6 shadow-sm">
                 <div className="flex items-center gap-3">
                     <Filter size={18} className="text-slate-500" />
                     <select
@@ -388,11 +439,11 @@ const StudentProgressReport = ({ studentId }) => {
 
             {/* Course Progress */}
             <div className="mb-8">
-                <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
+                <h2 className="text-xl font-semibold mb-4 flex items-center gap-2 text-slate-900">
                     <BookOpen size={20} />
                     Course Progress
                 </h2>
-                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
                     {courses.length === 0 ? (
                         <div className="p-10 text-center text-slate-400">
                             No courses enrolled
@@ -414,7 +465,7 @@ const StudentProgressReport = ({ studentId }) => {
                                             <div className="text-sm font-medium text-slate-900">{course.title}</div>
                                         </td>
                                         <td className="p-4 text-sm text-slate-500">
-                                            {new Date(course.enrollment_date).toLocaleDateString()}
+                                            {course.enrollment_date ? new Date(course.enrollment_date).toLocaleDateString() : '-'}
                                         </td>
                                         <td className="p-4">
                                             <div className="flex items-center gap-2">
@@ -445,11 +496,11 @@ const StudentProgressReport = ({ studentId }) => {
 
             {/* Exam Attempts */}
             <div className="mb-8">
-                <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
+                <h2 className="text-xl font-semibold mb-4 flex items-center gap-2 text-slate-900">
                     <FileText size={20} />
                     Exam Attempts {filterCourse !== 'all' && `(${filteredExamAttempts.length})`}
                 </h2>
-                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
                     {filteredExamAttempts.length === 0 ? (
                         <div className="p-10 text-center text-slate-400">
                             No exam attempts found
@@ -483,7 +534,7 @@ const StudentProgressReport = ({ studentId }) => {
                                             </div>
                                         </td>
                                         <td className="p-4 text-sm text-slate-500">
-                                            {new Date(attempt.created_at).toLocaleDateString()}
+                                            {attempt.created_at ? new Date(attempt.created_at).toLocaleDateString() : '-'}
                                         </td>
                                         <td className="p-4">
                                             <span className={`px-3 py-1 rounded-full text-xs font-medium ${attempt.score >= 50 ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
@@ -501,11 +552,11 @@ const StudentProgressReport = ({ studentId }) => {
 
             {/* Video Progress */}
             <div className="mb-8">
-                <h2 className="text-xl font-semibold mb-4 flex items-center gap-2">
+                <h2 className="text-xl font-semibold mb-4 flex items-center gap-2 text-slate-900">
                     <PlayCircle size={20} />
                     Video Progress {filterCourse !== 'all' && `(${filteredVideoProgress.length})`}
                 </h2>
-                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+                <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
                     {filteredVideoProgress.length === 0 ? (
                         <div className="p-10 text-center text-slate-400">
                             No videos watched
@@ -544,7 +595,7 @@ const StudentProgressReport = ({ studentId }) => {
                                             </div>
                                         </td>
                                         <td className="p-4 text-sm text-slate-500">
-                                            {new Date(video.updated_at).toLocaleDateString()}
+                                            {video.updated_at ? new Date(video.updated_at).toLocaleDateString() : '-'}
                                         </td>
                                         <td className="p-4">
                                             <span className={`px-3 py-1 rounded-full text-xs font-medium ${video.completed ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
