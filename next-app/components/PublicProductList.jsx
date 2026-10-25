@@ -54,7 +54,7 @@ const PublicProductCard = ({ product }) => {
 
                 {/* Discount Badge */}
                 {discountObj.hasDiscount && (
-                    <div className="absolute top-3 left-3 px-2 py-1 bg-green-500 text-white text-[10px] font-black rounded-lg shadow-lg uppercase tracking-tighter z-10">
+                    <div className="absolute top-3 right-3 px-2 py-1 bg-green-500 text-white text-[10px] font-black rounded-lg shadow-lg uppercase tracking-tighter z-10">
                         {discountObj.pct}% OFF
                     </div>
                 )}
