@@ -169,7 +169,7 @@ export async function POST(request) {
                     try {
                         const studentPhone = member.phone_number || updatedOrders[0]?.phone || updatedOrders[0]?.billing_phone;
                         if (studentPhone) {
-                            const waMessage = `🎉 *Enrollment Confirmed!*\n\nDear *${memberName}*,\nThank you for purchasing *${productNames}*.\n\n• Order ID: #${orderId}\n• Amount Paid: ₹${totalAmount.toFixed(2)}\n• Access: Active\n\nStart learning now:\n${process.env.NEXT_PUBLIC_APP_URL || 'https://maheshiesacademy.com'}/dashboard/my-courses\n\nHappy Learning! 🚀`;
+                            const waMessage = `🎉 *Enrollment Confirmed!*\n\nDear *${memberName}*,\nThank you for purchasing *${productNames}*.\n\n• Order ID: #${orderId}\n• Amount Paid: ₹${totalAmount.toFixed(2)}\n• Access: Active\n\nStart learning now:\n${process.env.NEXT_PUBLIC_APP_URL || 'https://maheshiesacademy.edustacks.co.in'}/student/dashboard\n\nHappy Learning! 🚀`;
                             await sendWhatsAppMessage({
                                 to: studentPhone,
                                 message: waMessage
