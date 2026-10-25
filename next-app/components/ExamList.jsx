@@ -1,7 +1,11 @@
 'use client';
 
 import React, { useState, useEffect, useRef } from 'react';
-import { Search, Clock, Info, Edit, Trash2, BarChart3, FileQuestion, Copy, FileDown, Play, Printer } from 'lucide-react';
+import { 
+    Search, Clock, Info, Edit, Trash2, BarChart3, 
+    FileQuestion, Copy, FileDown, Play, Printer, 
+    MoreVertical, Table, LayoutGrid, X 
+} from 'lucide-react';
 import { useExams } from '../context/ExamContext';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { exportExamToPDF } from '../utils/pdfExport';
@@ -21,6 +25,32 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
     const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, exam: null });
     const [printModal, setPrintModal] = useState({ isOpen: false, exam: null });
+    const [activeMenuId, setActiveMenuId] = useState(null);
+    const [viewMode, setViewMode] = useState('table'); // 'table' or 'cards'
+
+    // Load saved view mode preference
+    useEffect(() => {
+        try {
+            const saved = localStorage.getItem('exams_view_mode');
+            if (saved === 'cards' || saved === 'table') {
+                setViewMode(saved);
+            }
+        } catch (e) {}
+    }, []);
+
+    const handleViewModeChange = (mode) => {
+        setViewMode(mode);
+        try {
+            localStorage.setItem('exams_view_mode', mode);
+        } catch (e) {}
+    };
+
+    // Close action dropdown on outside click
+    useEffect(() => {
+        const handleClickOutside = () => setActiveMenuId(null);
+        document.addEventListener('click', handleClickOutside);
+        return () => document.removeEventListener('click', handleClickOutside);
+    }, []);
 
     // Initialize page from URL or default to 1
     const [currentPage, setCurrentPage] = useState(() => {
@@ -159,7 +189,6 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
         // Only reset if we are NOT already on page 1
         if (currentPage !== 1) {
             setCurrentPage(1);
-            // Also update URL to reflect page 1
             const params = new URLSearchParams(searchParams.toString());
             params.set('page', '1');
             router.push(`${pathname}?${params.toString()}`);
@@ -178,79 +207,372 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
         setCurrentPage(1);
     };
 
+    // Cleaned Action Buttons Component
+    const renderActionButtons = (exam) => {
+        const isMenuOpen = activeMenuId === exam.id;
+        return (
+            <div className="flex items-center gap-1.5 relative">
+                <button
+                    type="button"
+                    className="px-2.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors flex items-center gap-1.5 shrink-0"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        router.push(`/exams/${exam.id}/statistics`);
+                    }}
+                    title="View Statistics"
+                >
+                    <BarChart3 size={15} />
+                    <span className="hidden sm:inline">Stats</span>
+                    {exam.attempts_count > 0 && (
+                        <span className="px-1.5 py-0.2 bg-blue-600 text-white rounded-full text-[10px] leading-tight font-bold">
+                            {exam.attempts_count}
+                        </span>
+                    )}
+                </button>
+
+                <button
+                    type="button"
+                    className="px-2.5 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors flex items-center gap-1.5 shrink-0"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        router.push(`/exams/${exam.id}/questions`);
+                    }}
+                    title="Manage Questions"
+                >
+                    <FileQuestion size={15} />
+                    <span className="hidden sm:inline">Questions</span>
+                </button>
+
+                <button
+                    type="button"
+                    className="p-1.5 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors flex items-center justify-center shrink-0"
+                    onClick={(e) => {
+                        e.stopPropagation();
+                        router.push(`/exams/edit/${exam.id}`);
+                    }}
+                    title="Edit Exam"
+                >
+                    <Edit size={15} />
+                </button>
+
+                {/* More Options Dropdown */}
+                <div className="relative">
+                    <button
+                        type="button"
+                        className={`p-1.5 rounded-lg border transition-colors flex items-center justify-center shrink-0 ${
+                            isMenuOpen 
+                                ? 'bg-gray-200 text-gray-900 border-gray-300' 
+                                : 'text-gray-500 hover:text-gray-900 bg-gray-50 hover:bg-gray-100 border-gray-200'
+                        }`}
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            setActiveMenuId(isMenuOpen ? null : exam.id);
+                        }}
+                        title="More Options"
+                    >
+                        <MoreVertical size={15} />
+                    </button>
+
+                    {isMenuOpen && (
+                        <div
+                            onClick={(e) => e.stopPropagation()}
+                            className="absolute right-0 top-full mt-1 w-48 bg-white rounded-xl shadow-xl border border-gray-200 py-1.5 z-50 text-left animate-in fade-in zoom-in-95 duration-100"
+                        >
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setActiveMenuId(null);
+                                    handleTakeExam(exam);
+                                }}
+                                className="w-full px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
+                            >
+                                <Play size={14} className="text-emerald-600" />
+                                <span>Preview Test</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setActiveMenuId(null);
+                                    handleClone(exam.id);
+                                }}
+                                className="w-full px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
+                            >
+                                <Copy size={14} className="text-orange-600" />
+                                <span>Clone Exam</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setActiveMenuId(null);
+                                    handleExportPDF(exam);
+                                }}
+                                className="w-full px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
+                            >
+                                <FileDown size={14} className="text-purple-600" />
+                                <span>Export PDF</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setActiveMenuId(null);
+                                    setPrintModal({ isOpen: true, exam });
+                                }}
+                                className="w-full px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
+                            >
+                                <Printer size={14} className="text-slate-600" />
+                                <span>Print Preview</span>
+                            </button>
+                            <div className="border-t border-gray-100 my-1"></div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setActiveMenuId(null);
+                                    handleDeleteClick(exam);
+                                }}
+                                className="w-full px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 flex items-center gap-2.5 transition-colors"
+                            >
+                                <Trash2 size={14} />
+                                <span>Delete Exam</span>
+                            </button>
+                        </div>
+                    )}
+                </div>
+            </div>
+        );
+    };
+
     return (
         <div className="flex-1 w-full max-w-7xl mx-auto">
             {/* Top Controls */}
-            <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-8 gap-4 px-1">
-                <h2 className="text-2xl font-bold text-gray-900">
-                    {activeTab === 'running' ? 'Running Tests' : activeTab === 'upcoming' ? 'Upcoming Tests' : 'Completed Tests'}
-                </h2>
-                <div className="flex gap-3 w-full md:w-auto">
-                    <div className="relative w-full md:w-80">
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-6 gap-4 px-1">
+                <div>
+                    <h2 className="text-2xl font-bold text-gray-900">
+                        {activeTab === 'running' ? 'Running Tests' : activeTab === 'upcoming' ? 'Upcoming Tests' : 'Completed Tests'}
+                    </h2>
+                    <p className="text-xs text-gray-500 mt-1">
+                        Showing {pagination.totalCount > 0 ? ((currentPage - 1) * 20) + 1 : 0}-{Math.min(currentPage * 20, pagination.totalCount)} of {pagination.totalCount} {activeTab} exams
+                    </p>
+                </div>
+
+                <div className="flex items-center gap-3 w-full md:w-auto">
+                    {/* Search Input with Clear Button */}
+                    <div className="relative flex-1 md:w-80">
                         <input
                             type="text"
                             placeholder="Search exams..."
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            // Removed onKeyDown logic as it is now auto-debounced
-                            className="w-full pl-4 pr-10 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                            className="w-full pl-4 pr-16 py-2 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-sm"
                         />
-                        <div className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400">
-                            {loading ? <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div> : <Search size={18} />}
+                        <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-gray-400">
+                            {searchQuery && (
+                                <button
+                                    type="button"
+                                    onClick={() => setSearchQuery('')}
+                                    className="text-gray-400 hover:text-gray-600 p-0.5 rounded transition-colors"
+                                    title="Clear search"
+                                >
+                                    <X size={14} />
+                                </button>
+                            )}
+                            {loading ? (
+                                <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+                            ) : (
+                                <Search size={16} />
+                            )}
                         </div>
+                    </div>
+
+                    {/* View Mode Toggle: Table / Cards */}
+                    <div className="inline-flex items-center bg-gray-100 p-1 rounded-lg border border-gray-200 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => handleViewModeChange('table')}
+                            className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 ${
+                                viewMode === 'table'
+                                    ? 'bg-white text-gray-900 shadow-sm font-semibold'
+                                    : 'text-gray-600 hover:text-gray-900'
+                            }`}
+                            title="Compact Table View"
+                        >
+                            <Table size={14} />
+                            <span className="hidden sm:inline">Table</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => handleViewModeChange('cards')}
+                            className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 ${
+                                viewMode === 'cards'
+                                    ? 'bg-white text-gray-900 shadow-sm font-semibold'
+                                    : 'text-gray-600 hover:text-gray-900'
+                            }`}
+                            title="Card View"
+                        >
+                            <LayoutGrid size={14} />
+                            <span className="hidden sm:inline">Cards</span>
+                        </button>
                     </div>
                 </div>
             </div>
 
-            {/* Showing Info */}
-            <div className="py-3 text-sm text-gray-500 border-t border-gray-100 mb-2 px-1">
-                Showing {((currentPage - 1) * 20) + 1}-{Math.min(currentPage * 20, pagination.totalCount)} of {pagination.totalCount} {activeTab} exams
-            </div>
+            {/* Exam Items Content */}
+            {loading ? (
+                <SkeletonList count={5} />
+            ) : exams.length === 0 ? (
+                <div className="p-12 text-center bg-gray-50 rounded-xl border border-dashed border-gray-200 text-gray-500">
+                    {searchQuery
+                        ? 'No exams match your search.'
+                        : `No ${activeTab} exams found.`}
+                </div>
+            ) : viewMode === 'table' ? (
+                /* Compact Table View */
+                <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-visible">
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="bg-slate-50/80 border-b border-gray-200 text-gray-500 text-[11px] uppercase font-bold tracking-wider">
+                                    <th className="py-3 px-4 w-12 text-center">#</th>
+                                    <th className="py-3 px-4 min-w-[280px]">Exam & Course</th>
+                                    <th className="py-3 px-4 whitespace-nowrap">Format</th>
+                                    <th className="py-3 px-4 whitespace-nowrap">Schedule</th>
+                                    <th className="py-3 px-4 text-center whitespace-nowrap">Attempts</th>
+                                    <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-gray-100 text-sm">
+                                {exams.map((exam, index) => {
+                                    const rowNumber = ((currentPage - 1) * 20) + index + 1;
+                                    return (
+                                        <tr key={exam.id} className="hover:bg-slate-50/70 transition-colors group">
+                                            {/* S.No */}
+                                            <td className="py-3.5 px-4 text-center text-xs text-gray-400 font-mono">
+                                                {rowNumber}
+                                            </td>
 
-            {/* Exam Items */}
-            <div className="flex flex-col gap-4">
-                {loading ? (
-                    <SkeletonList count={5} />
-                ) : exams.length === 0 ? (
-                    <div className="p-12 text-center bg-gray-50 rounded-xl border border-dashed border-gray-200 text-gray-500">
-                        {searchQuery
-                            ? 'No exams match your search.'
-                            : `No ${activeTab} exams found.`}
+                                            {/* Exam Title & Course */}
+                                            <td className="py-3.5 px-4">
+                                                <div className="flex items-start gap-2 mb-1">
+                                                    <span
+                                                        onClick={() => router.push(`/exams/edit/${exam.id}`)}
+                                                        className="font-semibold text-gray-900 group-hover:text-blue-600 cursor-pointer transition-colors leading-snug line-clamp-1"
+                                                        title={exam.title}
+                                                    >
+                                                        {exam.title}
+                                                    </span>
+                                                    <span className={`shrink-0 px-2 py-0.2 text-[10px] font-bold rounded-full border ${
+                                                        exam.is_active
+                                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                                                    }`}>
+                                                        {exam.is_active ? 'Active' : 'Draft'}
+                                                    </span>
+                                                </div>
+
+                                                <div className="text-xs text-gray-500 flex items-center gap-1.5 flex-wrap">
+                                                    {exam.course_exams && exam.course_exams.length > 0 ? (
+                                                        exam.course_exams.map((ce, idx) => (
+                                                            <span key={ce.courses?.id || idx} className="flex items-center">
+                                                                {idx > 0 && <span className="mr-1 text-gray-300">•</span>}
+                                                                <span
+                                                                    onClick={(e) => {
+                                                                        e.stopPropagation();
+                                                                        router.push(`/courses/${ce.courses?.id}/chapters`);
+                                                                    }}
+                                                                    className="text-blue-600 hover:underline cursor-pointer font-medium"
+                                                                >
+                                                                    {ce.courses?.title}
+                                                                </span>
+                                                            </span>
+                                                        ))
+                                                    ) : (
+                                                        <span className="text-gray-400 italic">Not assigned to course</span>
+                                                    )}
+                                                </div>
+                                            </td>
+
+                                            {/* Questions, Marks & Duration */}
+                                            <td className="py-3.5 px-4 whitespace-nowrap text-xs text-gray-600">
+                                                <div>
+                                                    <span className="font-semibold text-gray-900">{exam.number_of_questions || 0}</span> Qs • <span className="font-semibold text-gray-900">{exam.total_marks || 0}</span> marks
+                                                </div>
+                                                <div className="text-gray-400 mt-0.5">{exam.duration_minutes} mins</div>
+                                            </td>
+
+                                            {/* Schedule Date */}
+                                            <td className="py-3.5 px-4 whitespace-nowrap text-xs text-gray-600">
+                                                <div className="font-medium text-gray-900">
+                                                    {exam.start_date ? new Date(exam.start_date).toLocaleDateString('en-GB', {
+                                                        day: '2-digit', month: 'short', year: 'numeric'
+                                                    }) : 'N/A'}
+                                                </div>
+                                                <div className="text-gray-400 mt-0.5">
+                                                    {exam.start_date ? new Date(exam.start_date).toLocaleTimeString('en-GB', {
+                                                        hour: '2-digit', minute: '2-digit', hour12: true
+                                                    }) : ''}
+                                                </div>
+                                            </td>
+
+                                            {/* Attempts */}
+                                            <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                                                <button
+                                                    onClick={() => router.push(`/exams/${exam.id}/statistics`)}
+                                                    className={`px-2.5 py-1 rounded-full text-xs font-bold transition-all ${
+                                                        exam.attempts_count > 0
+                                                            ? 'bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 hover:scale-105 active:scale-95'
+                                                            : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                                                    }`}
+                                                    title="View Statistics"
+                                                >
+                                                    {exam.attempts_count || 0} {exam.attempts_count === 1 ? 'Attempt' : 'Attempts'}
+                                                </button>
+                                            </td>
+
+                                            {/* Actions */}
+                                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                                {renderActionButtons(exam)}
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
                     </div>
-                ) : (
-                    exams.map((exam) => (
+                </div>
+            ) : (
+                /* Card View with Aligned Badge & Clean Actions */
+                <div className="flex flex-col gap-4">
+                    {exams.map((exam) => (
                         <div
                             key={exam.id}
-                            className="group flex flex-col xl:flex-row gap-6 p-6 bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md hover:border-blue-200 transition-all"
+                            className="group flex flex-col xl:flex-row gap-6 p-5 bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md hover:border-blue-200 transition-all"
                         >
                             <div className="flex-1 min-w-0">
-                                <div className="flex items-center gap-3 mb-2 flex-wrap">
+                                {/* Title and Badge Perfectly Aligned */}
+                                <div className="flex items-start justify-between gap-3 mb-2">
                                     <h3
-                                        className="text-lg font-bold text-gray-900 group-hover:text-blue-600 cursor-pointer transition-colors"
+                                        className="text-base sm:text-lg font-bold text-gray-900 group-hover:text-blue-600 cursor-pointer transition-colors leading-snug"
                                         onClick={() => router.push(`/exams/edit/${exam.id}`)}
                                     >
                                         {exam.title}
                                     </h3>
-                                    {exam.is_active ? (
-                                        <span className="px-2.5 py-0.5 bg-emerald-50 text-emerald-700 text-xs font-medium rounded-full border border-emerald-100">
-                                            Active
-                                        </span>
-                                    ) : (
-                                        <span className="px-2.5 py-0.5 bg-amber-50 text-amber-700 text-xs font-medium rounded-full border border-amber-100">
-                                            Draft
-                                        </span>
-                                    )}
+                                    <span className={`shrink-0 px-2.5 py-0.5 text-xs font-semibold rounded-full border ${
+                                        exam.is_active
+                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                                    }`}>
+                                        {exam.is_active ? 'Active' : 'Draft'}
+                                    </span>
                                 </div>
 
-                                <div className="text-sm text-gray-500 mb-3 flex items-center gap-2">
-                                    <span className="font-medium">Course:</span>
+                                <div className="text-sm text-gray-500 mb-2 flex items-center gap-2">
+                                    <span className="font-medium text-gray-400 text-xs uppercase tracking-wider">Course:</span>
                                     {exam.course_exams && exam.course_exams.length > 0 ? (
                                         <div className="flex flex-wrap gap-1">
                                             {exam.course_exams.map((ce, idx) => (
                                                 <span key={ce.courses?.id || idx} className="flex items-center">
-                                                    {idx > 0 && <span className="mr-1">,</span>}
+                                                    {idx > 0 && <span className="mr-1 text-gray-300">•</span>}
                                                     <span
-                                                        className="text-blue-600 hover:underline cursor-pointer"
+                                                        className="text-blue-600 hover:underline cursor-pointer font-medium"
                                                         onClick={(e) => {
                                                             e.stopPropagation();
                                                             router.push(`/courses/${ce.courses?.id}/chapters`);
@@ -262,12 +584,12 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                                             ))}
                                         </div>
                                     ) : (
-                                        <span className="text-gray-400 italic">Not assigned to any course</span>
+                                        <span className="text-gray-400 italic text-xs">Not assigned to any course</span>
                                     )}
                                 </div>
 
-                                <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-gray-600 mt-2">
-                                    <div className="flex items-center gap-2">
+                                <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-gray-600 mt-2">
+                                    <div className="flex items-center gap-1.5">
                                         <span className="text-gray-400">Start:</span>
                                         <span className="font-medium text-gray-900">
                                             {exam.start_date ? new Date(exam.start_date).toLocaleString('en-GB', {
@@ -277,7 +599,7 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                                         </span>
                                     </div>
                                     {exam.end_date && (
-                                        <div className="flex items-center gap-2">
+                                        <div className="flex items-center gap-1.5">
                                             <span className="text-gray-400">End:</span>
                                             <span className="font-medium text-gray-900">
                                                 {new Date(exam.end_date).toLocaleString('en-GB', {
@@ -290,98 +612,39 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                                 </div>
 
                                 {exam.description && (
-                                    <p className="mt-3 text-sm text-gray-500 line-clamp-2">
+                                    <p className="mt-2.5 text-xs sm:text-sm text-gray-500 line-clamp-2">
                                         {exam.description}
                                     </p>
                                 )}
                             </div>
 
-                            <div className="flex flex-col lg:flex-row items-start lg:items-center gap-6 border-t xl:border-t-0 xl:border-l border-gray-100 pt-4 xl:pt-0 xl:pl-6">
-                                <div className="flex flex-row lg:flex-col gap-y-2 gap-x-6 text-sm text-gray-600 min-w-[140px]">
-                                    <div className="flex items-center gap-2">
-                                        <Clock size={16} className="text-gray-400" />
+                            <div className="flex flex-col sm:flex-row xl:flex-col justify-between items-start sm:items-center xl:items-end gap-4 border-t xl:border-t-0 xl:border-l border-gray-100 pt-4 xl:pt-0 xl:pl-6 shrink-0">
+                                <div className="flex flex-wrap sm:flex-col gap-y-2 gap-x-4 text-xs text-gray-600">
+                                    <div className="flex items-center gap-1.5">
+                                        <Clock size={14} className="text-gray-400" />
                                         <span>{exam.duration_minutes} mins</span>
                                     </div>
-                                    <div className="flex items-center gap-2">
-                                        <Info size={16} className="text-gray-400" />
+                                    <div className="flex items-center gap-1.5">
+                                        <Info size={14} className="text-gray-400" />
                                         <span>{exam.total_marks || 0} marks • {exam.number_of_questions || 0} Qs</span>
                                     </div>
-                                    <div className="flex items-center gap-2">
-                                        <BarChart3 size={16} className="text-gray-400" />
-                                        <span>{exam.attempts_count || 0} Attempts</span>
-                                    </div>
-                                </div>
-
-                                <div className="flex flex-col gap-3 w-full sm:w-auto">
-                                    {/* Primary Actions */}
-                                    <div className="grid grid-cols-4 gap-2">
+                                    <div className="flex items-center gap-1.5">
+                                        <BarChart3 size={14} className="text-gray-400" />
                                         <button
-                                            className="p-2 text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors flex items-center justify-center"
                                             onClick={() => router.push(`/exams/${exam.id}/statistics`)}
-                                            title="Statistics"
+                                            className={`font-semibold hover:underline ${exam.attempts_count > 0 ? 'text-blue-600' : 'text-gray-500'}`}
                                         >
-                                            <BarChart3 size={18} />
-                                        </button>
-                                        <button
-                                            className="p-2 text-teal-600 bg-teal-50 hover:bg-teal-100 rounded-lg transition-colors flex items-center justify-center"
-                                            onClick={() => router.push(`/exams/${exam.id}/questions`)}
-                                            title="Manage Questions"
-                                        >
-                                            <FileQuestion size={18} />
-                                        </button>
-                                        <button
-                                            className="p-2 text-indigo-600 bg-indigo-50 hover:bg-indigo-100 rounded-lg transition-colors flex items-center justify-center"
-                                            onClick={() => router.push(`/exams/edit/${exam.id}`)}
-                                            title="Edit"
-                                        >
-                                            <Edit size={18} />
-                                        </button>
-                                        <button
-                                            onClick={() => handleDeleteClick(exam)}
-                                            className="p-2 text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors flex items-center justify-center"
-                                            title="Delete Exam"
-                                        >
-                                            <Trash2 size={18} />
-                                        </button>
-                                    </div>
-
-                                    {/* Secondary Actions */}
-                                    <div className="grid grid-cols-4 gap-2">
-                                        <button
-                                            className="p-2 text-orange-600 bg-orange-50 hover:bg-orange-100 rounded-lg transition-colors flex items-center justify-center"
-                                            onClick={() => handleClone(exam.id)}
-                                            title="Clone Exam"
-                                        >
-                                            <Copy size={18} />
-                                        </button>
-                                        <button
-                                            className="p-2 text-purple-600 bg-purple-50 hover:bg-purple-100 rounded-lg transition-colors flex items-center justify-center"
-                                            onClick={() => handleExportPDF(exam)}
-                                            title="Export to PDF"
-                                        >
-                                            <FileDown size={18} />
-                                        </button>
-                                        <button
-                                            className="p-2 text-emerald-600 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors flex items-center justify-center"
-                                            onClick={() => handleTakeExam(exam)}
-                                            title="Take Exam (Preview)"
-                                        >
-                                            <Play size={18} />
-                                        </button>
-                                        <button
-                                            className="p-2 text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors flex items-center justify-center"
-                                            onClick={() => setPrintModal({ isOpen: true, exam })}
-                                            title="Print Preview"
-                                        >
-                                            <Printer size={18} />
+                                            {exam.attempts_count || 0} Attempts
                                         </button>
                                     </div>
                                 </div>
+
+                                {renderActionButtons(exam)}
                             </div>
                         </div>
-                    ))
-                )}
-            </div>
+                    ))}
+                </div>
+            )}
 
             {/* Pagination Controls */}
             {pagination.totalPages > 1 && (
