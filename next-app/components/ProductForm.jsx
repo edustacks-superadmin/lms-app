@@ -307,7 +307,7 @@ const ProductForm = ({ id: propId }) => {
                 }
 
                 showToast(`Product ${isEdit ? 'updated' : 'created'} successfully`, 'success');
-                router.push(isEdit ? `/store/product/${id}` : '/store/products');
+                router.push(isEdit ? `/admin/store/product/${id}` : '/admin/store');
             } else {
                 showToast(res.error || `Failed to ${isEdit ? 'update' : 'create'} product`, 'error');
             }
@@ -335,7 +335,7 @@ const ProductForm = ({ id: propId }) => {
             {/* Header */}
             <div className="flex items-center gap-4 mb-6 pb-4 border-b border-slate-200">
                 <button
-                    onClick={() => router.push(isEdit ? `/store/product/${id}` : '/store')}
+                    onClick={() => router.push(isEdit ? `/admin/store/product/${id}` : '/admin/store')}
                     className="p-2 rounded-full hover:bg-slate-100 transition-colors"
                 >
                     <ArrowLeft size={24} className="text-slate-700" />

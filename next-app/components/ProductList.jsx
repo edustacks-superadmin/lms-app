@@ -121,7 +121,10 @@ const ProductCard = ({ product, dragHandleProps, isDragging, isSelected, onToggl
                         >
                             <Edit2 size={18} />
                         </button>
-                        <button className="p-2.5 bg-white text-slate-900 rounded-xl shadow-xl hover:bg-emerald-600 hover:text-white transition-colors">
+                        <button
+                            onClick={(e) => { e.stopPropagation(); router.push(`/admin/store/product/${product.id}`); }}
+                            className="p-2.5 bg-white text-slate-900 rounded-xl shadow-xl hover:bg-emerald-600 hover:text-white transition-colors"
+                        >
                             <Eye size={18} />
                         </button>
                     </div>
@@ -374,7 +377,7 @@ const ProductList = () => {
                         </button>
 
                         <button
-                            onClick={() => router.push('/store/create')}
+                            onClick={() => router.push('/admin/store/create')}
                             className="flex items-center gap-2 px-6 py-2.5 bg-slate-900 text-white text-sm font-bold rounded-xl hover:bg-slate-800 transition-all shadow-lg shadow-slate-200"
                         >
                             <Plus size={18} />
@@ -490,7 +493,7 @@ const ProductList = () => {
                             </p>
                             {(searchQuery || categoryFilter || statusFilter !== 'approved') && (
                                 <button
-                                    onClick={() => { setSearchQuery(''); router.push('/store'); }}
+                                    onClick={() => { setSearchQuery(''); router.push('/admin/store'); }}
                                     className="flex items-center gap-2 px-6 py-2.5 bg-blue-50 text-blue-600 rounded-xl text-sm font-bold hover:bg-blue-100 transition-colors"
                                 >
                                     Clear all filters <ChevronRight size={16} />
