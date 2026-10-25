@@ -122,7 +122,9 @@ export const ProductProvider = ({ children }) => {
                 institute_id: institute?.id?.toString(),
                 meta_title: productData.metaTitle,
                 meta_description: productData.metaDescription,
-                meta_keywords: productData.metaKeywords
+                meta_keywords: productData.metaKeywords,
+                is_active: productData.isActive !== undefined ? productData.isActive : true,
+                syncEnrollments: Boolean(productData.syncExistingEnrollments)
             };
 
             const { data, error } = await fetch('/api/admin/store/products', {
@@ -263,7 +265,9 @@ export const ProductProvider = ({ children }) => {
                 meta_title: productData.metaTitle,
                 meta_description: productData.metaDescription,
                 meta_keywords: productData.metaKeywords,
-                tagIds: productData.tagIds || []  // Send tag IDs to API
+                tagIds: productData.tagIds || [],
+                is_active: productData.isActive !== undefined ? productData.isActive : true,
+                syncEnrollments: Boolean(productData.syncExistingEnrollments)
             };
 
             console.log('Sending update for product:', id, dbData);

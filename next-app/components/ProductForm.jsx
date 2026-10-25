@@ -5,7 +5,7 @@ import dynamic from 'next/dynamic';
 import 'react-quill-new/dist/quill.snow.css';
 import { ImageCropper } from './ui';
 import TagSelector from './TagSelector';
-import { Package, Upload, Plus, Trash2, ArrowLeft, X, Check, AlertCircle } from 'lucide-react';
+import { Package, Upload, Plus, Trash2, ArrowLeft, X, Check, AlertCircle, Calendar, Clock, CheckCircle } from 'lucide-react';
 import { useRouter, useParams } from 'next/navigation';
 import { useProducts } from '../context/ProductContext';
 import { useProductCategories } from '../context/ProductCategoryContext';
@@ -51,7 +51,9 @@ const ProductForm = ({ id: propId }) => {
         emailTemplateId: '',
         offerName: '',
         validityType: 'Relative (in days)',
-        validity: '',
+        validity: '365',
+        syncExistingEnrollments: false,
+        isActive: true,
         pricingStartDate: '',
         pricingEndDate: '',
         metaTitle: '',
@@ -118,13 +120,11 @@ const ProductForm = ({ id: propId }) => {
             const fetchCourses = async () => {
                 try {
                     const query = searchTerm ? `?search=${encodeURIComponent(searchTerm)}` : '';
-                    // Use a slightly different endpoint for creation if needed, or just standard course list
                     const endpoint = isEdit ? `/api/admin/products/${id}/courses${query}` : `/api/admin/courses?institute_id=${institute?.id}${query ? '&' + query.slice(1) : ''}`;
 
                     const res = await fetch(endpoint);
                     if (res.ok && active) {
                         const data = await res.json();
-                        // API structure differs between creation and product-specific course fetch
                         const courses = data.availableCourses || data.data || [];
                         setAvailableCourses(courses);
                     }
@@ -133,7 +133,7 @@ const ProductForm = ({ id: propId }) => {
                 }
             };
 
-            if (searchTerm || !isEdit) { // Only fetch on creation initially, or when searching
+            if (searchTerm || !isEdit) {
                 fetchCourses();
             }
 
@@ -175,6 +175,8 @@ const ProductForm = ({ id: propId }) => {
                 price: product.price || '0.0',
                 validityType: product.validity_type || 'Relative (in days)',
                 validity: product.validity || '',
+                syncExistingEnrollments: false,
+                isActive: product.is_active !== undefined && product.is_active !== null ? product.is_active : true,
                 pricingStartDate: product.pricing_start_date ? product.pricing_start_date.split('T')[0] : '',
                 pricingEndDate: product.pricing_end_date ? product.pricing_end_date.split('T')[0] : '',
                 metaTitle: product.meta_title || '',
@@ -274,7 +276,7 @@ const ProductForm = ({ id: propId }) => {
 
         const newErrors = {};
         if (!formData.title.trim()) newErrors.title = 'Title is required';
-        if (!formData.price) newErrors.price = 'Price is required';
+        if (!formData.price && formData.price !== 0) newErrors.price = 'Price is required';
 
         if (Object.keys(newErrors).length > 0) {
             setErrors(newErrors);
@@ -351,6 +353,32 @@ const ProductForm = ({ id: propId }) => {
                     </div>
                 )}
 
+                {/* Product Status (Active / Inactive) */}
+                <div className="flex mb-6 items-start">
+                    <label className="block text-sm font-medium text-slate-700 text-right w-52 pr-5 pt-2.5">
+                        Product Status
+                    </label>
+                    <div className="flex-1 max-w-xl">
+                        <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                            <input
+                                type="checkbox"
+                                name="isActive"
+                                checked={formData.isActive}
+                                onChange={handleChange}
+                                className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"
+                            />
+                            <span className={`text-sm font-semibold ${formData.isActive ? 'text-emerald-700' : 'text-slate-500'}`}>
+                                {formData.isActive ? 'Active (Published in Student Store)' : 'Inactive (Draft / Hidden from Store)'}
+                            </span>
+                        </label>
+                        <p className="text-slate-500 text-xs mt-1">
+                            {formData.isActive
+                                ? '✓ This product package is live and can be viewed and purchased by students.'
+                                : '✗ Hidden from students. Students cannot browse or purchase this package.'}
+                        </p>
+                    </div>
+                </div>
+
                 {/* Product Title */}
                 <div className="flex mb-6 items-start">
                     <label className="block text-sm font-medium text-slate-700 text-right w-52 pr-5 pt-2.5">
@@ -423,6 +451,143 @@ const ProductForm = ({ id: propId }) => {
                             />
                         </div>
                         {errors.price && <p className="text-red-500 text-xs mt-1">{errors.price}</p>}
+                    </div>
+                </div>
+
+                {/* Purchase Validity Type */}
+                <div className="flex mb-6 items-start">
+                    <label className="block text-sm font-medium text-slate-700 text-right w-52 pr-5 pt-2.5">
+                        Validity Type <span className="text-red-500">*</span>
+                    </label>
+                    <div className="flex-1 max-w-xl">
+                        <select
+                            name="validityType"
+                            value={formData.validityType}
+                            onChange={handleChange}
+                            className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white"
+                        >
+                            <option value="Relative (in days)">Relative (in days) - e.g. 90, 180, 365 days from purchase</option>
+                            <option value="Fixed (calendar date)">Fixed (calendar date) - All students expire on exact date</option>
+                            <option value="Lifetime">Lifetime - Unlimited access (No expiration)</option>
+                        </select>
+                        <p className="text-slate-500 text-xs mt-1">
+                            Controls how long students have access to this product and its courses.
+                        </p>
+                    </div>
+                </div>
+
+                {/* Relative Validity (Days) */}
+                {formData.validityType === 'Relative (in days)' && (
+                    <div className="flex mb-6 items-start">
+                        <label className="block text-sm font-medium text-slate-700 text-right w-52 pr-5 pt-2.5">
+                            Validity (in days) <span className="text-red-500">*</span>
+                        </label>
+                        <div className="flex-1 max-w-xl">
+                            <div className="relative">
+                                <input
+                                    type="number"
+                                    name="validity"
+                                    min="1"
+                                    placeholder="e.g. 365"
+                                    value={formData.validity}
+                                    onChange={handleChange}
+                                    className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                                />
+                                <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400">Days</span>
+                            </div>
+                            <p className="text-slate-500 text-xs mt-1">
+                                Student's course enrollment will automatically expire after the specified number of days from their enrollment/purchase date.
+                            </p>
+                        </div>
+                    </div>
+                )}
+
+                {/* Fixed Expiry Date */}
+                {formData.validityType === 'Fixed (calendar date)' && (
+                    <div className="flex mb-6 items-start">
+                        <label className="block text-sm font-medium text-slate-700 text-right w-52 pr-5 pt-2.5">
+                            Fixed Expiry Date <span className="text-red-500">*</span>
+                        </label>
+                        <div className="flex-1 max-w-xl">
+                            <input
+                                type="date"
+                                name="validity"
+                                value={formData.validity ? formData.validity.split('T')[0] : ''}
+                                onChange={handleChange}
+                                className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-white"
+                            />
+                            <p className="text-slate-500 text-xs mt-1">
+                                All students enrolled in this product will have their access expire on this exact calendar date (ideal for target exam dates).
+                            </p>
+                            {isEdit && (
+                                <label className="flex items-center gap-2 mt-2.5 text-xs text-blue-600 font-medium cursor-pointer">
+                                    <input
+                                        type="checkbox"
+                                        name="syncExistingEnrollments"
+                                        checked={formData.syncExistingEnrollments || false}
+                                        onChange={handleChange}
+                                        className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"
+                                    />
+                                    Apply this expiry date to all existing enrolled students of this product
+                                </label>
+                            )}
+                        </div>
+                    </div>
+                )}
+
+                {/* Lifetime Info */}
+                {formData.validityType === 'Lifetime' && (
+                    <div className="flex mb-6 items-start">
+                        <label className="block text-sm font-medium text-slate-700 text-right w-52 pr-5 pt-2.5">
+                            Course Expiry
+                        </label>
+                        <div className="flex-1 max-w-xl">
+                            <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-lg text-xs font-medium text-emerald-800">
+                                ✓ Students will receive unlimited lifetime access to all bundled courses without expiration.
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* Short Description */}
+                <div className="flex mb-6 items-start">
+                    <label className="block text-sm font-medium text-slate-700 text-right w-52 pr-5 pt-2.5">
+                        Short Description
+                    </label>
+                    <div className="flex-1 max-w-xl">
+                        <textarea
+                            name="shortDescription"
+                            rows={3}
+                            value={formData.shortDescription}
+                            onChange={handleChange}
+                            placeholder="Brief summary of what's included in this package..."
+                            className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 resize-y"
+                        />
+                        <p className="text-slate-500 text-xs mt-1">
+                            Brief highlight shown on product cards, mobile previews, and store search.
+                        </p>
+                    </div>
+                </div>
+
+                {/* Full Description (Rich Text Editor) */}
+                <div className="flex mb-6 items-start">
+                    <label className="block text-sm font-medium text-slate-700 text-right w-52 pr-5 pt-2.5">
+                        Description
+                    </label>
+                    <div className="flex-1 max-w-xl">
+                        <div className="border border-slate-300 rounded-lg overflow-hidden bg-white shadow-sm focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500">
+                            <ReactQuill
+                                theme="snow"
+                                value={formData.description || ''}
+                                onChange={handleDescriptionChange}
+                                modules={modules}
+                                placeholder="Detailed package curriculum, features, benefits, and schedule..."
+                                className="min-h-[220px]"
+                            />
+                        </div>
+                        <p className="text-slate-500 text-xs mt-1">
+                            Full package curriculum, schedule, and syllabus details displayed on the product page.
+                        </p>
                     </div>
                 </div>
 
