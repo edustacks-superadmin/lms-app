@@ -37,7 +37,7 @@ export async function GET(request) {
 
         // Apply search filter if provided
         if (search) {
-            query = query.or(`title.ilike.%${search}%,description.ilike.%${search}%`);
+            query = query.ilike('title', `%${search.trim()}%`);
         }
 
         // Filter by status based on dates

@@ -466,8 +466,7 @@ const ExamPortal = () => {
             if (searchQuery.trim()) {
                 const q = searchQuery.toLowerCase();
                 const titleMatch = exam.title?.toLowerCase().includes(q);
-                const descMatch = exam.description?.toLowerCase().includes(q);
-                if (!titleMatch && !descMatch) return false;
+                if (!titleMatch) return false;
             }
 
             // 3. Date Filter
