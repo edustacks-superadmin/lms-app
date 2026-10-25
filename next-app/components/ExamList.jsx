@@ -45,13 +45,6 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
         } catch (e) {}
     };
 
-    // Close action dropdown on outside click
-    useEffect(() => {
-        const handleClickOutside = () => setActiveMenuId(null);
-        document.addEventListener('click', handleClickOutside);
-        return () => document.removeEventListener('click', handleClickOutside);
-    }, []);
-
     // Initialize page from URL or default to 1
     const [currentPage, setCurrentPage] = useState(() => {
         const pageParam = searchParams.get('page');
@@ -208,10 +201,10 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
     };
 
     // Cleaned Action Buttons Component
-    const renderActionButtons = (exam) => {
+    const renderActionButtons = (exam, isNearBottom = false) => {
         const isMenuOpen = activeMenuId === exam.id;
         return (
-            <div className="flex items-center gap-1.5 relative">
+            <div className="flex items-center justify-end gap-1.5 relative">
                 <button
                     type="button"
                     className="px-2.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors flex items-center gap-1.5 shrink-0"
@@ -261,10 +254,11 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                         type="button"
                         className={`p-1.5 rounded-lg border transition-colors flex items-center justify-center shrink-0 ${
                             isMenuOpen 
-                                ? 'bg-gray-200 text-gray-900 border-gray-300' 
+                                ? 'bg-blue-50 text-blue-700 border-blue-300 ring-2 ring-blue-100' 
                                 : 'text-gray-500 hover:text-gray-900 bg-gray-50 hover:bg-gray-100 border-gray-200'
                         }`}
                         onClick={(e) => {
+                            e.preventDefault();
                             e.stopPropagation();
                             setActiveMenuId(isMenuOpen ? null : exam.id);
                         }}
@@ -274,67 +268,82 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                     </button>
 
                     {isMenuOpen && (
-                        <div
-                            onClick={(e) => e.stopPropagation()}
-                            className="absolute right-0 top-full mt-1 w-48 bg-white rounded-xl shadow-xl border border-gray-200 py-1.5 z-50 text-left animate-in fade-in zoom-in-95 duration-100"
-                        >
-                            <button
-                                type="button"
-                                onClick={() => {
+                        <>
+                            {/* Backdrop to capture outside clicks reliably without document-level event listener traps */}
+                            <div 
+                                className="fixed inset-0 z-40 bg-transparent"
+                                onClick={(e) => {
+                                    e.stopPropagation();
                                     setActiveMenuId(null);
-                                    handleTakeExam(exam);
-                                }}
-                                className="w-full px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
+                                }} 
+                            />
+
+                            <div
+                                onClick={(e) => e.stopPropagation()}
+                                className={`absolute right-0 ${
+                                    isNearBottom 
+                                        ? 'bottom-full mb-1.5 origin-bottom-right' 
+                                        : 'top-full mt-1.5 origin-top-right'
+                                } w-48 bg-white rounded-xl shadow-2xl border border-gray-200 py-1.5 z-50 text-left ring-1 ring-black/5 animate-in fade-in zoom-in-95 duration-100`}
                             >
-                                <Play size={14} className="text-emerald-600" />
-                                <span>Preview Test</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setActiveMenuId(null);
-                                    handleClone(exam.id);
-                                }}
-                                className="w-full px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
-                            >
-                                <Copy size={14} className="text-orange-600" />
-                                <span>Clone Exam</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setActiveMenuId(null);
-                                    handleExportPDF(exam);
-                                }}
-                                className="w-full px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
-                            >
-                                <FileDown size={14} className="text-purple-600" />
-                                <span>Export PDF</span>
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setActiveMenuId(null);
-                                    setPrintModal({ isOpen: true, exam });
-                                }}
-                                className="w-full px-3 py-2 text-xs font-medium text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors"
-                            >
-                                <Printer size={14} className="text-slate-600" />
-                                <span>Print Preview</span>
-                            </button>
-                            <div className="border-t border-gray-100 my-1"></div>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    setActiveMenuId(null);
-                                    handleDeleteClick(exam);
-                                }}
-                                className="w-full px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 flex items-center gap-2.5 transition-colors"
-                            >
-                                <Trash2 size={14} />
-                                <span>Delete Exam</span>
-                            </button>
-                        </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setActiveMenuId(null);
+                                        handleTakeExam(exam);
+                                    }}
+                                    className="w-full px-3 py-2 text-xs font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 transition-colors"
+                                >
+                                    <Play size={14} className="text-emerald-600" />
+                                    <span>Preview Test</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setActiveMenuId(null);
+                                        handleClone(exam.id);
+                                    }}
+                                    className="w-full px-3 py-2 text-xs font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 transition-colors"
+                                >
+                                    <Copy size={14} className="text-orange-600" />
+                                    <span>Clone Exam</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setActiveMenuId(null);
+                                        handleExportPDF(exam);
+                                    }}
+                                    className="w-full px-3 py-2 text-xs font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 transition-colors"
+                                >
+                                    <FileDown size={14} className="text-purple-600" />
+                                    <span>Export PDF</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setActiveMenuId(null);
+                                        setPrintModal({ isOpen: true, exam });
+                                    }}
+                                    className="w-full px-3 py-2 text-xs font-medium text-gray-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 transition-colors"
+                                >
+                                    <Printer size={14} className="text-slate-600" />
+                                    <span>Print Preview</span>
+                                </button>
+                                <div className="border-t border-gray-100 my-1"></div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setActiveMenuId(null);
+                                        handleDeleteClick(exam);
+                                    }}
+                                    className="w-full px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 flex items-center gap-2.5 transition-colors"
+                                >
+                                    <Trash2 size={14} />
+                                    <span>Delete Exam</span>
+                                </button>
+                            </div>
+                        </>
                     )}
                 </div>
             </div>
@@ -342,9 +351,9 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
     };
 
     return (
-        <div className="flex-1 w-full max-w-7xl mx-auto">
+        <div className="w-full">
             {/* Top Controls */}
-            <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-6 gap-4 px-1">
+            <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-6 gap-4">
                 <div>
                     <h2 className="text-2xl font-bold text-gray-900">
                         {activeTab === 'running' ? 'Running Tests' : activeTab === 'upcoming' ? 'Upcoming Tests' : 'Completed Tests'}
@@ -427,7 +436,7 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
             ) : viewMode === 'table' ? (
                 /* Compact Table View */
                 <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-visible">
-                    <div className="overflow-x-auto">
+                    <div className="overflow-x-auto overflow-y-visible">
                         <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr className="bg-slate-50/80 border-b border-gray-200 text-gray-500 text-[11px] uppercase font-bold tracking-wider">
@@ -442,8 +451,16 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                             <tbody className="divide-y divide-gray-100 text-sm">
                                 {exams.map((exam, index) => {
                                     const rowNumber = ((currentPage - 1) * 20) + index + 1;
+                                    const isNearBottom = index >= exams.length - 4 && exams.length > 4;
+                                    const isRowMenuOpen = activeMenuId === exam.id;
+
                                     return (
-                                        <tr key={exam.id} className="hover:bg-slate-50/70 transition-colors group">
+                                        <tr 
+                                            key={exam.id} 
+                                            className={`hover:bg-slate-50/80 transition-colors group ${
+                                                isRowMenuOpen ? 'relative z-30 bg-blue-50/30' : ''
+                                            }`}
+                                        >
                                             {/* S.No */}
                                             <td className="py-3.5 px-4 text-center text-xs text-gray-400 font-mono">
                                                 {rowNumber}
@@ -528,8 +545,10 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                                             </td>
 
                                             {/* Actions */}
-                                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
-                                                {renderActionButtons(exam)}
+                                            <td className={`py-3.5 px-4 text-right whitespace-nowrap ${
+                                                isRowMenuOpen ? 'relative z-40' : ''
+                                            }`}>
+                                                {renderActionButtons(exam, isNearBottom)}
                                             </td>
                                         </tr>
                                     );
@@ -541,108 +560,111 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
             ) : (
                 /* Card View with Aligned Badge & Clean Actions */
                 <div className="flex flex-col gap-4">
-                    {exams.map((exam) => (
-                        <div
-                            key={exam.id}
-                            className="group flex flex-col xl:flex-row gap-6 p-5 bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md hover:border-blue-200 transition-all"
-                        >
-                            <div className="flex-1 min-w-0">
-                                {/* Title and Badge Perfectly Aligned */}
-                                <div className="flex items-start justify-between gap-3 mb-2">
-                                    <h3
-                                        className="text-base sm:text-lg font-bold text-gray-900 group-hover:text-blue-600 cursor-pointer transition-colors leading-snug"
-                                        onClick={() => router.push(`/exams/edit/${exam.id}`)}
-                                    >
-                                        {exam.title}
-                                    </h3>
-                                    <span className={`shrink-0 px-2.5 py-0.5 text-xs font-semibold rounded-full border ${
-                                        exam.is_active
-                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                            : 'bg-amber-50 text-amber-700 border-amber-200'
-                                    }`}>
-                                        {exam.is_active ? 'Active' : 'Draft'}
-                                    </span>
-                                </div>
-
-                                <div className="text-sm text-gray-500 mb-2 flex items-center gap-2">
-                                    <span className="font-medium text-gray-400 text-xs uppercase tracking-wider">Course:</span>
-                                    {exam.course_exams && exam.course_exams.length > 0 ? (
-                                        <div className="flex flex-wrap gap-1">
-                                            {exam.course_exams.map((ce, idx) => (
-                                                <span key={ce.courses?.id || idx} className="flex items-center">
-                                                    {idx > 0 && <span className="mr-1 text-gray-300">•</span>}
-                                                    <span
-                                                        className="text-blue-600 hover:underline cursor-pointer font-medium"
-                                                        onClick={(e) => {
-                                                            e.stopPropagation();
-                                                            router.push(`/courses/${ce.courses?.id}/chapters`);
-                                                        }}
-                                                    >
-                                                        {ce.courses?.title}
-                                                    </span>
-                                                </span>
-                                            ))}
-                                        </div>
-                                    ) : (
-                                        <span className="text-gray-400 italic text-xs">Not assigned to any course</span>
-                                    )}
-                                </div>
-
-                                <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-gray-600 mt-2">
-                                    <div className="flex items-center gap-1.5">
-                                        <span className="text-gray-400">Start:</span>
-                                        <span className="font-medium text-gray-900">
-                                            {exam.start_date ? new Date(exam.start_date).toLocaleString('en-GB', {
-                                                day: '2-digit', month: 'short', year: 'numeric',
-                                                hour: '2-digit', minute: '2-digit', hour12: true
-                                            }) : 'N/A'}
+                    {exams.map((exam, index) => {
+                        const isNearBottom = index >= exams.length - 3 && exams.length > 3;
+                        return (
+                            <div
+                                key={exam.id}
+                                className="group flex flex-col xl:flex-row gap-6 p-5 bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md hover:border-blue-200 transition-all"
+                            >
+                                <div className="flex-1 min-w-0">
+                                    {/* Title and Badge Perfectly Aligned */}
+                                    <div className="flex items-start justify-between gap-3 mb-2">
+                                        <h3
+                                            className="text-base sm:text-lg font-bold text-gray-900 group-hover:text-blue-600 cursor-pointer transition-colors leading-snug"
+                                            onClick={() => router.push(`/exams/edit/${exam.id}`)}
+                                        >
+                                            {exam.title}
+                                        </h3>
+                                        <span className={`shrink-0 px-2.5 py-0.5 text-xs font-semibold rounded-full border ${
+                                            exam.is_active
+                                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                                : 'bg-amber-50 text-amber-700 border-amber-200'
+                                        }`}>
+                                            {exam.is_active ? 'Active' : 'Draft'}
                                         </span>
                                     </div>
-                                    {exam.end_date && (
+
+                                    <div className="text-sm text-gray-500 mb-2 flex items-center gap-2">
+                                        <span className="font-medium text-gray-400 text-xs uppercase tracking-wider">Course:</span>
+                                        {exam.course_exams && exam.course_exams.length > 0 ? (
+                                            <div className="flex flex-wrap gap-1">
+                                                {exam.course_exams.map((ce, idx) => (
+                                                    <span key={ce.courses?.id || idx} className="flex items-center">
+                                                        {idx > 0 && <span className="mr-1 text-gray-300">•</span>}
+                                                        <span
+                                                            className="text-blue-600 hover:underline cursor-pointer font-medium"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                router.push(`/courses/${ce.courses?.id}/chapters`);
+                                                            }}
+                                                        >
+                                                            {ce.courses?.title}
+                                                        </span>
+                                                    </span>
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <span className="text-gray-400 italic text-xs">Not assigned to any course</span>
+                                        )}
+                                    </div>
+
+                                    <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-gray-600 mt-2">
                                         <div className="flex items-center gap-1.5">
-                                            <span className="text-gray-400">End:</span>
+                                            <span className="text-gray-400">Start:</span>
                                             <span className="font-medium text-gray-900">
-                                                {new Date(exam.end_date).toLocaleString('en-GB', {
+                                                {exam.start_date ? new Date(exam.start_date).toLocaleString('en-GB', {
                                                     day: '2-digit', month: 'short', year: 'numeric',
                                                     hour: '2-digit', minute: '2-digit', hour12: true
-                                                })}
+                                                }) : 'N/A'}
                                             </span>
                                         </div>
+                                        {exam.end_date && (
+                                            <div className="flex items-center gap-1.5">
+                                                <span className="text-gray-400">End:</span>
+                                                <span className="font-medium text-gray-900">
+                                                    {new Date(exam.end_date).toLocaleString('en-GB', {
+                                                        day: '2-digit', month: 'short', year: 'numeric',
+                                                        hour: '2-digit', minute: '2-digit', hour12: true
+                                                    })}
+                                                </span>
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {exam.description && (
+                                        <p className="mt-2.5 text-xs sm:text-sm text-gray-500 line-clamp-2">
+                                            {exam.description}
+                                        </p>
                                     )}
                                 </div>
 
-                                {exam.description && (
-                                    <p className="mt-2.5 text-xs sm:text-sm text-gray-500 line-clamp-2">
-                                        {exam.description}
-                                    </p>
-                                )}
-                            </div>
+                                <div className="flex flex-col sm:flex-row xl:flex-col justify-between items-start sm:items-center xl:items-end gap-4 border-t xl:border-t-0 xl:border-l border-gray-100 pt-4 xl:pt-0 xl:pl-6 shrink-0">
+                                    <div className="flex flex-wrap sm:flex-col gap-y-2 gap-x-4 text-xs text-gray-600">
+                                        <div className="flex items-center gap-1.5">
+                                            <Clock size={14} className="text-gray-400" />
+                                            <span>{exam.duration_minutes} mins</span>
+                                        </div>
+                                        <div className="flex items-center gap-1.5">
+                                            <Info size={14} className="text-gray-400" />
+                                            <span>{exam.total_marks || 0} marks • {exam.number_of_questions || 0} Qs</span>
+                                        </div>
+                                        <div className="flex items-center gap-1.5">
+                                            <BarChart3 size={14} className="text-gray-400" />
+                                            <button
+                                                onClick={() => router.push(`/exams/${exam.id}/statistics`)}
+                                                className={`font-semibold hover:underline ${exam.attempts_count > 0 ? 'text-blue-600' : 'text-gray-500'}`}
+                                            >
+                                                {exam.attempts_count || 0} Attempts
+                                            </button>
+                                        </div>
+                                    </div>
 
-                            <div className="flex flex-col sm:flex-row xl:flex-col justify-between items-start sm:items-center xl:items-end gap-4 border-t xl:border-t-0 xl:border-l border-gray-100 pt-4 xl:pt-0 xl:pl-6 shrink-0">
-                                <div className="flex flex-wrap sm:flex-col gap-y-2 gap-x-4 text-xs text-gray-600">
-                                    <div className="flex items-center gap-1.5">
-                                        <Clock size={14} className="text-gray-400" />
-                                        <span>{exam.duration_minutes} mins</span>
-                                    </div>
-                                    <div className="flex items-center gap-1.5">
-                                        <Info size={14} className="text-gray-400" />
-                                        <span>{exam.total_marks || 0} marks • {exam.number_of_questions || 0} Qs</span>
-                                    </div>
-                                    <div className="flex items-center gap-1.5">
-                                        <BarChart3 size={14} className="text-gray-400" />
-                                        <button
-                                            onClick={() => router.push(`/exams/${exam.id}/statistics`)}
-                                            className={`font-semibold hover:underline ${exam.attempts_count > 0 ? 'text-blue-600' : 'text-gray-500'}`}
-                                        >
-                                            {exam.attempts_count || 0} Attempts
-                                        </button>
-                                    </div>
+                                    {renderActionButtons(exam, isNearBottom)}
                                 </div>
-
-                                {renderActionButtons(exam)}
                             </div>
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
 

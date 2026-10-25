@@ -37,48 +37,49 @@ const ExamsSidebar = () => {
     };
 
     return (
-        <aside className="w-[280px] p-0 border-r border-slate-100 min-h-[calc(100vh-60px)] sticky top-20 self-start bg-white/50 backdrop-blur-sm">
+        <aside className="w-[280px] shrink-0 p-0 border-r border-slate-100 min-h-[calc(100vh-60px)] sticky top-20 self-start bg-white/50 backdrop-blur-sm">
             <div className="p-5 flex flex-col gap-6">
 
                 {/* Primary Action */}
                 <button
                     onClick={() => router.push('/exams/create')}
-                    className="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white px-4 py-3.5 rounded-xl font-semibold shadow-lg shadow-blue-500/20 active:scale-95 transition-all duration-200"
+                    className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium shadow-lg shadow-blue-500/25 transition-all duration-200 hover:shadow-blue-500/35 active:scale-[0.98]"
                 >
                     <List size={20} />
                     <span>Create Exam</span>
                 </button>
 
-                {/* Navigation */}
+                {/* Status Navigation */}
                 <div className="flex flex-col gap-1.5">
-                    <h3 className="text-xs font-semibold text-slate-400 uppercase tracking-wider px-4 mb-1">Status</h3>
-
+                    <span className="text-xs font-semibold text-slate-400 uppercase tracking-wider px-2 mb-1">Status</span>
                     <NavItem
                         path="/exams/running"
                         icon={Lock}
                         label="Running Tests"
-                        colorClass="text-emerald-500"
+                        colorClass="text-emerald-600"
                     />
                     <NavItem
                         path="/exams/upcoming"
                         icon={Clock}
                         label="Upcoming Tests"
-                        colorClass="text-amber-500"
+                        colorClass="text-amber-600"
                     />
                     <NavItem
                         path="/exams/completed"
                         icon={CheckCircle}
                         label="Completed Tests"
-                        colorClass="text-purple-500"
+                        colorClass="text-blue-600"
                     />
                 </div>
 
-                {/* Separator */}
-                <div className="h-px bg-slate-100 mx-2" />
+                <div className="h-px bg-slate-100 -mx-5" />
 
-                {/* Filters */}
+                {/* Course Filter */}
                 <CourseFilter />
-                <TagFilter />
+
+                {/* Tag Filter */}
+                <TagFilter type={['exam', 'all']} />
+
             </div>
         </aside>
     );
