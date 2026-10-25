@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from 'react';
 import { Search, Plus, MoreVertical, Book, Copy, RefreshCw, Layers, Edit, Trash2, Users, Clock, Lock, Menu, Eye, GripVertical, LayoutGrid, BookOpen } from 'lucide-react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
+import Link from 'next/link';
 import { useCourses } from '../context/CourseContext';
 import { supabase } from '../supabaseClient';
 import AdvancedPagination from './AdvancedPagination';
@@ -338,7 +339,11 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                         </div>
 
                                                         {/* Thumbnail */}
-                                                        <div className="w-12 h-12 rounded-full bg-slate-100 border border-slate-200 overflow-hidden shrink-0 relative">
+                                                        <Link
+                                                            href={`/courses/${course.id}/chapters`}
+                                                            className="w-12 h-12 rounded-full bg-slate-100 border border-slate-200 overflow-hidden shrink-0 relative block hover:ring-2 hover:ring-blue-400/50 transition-all cursor-pointer"
+                                                            title="Open Chapters"
+                                                        >
                                                             {course.thumbnail || course.image ? (
                                                                 <img src={course.thumbnail || course.image} alt="" className="w-full h-full object-cover" />
                                                             ) : (
@@ -346,18 +351,24 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                                     <BookOpen size={20} />
                                                                 </div>
                                                             )}
-                                                        </div>
+                                                        </Link>
 
                                                         {/* Course Info */}
                                                         <div className="flex-1 min-w-0">
                                                             <div className="flex items-center gap-2 mb-0.5">
-                                                                <h3 className="font-semibold text-slate-900 truncate">{course.title}</h3>
+                                                                <Link
+                                                                    href={`/courses/${course.id}/chapters`}
+                                                                    className="font-semibold text-slate-900 truncate hover:text-blue-600 transition-colors"
+                                                                    title="Open Chapters"
+                                                                >
+                                                                    {course.title}
+                                                                </Link>
                                                                 <button
                                                                     onClick={(e) => {
                                                                         e.stopPropagation();
                                                                         toggleCoursePublicStatus(course.id);
                                                                     }}
-                                                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-widest border transition-all hover:scale-105 active:scale-95 ${course.is_public
+                                                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-widest border transition-all hover:scale-105 active:scale-95 shrink-0 ${course.is_public
                                                                         ? 'bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100'
                                                                         : 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100'
                                                                         }`}
