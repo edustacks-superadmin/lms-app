@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { X, Search, Image as ImageIcon, Upload, Check } from 'lucide-react';
 import PRELOADED_ICONS from '../data/preloadedIcons.json';
 
@@ -9,15 +9,59 @@ const IconPicker = ({ isOpen, onClose, onSelect, currentIcon }) => {
     const [activeCategory, setActiveCategory] = useState(categories[0] || 'General');
     const [searchTerm, setSearchTerm] = useState('');
     const [customIcons, setCustomIcons] = useState([]);
+    const [loadingCustom, setLoadingCustom] = useState(false);
     const [uploading, setUploading] = useState(false);
     const fileInputRef = useRef(null);
 
-    if (!isOpen) return null;
+    useEffect(() => {
+        if (!isOpen) return;
 
-    const allCategoryIcons = {
+        let active = true;
+        const fetchCustomIcons = async () => {
+            setLoadingCustom(true);
+            try {
+                const res = await fetch('/api/storage/icons?category=Custom');
+                if (res.ok && active) {
+                    const data = await res.json();
+                    if (Array.isArray(data.icons)) {
+                        setCustomIcons(data.icons);
+                    }
+                }
+            } catch (err) {
+                console.error('Error fetching custom icons:', err);
+            } finally {
+                if (active) setLoadingCustom(false);
+            }
+        };
+
+        fetchCustomIcons();
+        return () => { active = false; };
+    }, [isOpen]);
+
+    const mergedCustomIcons = useMemo(() => {
+        const seen = new Set();
+        const list = [];
+        for (const icon of customIcons) {
+            if (icon?.url && !seen.has(icon.url)) {
+                seen.add(icon.url);
+                list.push(icon);
+            }
+        }
+        for (const icon of (PRELOADED_ICONS.Custom || [])) {
+            if (icon?.url && !seen.has(icon.url)) {
+                seen.add(icon.url);
+                list.push(icon);
+            }
+        }
+        return list;
+    }, [customIcons]);
+
+    const allCategoryIcons = useMemo(() => ({
         ...PRELOADED_ICONS,
-        Custom: [...(PRELOADED_ICONS.Custom || []), ...customIcons]
-    };
+        Custom: mergedCustomIcons
+    }), [mergedCustomIcons]);
+
+    if (!isOpen) return null;
 
     let displayIcons = [];
     if (searchTerm.trim()) {
@@ -153,7 +197,12 @@ const IconPicker = ({ isOpen, onClose, onSelect, currentIcon }) => {
                             </div>
                         )}
 
-                        {displayIcons.length === 0 ? (
+                        {loadingCustom && displayIcons.length === 0 ? (
+                            <div className="h-60 flex flex-col items-center justify-center text-gray-400">
+                                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mb-2"></div>
+                                <p className="text-sm">Loading custom icons...</p>
+                            </div>
+                        ) : displayIcons.length === 0 ? (
                             <div className="h-60 flex flex-col items-center justify-center text-gray-400">
                                 <ImageIcon size={40} className="opacity-40 mb-2" />
                                 <p className="text-sm">No icons found</p>

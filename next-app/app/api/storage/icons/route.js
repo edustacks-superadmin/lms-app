@@ -39,15 +39,17 @@ export async function GET(request) {
             const icons = [];
 
             if (Contents) {
-                for (const item of Contents) {
+                const sortedItems = [...Contents].sort((a, b) => new Date(b.LastModified || 0) - new Date(a.LastModified || 0));
+                for (const item of sortedItems) {
                     // Skip the folder itself if it appears
                     if (item.Key === prefix) continue;
 
                     // Extract filename
-                    const name = item.Key.split('/').pop();
+                    const rawName = item.Key.split('/').pop();
+                    const cleanName = rawName.replace(/\.[^/.]+$/, '').replace(/^[0-9]+[-_]/, '');
                     const url = `${R2_PUBLIC_DOMAIN}/${item.Key}`;
 
-                    icons.push({ name, url });
+                    icons.push({ name: cleanName || rawName, url });
                 }
             }
 
