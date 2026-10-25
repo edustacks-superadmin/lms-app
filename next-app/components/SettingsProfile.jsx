@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient';
 import { useAuth } from '../context/AuthContext';
 import { useCustomFields } from '../context/CustomFieldsContext';
 import { Camera, Save, Lock } from 'lucide-react';
+import TwoFactorAuthSettings from './TwoFactorAuthSettings';
 
 const SettingsProfile = () => {
     const { user } = useAuth();
@@ -472,6 +473,8 @@ const SettingsProfile = () => {
                     </form>
                 </div>
             </div>
+            {/* Two-Factor Authentication Card */}
+            <TwoFactorAuthSettings />
         </div>
     );
 };
