@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { sendEmail } from '@/lib/emailHelper';
-import { sendWhatsAppMessage } from '@/lib/whatsapp';
+import { sendWhatsAppMessage, getActiveWhatsAppTemplate, renderWhatsAppTemplate } from '@/lib/whatsapp';
 import { supabaseAdmin } from '@/lib/supabase';
 
 export const runtime = 'nodejs';
@@ -44,48 +44,41 @@ export async function POST(req) {
             console.error('[Welcome API] Error sending welcome email:', emailErr);
         }
 
-        // 2. Send Automated WhatsApp Welcome Message
+        // 2. Send Automated WhatsApp Welcome Message (Using Dynamic Template)
         try {
-            let recipientPhone = phone_number;
-            let recipientName = fullName;
+            const tplConfig = await getActiveWhatsAppTemplate('welcome');
 
-            // If phone wasn't passed in body, lookup from members table
-            if (!recipientPhone) {
-                const { data: member } = await supabaseAdmin
-                    .from('members')
-                    .select('phone_number, display_name, first_name, custom_data')
-                    .eq('email', email)
-                    .maybeSingle();
+            if (tplConfig?.enabled !== false) {
+                let recipientPhone = phone_number;
+                let recipientName = fullName;
 
-                recipientPhone = member?.phone_number || member?.custom_data?.phone_number;
-                if (member?.display_name) recipientName = member.display_name;
-            }
+                // If phone wasn't passed in body, lookup from members table
+                if (!recipientPhone) {
+                    const { data: member } = await supabaseAdmin
+                        .from('members')
+                        .select('phone_number, display_name, first_name, custom_data')
+                        .eq('email', email)
+                        .maybeSingle();
 
-            if (recipientPhone) {
-                const waMessage = `👋 *Welcome to ${academyName}!*
+                    recipientPhone = member?.phone_number || member?.custom_data?.phone_number;
+                    if (member?.display_name) recipientName = member.display_name;
+                }
 
-Dear *${recipientName}*,
+                if (recipientPhone) {
+                    const waMessage = renderWhatsAppTemplate(tplConfig.template, {
+                        student_name: recipientName,
+                        academy_name: academyName,
+                        dashboard_url: dashboardUrl,
+                        email: email
+                    });
 
-We are thrilled to welcome you to our official learning platform! 🎓
-
-Here is what you can do right now:
-✅ Access high-yield video lectures & study materials
-✅ Practice unit-wise & full-length mock test series
-✅ Track your test scores and performance analytics
-
-🔑 *Your Student Portal:*
-${dashboardUrl}
-
-Need assistance? Reply directly to this WhatsApp message.
-
-We wish you the very best in your preparation journey! 🚀`;
-
-                await sendWhatsAppMessage({
-                    to: recipientPhone,
-                    message: waMessage
-                });
-            } else {
-                console.log(`[Welcome API] No phone number available for ${email}, skipping WhatsApp.`);
+                    await sendWhatsAppMessage({
+                        to: recipientPhone,
+                        message: waMessage
+                    });
+                } else {
+                    console.log(`[Welcome API] No phone number available for ${email}, skipping WhatsApp.`);
+                }
             }
         } catch (waErr) {
             console.error('[Welcome API] Error sending welcome WhatsApp:', waErr);

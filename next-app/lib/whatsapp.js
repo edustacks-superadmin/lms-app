@@ -1,7 +1,146 @@
+import { supabaseAdmin } from './supabase.js';
+
 /**
  * OpenWA WhatsApp Gateway Service
  * Integrates self-hosted OpenWA server with the LMS application.
  */
+
+export const DEFAULT_WHATSAPP_TEMPLATES = {
+    welcome: {
+        title: 'New Student Welcome',
+        trigger: 'Sent immediately when a student signs up',
+        enabled: true,
+        template: `👋 *Welcome to {{academy_name}}!*
+
+Dear *{{student_name}}*,
+
+We are thrilled to welcome you to our official learning platform! 🎓
+
+Here is what you can do right now:
+✅ Access high-yield video lectures & study materials
+✅ Practice unit-wise & full-length mock test series
+✅ Track your test scores and performance analytics
+
+🔑 *Your Student Portal:*
+{{dashboard_url}}
+
+Need assistance? Reply directly to this WhatsApp message.
+
+We wish you the very best in your preparation journey! 🚀`,
+        variables: ['{{student_name}}', '{{academy_name}}', '{{dashboard_url}}', '{{email}}']
+    },
+    order_confirmation: {
+        title: 'Order & Enrollment Confirmed',
+        trigger: 'Sent immediately upon successful payment verification',
+        enabled: true,
+        template: `🎉 *Enrollment Confirmed!*
+
+Dear *{{student_name}}*,
+Thank you for purchasing *{{product_name}}*.
+
+• Order ID: #{{order_id}}
+• Amount Paid: ₹{{amount}}
+• Access: Active
+
+Start learning now:
+{{dashboard_url}}
+
+Happy Learning! 🚀`,
+        variables: ['{{student_name}}', '{{product_name}}', '{{order_id}}', '{{amount}}', '{{dashboard_url}}']
+    },
+    abandoned_checkout: {
+        title: 'Abandoned Checkout Recovery',
+        trigger: 'Sent every 15-30m to students with pending unpaid checkouts',
+        enabled: true,
+        template: `🛒 *Incomplete Order Notice - {{academy_name}}*
+
+Dear *{{student_name}}*,
+
+We noticed that your checkout for *{{product_name}}* was not completed.
+
+📋 *Order Details:*
+• *Order ID:* #{{order_id}}
+• *Product:* {{product_name}}
+• *Pending Amount:* ₹{{amount}}
+• *Status:* Pending Completion
+
+Your reserved access is waiting for you! Click the link below to review details and complete your enrollment:
+
+👉 *Resume Order Directly:*
+{{product_url}}
+
+💡 *Need Payment Assistance?*
+If you faced a transaction failure or prefer direct GPay / PhonePe UPI transfer, reply to this message and our admin team will verify and activate your access manually.
+
+We wish you all the best in your exam preparation! 🚀`,
+        variables: ['{{student_name}}', '{{academy_name}}', '{{product_name}}', '{{order_id}}', '{{amount}}', '{{product_url}}']
+    },
+    exam_result: {
+        title: 'Exam Result Report',
+        trigger: 'Sent when an exam attempt is submitted and evaluated',
+        enabled: true,
+        template: `📊 *Exam Attempt Report - {{academy_name}}*
+
+Dear *{{student_name}}*,
+
+Here is the summary of your latest exam attempt:
+
+📝 *Exam:* {{exam_title}}
+🎯 *Your Score:* {{score}} / {{total_marks}}
+📌 *Passing Marks:* {{passing_marks}}
+⏱️ *Submitted On:* {{submitted_at}}
+📈 *Status:* {{status}}
+
+💡 *Review Solutions & Analytics:*
+Check your detailed solutions and question analysis directly on your student portal:
+{{dashboard_url}}
+
+Keep up the regular practice and revisions! 🚀`,
+        variables: ['{{student_name}}', '{{academy_name}}', '{{exam_title}}', '{{score}}', '{{total_marks}}', '{{passing_marks}}', '{{submitted_at}}', '{{status}}', '{{dashboard_url}}']
+    }
+};
+
+/**
+ * Replaces {{placeholder}} tokens with provided variable values
+ */
+export function renderWhatsAppTemplate(templateString, variables = {}) {
+    if (!templateString) return '';
+    let rendered = templateString;
+    for (const [key, val] of Object.entries(variables)) {
+        const cleanKey = key.replace(/[{}]/g, '').trim();
+        const regex = new RegExp(`{{\\s*${cleanKey}\\s*}}`, 'gi');
+        rendered = rendered.replace(regex, val !== undefined && val !== null ? String(val) : '');
+    }
+    return rendered;
+}
+
+/**
+ * Retrieve active template (from DB feature_flags or default)
+ */
+export async function getActiveWhatsAppTemplate(templateKey) {
+    const defaultObj = DEFAULT_WHATSAPP_TEMPLATES[templateKey];
+    if (!defaultObj) return null;
+
+    try {
+        const { data: inst } = await supabaseAdmin
+            .from('institute_settings')
+            .select('feature_flags')
+            .limit(1)
+            .single();
+
+        const customTemplates = inst?.feature_flags?.whatsapp_templates;
+        if (customTemplates && customTemplates[templateKey]) {
+            return {
+                ...defaultObj,
+                ...customTemplates[templateKey]
+            };
+        }
+    } catch (err) {
+        console.warn(`[WhatsApp Template] Error fetching template for ${templateKey}:`, err.message);
+    }
+
+    return defaultObj;
+}
 
 export function normalizeWhatsAppNumber(rawPhone) {
     if (!rawPhone) return null;

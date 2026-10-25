@@ -4,7 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { useInstitute } from '../context/InstituteContext';
 import { 
     Save, MessageCircle, CreditCard, ExternalLink, Info, X, 
-    Mail, AlertCircle, CheckCircle, RefreshCw, Send, Radio, Smartphone 
+    Mail, AlertCircle, CheckCircle, RefreshCw, Send, Radio, Smartphone,
+    FileText, Check, Copy, RotateCcw, Eye, Sparkles
 } from 'lucide-react';
 
 const SettingsIntegrations = () => {
@@ -27,6 +28,23 @@ const SettingsIntegrations = () => {
     });
     const [testPhone, setTestPhone] = useState('');
     const [sendingTest, setSendingTest] = useState(false);
+
+    // WhatsApp Templates State
+    const [templates, setTemplates] = useState(null);
+    const [activeTemplateTab, setActiveTemplateTab] = useState('welcome');
+    const [savingTemplates, setSavingTemplates] = useState(false);
+
+    const fetchTemplates = async () => {
+        try {
+            const res = await fetch('/api/admin/whatsapp/templates');
+            const data = await res.json();
+            if (data.success && data.templates) {
+                setTemplates(data.templates);
+            }
+        } catch (err) {
+            console.error('Failed to fetch WhatsApp templates:', err);
+        }
+    };
 
     // Form Data
     const [whatsappData, setWhatsappData] = useState({
@@ -103,6 +121,7 @@ const SettingsIntegrations = () => {
             });
         }
         fetchOpenWAStatus();
+        fetchTemplates();
     }, [institute]);
 
     // Auto-dismiss notification
@@ -126,6 +145,68 @@ const SettingsIntegrations = () => {
     const handleGmailChange = (e) => {
         const { name, value } = e.target;
         setGmailData(prev => ({ ...prev, [name]: value }));
+    };
+
+    const handleTemplateChange = (key, field, value) => {
+        setTemplates(prev => {
+            if (!prev) return prev;
+            return {
+                ...prev,
+                [key]: {
+                    ...prev[key],
+                    [field]: value
+                }
+            };
+        });
+    };
+
+    const handleInsertToken = (token) => {
+        if (!templates || !templates[activeTemplateTab]) return;
+        const currentText = templates[activeTemplateTab].template || '';
+        const newText = currentText + ' ' + token;
+        handleTemplateChange(activeTemplateTab, 'template', newText);
+    };
+
+    const handleSaveTemplates = async () => {
+        if (!templates) return;
+        setSavingTemplates(true);
+        try {
+            const res = await fetch('/api/admin/whatsapp/templates', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ templates })
+            });
+            const data = await res.json();
+            if (res.ok && data.success) {
+                setNotification({ type: 'success', message: 'WhatsApp message templates saved successfully!' });
+            } else {
+                setNotification({ type: 'error', message: data.error || 'Failed to save templates' });
+            }
+        } catch (err) {
+            setNotification({ type: 'error', message: err.message });
+        } finally {
+            setSavingTemplates(false);
+        }
+    };
+
+    const renderPreviewText = (text) => {
+        if (!text) return '';
+        return text
+            .replace(/{{student_name}}/g, 'Hari Varun')
+            .replace(/{{academy_name}}/g, institute?.name || 'Mahesh IES Academy')
+            .replace(/{{product_name}}/g, 'TNPSC AE Civil Engineering Package')
+            .replace(/{{order_id}}/g, 'MAHESH39')
+            .replace(/{{amount}}/g, '799.20')
+            .replace(/{{exam_title}}/g, 'Engineering Mechanics: Lifting Machines')
+            .replace(/{{score}}/g, '2.35')
+            .replace(/{{total_marks}}/g, '50')
+            .replace(/{{passing_marks}}/g, '20')
+            .replace(/{{submitted_at}}/g, '24 Oct 2026, 07:22 AM')
+            .replace(/{{status}}/g, 'Needs Improvement')
+            .replace(/{{email}}/g, 'varun.darsi@gmail.com')
+            .replace(/{{dashboard_url}}/g, 'https://maheshiesacademy.edustacks.co.in/student/dashboard')
+            .replace(/{{login_url}}/g, 'https://maheshiesacademy.edustacks.co.in/student/dashboard')
+            .replace(/{{product_url}}/g, 'https://maheshiesacademy.edustacks.co.in/student/store/product/24');
     };
 
     const handleSave = async (section) => {
@@ -450,6 +531,174 @@ const SettingsIntegrations = () => {
                         </button>
                     </div>
                 </div>
+            </div>
+
+            {/* WhatsApp Automated Message Templates Editor */}
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                    <div className="flex items-center gap-4">
+                        <div className="w-12 h-12 rounded-xl bg-blue-100 flex items-center justify-center text-blue-600 shadow-sm">
+                            <FileText size={24} />
+                        </div>
+                        <div>
+                            <h2 className="text-lg font-semibold text-slate-800">Automated WhatsApp Message Templates</h2>
+                            <p className="text-sm text-slate-500">Customize the automated message wording, discount codes, and variables sent to students.</p>
+                        </div>
+                    </div>
+
+                    <button
+                        type="button"
+                        onClick={handleSaveTemplates}
+                        disabled={savingTemplates || !templates}
+                        className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 focus:ring-4 focus:ring-blue-500/20 transition-all shadow-sm disabled:opacity-50 text-sm"
+                    >
+                        {savingTemplates ? (
+                            <><div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></div> Saving Templates...</>
+                        ) : (
+                            <><Save size={16} /> Save Templates</>
+                        )}
+                    </button>
+                </div>
+
+                {templates ? (
+                    <div className="p-8 space-y-6">
+                        {/* Sub-tabs for the 4 templates */}
+                        <div className="flex flex-wrap gap-2 border-b border-slate-200 pb-4">
+                            {[
+                                { key: 'welcome', label: '👋 Welcome on Signup', desc: 'New student registration' },
+                                { key: 'order_confirmation', label: '🎉 Order Confirmed', desc: 'Payment verified' },
+                                { key: 'abandoned_checkout', label: '🛒 Abandoned Checkout', desc: '15-30m unpaid carts' },
+                                { key: 'exam_result', label: '📊 Exam Score Report', desc: 'Test evaluated' },
+                            ].map((tab) => {
+                                const isCurrent = activeTemplateTab === tab.key;
+                                const isEnabled = templates[tab.key]?.enabled !== false;
+                                return (
+                                    <button
+                                        key={tab.key}
+                                        type="button"
+                                        onClick={() => setActiveTemplateTab(tab.key)}
+                                        className={`px-4 py-2.5 rounded-xl font-medium text-sm transition-all flex items-center gap-2 border ${
+                                            isCurrent
+                                                ? 'bg-blue-50 text-blue-700 border-blue-300 shadow-sm'
+                                                : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                                        }`}
+                                    >
+                                        <span>{tab.label}</span>
+                                        <span className={`w-2 h-2 rounded-full ${isEnabled ? 'bg-emerald-500' : 'bg-slate-300'}`}></span>
+                                    </button>
+                                );
+                            })}
+                        </div>
+
+                        {/* Active Template Editor Body */}
+                        {templates[activeTemplateTab] && (
+                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+                                {/* Left Column: Settings, Variables & Editor */}
+                                <div className="lg:col-span-7 space-y-5">
+                                    <div className="flex items-center justify-between p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+                                        <div>
+                                            <p className="text-sm font-bold text-slate-800">
+                                                {templates[activeTemplateTab].title}
+                                            </p>
+                                            <p className="text-xs text-slate-500">
+                                                {templates[activeTemplateTab].trigger}
+                                            </p>
+                                        </div>
+
+                                        <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                                            <input
+                                                type="checkbox"
+                                                checked={templates[activeTemplateTab].enabled !== false}
+                                                onChange={(e) => handleTemplateChange(activeTemplateTab, 'enabled', e.target.checked)}
+                                                className="w-4 h-4 text-blue-600 rounded focus:ring-blue-500"
+                                            />
+                                            <span className="text-xs font-semibold text-slate-700">
+                                                {templates[activeTemplateTab].enabled !== false ? 'Active' : 'Disabled'}
+                                            </span>
+                                        </label>
+                                    </div>
+
+                                    {/* Clickable Variable Tokens */}
+                                    <div className="space-y-1.5">
+                                        <div className="flex items-center justify-between">
+                                            <label className="text-xs font-bold text-slate-600 uppercase tracking-wider">
+                                                Available Dynamic Variables (Click to Insert)
+                                            </label>
+                                            <span className="text-[11px] text-slate-400">Tokens are replaced automatically</span>
+                                        </div>
+                                        <div className="flex flex-wrap gap-1.5 p-3 bg-slate-50 rounded-lg border border-slate-200">
+                                            {(templates[activeTemplateTab].variables || []).map((token) => (
+                                                <button
+                                                    key={token}
+                                                    type="button"
+                                                    onClick={() => handleInsertToken(token)}
+                                                    className="px-2.5 py-1 bg-white hover:bg-blue-50 hover:border-blue-300 border border-slate-300 rounded-md text-xs font-mono text-blue-700 shadow-sm transition-all"
+                                                    title="Click to insert at the end of message"
+                                                >
+                                                    + {token}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {/* Multi-line Message Textarea */}
+                                    <div className="space-y-1.5">
+                                        <div className="flex items-center justify-between">
+                                            <label className="text-sm font-semibold text-slate-700">
+                                                Message Template Text
+                                            </label>
+                                            <span className="text-xs text-slate-400">
+                                                Supports WhatsApp Markdown: *bold*, _italic_, ~strikethrough~
+                                            </span>
+                                        </div>
+                                        <textarea
+                                            rows={12}
+                                            value={templates[activeTemplateTab].template || ''}
+                                            onChange={(e) => handleTemplateChange(activeTemplateTab, 'template', e.target.value)}
+                                            className="w-full p-4 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors text-sm text-slate-900 font-sans leading-relaxed"
+                                            placeholder="Write your message template..."
+                                        />
+                                    </div>
+                                </div>
+
+                                {/* Right Column: WhatsApp Live Chat Bubble Preview */}
+                                <div className="lg:col-span-5 space-y-3">
+                                    <div className="flex items-center justify-between">
+                                        <span className="text-xs font-bold text-slate-600 uppercase tracking-wider flex items-center gap-1.5">
+                                            <Eye size={14} className="text-emerald-600" />
+                                            WhatsApp Live Phone Preview
+                                        </span>
+                                        <span className="text-[11px] text-slate-400">Sample rendered message</span>
+                                    </div>
+
+                                    <div className="bg-[#EFEAE2] p-4 rounded-2xl border border-slate-300 shadow-inner flex flex-col justify-end min-h-[420px] relative overflow-hidden">
+                                        <div className="absolute top-2 left-0 right-0 text-center">
+                                            <span className="px-2.5 py-0.5 bg-white/80 rounded-full text-[10px] text-slate-500 shadow-sm font-medium">
+                                                TODAY
+                                            </span>
+                                        </div>
+
+                                        {/* WhatsApp Message Bubble */}
+                                        <div className="bg-[#DCF8C6] p-3.5 rounded-2xl rounded-tr-none shadow-md max-w-[95%] ml-auto text-xs text-slate-900 space-y-2 border border-[#d2f3b9] mt-6">
+                                            <div className="whitespace-pre-wrap font-sans leading-relaxed break-words">
+                                                {renderPreviewText(templates[activeTemplateTab].template)}
+                                            </div>
+                                            <div className="flex items-center justify-end gap-1 text-[10px] text-slate-500 pt-1">
+                                                <span>12:30 PM</span>
+                                                <span className="text-blue-500 font-bold">✓✓</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                ) : (
+                    <div className="p-8 text-center text-slate-500">
+                        <div className="w-6 h-6 border-2 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
+                        <p className="text-sm">Loading message templates...</p>
+                    </div>
+                )}
             </div>
 
             {/* Razorpay Integration */}

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
-import { sendWhatsAppMessage } from '@/lib/whatsapp';
+import { sendWhatsAppMessage, getActiveWhatsAppTemplate, renderWhatsAppTemplate } from '@/lib/whatsapp';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -17,11 +17,23 @@ async function processAbandonedCheckouts(req) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
+        const now = new Date();
+
+        // Check if abandoned checkout template is enabled
+        const tplConfig = await getActiveWhatsAppTemplate('abandoned_checkout');
+        if (tplConfig?.enabled === false) {
+            return NextResponse.json({
+                success: true,
+                message: 'Abandoned checkout WhatsApp notifications are disabled in settings',
+                checked_at: now.toISOString(),
+                processed: 0
+            });
+        }
+
         const force = searchParams.get('force') === 'true';
         const limit = parseInt(searchParams.get('limit') || '10', 10);
         const minutesAgoParam = parseInt(searchParams.get('minutesAgo') || '20', 10);
 
-        const now = new Date();
         const minCutoff = new Date(now.getTime() - minutesAgoParam * 60 * 1000).toISOString();
         const maxCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
 
@@ -99,27 +111,14 @@ async function processAbandonedCheckouts(req) {
                     continue;
                 }
 
-                const recoveryMessage = `🛒 *Incomplete Order Notice - Mahesh IES Academy*
-
-Dear *${studentName}*,
-
-We noticed that your checkout for *${productTitle}* was not completed.
-
-📋 *Order Details:*
-• *Order ID:* #MAHESH${order.id}
-• *Product:* ${productTitle}
-• *Pending Amount:* ₹${order.amount}
-• *Status:* Pending Completion
-
-Your reserved access is waiting for you! Click the link below to review details and complete your enrollment:
-
-👉 *Resume Order Directly:*
-${productUrl}
-
-💡 *Need Payment Assistance?*
-If you faced a transaction failure or prefer direct GPay / PhonePe UPI transfer, reply to this message and our admin team will verify and activate your access manually.
-
-We wish you all the best in your exam preparation! 🚀`;
+                const recoveryMessage = renderWhatsAppTemplate(tplConfig.template, {
+                    student_name: studentName,
+                    academy_name: 'Mahesh IES Academy',
+                    product_name: productTitle,
+                    order_id: `MAHESH${order.id}`,
+                    amount: String(order.amount),
+                    product_url: productUrl
+                });
 
                 const sendResult = await sendWhatsAppMessage({
                     to: studentPhone,

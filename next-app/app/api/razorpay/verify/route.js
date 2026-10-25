@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import crypto from 'crypto';
 import { supabaseAdmin } from '../../../../lib/supabase';
 import { sendEmail } from '@/lib/emailHelper';
-import { sendWhatsAppMessage } from '@/lib/whatsapp';
+import { sendWhatsAppMessage, getActiveWhatsAppTemplate, renderWhatsAppTemplate } from '@/lib/whatsapp';
 
 export const runtime = 'nodejs';
 
@@ -165,15 +165,24 @@ export async function POST(request) {
                         console.error('Email notification failed:', emailErr);
                     }
 
-                    // --- Send Order Confirmation WhatsApp ---
+                    // --- Send Order Confirmation WhatsApp (Dynamic Template) ---
                     try {
-                        const studentPhone = member.phone_number || updatedOrders[0]?.phone || updatedOrders[0]?.billing_phone;
-                        if (studentPhone) {
-                            const waMessage = `🎉 *Enrollment Confirmed!*\n\nDear *${memberName}*,\nThank you for purchasing *${productNames}*.\n\n• Order ID: #${orderId}\n• Amount Paid: ₹${totalAmount.toFixed(2)}\n• Access: Active\n\nStart learning now:\n${process.env.NEXT_PUBLIC_APP_URL || 'https://maheshiesacademy.edustacks.co.in'}/student/dashboard\n\nHappy Learning! 🚀`;
-                            await sendWhatsAppMessage({
-                                to: studentPhone,
-                                message: waMessage
-                            });
+                        const tplConfig = await getActiveWhatsAppTemplate('order_confirmation');
+                        if (tplConfig?.enabled !== false) {
+                            const studentPhone = member.phone_number || updatedOrders[0]?.phone || updatedOrders[0]?.billing_phone;
+                            if (studentPhone) {
+                                const waMessage = renderWhatsAppTemplate(tplConfig.template, {
+                                    student_name: memberName,
+                                    product_name: productNames,
+                                    order_id: orderId,
+                                    amount: totalAmount.toFixed(2),
+                                    dashboard_url: `${process.env.NEXT_PUBLIC_APP_URL || 'https://maheshiesacademy.edustacks.co.in'}/student/dashboard`
+                                });
+                                await sendWhatsAppMessage({
+                                    to: studentPhone,
+                                    message: waMessage
+                                });
+                            }
                         }
                     } catch (waErr) {
                         console.error('WhatsApp notification failed:', waErr);
