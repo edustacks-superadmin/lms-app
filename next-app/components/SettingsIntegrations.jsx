@@ -1,6 +1,11 @@
+'use client';
+
 import React, { useState, useEffect } from 'react';
 import { useInstitute } from '../context/InstituteContext';
-import { Save, MessageCircle, CreditCard, ExternalLink, Info, X, Mail, AlertCircle, CheckCircle } from 'lucide-react';
+import { 
+    Save, MessageCircle, CreditCard, ExternalLink, Info, X, 
+    Mail, AlertCircle, CheckCircle, RefreshCw, Send, Radio, Smartphone 
+} from 'lucide-react';
 
 const SettingsIntegrations = () => {
     const { institute, updateInstituteSettings, loading: contextLoading } = useInstitute();
@@ -10,9 +15,25 @@ const SettingsIntegrations = () => {
     const [notification, setNotification] = useState(null);
     const [showGmailHelp, setShowGmailHelp] = useState(false);
 
+    // OpenWA State
+    const [openwaStatus, setOpenwaStatus] = useState({
+        loading: true,
+        connected: false,
+        activeSession: null,
+        sessions: [],
+        gatewayUrl: 'http://43.204.110.87:3000',
+        configuredSessionId: '345a5440-f70b-4a67-a75d-bd22c036a2cd',
+        error: null
+    });
+    const [testPhone, setTestPhone] = useState('');
+    const [sendingTest, setSendingTest] = useState(false);
+
     // Form Data
     const [whatsappData, setWhatsappData] = useState({
-        whatsapp_url: ''
+        whatsapp_url: '',
+        openwa_gateway_url: 'http://43.204.110.87:3000',
+        openwa_api_key: 'owa_k1_d5c8a47d332844740fac710daf714c311b11edfd464de0b33905ad74ab7b0b4d',
+        openwa_session_id: '345a5440-f70b-4a67-a75d-bd22c036a2cd'
     });
 
     const [razorpayData, setRazorpayData] = useState({
@@ -25,16 +46,51 @@ const SettingsIntegrations = () => {
         smtp_password: ''
     });
 
+    // Fetch OpenWA Status
+    const fetchOpenWAStatus = async () => {
+        setOpenwaStatus(prev => ({ ...prev, loading: true }));
+        try {
+            const res = await fetch('/api/admin/whatsapp/status');
+            const data = await res.json();
+            setOpenwaStatus({
+                loading: false,
+                connected: !!data.connected,
+                activeSession: data.activeSession || null,
+                sessions: data.sessions || [],
+                gatewayUrl: data.gatewayUrl || 'http://43.204.110.87:3000',
+                configuredSessionId: data.configuredSessionId || '',
+                error: data.error || null
+            });
+
+            if (data.configuredSessionId) {
+                setWhatsappData(prev => ({
+                    ...prev,
+                    openwa_session_id: data.configuredSessionId
+                }));
+            }
+        } catch (err) {
+            setOpenwaStatus(prev => ({
+                ...prev,
+                loading: false,
+                connected: false,
+                error: err.message
+            }));
+        }
+    };
+
     // Load data from context
     useEffect(() => {
         if (institute) {
-            setWhatsappData({
-                whatsapp_url: institute.whatsapp_url || ''
-            });
+            const openwaConfig = institute.feature_flags?.openwa || {};
 
-            // Note: In a real scenario, we might likely NOT retrieve the secret key for security.
-            // But we can check if keys exist or load them if allowed.
-            // For now, these are just UI fields as requested, unless backend supports them.
+            setWhatsappData(prev => ({
+                ...prev,
+                whatsapp_url: institute.whatsapp_url || '',
+                openwa_gateway_url: openwaConfig.gateway_url || prev.openwa_gateway_url,
+                openwa_api_key: openwaConfig.api_key || prev.openwa_api_key,
+                openwa_session_id: openwaConfig.session_id || prev.openwa_session_id
+            }));
+
             setRazorpayData({
                 key_id: institute.razorpay_key_id || '',
                 key_secret: institute.razorpay_key_secret || ''
@@ -46,18 +102,20 @@ const SettingsIntegrations = () => {
                 smtp_password: gmailCreds.smtp_password || institute.smtp_password || ''
             });
         }
+        fetchOpenWAStatus();
     }, [institute]);
 
     // Auto-dismiss notification
     useEffect(() => {
         if (notification) {
-            const timer = setTimeout(() => setNotification(null), 3000);
+            const timer = setTimeout(() => setNotification(null), 4000);
             return () => clearTimeout(timer);
         }
     }, [notification]);
 
     const handleWhatsappChange = (e) => {
-        setWhatsappData(prev => ({ ...prev, whatsapp_url: e.target.value }));
+        const { name, value } = e.target;
+        setWhatsappData(prev => ({ ...prev, [name]: value }));
     };
 
     const handleRazorpayChange = (e) => {
@@ -75,11 +133,20 @@ const SettingsIntegrations = () => {
         let result;
 
         if (section === 'whatsapp') {
-            result = await updateInstituteSettings(whatsappData);
+            const currentFlags = institute?.feature_flags || {};
+            result = await updateInstituteSettings({
+                whatsapp_url: whatsappData.whatsapp_url,
+                feature_flags: {
+                    ...currentFlags,
+                    openwa: {
+                        gateway_url: whatsappData.openwa_gateway_url,
+                        api_key: whatsappData.openwa_api_key,
+                        session_id: whatsappData.openwa_session_id
+                    }
+                }
+            });
+            fetchOpenWAStatus();
         } else if (section === 'razorpay') {
-            // Check if backend supports saving these fields. 
-            // If the database schema isn't updated, this might silently fail or just not persist.
-            // But we follow the "SettingsInstitute" pattern which spreads 'settings'.
             result = await updateInstituteSettings({
                 razorpay_key_id: razorpayData.key_id,
                 razorpay_key_secret: razorpayData.key_secret
@@ -94,15 +161,53 @@ const SettingsIntegrations = () => {
         }
 
         setLoading(false);
-        if (result.success) {
+        if (result?.success) {
             let sectionName = 'Settings';
-            if (section === 'whatsapp') sectionName = 'WhatsApp';
+            if (section === 'whatsapp') sectionName = 'WhatsApp & OpenWA';
             else if (section === 'razorpay') sectionName = 'Razorpay';
             else if (section === 'gmail') sectionName = 'Gmail';
 
-            setNotification({ type: 'success', message: `${sectionName} settings saved!` });
+            setNotification({ type: 'success', message: `${sectionName} settings saved successfully!` });
         } else {
             setNotification({ type: 'error', message: `Failed to save ${section} settings.` });
+        }
+    };
+
+    const handleSendTestMessage = async (e) => {
+        e.preventDefault();
+        if (!testPhone.trim()) {
+            setNotification({ type: 'error', message: 'Please enter a test phone number' });
+            return;
+        }
+
+        setSendingTest(true);
+        try {
+            const res = await fetch('/api/admin/whatsapp/test', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    phone: testPhone,
+                    sessionId: whatsappData.openwa_session_id
+                })
+            });
+
+            const data = await res.json();
+            if (res.ok && data.success) {
+                setNotification({ 
+                    type: 'success', 
+                    message: `Test WhatsApp delivered to ${testPhone} successfully!` 
+                });
+                setTestPhone('');
+            } else {
+                setNotification({ 
+                    type: 'error', 
+                    message: data.error || 'Failed to send test message via OpenWA.' 
+                });
+            }
+        } catch (err) {
+            setNotification({ type: 'error', message: err.message });
+        } finally {
+            setSendingTest(false);
         }
     };
 
@@ -122,7 +227,7 @@ const SettingsIntegrations = () => {
             {/* Header */}
             <div>
                 <h2 className="text-2xl font-bold text-slate-800 tracking-tight">App Integrations</h2>
-                <p className="text-slate-500 text-sm mt-1">Manage your third-party application connections.</p>
+                <p className="text-slate-500 text-sm mt-1">Manage your third-party application connections and automation gateways.</p>
             </div>
 
             {/* Notification */}
@@ -138,31 +243,197 @@ const SettingsIntegrations = () => {
                 </div>
             )}
 
-            {/* WhatsApp Integration */}
+            {/* WhatsApp & OpenWA Gateway Integration */}
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                <div className="p-6 border-b border-slate-100 flex items-center gap-4 bg-slate-50/50">
-                    <div className="w-12 h-12 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 shadow-sm">
-                        <MessageCircle size={24} />
+                <div className="p-6 border-b border-slate-100 flex items-center justify-between bg-slate-50/50">
+                    <div className="flex items-center gap-4">
+                        <div className="w-12 h-12 rounded-xl bg-emerald-100 flex items-center justify-center text-emerald-600 shadow-sm">
+                            <MessageCircle size={24} />
+                        </div>
+                        <div>
+                            <div className="flex items-center gap-2">
+                                <h2 className="text-lg font-semibold text-slate-800">WhatsApp & OpenWA Gateway</h2>
+                                {openwaStatus.connected ? (
+                                    <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
+                                        <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                        Live (Active: +{openwaStatus.activeSession?.phone || 'Connected'})
+                                    </span>
+                                ) : (
+                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800 border border-amber-200">
+                                        Offline / Not Connected
+                                    </span>
+                                )}
+                            </div>
+                            <p className="text-sm text-slate-500">Zero-cost automated WhatsApp messaging powered by your self-hosted OpenWA gateway.</p>
+                        </div>
                     </div>
-                    <div>
-                        <h2 className="text-lg font-semibold text-slate-800">WhatsApp Integration</h2>
-                        <p className="text-sm text-slate-500">Connect with your students via WhatsApp.</p>
+
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={fetchOpenWAStatus}
+                            disabled={openwaStatus.loading}
+                            className="p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors border border-slate-200 text-xs font-medium flex items-center gap-1.5"
+                            title="Refresh Gateway Status"
+                        >
+                            <RefreshCw size={14} className={openwaStatus.loading ? 'animate-spin' : ''} />
+                            Check Health
+                        </button>
+                        <a
+                            href="http://43.204.110.87:3000/sessions"
+                            target="_blank"
+                            rel="noreferrer"
+                            className="flex items-center gap-1.5 px-3 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 rounded-lg text-xs font-semibold border border-emerald-200 transition-colors"
+                        >
+                            OpenWA Dashboard <ExternalLink size={13} />
+                        </a>
                     </div>
                 </div>
 
                 <div className="p-8 space-y-6">
-                    <div className="space-y-1.5">
-                        <label className="text-sm font-semibold text-slate-700">WhatsApp Link / URL</label>
-                        <input
-                            type="url"
-                            value={whatsappData.whatsapp_url}
-                            onChange={handleWhatsappChange}
-                            placeholder="https://wa.me/919876543210"
-                            className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors text-sm text-slate-900 placeholder:text-slate-400"
-                        />
-                        <p className="text-xs text-slate-500">
-                            Enter your full WhatsApp link (e.g., <code className="bg-slate-100 px-1 py-0.5 rounded text-slate-700">https://wa.me/your_number</code>) to allow users to contact you directly.
+                    {/* Live Session Status Card */}
+                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                        <div className="flex items-center justify-between text-xs font-semibold text-slate-600 uppercase tracking-wider">
+                            <span>OpenWA Gateway Status</span>
+                            <span className="font-mono text-slate-500">{openwaStatus.gatewayUrl}</span>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+                            <div className="bg-white p-3 rounded-lg border border-slate-200 flex items-center gap-3">
+                                <div className={`w-10 h-10 rounded-lg flex items-center justify-center ${openwaStatus.connected ? 'bg-emerald-50 text-emerald-600' : 'bg-slate-100 text-slate-400'}`}>
+                                    <Smartphone size={20} />
+                                </div>
+                                <div>
+                                    <p className="text-xs text-slate-400 font-medium">Sender Phone Number</p>
+                                    <p className="text-sm font-bold text-slate-800">
+                                        {openwaStatus.activeSession?.phone ? `+${openwaStatus.activeSession.phone}` : 'No phone connected'}
+                                    </p>
+                                    <p className="text-[11px] text-slate-500">
+                                        Session: {openwaStatus.activeSession?.name || 'default'} ({openwaStatus.activeSession?.status || 'disconnected'})
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div className="bg-white p-3 rounded-lg border border-slate-200 flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+                                    <Radio size={20} />
+                                </div>
+                                <div className="flex-1 min-w-0">
+                                    <p className="text-xs text-slate-400 font-medium">Available Sessions</p>
+                                    <p className="text-sm font-bold text-slate-800 truncate">
+                                        {openwaStatus.sessions.length > 0
+                                            ? `${openwaStatus.sessions.length} Session(s) Registered`
+                                            : 'No sessions found'}
+                                    </p>
+                                    <p className="text-[11px] text-slate-500 truncate">
+                                        Active ID: {whatsappData.openwa_session_id.substring(0, 14)}...
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    {/* OpenWA Configuration Fields */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
+                        <div className="space-y-1.5">
+                            <label className="text-sm font-semibold text-slate-700">OpenWA Gateway URL</label>
+                            <input
+                                type="url"
+                                name="openwa_gateway_url"
+                                value={whatsappData.openwa_gateway_url}
+                                onChange={handleWhatsappChange}
+                                placeholder="http://43.204.110.87:3000"
+                                className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors text-sm text-slate-900"
+                            />
+                            <p className="text-xs text-slate-500">Self-hosted OpenWA server endpoint.</p>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <label className="text-sm font-semibold text-slate-700">Select Active WhatsApp Session</label>
+                            {openwaStatus.sessions.length > 0 ? (
+                                <select
+                                    name="openwa_session_id"
+                                    value={whatsappData.openwa_session_id}
+                                    onChange={handleWhatsappChange}
+                                    className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors text-sm text-slate-900"
+                                >
+                                    {openwaStatus.sessions.map((s) => (
+                                        <option key={s.id} value={s.id}>
+                                            {s.name} ({s.phone ? `+${s.phone}` : 'No phone'} - {s.status})
+                                        </option>
+                                    ))}
+                                </select>
+                            ) : (
+                                <input
+                                    type="text"
+                                    name="openwa_session_id"
+                                    value={whatsappData.openwa_session_id}
+                                    onChange={handleWhatsappChange}
+                                    placeholder="345a5440-f70b-4a67-a75d-bd22c036a2cd"
+                                    className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors text-sm text-slate-900 font-mono text-xs"
+                                />
+                            )}
+                            <p className="text-xs text-slate-500">Pick which phone number sends LMS messages.</p>
+                        </div>
+
+                        <div className="space-y-1.5 md:col-span-2">
+                            <label className="text-sm font-semibold text-slate-700">OpenWA API Key (X-Api-Key)</label>
+                            <input
+                                type="password"
+                                name="openwa_api_key"
+                                value={whatsappData.openwa_api_key}
+                                onChange={handleWhatsappChange}
+                                placeholder="owa_k1_..."
+                                className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors text-sm text-slate-900 font-mono"
+                            />
+                            <p className="text-xs text-slate-500">Secret key used to authorize API calls to OpenWA.</p>
+                        </div>
+
+                        <div className="space-y-1.5 md:col-span-2">
+                            <label className="text-sm font-semibold text-slate-700">Direct Contact Link / Chat URL</label>
+                            <input
+                                type="url"
+                                name="whatsapp_url"
+                                value={whatsappData.whatsapp_url}
+                                onChange={handleWhatsappChange}
+                                placeholder="https://wa.me/917010056913"
+                                className="w-full px-4 py-2.5 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition-colors text-sm text-slate-900"
+                            />
+                            <p className="text-xs text-slate-500">
+                                Static chat link (e.g. <code className="bg-slate-100 px-1 py-0.5 rounded text-slate-700">https://wa.me/917010056913</code>) shown in website footer & support widgets.
+                            </p>
+                        </div>
+                    </div>
+
+                    {/* Live Test Sender Widget */}
+                    <div className="p-4 bg-emerald-50/50 border border-emerald-100 rounded-xl space-y-3">
+                        <div className="flex items-center gap-2 text-emerald-800 font-semibold text-sm">
+                            <Send size={16} />
+                            <span>Instant Test Sender</span>
+                        </div>
+                        <p className="text-xs text-slate-600">
+                            Enter your 10-digit mobile number to verify that messages are delivered instantly from your OpenWA gateway.
                         </p>
+                        <form onSubmit={handleSendTestMessage} className="flex gap-2 max-w-md">
+                            <input
+                                type="tel"
+                                value={testPhone}
+                                onChange={(e) => setTestPhone(e.target.value)}
+                                placeholder="Enter mobile number (e.g. 9876543210)"
+                                className="flex-1 px-3 py-2 bg-white border border-emerald-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                            />
+                            <button
+                                type="submit"
+                                disabled={sendingTest || !openwaStatus.connected}
+                                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-medium transition-colors disabled:opacity-50 flex items-center gap-1.5 shrink-0"
+                            >
+                                {sendingTest ? (
+                                    <><div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin"></div> Sending...</>
+                                ) : (
+                                    <><Send size={14} /> Send Test</>
+                                )}
+                            </button>
+                        </form>
                     </div>
 
                     <div className="pt-2 flex justify-end">
@@ -175,7 +446,7 @@ const SettingsIntegrations = () => {
                                 ${loading ? 'opacity-70 cursor-not-allowed' : ''}
                             `}
                         >
-                            <Save size={18} /> Save WhatsApp Settings
+                            <Save size={18} /> Save WhatsApp & OpenWA Settings
                         </button>
                     </div>
                 </div>
