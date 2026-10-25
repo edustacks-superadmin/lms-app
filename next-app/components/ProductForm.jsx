@@ -332,20 +332,53 @@ const ProductForm = ({ id: propId }) => {
 
     return (
         <div className="flex-1 font-sans">
-            {/* Header */}
-            <div className="flex items-center gap-4 mb-6 pb-4 border-b border-slate-200">
-                <button
-                    onClick={() => router.push(isEdit ? `/admin/store/product/${id}` : '/admin/store')}
-                    className="p-2 rounded-full hover:bg-slate-100 transition-colors"
-                >
-                    <ArrowLeft size={24} className="text-slate-700" />
-                </button>
-                <h1 className="text-2xl font-semibold text-slate-800">
-                    {isEdit ? 'Edit Product' : 'Create Product'}
-                </h1>
+            {/* Sticky Action Header */}
+            <div className="sticky top-0 z-20 bg-white/95 backdrop-blur-md flex items-center justify-between gap-4 mb-6 py-3 border-b border-slate-200 shadow-[0_1px_3px_rgba(0,0,0,0.02)]">
+                <div className="flex items-center gap-3 min-w-0">
+                    <button
+                        type="button"
+                        onClick={() => router.push(isEdit ? `/admin/store/product/${id}` : '/admin/store')}
+                        className="p-2 rounded-xl text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors shrink-0"
+                        title="Back"
+                    >
+                        <ArrowLeft size={20} />
+                    </button>
+                    <div className="min-w-0">
+                        <h1 className="text-xl font-bold text-slate-900 truncate">
+                            {isEdit ? 'Edit Package' : 'Create New Package'}
+                        </h1>
+                        {isEdit && formData.title && (
+                            <p className="text-xs text-slate-500 truncate max-w-md">
+                                {formData.title}
+                            </p>
+                        )}
+                    </div>
+                </div>
+
+                <div className="flex items-center gap-2.5 shrink-0">
+                    <button
+                        type="button"
+                        onClick={() => router.push(isEdit ? `/admin/store/product/${id}` : '/admin/store')}
+                        className="px-4 py-2 border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                    >
+                        Cancel
+                    </button>
+                    <button
+                        type="submit"
+                        form="product-form"
+                        disabled={uploading}
+                        className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-sm font-medium shadow-sm hover:shadow focus:ring-4 focus:ring-blue-500/20 disabled:opacity-50 transition-all flex items-center gap-2"
+                    >
+                        {uploading ? (
+                            <><div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div> Saving...</>
+                        ) : (
+                            <><Check size={16} strokeWidth={2.5} /> {isEdit ? 'Save Changes' : 'Create Package'}</>
+                        )}
+                    </button>
+                </div>
             </div>
 
-            <form onSubmit={handleSubmit} className="max-w-4xl pb-10">
+            <form id="product-form" onSubmit={handleSubmit} className="max-w-4xl pb-10">
                 {submitError && (
                     <div className="p-4 mb-6 bg-red-50 border border-red-200 rounded-lg text-red-700 flex items-center gap-2">
                         <AlertCircle size={18} />

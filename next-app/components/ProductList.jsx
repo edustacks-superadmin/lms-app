@@ -2,7 +2,11 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Tag, GripVertical, Package, Search, Edit2, Eye, Trash2, Check, X, MoreHorizontal, ChevronRight, FileText, Plus } from 'lucide-react';
+import { 
+    Tag, GripVertical, Package, Search, Edit2, Eye, 
+    Trash2, Check, X, ChevronRight, FileText, Plus, 
+    Clock, Table, LayoutGrid, ExternalLink 
+} from 'lucide-react';
 import { useProducts } from '../context/ProductContext';
 import ProductStats from './ProductStats';
 
@@ -39,7 +43,7 @@ const ProductCard = ({ product, dragHandleProps, isDragging, isSelected, onToggl
     return (
         <div
             className={`
-                group relative bg-white border rounded-2xl overflow-hidden transition-all duration-300
+                group relative bg-white border rounded-2xl overflow-hidden transition-all duration-300 flex flex-col h-full
                 ${isDragging ? 'opacity-50 shadow-none scale-95 border-blue-400' : 'hover:shadow-xl hover:border-blue-100 border-slate-200 shadow-sm'}
                 ${isSelected ? 'ring-2 ring-blue-500 border-blue-500 bg-blue-50/10' : ''}
             `}
@@ -89,14 +93,14 @@ const ProductCard = ({ product, dragHandleProps, isDragging, isSelected, onToggl
 
             {/* Image Area */}
             <div
-                className="aspect-[16/10] w-full bg-slate-50 flex items-center justify-center overflow-hidden relative group-hover:bg-slate-100/50 transition-colors cursor-pointer"
+                className="aspect-[16/10] w-full bg-slate-50 flex items-center justify-center overflow-hidden relative group-hover:bg-slate-100/50 transition-colors cursor-pointer shrink-0"
                 onClick={() => router.push(`/admin/store/product/${product.id}`)}
             >
                 {product.image ? (
                     <img
                         src={product.image}
                         alt={product.title}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
                     />
                 ) : (
                     <div className="flex flex-col items-center gap-2 text-slate-300">
@@ -107,38 +111,39 @@ const ProductCard = ({ product, dragHandleProps, isDragging, isSelected, onToggl
 
                 {/* Discount Badge */}
                 {discountObj.hasDiscount && (
-                    <div className="absolute bottom-3 left-3 px-2 py-1 bg-green-500 text-white text-[10px] font-black rounded-lg shadow-lg uppercase tracking-tighter">
+                    <div className="absolute bottom-3 left-3 px-2 py-1 bg-red-600 text-white text-[10px] font-black rounded-lg shadow-lg uppercase tracking-tight">
                         {discountObj.pct}% OFF
                     </div>
                 )}
-
-                {/* Hover Overlay Action */}
-                <div className="absolute inset-0 bg-slate-900/0 group-hover:bg-slate-900/10 transition-all duration-300 flex items-center justify-center opacity-0 group-hover:opacity-100">
-                    <div className="flex gap-2 transform translate-y-4 group-hover:translate-y-0 transition-transform duration-300">
-                        <button
-                            onClick={(e) => { e.stopPropagation(); router.push(`/admin/store/edit/${product.id}`); }}
-                            className="p-2.5 bg-white text-slate-900 rounded-xl shadow-xl hover:bg-blue-600 hover:text-white transition-colors"
-                        >
-                            <Edit2 size={18} />
-                        </button>
-                        <button
-                            onClick={(e) => { e.stopPropagation(); router.push(`/admin/store/product/${product.id}`); }}
-                            className="p-2.5 bg-white text-slate-900 rounded-xl shadow-xl hover:bg-emerald-600 hover:text-white transition-colors"
-                        >
-                            <Eye size={18} />
-                        </button>
-                    </div>
-                </div>
             </div>
 
-            {/* Content */}
-            <div className="p-5">
-                <div className="flex items-start justify-between gap-2 mb-2">
-                    <h3 className="font-bold text-slate-800 line-clamp-1 leading-tight group-hover:text-blue-600 transition-colors flex-1" title={product.title}>
-                        {product.title}
-                    </h3>
+            {/* Content Area */}
+            <div className="p-5 flex flex-col flex-1">
+                {/* Title (2 lines max, legible) */}
+                <h3 
+                    onClick={() => router.push(`/admin/store/product/${product.id}`)}
+                    className="font-bold text-slate-800 line-clamp-2 min-h-[2.6rem] leading-snug group-hover:text-blue-600 transition-colors cursor-pointer mb-2" 
+                    title={product.title}
+                >
+                    {product.title}
+                </h3>
+
+                {/* Meta row: Validity and Status */}
+                <div className="flex items-center gap-2 mb-3 text-xs">
+                    <span className="inline-flex items-center gap-1 font-medium bg-slate-100 text-slate-600 px-2 py-0.5 rounded-md">
+                        <Clock size={12} className="text-slate-400" />
+                        <span>{product.validity ? `${product.validity} Days` : '365 Days'}</span>
+                    </span>
+                    <span className={`text-[10px] font-bold px-2 py-0.5 rounded-md border ${
+                        product.status === 'approved' || product.is_active
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200'
+                    }`}>
+                        {product.status === 'approved' || product.is_active ? 'Active' : 'Draft'}
+                    </span>
                 </div>
 
+                {/* Short Description */}
                 {product.short_description ? (
                     <p className="text-xs text-slate-500 line-clamp-2 h-8 mb-4 leading-relaxed">
                         {product.short_description}
@@ -147,7 +152,8 @@ const ProductCard = ({ product, dragHandleProps, isDragging, isSelected, onToggl
                     <div className="h-8 mb-4" />
                 )}
 
-                <div className="flex items-center justify-between mt-auto">
+                {/* Footer / Price & Actions */}
+                <div className="flex items-center justify-between mt-auto pt-3 border-t border-slate-100">
                     <div className="flex items-baseline gap-2">
                         <span className="text-xl font-black text-slate-900 tracking-tight">
                             ₹{product.price || '0'}
@@ -158,18 +164,31 @@ const ProductCard = ({ product, dragHandleProps, isDragging, isSelected, onToggl
                             </span>
                         )}
                     </div>
-                    {product.product_tags && product.product_tags.length > 0 && (
-                        <div className="flex -space-x-2">
-                            {product.product_tags.slice(0, 3).map((tag, idx) => (
-                                <div
-                                    key={tag.id}
-                                    className="w-6 h-6 rounded-full border-2 border-white shadow-sm"
-                                    style={{ backgroundColor: tag.color }}
-                                    title={tag.name}
-                                />
-                            ))}
-                        </div>
-                    )}
+
+                    <div className="flex items-center gap-1">
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                router.push(`/admin/store/edit/${product.id}`);
+                            }}
+                            className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                            title="Edit Product"
+                        >
+                            <Edit2 size={16} />
+                        </button>
+                        <button
+                            type="button"
+                            onClick={(e) => {
+                                e.stopPropagation();
+                                router.push(`/admin/store/product/${product.id}`);
+                            }}
+                            className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                            title="View Details"
+                        >
+                            <Eye size={16} />
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -214,6 +233,24 @@ const ProductList = () => {
     const { products, fetchProducts, updateProductOrder, toggleProductStatus, bulkUpdateProducts, loading } = useProducts();
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedIds, setSelectedIds] = useState([]);
+    const [viewMode, setViewMode] = useState('cards'); // 'cards' or 'table'
+
+    // Load saved view mode preference
+    useEffect(() => {
+        try {
+            const saved = localStorage.getItem('store_products_view_mode');
+            if (saved === 'cards' || saved === 'table') {
+                setViewMode(saved);
+            }
+        } catch (e) {}
+    }, []);
+
+    const handleViewModeChange = (mode) => {
+        setViewMode(mode);
+        try {
+            localStorage.setItem('store_products_view_mode', mode);
+        } catch (e) {}
+    };
 
     const sensors = useSensors(
         useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
@@ -333,6 +370,36 @@ const ProductList = () => {
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-center gap-3 w-full lg:w-auto">
+                    {/* View Switcher: Cards vs Table */}
+                    <div className="inline-flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => handleViewModeChange('cards')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                                viewMode === 'cards'
+                                    ? 'bg-white text-slate-900 shadow-sm'
+                                    : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                            title="Grid Cards View"
+                        >
+                            <LayoutGrid size={15} />
+                            <span>Cards</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => handleViewModeChange('table')}
+                            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center gap-1.5 ${
+                                viewMode === 'table'
+                                    ? 'bg-white text-slate-900 shadow-sm'
+                                    : 'text-slate-600 hover:text-slate-900'
+                            }`}
+                            title="Compact Table View"
+                        >
+                            <Table size={15} />
+                            <span>Table</span>
+                        </button>
+                    </div>
+
                     {/* Select All Toggle */}
                     <button
                         onClick={toggleSelectAll}
@@ -439,7 +506,158 @@ const ProductList = () => {
                         <div key={i} className="aspect-[16/14] bg-slate-100 rounded-2xl animate-pulse" />
                     ))}
                 </div>
+            ) : viewMode === 'table' ? (
+                /* Compact Table View */
+                <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div className="overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead>
+                                <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 text-[11px] uppercase font-bold tracking-wider">
+                                    <th className="py-3 px-4 w-12 text-center">
+                                        <input
+                                            type="checkbox"
+                                            checked={selectedIds.length === filteredProducts.length && filteredProducts.length > 0}
+                                            onChange={toggleSelectAll}
+                                            className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                        />
+                                    </th>
+                                    <th className="py-3 px-4 min-w-[300px]">Product Package</th>
+                                    <th className="py-3 px-4 whitespace-nowrap">Pricing</th>
+                                    <th className="py-3 px-4 whitespace-nowrap">Validity</th>
+                                    <th className="py-3 px-4 text-center whitespace-nowrap">Status</th>
+                                    <th className="py-3 px-4 text-right whitespace-nowrap">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-slate-100 text-sm">
+                                {filteredProducts.map((product, index) => {
+                                    const isSelected = selectedIds.includes(product.id);
+                                    const hasDiscount = product.strikethrough_price && Number(product.strikethrough_price) > Number(product.price);
+                                    const discountPct = hasDiscount 
+                                        ? Math.round(((Number(product.strikethrough_price) - Number(product.price)) / Number(product.strikethrough_price)) * 100)
+                                        : 0;
+
+                                    return (
+                                        <tr key={product.id} className="hover:bg-slate-50/70 transition-colors group">
+                                            {/* Checkbox */}
+                                            <td className="py-3.5 px-4 text-center">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={isSelected}
+                                                    onChange={() => toggleSelect(product.id)}
+                                                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                                />
+                                            </td>
+
+                                            {/* Thumbnail & Title */}
+                                            <td className="py-3.5 px-4">
+                                                <div className="flex items-center gap-3.5">
+                                                    <div 
+                                                        onClick={() => router.push(`/admin/store/product/${product.id}`)}
+                                                        className="w-14 h-10 rounded-lg overflow-hidden bg-slate-100 border border-slate-200 shrink-0 cursor-pointer"
+                                                    >
+                                                        {product.image ? (
+                                                            <img src={product.image} alt="" className="w-full h-full object-cover" />
+                                                        ) : (
+                                                            <div className="w-full h-full flex items-center justify-center text-slate-300">
+                                                                <Package size={18} />
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                    <div className="min-w-0">
+                                                        <h3
+                                                            onClick={() => router.push(`/admin/store/product/${product.id}`)}
+                                                            className="font-bold text-slate-900 hover:text-blue-600 cursor-pointer transition-colors line-clamp-1 leading-snug"
+                                                            title={product.title}
+                                                        >
+                                                            {product.title}
+                                                        </h3>
+                                                        <p className="text-xs text-slate-400 font-mono mt-0.5 truncate">
+                                                            {product.slug || `id: ${product.id}`}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            </td>
+
+                                            {/* Pricing & Discount */}
+                                            <td className="py-3.5 px-4 whitespace-nowrap text-xs">
+                                                <div className="flex items-baseline gap-1.5 font-bold text-slate-900 text-sm">
+                                                    <span>₹{product.price || '0'}</span>
+                                                    {hasDiscount && (
+                                                        <span className="text-xs text-slate-400 line-through font-normal">
+                                                            ₹{product.strikethrough_price}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                {hasDiscount && (
+                                                    <span className="text-[10px] font-bold text-red-600 bg-red-50 border border-red-200 px-1.5 py-0.2 rounded-md">
+                                                        {discountPct}% OFF
+                                                    </span>
+                                                )}
+                                            </td>
+
+                                            {/* Validity */}
+                                            <td className="py-3.5 px-4 whitespace-nowrap text-xs text-slate-600">
+                                                <div className="font-semibold text-slate-800 flex items-center gap-1">
+                                                    <Clock size={13} className="text-slate-400" />
+                                                    <span>{product.validity ? `${product.validity} Days` : '365 Days'}</span>
+                                                </div>
+                                                <div className="text-[11px] text-slate-400 mt-0.5">
+                                                    {product.validity_type || 'Relative from purchase'}
+                                                </div>
+                                            </td>
+
+                                            {/* Status */}
+                                            <td className="py-3.5 px-4 text-center whitespace-nowrap">
+                                                <button
+                                                    onClick={() => toggleProductStatus(product.id)}
+                                                    className={`px-2.5 py-1 rounded-full text-xs font-bold border transition-all ${
+                                                        product.status === 'approved' || product.is_active
+                                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
+                                                            : 'bg-amber-50 text-amber-700 border-amber-200 hover:bg-amber-100'
+                                                    }`}
+                                                    title="Click to toggle status"
+                                                >
+                                                    {product.status === 'approved' || product.is_active ? 'Active' : 'Draft'}
+                                                </button>
+                                            </td>
+
+                                            {/* Actions */}
+                                            <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                                                <div className="flex items-center justify-end gap-1.5">
+                                                    <button
+                                                        onClick={() => router.push(`/admin/store/product/${product.id}`)}
+                                                        className="px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1"
+                                                        title="View Package Details"
+                                                    >
+                                                        <Eye size={14} />
+                                                        <span>View</span>
+                                                    </button>
+                                                    <button
+                                                        onClick={() => router.push(`/admin/store/edit/${product.id}`)}
+                                                        className="px-2.5 py-1.5 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1"
+                                                        title="Edit Package"
+                                                    >
+                                                        <Edit2 size={14} />
+                                                        <span>Edit</span>
+                                                    </button>
+                                                    <button
+                                                        onClick={() => window.open(`/student/store/product/${product.id}`, '_blank')}
+                                                        className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-800 border border-slate-200 rounded-lg text-xs transition-colors"
+                                                        title="Open in Student Store"
+                                                    >
+                                                        <ExternalLink size={14} />
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
             ) : (
+                /* Card View with 2-line legible titles and validity meta */
                 <>
                     {filteredProducts.length > 0 ? (
                         isDragEnabled ? (
@@ -452,7 +670,7 @@ const ProductList = () => {
                                     items={filteredProducts.map(p => p.id)}
                                     strategy={verticalListSortingStrategy}
                                 >
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                                         {filteredProducts.map((product) => (
                                             <SortableProduct
                                                 key={product.id}
@@ -466,7 +684,7 @@ const ProductList = () => {
                                 </SortableContext>
                             </DndContext>
                         ) : (
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-8">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
                                 {filteredProducts.map((product) => (
                                     <ProductCard
                                         key={product.id}
@@ -479,26 +697,14 @@ const ProductList = () => {
                             </div>
                         )
                     ) : (
-                        <div className="flex flex-col items-center justify-center py-24 bg-white border border-dashed border-slate-200 rounded-3xl">
-                            <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mb-6">
-                                <Search size={40} className="text-slate-200" />
+                        <div className="flex flex-col items-center justify-center p-20 bg-white border border-slate-200 rounded-3xl text-center shadow-sm">
+                            <div className="w-16 h-16 bg-slate-50 rounded-2xl flex items-center justify-center text-slate-400 mb-4">
+                                <Package size={32} />
                             </div>
-                            <h3 className="text-xl font-black text-slate-800 mb-2">No matching products</h3>
-                            <p className="text-slate-400 text-sm max-w-xs text-center mb-8 font-medium">
-                                {searchQuery
-                                    ? `We couldn't find any products matching "${searchQuery}"`
-                                    : categoryFilter
-                                        ? "This category currently has no products assigned to it."
-                                        : "Start building your catalog by creating a new package."}
+                            <h3 className="text-lg font-bold text-slate-800 mb-1">No products found</h3>
+                            <p className="text-sm text-slate-500 max-w-sm mb-6">
+                                {searchQuery ? 'Try adjusting your search criteria.' : 'No products found in this category or status filter.'}
                             </p>
-                            {(searchQuery || categoryFilter || statusFilter !== 'approved') && (
-                                <button
-                                    onClick={() => { setSearchQuery(''); router.push('/admin/store'); }}
-                                    className="flex items-center gap-2 px-6 py-2.5 bg-blue-50 text-blue-600 rounded-xl text-sm font-bold hover:bg-blue-100 transition-colors"
-                                >
-                                    Clear all filters <ChevronRight size={16} />
-                                </button>
-                            )}
                         </div>
                     )}
                 </>
