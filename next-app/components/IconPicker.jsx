@@ -38,23 +38,22 @@ const IconPicker = ({ isOpen, onClose, onSelect, currentIcon }) => {
         return () => { active = false; };
     }, [isOpen]);
 
+    const [brokenUrls, setBrokenUrls] = useState(new Set());
+
+    const handleImageError = (url) => {
+        setBrokenUrls(prev => {
+            const next = new Set(prev);
+            next.add(url);
+            return next;
+        });
+    };
+
     const mergedCustomIcons = useMemo(() => {
-        const seen = new Set();
-        const list = [];
-        for (const icon of customIcons) {
-            if (icon?.url && !seen.has(icon.url)) {
-                seen.add(icon.url);
-                list.push(icon);
-            }
+        if (customIcons && customIcons.length > 0) {
+            return customIcons.filter(icon => !brokenUrls.has(icon.url));
         }
-        for (const icon of (PRELOADED_ICONS.Custom || [])) {
-            if (icon?.url && !seen.has(icon.url)) {
-                seen.add(icon.url);
-                list.push(icon);
-            }
-        }
-        return list;
-    }, [customIcons]);
+        return (PRELOADED_ICONS.Custom || []).filter(icon => !brokenUrls.has(icon.url));
+    }, [customIcons, brokenUrls]);
 
     const allCategoryIcons = useMemo(() => ({
         ...PRELOADED_ICONS,
@@ -69,12 +68,13 @@ const IconPicker = ({ isOpen, onClose, onSelect, currentIcon }) => {
         const allIcons = Object.values(allCategoryIcons).flat();
         const seen = new Set();
         displayIcons = allIcons.filter(icon => {
+            if (!icon?.url || brokenUrls.has(icon.url)) return false;
             if (seen.has(icon.url)) return false;
             seen.add(icon.url);
             return icon.name.toLowerCase().includes(query);
         });
     } else {
-        displayIcons = allCategoryIcons[activeCategory] || [];
+        displayIcons = (allCategoryIcons[activeCategory] || []).filter(icon => !brokenUrls.has(icon.url));
     }
 
     const handleUploadCustomIcon = async (e) => {
@@ -151,7 +151,7 @@ const IconPicker = ({ isOpen, onClose, onSelect, currentIcon }) => {
                             <div className="text-[11px] font-bold text-gray-500 uppercase tracking-wider px-3 mb-2">Categories</div>
                             {categories.map(cat => {
                                 const isActive = activeCategory === cat;
-                                const count = (allCategoryIcons[cat] || []).length;
+                                const count = (allCategoryIcons[cat] || []).filter(icon => !brokenUrls.has(icon.url)).length;
                                 return (
                                     <div
                                         key={cat}
@@ -241,6 +241,7 @@ const IconPicker = ({ isOpen, onClose, onSelect, currentIcon }) => {
                                                     src={icon.url}
                                                     alt={icon.name}
                                                     loading="lazy"
+                                                    onError={() => handleImageError(icon.url)}
                                                     className="max-w-full max-h-full object-contain"
                                                 />
                                             </div>
