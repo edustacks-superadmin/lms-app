@@ -121,9 +121,10 @@ const NotificationsPage = () => {
 
     const triggerCron = async (type) => {
         try {
-            const response = await fetch(`/api/cron/${type}-notifications`);
+            const endpoint = type === 'abandoned-checkouts' ? '/api/cron/abandoned-checkouts' : `/api/cron/${type}-notifications`;
+            const response = await fetch(endpoint);
             const result = await response.json();
-            alert(result.message || 'Cron triggered');
+            alert(result.message || `Cron executed! Sent: ${result.sent_count ?? result.total_found ?? 0}`);
             fetchLogs();
         } catch (err) {
             alert('Failed to trigger cron');
@@ -459,6 +460,22 @@ const NotificationsPage = () => {
                                 <div className="text-sm text-slate-500">Auto-notify when PDF/Video content is available</div>
                             </div>
                             <span className="text-green-600 text-sm font-medium">Active</span>
+                        </div>
+
+                        <div className="flex items-center justify-between p-4 bg-emerald-50/50 border border-emerald-100 rounded-lg">
+                            <div>
+                                <div className="font-medium text-slate-800">🛒 Abandoned Checkout WhatsApp Recovery</div>
+                                <div className="text-sm text-slate-500">Auto-recover pending student checkouts via WhatsApp</div>
+                            </div>
+                            <div className="flex items-center gap-3">
+                                <button
+                                    onClick={() => triggerCron('abandoned-checkouts')}
+                                    className="text-xs font-semibold text-emerald-700 hover:text-emerald-800 bg-white hover:bg-emerald-50 border border-emerald-300 px-3 py-1.5 rounded-lg transition-colors shadow-sm"
+                                >
+                                    Run Now
+                                </button>
+                                <span className="text-emerald-600 text-sm font-medium">Active</span>
+                            </div>
                         </div>
                     </div>
                 </div>
