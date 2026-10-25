@@ -18,6 +18,7 @@ export const CourseProvider = ({ children }) => {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedTags, setSelectedTags] = useState([]);
     const [showArchived, setShowArchived] = useState(false);
+    const [accessFilter, setAccessFilter] = useState('all');
 
     // Auto-fetch disabled: CourseList handles this explicitly
     /*
@@ -28,7 +29,7 @@ export const CourseProvider = ({ children }) => {
     }, [institute]);
     */
 
-    const fetchCourses = async (newPage = page, newSearch = searchQuery, newLimit = limit, newTags = selectedTags, archived = showArchived) => {
+    const fetchCourses = async (newPage = page, newSearch = searchQuery, newLimit = limit, newTags = selectedTags, archived = showArchived, newAccess = accessFilter) => {
         if (!institute?.id) {
             console.log('CourseContext: No institute ID, skipping fetch');
             return;
@@ -47,6 +48,11 @@ export const CourseProvider = ({ children }) => {
             // Add tags filter if any are selected
             if (newTags && newTags.length > 0) {
                 queryParams.set('tags', newTags.join(','));
+            }
+
+            // Add access filter if set
+            if (newAccess && newAccess !== 'all') {
+                queryParams.set('access', newAccess);
             }
 
             const response = await fetch(`/api/admin/courses?${queryParams}`);
@@ -76,6 +82,7 @@ export const CourseProvider = ({ children }) => {
             setSearchQuery(newSearch);
             setLimit(newLimit);
             setSelectedTags(newTags);
+            if (newAccess !== undefined) setAccessFilter(newAccess);
         } catch (error) {
             console.error('Error fetching courses:', error.message);
         } finally {
@@ -423,7 +430,12 @@ export const CourseProvider = ({ children }) => {
     };
 
     const filterByTags = (tags) => {
-        fetchCourses(1, searchQuery, limit, tags, showArchived); // Reset to page 1 on tag filter change
+        fetchCourses(1, searchQuery, limit, tags, showArchived, accessFilter); // Reset to page 1 on tag filter change
+    };
+
+    const filterByAccess = (access) => {
+        setAccessFilter(access);
+        fetchCourses(1, searchQuery, limit, selectedTags, showArchived, access);
     };
 
     // Toggle between active and archived courses
@@ -456,6 +468,8 @@ export const CourseProvider = ({ children }) => {
             totalItems,
             limit,
             selectedTags,
+            accessFilter,
+            filterByAccess,
             fetchCourses
         }}>
             {children}

@@ -9,7 +9,7 @@ import AdvancedPagination from './AdvancedPagination';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
 import CourseStats from './CourseStats';
 
-const CourseList = ({ sortBy: propSortBy = '' }) => {
+const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessChange }) => {
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
@@ -41,8 +41,9 @@ const CourseList = ({ sortBy: propSortBy = '' }) => {
         const searchParam = searchParams.get('search') || '';
         const tagsParam = searchParams.get('tags');
         const tags = tagsParam ? tagsParam.split(',').map(Number).filter(Boolean) : [];
+        const accessParam = searchParams.get('access') || accessFilter || 'all';
 
-        fetchCourses(pageParam, searchParam, limit, tags);
+        fetchCourses(pageParam, searchParam, limit, tags, false, accessParam);
 
         const handleClickOutside = () => setActiveMenuId(null);
         document.addEventListener('click', handleClickOutside);
@@ -203,10 +204,51 @@ const CourseList = ({ sortBy: propSortBy = '' }) => {
             {/* Unified Card Container */}
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col mt-6">
                 {/* Header / Top Controls */}
-                <div className="flex flex-col md:flex-row items-center justify-between gap-4 p-4 border-b border-slate-100 bg-white first:rounded-t-xl">
-                    <div>
-                        <h2 className="text-xl font-bold text-slate-800">Course Management</h2>
-                        <p className="text-slate-500 text-xs mt-0.5">Manage your courses, chapters, and content efficiently.</p>
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 border-b border-slate-100 bg-white first:rounded-t-xl">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                        <div>
+                            <h2 className="text-xl font-bold text-slate-800">Course Management</h2>
+                            <p className="text-slate-500 text-xs mt-0.5">Manage your courses, chapters, and content efficiently.</p>
+                        </div>
+
+                        {/* Quick Access Filter Tabs */}
+                        <div className="inline-flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs self-start sm:self-center">
+                            <button
+                                type="button"
+                                onClick={() => onAccessChange && onAccessChange('all')}
+                                className={`px-3 py-1 rounded-md font-medium transition-all ${
+                                    accessFilter === 'all'
+                                        ? 'bg-white text-slate-900 shadow-sm font-semibold'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                            >
+                                All
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onAccessChange && onAccessChange('private')}
+                                className={`px-3 py-1 rounded-md font-medium transition-all flex items-center gap-1.5 ${
+                                    accessFilter === 'private'
+                                        ? 'bg-white text-slate-900 shadow-sm font-semibold'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                            >
+                                <Lock size={12} className={accessFilter === 'private' ? 'text-amber-600' : 'text-slate-400'} />
+                                <span>Private</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => onAccessChange && onAccessChange('free')}
+                                className={`px-3 py-1 rounded-md font-medium transition-all flex items-center gap-1.5 ${
+                                    accessFilter === 'free'
+                                        ? 'bg-white text-blue-700 shadow-sm font-semibold'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                            >
+                                <span className={`w-1.5 h-1.5 rounded-full ${accessFilter === 'free' ? 'bg-emerald-500' : 'bg-slate-400'}`}></span>
+                                <span>Free / Public</span>
+                            </button>
+                        </div>
                     </div>
 
                     <div className="flex items-center gap-3 w-full md:w-auto">

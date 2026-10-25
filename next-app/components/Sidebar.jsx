@@ -2,11 +2,11 @@
 
 import React, { useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { CheckCircle, Archive, Layers, FileText, ChevronDown, HelpCircle, Image, BookOpen, Users, Briefcase, MessageSquare, Database } from 'lucide-react';
+import { CheckCircle, Archive, Layers, FileText, ChevronDown, HelpCircle, Image, BookOpen, Users, Briefcase, MessageSquare, Database, Globe, Lock } from 'lucide-react';
 import { useInstitute } from '../context/InstituteContext';
 import TagFilter from './TagFilter';
 
-const Sidebar = ({ selectedTags = [], onTagsChange, sortBy = '', onSortChange }) => {
+const Sidebar = ({ selectedTags = [], onTagsChange, sortBy = '', onSortChange, accessFilter = 'all', onAccessChange }) => {
     const router = useRouter();
     const pathname = usePathname();
     const { institute } = useInstitute();
@@ -209,14 +209,61 @@ const Sidebar = ({ selectedTags = [], onTagsChange, sortBy = '', onSortChange })
 
                         <div className="border-t border-slate-100 my-6"></div>
 
+                        <div className="mb-6">
+                            <div className="flex items-center justify-between mb-3">
+                                <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Course Access</h3>
+                                {accessFilter !== 'all' && onAccessChange && (
+                                    <button
+                                        onClick={() => onAccessChange('all')}
+                                        className="text-[10px] font-bold text-blue-600 hover:text-blue-700 uppercase tracking-widest transition-colors"
+                                    >
+                                        Reset
+                                    </button>
+                                )}
+                            </div>
+                            <div className="space-y-1">
+                                {[
+                                    { value: 'all', label: 'All Courses', icon: BookOpen },
+                                    { value: 'free', label: 'Free / Public', icon: Globe },
+                                    { value: 'private', label: 'Private (Restricted)', icon: Lock },
+                                ].map(option => {
+                                    const Icon = option.icon;
+                                    const isSelected = accessFilter === option.value;
+                                    return (
+                                        <button
+                                            key={option.value}
+                                            type="button"
+                                            onClick={() => onAccessChange && onAccessChange(option.value)}
+                                            className={`w-full flex items-center justify-between px-3 py-2 text-xs font-medium rounded-lg transition-colors ${
+                                                isSelected
+                                                    ? 'bg-blue-50 text-blue-700 font-semibold'
+                                                    : 'text-slate-600 hover:bg-slate-50'
+                                            }`}
+                                        >
+                                            <div className="flex items-center gap-2.5">
+                                                <Icon size={15} className={isSelected ? 'text-blue-600' : 'text-slate-400'} />
+                                                <span>{option.label}</span>
+                                            </div>
+                                            {isSelected && (
+                                                <span className="w-1.5 h-1.5 rounded-full bg-blue-600"></span>
+                                            )}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className="border-t border-slate-100 my-6"></div>
+
                         <div>
                             <div className="flex items-center justify-between mb-4">
                                 <h3 className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Filters</h3>
-                                {(selectedTags.length > 0 || sortBy !== '') && (
+                                {(selectedTags.length > 0 || sortBy !== '' || accessFilter !== 'all') && (
                                     <button
                                         onClick={() => {
                                             onTagsChange([]);
                                             onSortChange('');
+                                            if (onAccessChange) onAccessChange('all');
                                         }}
                                         className="text-[10px] font-bold text-blue-600 hover:text-blue-700 uppercase tracking-widest transition-colors"
                                     >

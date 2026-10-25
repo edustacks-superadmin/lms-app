@@ -58,6 +58,14 @@ export async function GET(request) {
             query = query.or('is_archived.is.null,is_archived.eq.false');
         }
 
+        // Apply access / visibility filter (Free vs Private)
+        const accessParam = searchParams.get('access') || searchParams.get('access_type');
+        if (accessParam === 'free' || accessParam === 'public') {
+            query = query.eq('is_public', true);
+        } else if (accessParam === 'private') {
+            query = query.or('is_public.is.null,is_public.eq.false');
+        }
+
         // Apply tag filter if provided
         if (filteredCourseIds !== null) {
             if (filteredCourseIds.length === 0) {
