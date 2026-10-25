@@ -67,61 +67,7 @@ const HomePage = () => {
             {/* Structured Data for SEO */}
             <HomePageStructuredData />
 
-            {/* Hero Section */}
-            <section className="relative bg-slate-50 overflow-hidden">
-                <div className="max-w-7xl mx-auto px-6 py-6 lg:py-10">
-                    <div className="flex flex-col-reverse lg:flex-row items-center gap-8">
-                        {/* Text Content */}
-                        <div className="flex-1 text-center lg:text-left z-10 w-full">
-                            <h1 className="text-3xl md:text-4xl lg:text-5xl font-extrabold text-slate-900 leading-tight mb-4 tracking-tight">
-                                {settings?.hero_title || 'Welcome to Edustacks'}
-                            </h1>
-                            <p className="text-base md:text-lg text-slate-600 mb-6 leading-relaxed max-w-xl mx-auto lg:mx-0">
-                                {settings?.hero_subtitle || 'Empowering Students, One Course at a Time. Start learning from the best instructors today.'}
-                            </p>
 
-                            <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3">
-                                <button
-                                    onClick={() => {
-                                        const element = document.getElementById('products');
-                                        if (element) element.scrollIntoView({ behavior: 'smooth' });
-                                    }}
-                                    className="w-full sm:w-auto px-6 py-3.5 bg-blue-600 text-white font-semibold rounded-lg hover:bg-blue-700 transition-all hover:shadow-lg hover:-translate-y-0.5 flex items-center justify-center gap-2 text-sm md:text-base"
-                                >
-                                    {settings?.hero_cta_text || 'Explore Courses'}
-                                    <ArrowRight size={18} />
-                                </button>
-
-                                {settings?.signup_link_text && (
-                                    <button
-                                        onClick={() => router.push('/student/signup')}
-                                        className="w-full sm:w-auto px-6 py-3.5 bg-white text-slate-700 border border-slate-200 font-semibold rounded-lg hover:bg-slate-50 hover:border-slate-300 transition-all hover:-translate-y-0.5 flex items-center justify-center gap-2 text-sm md:text-base"
-                                    >
-                                        {settings.signup_link_text}
-                                    </button>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* Hero Image */}
-                        {settings?.hero_banner_image && (
-                            <div className="flex-1 w-full flex justify-center lg:justify-end">
-                                <div className="relative w-full max-w-2xl aspect-video rounded-2xl overflow-hidden shadow-xl border border-white ring-1 ring-slate-100/50 bg-white transform hover:scale-[1.01] transition-transform duration-500">
-                                    <img
-                                        src={settings.hero_banner_image}
-                                        alt={settings.hero_title || "Hero Banner"}
-                                        className="w-full h-full object-cover"
-                                    />
-                                    <div className="absolute inset-0 bg-gradient-to-t from-black/10 to-transparent pointer-events-none" />
-                                </div>
-                                {/* Subtle decorative elements */}
-                                <div className="absolute -z-10 top-0 right-0 w-72 h-72 bg-blue-400/10 rounded-full blur-3xl mix-blend-multiply" />
-                                <div className="absolute -z-10 bottom-0 left-10 w-72 h-72 bg-purple-400/10 rounded-full blur-3xl mix-blend-multiply" />
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </section>
 
             {/* Live Stats Section */}
             {settings?.show_live_stats && settings?.live_stats_config?.stats && (
