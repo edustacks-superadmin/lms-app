@@ -8,12 +8,13 @@ import { supabase } from '../supabaseClient';
 import { useAuth } from '../context/AuthContext';
 import { useExams } from '../context/ExamContext';
 
-const ExamResults = () => {
-    const { id } = useParams();
+const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
+    const params = useParams();
     const router = useRouter();
     const searchParams = useSearchParams();
     const courseId = searchParams?.get('courseId');
-    const attemptId = searchParams?.get('attemptId');
+    const attemptId = propAttemptId || searchParams?.get('attemptId');
+    const id = propExamId || params?.id;
     const { user } = useAuth();
 
     const [loading, setLoading] = useState(true);
@@ -116,18 +117,35 @@ const ExamResults = () => {
 
                 // Fetch Student Details (for Admin Mode or correct display)
                 let studentName = 'Student';
-                if (currentAttempt.user_id) {
+                if (currentAttempt.member_id) {
                     const { data: memberData } = await supabase
                         .from('members')
-                        .select('name, email')
-                        .eq('user_id', currentAttempt.user_id)
-                        .single();
+                        .select('display_name, first_name, last_name, email, username')
+                        .eq('id', currentAttempt.member_id)
+                        .maybeSingle();
 
                     if (memberData) {
-                        studentName = memberData.name || memberData.email;
-                    } else if (user.id === currentAttempt.user_id) {
-                        // Fallback to logged-in user if it's their own attempt
-                        studentName = user.user_metadata?.full_name || user.email;
+                        studentName = memberData.display_name ||
+                            [memberData.first_name, memberData.last_name].filter(Boolean).join(' ') ||
+                            memberData.username ||
+                            memberData.email ||
+                            'Student';
+                    }
+                } else if (currentAttempt.user_id) {
+                    const { data: memberData } = await supabase
+                        .from('members')
+                        .select('display_name, first_name, last_name, email, username')
+                        .eq('auth_user_id', currentAttempt.user_id)
+                        .maybeSingle();
+
+                    if (memberData) {
+                        studentName = memberData.display_name ||
+                            [memberData.first_name, memberData.last_name].filter(Boolean).join(' ') ||
+                            memberData.username ||
+                            memberData.email ||
+                            'Student';
+                    } else if (user?.id === currentAttempt.user_id) {
+                        studentName = user?.user_metadata?.full_name || user?.email || 'Student';
                     }
                 }
 
@@ -214,9 +232,17 @@ const ExamResults = () => {
                     const optionTexts = sortedOptions.map(opt => opt.option_text);
                     const correctIndex = sortedOptions.findIndex(opt => opt.is_correct);
 
+                    const userOptionIndex = (answer && answer.selected_option_index !== null && answer.selected_option_index !== undefined)
+                        ? answer.selected_option_index
+                        : (currentAttempt.answers && currentAttempt.answers[q.id] !== undefined ? currentAttempt.answers[q.id] : null);
+
                     let status = 'unanswered';
-                    if (answer && answer.selected_option_index !== null && answer.selected_option_index !== undefined) {
-                        status = answer.is_correct ? 'correct' : 'incorrect';
+                    if (userOptionIndex !== null && userOptionIndex !== undefined) {
+                        if (answer && answer.is_correct !== null && answer.is_correct !== undefined) {
+                            status = answer.is_correct ? 'correct' : 'incorrect';
+                        } else {
+                            status = userOptionIndex === correctIndex ? 'correct' : 'incorrect';
+                        }
                     }
 
                     return {
@@ -226,7 +252,7 @@ const ExamResults = () => {
                         explanation: q.explanation,
                         options: optionTexts,
                         correctOption: correctIndex,
-                        userOption: answer ? answer.selected_option_index : null,
+                        userOption: userOptionIndex,
                         status: status,
                         marks: item.marks,
                         subject: q.subjects?.name,
@@ -234,15 +260,23 @@ const ExamResults = () => {
                     };
                 }).filter(Boolean); // Remove nulls
 
+                const totalMarks = currentAttempt.total_marks || exam.total_marks || null;
+                const scoreVal = currentAttempt.score !== null && currentAttempt.score !== undefined ? currentAttempt.score : 0;
+                const percentageVal = totalMarks ? ((scoreVal / totalMarks) * 100).toFixed(2) + '%' : 'N/A';
+
                 setResultData({
                     name: studentName,
-                    takenOn: new Date(currentAttempt.started_at).toLocaleString(),
+                    takenOn: currentAttempt.started_at ? new Date(currentAttempt.started_at).toLocaleString('en-GB', {
+                        day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
+                    }) : 'N/A',
                     duration: `${exam.duration_minutes} mins`,
                     totalQuestions: processedQuestions.length,
                     marksPerQuestion: processedQuestions.length > 0 ? processedQuestions[0].marks : 0,
                     totalCorrect: processedQuestions.filter(q => q.status === 'correct').length,
                     totalWrong: processedQuestions.filter(q => q.status === 'incorrect').length,
-                    score: currentAttempt.score,
+                    score: scoreVal,
+                    totalMarks: totalMarks,
+                    percentage: percentageVal,
                     rank: "N/A",
                     gradingStatus: currentAttempt.status === 'completed' ? 'Completed' : 'Pending',
                     examTitle: exam.title
@@ -392,17 +426,19 @@ const ExamResults = () => {
             <div className="flex gap-2 w-full mb-4">
                 <button
                     onClick={() => {
-                        if (courseId) {
+                        if (typeof window !== 'undefined' && window.history.length > 1) {
+                            router.back();
+                        } else if (courseId) {
                             router.push(`/student/course/${courseId}`);
                         } else if (user?.role === 'admin') {
-                            router.push('/admin/exams');
+                            router.push('/exams');
                         } else {
                             router.push('/student/dashboard');
                         }
                     }}
-                    className="flex-1 p-2 bg-blue-600 text-white border-none rounded-lg font-semibold cursor-pointer flex items-center justify-center gap-1 transition-colors hover:bg-blue-700"
+                    className="px-4 py-2 bg-blue-600 text-white border-none rounded-lg font-semibold cursor-pointer flex items-center justify-center gap-1.5 transition-colors hover:bg-blue-700 text-sm shadow-sm"
                 >
-                    <ChevronLeft size={16} /> Back to {courseId ? 'Course' : 'Exams'}
+                    <ChevronLeft size={16} /> Back
                 </button>
             </div>
 
@@ -446,7 +482,15 @@ const ExamResults = () => {
                         </tr>
                         <tr className="border-b border-gray-100">
                             <td className="text-left px-4 py-3 text-gray-800 font-bold w-2/5 text-sm">Score</td>
-                            <td className="text-left px-4 py-3 text-gray-600 text-sm">{resultData.score}</td>
+                            <td className="text-left px-4 py-3 text-gray-600 text-sm flex items-center gap-2">
+                                <span className="font-bold text-gray-900">{resultData.score}</span>
+                                {resultData.totalMarks ? <span className="text-gray-500">/ {resultData.totalMarks}</span> : ''}
+                                {resultData.percentage !== 'N/A' && (
+                                    <span className="px-2 py-0.5 rounded text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200">
+                                        {resultData.percentage}
+                                    </span>
+                                )}
+                            </td>
                         </tr>
                         <tr className="border-b border-gray-100">
                             <td className="text-left px-4 py-3 text-gray-800 font-bold w-2/5 text-sm">Rank</td>
