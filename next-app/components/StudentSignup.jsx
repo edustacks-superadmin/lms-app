@@ -234,7 +234,7 @@ const StudentSignup = () => {
                     }
                 }
 
-                // 5. Send Welcome Email (Dynamic Template)
+                // 5. Send Welcome Email & WhatsApp (Dynamic Template)
                 try {
                     fetch('/api/student/welcome', {
                         method: 'POST',
@@ -243,13 +243,14 @@ const StudentSignup = () => {
                             email: formData.email,
                             first_name: formData.first_name,
                             last_name: formData.last_name,
+                            phone_number: updates.phone_number || formData.phone_number || formData.mobile || formData.phone,
                             institute_name: institute?.name,
-                            login_url: `${window.location.origin}/login`
+                            login_url: `${window.location.origin}/student/dashboard`
                         })
-                    }).catch(err => console.error('Failed to trigger welcome email:', err));
+                    }).catch(err => console.error('Failed to trigger welcome notifications:', err));
 
                 } catch (emailErr) {
-                    console.error('Error triggering welcome email:', emailErr);
+                    console.error('Error triggering welcome notifications:', emailErr);
                 }
 
                 setSuccessMessage('Account created successfully! Please check your email to confirm your account before logging in.');

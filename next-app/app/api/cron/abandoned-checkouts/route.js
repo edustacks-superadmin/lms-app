@@ -1,0 +1,181 @@
+import { NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase';
+import { sendWhatsAppMessage } from '@/lib/whatsapp';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+async function processAbandonedCheckouts(req) {
+    try {
+        const { searchParams } = new URL(req.url);
+        const cronSecret = req.headers.get('x-cron-secret') || searchParams.get('secret');
+        const expectedSecret = process.env.CRON_SECRET;
+
+        if (expectedSecret && cronSecret !== expectedSecret) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        const force = searchParams.get('force') === 'true';
+        const limit = parseInt(searchParams.get('limit') || '10', 10);
+        const minutesAgoParam = parseInt(searchParams.get('minutesAgo') || '20', 10);
+
+        const now = new Date();
+        const minCutoff = new Date(now.getTime() - minutesAgoParam * 60 * 1000).toISOString();
+        const maxCutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
+
+        // 1. Query pending orders that have not received a recovery message yet
+        let query = supabaseAdmin
+            .from('orders')
+            .select('id, user_email, user_id, member_id, amount, created_at, product_id, status, recovery_sent, products(id, title, slug, price)')
+            .eq('status', 'pending')
+            .eq('recovery_sent', false);
+
+        if (!force) {
+            query = query
+                .lte('created_at', minCutoff)
+                .gte('created_at', maxCutoff);
+        }
+
+        const { data: abandonedOrders, error: fetchError } = await query
+            .order('created_at', { ascending: false })
+            .limit(limit);
+
+        if (fetchError) {
+            console.error('[Abandoned Checkout Cron] Fetch error:', fetchError);
+            return NextResponse.json({ error: fetchError.message }, { status: 500 });
+        }
+
+        if (!abandonedOrders || abandonedOrders.length === 0) {
+            return NextResponse.json({
+                success: true,
+                message: 'No abandoned checkouts to recover at this time',
+                checked_at: now.toISOString(),
+                processed: 0
+            });
+        }
+
+        console.log(`[Abandoned Checkout Cron] Found ${abandonedOrders.length} pending orders to process`);
+
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://maheshiesacademy.edustacks.co.in';
+        let sentCount = 0;
+        const results = [];
+
+        for (const order of abandonedOrders) {
+            try {
+                // Find member by user_email or user_id to get phone number
+                let member = null;
+                if (order.user_email) {
+                    const { data: memberData } = await supabaseAdmin
+                        .from('members')
+                        .select('id, display_name, first_name, phone_number, custom_data')
+                        .eq('email', order.user_email)
+                        .maybeSingle();
+                    member = memberData;
+                }
+
+                if (!member && (order.user_id || order.member_id)) {
+                    const { data: memberData } = await supabaseAdmin
+                        .from('members')
+                        .select('id, display_name, first_name, phone_number, custom_data')
+                        .eq('id', order.user_id || order.member_id)
+                        .maybeSingle();
+                    member = memberData;
+                }
+
+                // Resolve phone number
+                let studentPhone = member?.phone_number || member?.custom_data?.phone_number;
+                const studentName = member?.display_name || member?.first_name || 'Student';
+                const productTitle = order.products?.title || 'Selected Course Package';
+                const productId = order.product_id || order.products?.id;
+                const productUrl = productId ? `${appUrl}/student/store/product/${productId}` : `${appUrl}/store`;
+
+                if (!studentPhone) {
+                    console.log(`[Abandoned Checkout Cron] Skipping order #${order.id} - no phone number found for ${order.user_email}`);
+                    // Mark recovery_sent to true so we don't query it continuously
+                    await supabaseAdmin.from('orders').update({ recovery_sent: true }).eq('id', order.id);
+                    results.push({ orderId: order.id, status: 'skipped_no_phone' });
+                    continue;
+                }
+
+                const recoveryMessage = `🛒 *Incomplete Order Notice - Mahesh IES Academy*
+
+Dear *${studentName}*,
+
+We noticed that your checkout for *${productTitle}* was not completed.
+
+📋 *Order Details:*
+• *Order ID:* #MAHESH${order.id}
+• *Product:* ${productTitle}
+• *Pending Amount:* ₹${order.amount}
+• *Status:* Pending Completion
+
+Your reserved access is waiting for you! Click the link below to review details and complete your enrollment:
+
+👉 *Resume Order Directly:*
+${productUrl}
+
+💡 *Need Payment Assistance?*
+If you faced a transaction failure or prefer direct GPay / PhonePe UPI transfer, reply to this message and our admin team will verify and activate your access manually.
+
+We wish you all the best in your exam preparation! 🚀`;
+
+                const sendResult = await sendWhatsAppMessage({
+                    to: studentPhone,
+                    message: recoveryMessage
+                });
+
+                if (sendResult.success) {
+                    sentCount++;
+                    // Mark as recovery_sent so student is not notified again for this order
+                    await supabaseAdmin
+                        .from('orders')
+                        .update({ recovery_sent: true })
+                        .eq('id', order.id);
+
+                    results.push({
+                        orderId: order.id,
+                        phone: studentPhone,
+                        status: 'sent',
+                        messageId: sendResult.messageId
+                    });
+                } else {
+                    results.push({
+                        orderId: order.id,
+                        phone: studentPhone,
+                        status: 'failed',
+                        error: sendResult.error
+                    });
+                }
+
+                // Throttle 1.5 seconds between messages
+                await sleep(1500);
+
+            } catch (orderErr) {
+                console.error(`[Abandoned Checkout Cron] Error processing order #${order.id}:`, orderErr);
+                results.push({ orderId: order.id, status: 'error', error: orderErr.message });
+            }
+        }
+
+        return NextResponse.json({
+            success: true,
+            checked_at: now.toISOString(),
+            total_found: abandonedOrders.length,
+            sent_count: sentCount,
+            results
+        });
+
+    } catch (err) {
+        console.error('[Abandoned Checkout Cron] Fatal error:', err);
+        return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    }
+}
+
+export async function GET(req) {
+    return processAbandonedCheckouts(req);
+}
+
+export async function POST(req) {
+    return processAbandonedCheckouts(req);
+}
