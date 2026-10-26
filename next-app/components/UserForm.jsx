@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect, useCallback } from 'react';
-import { ChevronLeft, Camera, X, Save, Eye, CheckCircle, ZoomIn, ZoomOut, User, Mail, Phone, MapPin, Calendar, Lock, Hash, Globe, Building, Trophy, Plus, Trash2, Crop } from 'lucide-react';
+import { ChevronLeft, Camera, X, Save, Eye, CheckCircle, ZoomIn, ZoomOut, User, Mail, Phone, MapPin, Calendar, Lock, Hash, Globe, Building, Trophy, Plus, Trash2, Crop, RefreshCw } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import BatchMultiSelect from './BatchMultiSelect';
 import Cropper from 'react-easy-crop';

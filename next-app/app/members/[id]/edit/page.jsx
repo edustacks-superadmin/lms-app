@@ -5,6 +5,7 @@ import { useUsers } from '../../../../context/UserContext';
 import { useRouter } from 'next/navigation';
 import UserForm from '../../../../components/UserForm';
 import { supabase } from '../../../../supabaseClient';
+import { ChevronLeft } from 'lucide-react';
 
 const EditMemberPage = ({ params }) => {
     const resolvedParams = use(params);
