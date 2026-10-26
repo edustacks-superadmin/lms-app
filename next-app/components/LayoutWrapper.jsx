@@ -29,6 +29,8 @@ const LayoutWrapper = ({ children }) => {
         pathname.startsWith('/partner') ||
         pathname.startsWith('/posts') ||
         pathname.startsWith('/store') ||
+        pathname.startsWith('/3d-lab') ||
+        pathname.startsWith('/3d') ||
         pathname === '/about-us' ||
         pathname === '/faq' ||
         pathname === '/instructors' ||

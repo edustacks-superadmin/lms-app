@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
-import PublicHeader from '../../components/PublicHeader';
 import { useInstitute } from '../../context/InstituteContext';
 import { 
     Maximize2, 
@@ -99,8 +98,7 @@ export default function ThreeDLabPage() {
 
     return (
         <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
-            <PublicHeader />
-
+            
             {/* Hero Banner */}
             <div className="bg-gradient-to-br from-slate-900 via-blue-950 to-slate-900 text-white pt-10 pb-12 px-4 sm:px-6 lg:px-8 border-b border-slate-800">
                 <div className="max-w-7xl mx-auto">
@@ -277,10 +275,7 @@ export default function ThreeDLabPage() {
                 </div>
             </div>
 
-            {/* Footer note */}
-            <div className="mt-auto py-8 bg-slate-900 border-t border-slate-800 text-center text-xs text-slate-400 px-4">
-                <p>© {new Date().getFullYear()} {institute?.name || 'Mahesh IES Academy'}. Civil Engineering 3D Interactive Virtual Laboratory.</p>
-            </div>
+
         </div>
     );
 }
