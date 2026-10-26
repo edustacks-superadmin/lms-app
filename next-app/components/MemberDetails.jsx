@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '../supabaseClient';
-import { User, Mail, Phone, Calendar, BookOpen, Clock, PlayCircle, FileText, Award, ArrowLeft, RefreshCw, Layers } from 'lucide-react';
+import { User, Mail, Phone, Calendar, BookOpen, Clock, PlayCircle, FileText, Award, ArrowLeft, RefreshCw, Layers, ChevronLeft, Edit, Shield, MapPin, Plus } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 
 const MemberDetails = () => {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, MoreVertical, Calendar, User, Layers, ChevronLeft, ChevronRight, X, Clock } from 'lucide-react';
+import { Plus, Search, MoreVertical, Calendar, User, Layers, ChevronLeft, ChevronRight, X, Clock, ArrowLeft, ChevronDown } from 'lucide-react';
 import { useUsers } from '../context/UserContext';
 import { useBatches } from '../context/BatchContext';
 import { supabase } from '../supabaseClient';

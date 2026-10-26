@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useCourses } from '../context/CourseContext';
 import { useBatches } from '../context/BatchContext';
 import { useProducts } from '../context/ProductContext';
-import { Lock, Unlock, Search, Save, UserPlus, Users, X, Info } from 'lucide-react';
+import { Lock, Unlock, Search, Save, UserPlus, Users, X, Info, Plus } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../context/AuthContext';
 

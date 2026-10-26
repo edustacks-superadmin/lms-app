@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../context/AuthContext';
-import { Save, X, Users, Calendar, Clock, BookOpen, Link as LinkIcon, Loader, AlertTriangle } from 'lucide-react';
+import { Save, X, Users, Calendar, Clock, BookOpen, Link as LinkIcon, Loader, AlertTriangle, ArrowLeft, Search, Plus } from 'lucide-react';
 
 const EditBatch = () => {
     const { id } = useParams();
