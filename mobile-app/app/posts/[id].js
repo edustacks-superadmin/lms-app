@@ -7,6 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../../lib/supabase';
+import { ORG_CONFIG } from '../../config/organization';
 
 const VIEW_EXPIRY_HOURS = 12; // Match web (12 hours)
 
@@ -48,7 +49,7 @@ const PostDetail = () => {
             // Determine if passed id is an actual ID or a slug
             const isNumericId = /^\d+$/.test(id);
 
-            let query = supabase.from('posts').select('*');
+            let query = supabase.from('posts').select('*').eq('institute_id', ORG_CONFIG.id);
 
             if (isNumericId) {
                 query = query.eq('id', id);
@@ -87,6 +88,7 @@ const PostDetail = () => {
                 const { data: relatedData } = await supabase
                     .from('posts')
                     .select('id, title, cover_image, icon, created_at, slug, view_count, content, category_id')
+                    .eq('institute_id', ORG_CONFIG.id)
                     .eq('category_id', postData.category_id)
                     .eq('is_deleted', false)
                     .neq('id', id)
@@ -106,7 +108,7 @@ const PostDetail = () => {
 
     const handleShare = async () => {
         try {
-            const url = `http://maheshiesacademy.edustacks.co.in/posts/${id}`;
+            const url = `${ORG_CONFIG.webUrl}/posts/${id}`;
             await Share.share({
                 title: post.title,
                 message: `${post.title}\n\n${post.description || ''}\n\nRead more: ${url}`,

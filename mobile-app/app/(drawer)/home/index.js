@@ -300,6 +300,7 @@ export default function Dashboard() {
                         const { data: allProducts } = await supabase
                             .from('products')
                             .select('id, title, image, price, strikethrough_price, created_at')
+                            .eq('institute_id', ORG_CONFIG.id)
                             .order('created_at', { ascending: false })
                             .limit(20);
                         if (allProducts) setNewCourses(allProducts);
@@ -312,6 +313,7 @@ export default function Dashboard() {
                         const { data: posts } = await supabase
                             .from('posts')
                             .select('id, title, description, icon, cover_image, created_at, category_id, publication_date, is_featured')
+                            .eq('institute_id', ORG_CONFIG.id)
                             .eq('is_deleted', false)
                             .eq('status', 'published')
                             .lte('publication_date', new Date().toISOString())
@@ -334,7 +336,7 @@ export default function Dashboard() {
                 // Banner Fetch
                 (async () => {
                     try {
-                        const { data: banners } = await supabase.from('banner_ads').select('*').eq('status', 'Active').limit(5);
+                        const { data: banners } = await supabase.from('banner_ads').select('*').eq('institute_id', ORG_CONFIG.id).eq('status', 'Active').limit(5);
                         if (banners) setBannerAds(banners);
                     } catch (e) { console.log('Banners fetch error:', e); }
                 })(),
