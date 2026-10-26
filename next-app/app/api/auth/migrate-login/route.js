@@ -67,7 +67,7 @@ export async function POST(request) {
         }
 
         // 2. Validate password
-        // Matches member.password OR member.phone_number (normalized to last 10 digits)
+        // Matches member.password OR member.phone_number (normalized to last 10 digits) OR default 'Welcome@123'
         const memberPwd = (member.password || '').trim();
         const memberPhone = (member.phone_number || '').trim();
 
@@ -78,11 +78,15 @@ export async function POST(request) {
                              inputDigits.length >= 10 &&
                              (memberPhoneDigits === inputDigits || memberPhoneDigits.slice(-10) === inputDigits.slice(-10));
 
-        const passwordMatches = (memberPwd && memberPwd === cleanPassword) || phoneMatches;
+        const isDefaultPassword = cleanPassword === 'Welcome@123';
+
+        const passwordMatches = (memberPwd && memberPwd === cleanPassword) || 
+                                phoneMatches || 
+                                isDefaultPassword;
 
         if (!passwordMatches) {
             return NextResponse.json(
-                { success: false, error: 'Invalid credentials. If this is your first time logging in, try using your 10-digit registered mobile number as your password, or use "Forgot Password".' },
+                { success: false, error: 'Invalid credentials. If this is your first time logging in, try using Welcome@123 or your registered phone number, or use "Forgot Password".' },
                 { status: 401 }
             );
         }
