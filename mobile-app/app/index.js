@@ -143,7 +143,7 @@ export default function LoginScreen() {
                     </View>
 
                     {/* Password Input with Show/Hide Toggle */}
-                    <View className="mb-6">
+                    <View className="mb-2">
                         <Text className="mb-2 text-gray-700 font-medium">Password</Text>
                         <View className="relative flex-row items-center">
                             <TextInput
@@ -170,6 +170,19 @@ export default function LoginScreen() {
                                 />
                             </TouchableOpacity>
                         </View>
+                    </View>
+
+                    {/* Forgot Password Link */}
+                    <View className="flex-row justify-end mb-6">
+                        <TouchableOpacity
+                            onPress={() => router.push({
+                                pathname: '/forgot-password',
+                                params: email ? { email: email.trim() } : {}
+                            })}
+                            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        >
+                            <Text className="text-blue-600 font-medium text-sm">Forgot Password?</Text>
+                        </TouchableOpacity>
                     </View>
 
                     <TouchableOpacity
