@@ -45,7 +45,13 @@ export const TransactionProvider = ({ children }) => {
             const formattedData = (data || []).map(order => ({
                 ...order,
                 product_name: order.products?.title || 'Unknown Product',
-                type: order.payment_method === 'razorpay' ? 'Razorpay' : 'UPI',
+                type: (() => {
+                    const pm = order.payment_method?.toLowerCase();
+                    if (pm === 'cash') return 'Cash';
+                    if (pm === 'razorpay') return 'Razorpay';
+                    if (pm === 'upi') return 'UPI';
+                    return order.payment_method || '-';
+                })(),
                 member_id: order.member_id || (order.user_email ? emailToMemberId[order.user_email.toLowerCase()] : null)
             }));
 

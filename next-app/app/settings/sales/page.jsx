@@ -9,7 +9,7 @@ import Link from 'next/link';
 
 const SettingsSales = () => {
     const { products, fetchProducts } = useProducts();
-    const { transactions, loading, error, approveOrder, rejectOrder } = useTransactions();
+    const { transactions, loading, error, approveOrder, rejectOrder, fetchTransactions } = useTransactions();
     const { institute } = useInstitute();
     const [showFilters, setShowFilters] = useState(true);
 
@@ -20,7 +20,8 @@ const SettingsSales = () => {
 
     useEffect(() => {
         fetchProducts();
-    }, []);
+        if (fetchTransactions) fetchTransactions(institute?.id);
+    }, [institute?.id]);
 
     // Filter States
     const [searchTerm, setSearchTerm] = useState('');

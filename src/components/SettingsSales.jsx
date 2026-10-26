@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 
 const SettingsSales = () => {
     const { products, fetchProducts } = useProducts();
-    const { transactions, loading, error, approveOrder, rejectOrder } = useTransactions();
+    const { transactions, loading, error, approveOrder, rejectOrder, fetchTransactions } = useTransactions();
     const { institute } = useInstitute();
     const [showFilters, setShowFilters] = useState(true);
 
@@ -18,6 +18,7 @@ const SettingsSales = () => {
 
     useEffect(() => {
         fetchProducts();
+        if (fetchTransactions) fetchTransactions();
     }, []);
 
     // Filter States
@@ -57,7 +58,8 @@ const SettingsSales = () => {
                 }
             }
 
-            return matchesSearch && matchesProduct && matchesStatus && matchesDuration;
+            const matchesPaymentType = paymentType ? t.type?.toLowerCase() === paymentType.toLowerCase() : true;
+            return matchesSearch && matchesProduct && matchesStatus && matchesDuration && matchesPaymentType;
         });
     }, [searchTerm, selectedProduct, status, duration, transactions]);
 
@@ -202,7 +204,7 @@ const SettingsSales = () => {
 
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
                         <div style={{ display: 'flex', gap: '10px' }}>
-                            <button style={{ background: '#10b981', color: 'white', border: 'none', padding: '8px 20px', borderRadius: '4px', cursor: 'pointer', fontWeight: '500' }}>Submit</button>
+                            <button onClick={() => fetchTransactions && fetchTransactions()} style={{ background: '#10b981', color: 'white', border: 'none', padding: '8px 20px', borderRadius: '4px', cursor: 'pointer', fontWeight: '500' }}>Submit</button>
                             <button
                                 onClick={() => {
                                     setSearchTerm('');
