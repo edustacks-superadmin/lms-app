@@ -47,7 +47,7 @@ export default function ContentPlayer() {
         const initProtection = async () => {
             try {
                 const shouldBlock = await isScreenshotProtectionEnabled('pdf');
-                if (shouldBlock && isMounted) {
+                if (!__DEV__ && shouldBlock && isMounted) {
                     await ScreenCapture.preventScreenCaptureAsync();
                 }
             } catch (e) {

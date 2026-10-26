@@ -190,7 +190,7 @@ export default function NativeExamScreen() {
         const initProtection = async () => {
             try {
                 const shouldBlock = await isScreenshotProtectionEnabled('exam');
-                if (shouldBlock && isMounted) {
+                if (!__DEV__ && shouldBlock && isMounted) {
                     await ScreenCapture.preventScreenCaptureAsync();
                 }
             } catch (e) {

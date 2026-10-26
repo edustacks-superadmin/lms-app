@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Image, Dimensions, Linking, Platform, FlatList, Alert, TextInput } from 'react-native';
 import PdfViewer from '../../components/PdfViewer';
 import ExamViewer from '../../components/ExamViewer';
@@ -134,15 +135,18 @@ export default function CoursePlayer() {
     const [activeChapterId, setActiveChapterId] = useState(null);
     const [activeTab, setActiveTab] = useState('learn');
     const [examSearch, setExamSearch] = useState('');
+    const [examFilter, setExamFilter] = useState('all'); // 'all' | 'available' | 'completed'
 
     // Exams data
     const [allExams, setAllExams] = useState([]);
     const [leaderboard, setLeaderboard] = useState([]);
     const [leaderboardLoading, setLeaderboardLoading] = useState(false);
 
-    useEffect(() => {
-        fetchCourseDetails();
-    }, [id]);
+    useFocusEffect(
+        useCallback(() => {
+            fetchCourseDetails();
+        }, [id])
+    );
 
     const fetchCourseDetails = async () => {
         try {
@@ -166,32 +170,37 @@ export default function CoursePlayer() {
                 return;
             }
 
-            // Check Enrollment Expiry for non-public courses
-            if (!courseData.is_public) {
-                const { data: { user } } = await supabase.auth.getUser();
-                if (user?.email) {
-                    const { data: member } = await supabase
-                        .from('members')
-                        .select('id')
-                        .ilike('email', user.email)
+            // Check Enrollment & Student identity
+            let memberId = null;
+            let enrollmentCycleStart = null;
+            const { data: { user } } = await supabase.auth.getUser();
+            if (user?.email) {
+                const { data: member } = await supabase
+                    .from('members')
+                    .select('id')
+                    .ilike('email', user.email)
+                    .maybeSingle();
+
+                if (member) {
+                    memberId = member.id;
+                    const { data: enrollment } = await supabase
+                        .from('enrollments')
+                        .select('enrolled_at, expires_at, status')
+                        .eq('member_id', member.id)
+                        .eq('course_id', id)
                         .maybeSingle();
 
-                    if (member) {
-                        const { data: enrollment } = await supabase
-                            .from('enrollments')
-                            .select('expires_at, status')
-                            .eq('member_id', member.id)
-                            .eq('course_id', id)
-                            .maybeSingle();
+                    if (!courseData.is_public && enrollment?.expires_at && new Date(enrollment.expires_at) < new Date()) {
+                        Alert.alert(
+                            '🔒 Access Expired',
+                            'Your validity for this course has expired. Please repurchase from the store to renew access.',
+                            [{ text: 'OK', onPress: () => router.canGoBack() ? router.back() : router.replace('/(drawer)/home') }]
+                        );
+                        return;
+                    }
 
-                        if (enrollment?.expires_at && new Date(enrollment.expires_at) < new Date()) {
-                            Alert.alert(
-                                '🔒 Access Expired',
-                                'Your validity for this course has expired. Please repurchase from the store to renew access.',
-                                [{ text: 'OK', onPress: () => router.canGoBack() ? router.back() : navigateToMyCourses() }]
-                            );
-                            return;
-                        }
+                    if (enrollment?.enrolled_at) {
+                        enrollmentCycleStart = new Date(enrollment.enrolled_at);
                     }
                 }
             }
@@ -223,10 +232,63 @@ export default function CoursePlayer() {
                     }));
                     setChapters(chaptersWithContents);
 
-                    // Extract exams from contents
+                    // Fetch student attempts for this member to determine completion and scores
+                    let attemptsByExam = {};
+                    if (memberId) {
+                        const { data: attempts } = await supabase
+                            .from('exam_attempts')
+                            .select('id, exam_id, score, total_marks, started_at, submitted_at')
+                            .eq('member_id', memberId)
+                            .order('started_at', { ascending: false });
+
+                        (attempts || []).forEach(att => {
+                            if (!attemptsByExam[att.exam_id]) {
+                                attemptsByExam[att.exam_id] = [];
+                            }
+                            attemptsByExam[att.exam_id].push(att);
+                        });
+                    }
+
+                    // Extract exams from contents with attempt status
                     const exams = contentsData
                         .filter(c => c.type === 'exam' && c.exams)
-                        .map(c => ({ ...c.exams, content_id: c.id, content_title: c.title }));
+                        .map(c => {
+                            const exam = { ...c.exams, content_id: c.id, content_title: c.title };
+                            const userAttempts = attemptsByExam[exam.id] || [];
+                            const submittedAttempts = userAttempts.filter(a => a.submitted_at);
+
+                            const cycleSubmittedAttempts = enrollmentCycleStart
+                                ? submittedAttempts.filter(a => new Date(a.started_at) >= enrollmentCycleStart)
+                                : submittedAttempts;
+
+                            const isCompleted = cycleSubmittedAttempts.length > 0;
+
+                            let bestScore = null;
+                            let latestScore = null;
+                            let latestAttemptId = null;
+
+                            if (cycleSubmittedAttempts.length > 0) {
+                                bestScore = Math.max(...cycleSubmittedAttempts.map(a => a.score ?? 0));
+                                latestScore = cycleSubmittedAttempts[0].score ?? 0;
+                                latestAttemptId = cycleSubmittedAttempts[0].id;
+                            } else if (submittedAttempts.length > 0) {
+                                latestAttemptId = submittedAttempts[0].id;
+                            }
+
+                            const maxAttempts = exam.max_attempts || 0;
+                            const canRetake = maxAttempts === 0 || cycleSubmittedAttempts.length < maxAttempts;
+
+                            return {
+                                ...exam,
+                                isCompleted,
+                                hasCompleted: isCompleted,
+                                attemptsCount: cycleSubmittedAttempts.length,
+                                bestScore: bestScore !== null ? parseFloat(Number(bestScore).toFixed(2)) : null,
+                                latestScore: latestScore !== null ? parseFloat(Number(latestScore).toFixed(2)) : null,
+                                latestAttemptId,
+                                canRetake,
+                            };
+                        });
                     setAllExams(exams);
 
                     // Auto-expand first chapter
@@ -316,8 +378,24 @@ export default function CoursePlayer() {
         router.push(`/course/content/${content.id}`);
     };
 
-    const handleExamPress = (exam) => {
+    const handleTakeExam = (exam) => {
         router.push(`/exam/${exam.id}/take?courseId=${id}`);
+    };
+
+    const handleReviewExam = (exam) => {
+        if (exam.latestAttemptId) {
+            router.push(`/exam/${exam.id}/review?attemptId=${exam.latestAttemptId}`);
+        } else {
+            router.push(`/exam/${exam.id}/review`);
+        }
+    };
+
+    const handleExamPress = (exam) => {
+        if (exam.isCompleted) {
+            handleReviewExam(exam);
+        } else {
+            handleTakeExam(exam);
+        }
     };
 
     // Filter exams by status
@@ -333,9 +411,16 @@ export default function CoursePlayer() {
         return start && start > now;
     });
 
-    const filteredRunningExams = runningExams.filter(e =>
-        !examSearch.trim() || e.title?.toLowerCase().includes(examSearch.toLowerCase())
-    );
+    const availableCount = runningExams.filter(e => !e.isCompleted).length;
+    const completedCount = runningExams.filter(e => e.isCompleted).length;
+
+    const filteredRunningExams = runningExams.filter(e => {
+        const matchesSearch = !examSearch.trim() || e.title?.toLowerCase().includes(examSearch.toLowerCase());
+        if (!matchesSearch) return false;
+        if (examFilter === 'available') return !e.isCompleted;
+        if (examFilter === 'completed') return e.isCompleted;
+        return true;
+    });
 
     const filteredUpcomingExams = upcomingExams.filter(e =>
         !examSearch.trim() || e.title?.toLowerCase().includes(examSearch.toLowerCase())
@@ -351,6 +436,8 @@ export default function CoursePlayer() {
 
     const renderExamCard = (exam, status, index) => {
         const isRunning = status === 'running';
+        const isCompleted = isRunning && Boolean(exam.isCompleted);
+        const isAvailable = isRunning && !isCompleted;
 
         return (
             <View key={`${exam.id}-${exam.content_id || index}`} className="bg-white px-4 py-3.5 border-b border-slate-200">
@@ -360,12 +447,23 @@ export default function CoursePlayer() {
                         {course?.title || 'Online Test Series'}
                     </Text>
 
-                    {isRunning ? (
+                    {isCompleted && (
+                        <View className="flex-row items-center bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200">
+                            <Ionicons name="trophy" size={11} color="#059669" />
+                            <Text className="text-[11px] font-bold text-emerald-700 ml-1">
+                                Score: {exam.bestScore ?? 0}/{exam.total_marks || exam.number_of_questions || '?'}
+                            </Text>
+                        </View>
+                    )}
+
+                    {isAvailable && (
                         <View className="flex-row items-center bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
                             <View className="w-1.5 h-1.5 rounded-full bg-blue-600 mr-1" />
                             <Text className="text-[11px] font-semibold text-blue-700">Available</Text>
                         </View>
-                    ) : (
+                    )}
+
+                    {!isRunning && (
                         <View className="flex-row items-center bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200">
                             <Ionicons name="time" size={11} color="#7c3aed" />
                             <Text className="text-[11px] font-semibold text-purple-700 ml-1">Upcoming</Text>
@@ -407,10 +505,32 @@ export default function CoursePlayer() {
 
                     {/* Compact Action Buttons */}
                     <View className="flex-row items-center gap-2">
-                        {isRunning ? (
+                        {isCompleted ? (
+                            <>
+                                <TouchableOpacity
+                                    activeOpacity={0.8}
+                                    onPress={() => handleReviewExam(exam)}
+                                    className="flex-row items-center justify-center py-1.5 px-3 rounded-lg bg-blue-600 shadow-sm"
+                                >
+                                    <Ionicons name="eye-outline" size={13} color="#ffffff" />
+                                    <Text className="text-white text-xs font-bold ml-1">Review</Text>
+                                </TouchableOpacity>
+
+                                {exam.canRetake && (
+                                    <TouchableOpacity
+                                        activeOpacity={0.8}
+                                        onPress={() => handleTakeExam(exam)}
+                                        className="flex-row items-center justify-center py-1.5 px-2.5 rounded-lg bg-slate-100 border border-slate-200"
+                                    >
+                                        <Ionicons name="refresh-outline" size={12} color="#334155" />
+                                        <Text className="text-slate-700 text-xs font-bold ml-1">Retake</Text>
+                                    </TouchableOpacity>
+                                )}
+                            </>
+                        ) : isAvailable ? (
                             <TouchableOpacity
                                 activeOpacity={0.8}
-                                onPress={() => handleExamPress(exam)}
+                                onPress={() => handleTakeExam(exam)}
                                 className="flex-row items-center justify-center py-1.5 px-3.5 rounded-lg bg-blue-600 shadow-sm"
                             >
                                 <Ionicons name="play" size={12} color="#ffffff" />
@@ -485,7 +605,7 @@ export default function CoursePlayer() {
         } else if (router.canGoBack()) {
             router.back();
         } else {
-            navigateToMyCourses();
+            router.replace('/(drawer)/home');
         }
     };
 
@@ -669,6 +789,53 @@ export default function CoursePlayer() {
                                 </View>
                             </View>
                         )}
+
+                        {/* Sub-filter Pills */}
+                        {runningExams.length > 0 && (
+                            <View className="flex-row items-center gap-1.5 px-4 pt-2.5 pb-2.5 bg-white border-b border-slate-200">
+                                {[
+                                    { key: 'all', label: 'All', count: runningExams.length },
+                                    { key: 'available', label: 'Available', count: availableCount },
+                                    { key: 'completed', label: 'Completed', count: completedCount },
+                                ].map(tab => {
+                                    const isActive = examFilter === tab.key;
+                                    return (
+                                        <TouchableOpacity
+                                            key={tab.key}
+                                            activeOpacity={0.7}
+                                            onPress={() => setExamFilter(tab.key)}
+                                            className={`flex-row items-center px-3 py-1.5 rounded-full border ${
+                                                isActive
+                                                    ? 'bg-blue-600 border-blue-600'
+                                                    : 'bg-white border-slate-200'
+                                            }`}
+                                        >
+                                            <Text
+                                                className={`text-xs font-semibold ${
+                                                    isActive ? 'text-white' : 'text-slate-600'
+                                                }`}
+                                            >
+                                                {tab.label}
+                                            </Text>
+                                            <View
+                                                className={`ml-1.5 px-1.5 py-0.2 rounded-full ${
+                                                    isActive ? 'bg-blue-700' : 'bg-slate-100'
+                                                }`}
+                                            >
+                                                <Text
+                                                    className={`text-[10px] font-bold ${
+                                                        isActive ? 'text-white' : 'text-slate-600'
+                                                    }`}
+                                                >
+                                                    {tab.count}
+                                                </Text>
+                                            </View>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </View>
+                        )}
+
                         {filteredRunningExams.length > 0 ? (
                             <View className="bg-white border-t border-slate-200">
                                 {filteredRunningExams.map((exam, index) => renderExamCard(exam, 'running', index))}
@@ -677,9 +844,19 @@ export default function CoursePlayer() {
                             <View className="items-center py-16 bg-white mx-4 mt-4 rounded-2xl border border-slate-100">
                                 <Ionicons name="search-outline" size={42} color="#cbd5e1" />
                                 <Text className="text-slate-500 font-semibold mt-3 text-sm">
-                                    {examSearch ? `No tests matching "${examSearch}"` : 'No running exams'}
+                                    {examSearch
+                                        ? `No tests matching "${examSearch}"`
+                                        : examFilter === 'completed'
+                                        ? 'No completed tests yet'
+                                        : examFilter === 'available'
+                                        ? 'No available tests'
+                                        : 'No running exams'}
                                 </Text>
-                                <Text className="text-slate-400 text-xs mt-1">Check back later or explore other subjects</Text>
+                                <Text className="text-slate-400 text-xs mt-1">
+                                    {examFilter === 'completed'
+                                        ? 'Take tests from the Available tab to view results here'
+                                        : 'Check back later or explore other subjects'}
+                                </Text>
                             </View>
                         )}
                     </View>
