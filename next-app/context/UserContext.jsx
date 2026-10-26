@@ -610,8 +610,16 @@ export const UserProvider = ({ children }) => {
                 });
                 if (error) throw error;
             } else if (!isUUID(userId)) {
-                // If we are here, it means we only updated the members table and no auth account was found
-                console.warn('Password updated only in members table. No linked auth account found.');
+                // Provision auth account for legacy member
+                try {
+                    await fetch(`/api/admin/members/${userId}/password`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ password: newPassword })
+                    });
+                } catch (e) {
+                    console.warn('Failed to provision auth account via API:', e);
+                }
             }
 
             return { success: true };

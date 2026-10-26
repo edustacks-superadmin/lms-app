@@ -48,8 +48,38 @@ export default function LoginScreen() {
         });
 
         if (error) {
-            Alert.alert("Login Failed", error.message);
-            setLoading(false);
+            // Attempt automatic provisioning for legacy/imported members
+            let migrated = false;
+            try {
+                const migrateRes = await fetch(`${ORG_CONFIG.webUrl}/api/auth/migrate-login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email: email.trim(), password: password })
+                });
+                const migrateData = await migrateRes.json();
+                if (migrateData?.success) {
+                    const retry = await supabase.auth.signInWithPassword({
+                        email: email.trim(),
+                        password: password,
+                    });
+                    if (!retry.error && retry.data?.user) {
+                        migrated = true;
+                        if (retry.data.user) {
+                            await recordSession(retry.data.user.id);
+                        }
+                        setLoading(false);
+                        router.replace('/home');
+                        return;
+                    }
+                }
+            } catch (migrateErr) {
+                console.warn('Migration login attempt error:', migrateErr);
+            }
+
+            if (!migrated) {
+                Alert.alert("Login Failed", error.message);
+                setLoading(false);
+            }
         } else {
             // Record session after successful login
             if (data.user) {
