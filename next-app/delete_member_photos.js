@@ -4,7 +4,7 @@ const XLSX = require('xlsx');
 // Load environment variables manually or rely on hardcoded for this script
 // Using values from .env.local view
 const supabaseUrl = 'https://xalbtjoykovnlbjeddtv.supabase.co';
-const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InhhbGJ0am95a292bmxiamVkZHR2Iiwicm9sZSI6InNlcnZpY2Vfcm9sZSIsImlhdCI6MTc2MzQ1MzI0NywiZXhwIjoyMDc5MDI5MjQ3fQ.DeztVEiT5tc3KjIinCqi9TMzmt-nRr2PMv54taSvm98'; // SERVICE ROLE KEY
+const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY; // SERVICE ROLE KEY
 
 const supabase = createClient(supabaseUrl, supabaseKey);
 
