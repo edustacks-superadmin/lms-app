@@ -99,6 +99,7 @@ const PublicHeader = () => {
                 <div className="flex items-center gap-2 desktop-nav">
                     <NavItem href="/">Home</NavItem>
                     <NavItem href="/store">Store</NavItem>
+                    <NavItem href="/3d-lab">3D Lab</NavItem>
                     <NavItem href="/posts">Posts</NavItem>
 
                     {/* Success Stories Dropdown */}
@@ -252,6 +253,7 @@ const PublicHeader = () => {
                 <div className="mobile-menu hidden flex-col gap-2 py-4 px-4 border-t border-gray-200 bg-white max-h-[80vh] overflow-y-auto shadow-inner">
                     <MobileNavItem href="/">Home</MobileNavItem>
                     <MobileNavItem href="/store">Store</MobileNavItem>
+                    <MobileNavItem href="/3d-lab">3D Lab</MobileNavItem>
                     <MobileNavItem href="/posts">Posts</MobileNavItem>
                     {showResources && (
                         <div className="py-2 border-t border-gray-100">

@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>IES Academy – Civil Engineering 3D Lab</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#e9edf1;--panel:#f7f9fb;--ink:#14202e;--mute:#5a6877;--line:#c4cdd6;--acc:#d9480f;--acc-ink:#fff;--stage:#dfe6ed}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f161d;--panel:#16202a;--ink:#e6edf3;--mute:#92a1b0;--line:#2b3947;--acc:#ff7a3d;--acc-ink:#1a0c04;--stage:#1b2631}}
+:root[data-theme="dark"]{--bg:#0f161d;--panel:#16202a;--ink:#e6edf3;--mute:#92a1b0;--line:#2b3947;--acc:#ff7a3d;--acc-ink:#1a0c04;--stage:#1b2631}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+html,body{height:100%;margin:0}
+*,*::before,*::after{box-sizing:inherit}
+body{background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,system-ui,sans-serif;display:flex;flex-direction:column}
+header{padding:12px 18px 8px}
+h1{font:700 26px/1 "Barlow Condensed",sans-serif;margin:0 0 8px;letter-spacing:.02em}
+h1 small{font:500 14px Barlow,sans-serif;color:var(--mute);margin-left:8px;letter-spacing:0}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px}
+.tabs button{white-space:nowrap}
+main{flex:1;min-height:0;display:grid;grid-template-columns:1fr 340px;gap:12px;padding:0 12px 12px}
+#stage{position:relative;border-radius:12px;background:var(--stage);overflow:hidden;min-height:300px;touch-action:none}
+#stage canvas{display:block;width:100%;height:100%}
+#tag{position:absolute;left:12px;bottom:10px;font-size:12px;color:var(--mute);pointer-events:none}
+aside{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;overflow:auto;display:grid;gap:12px;align-content:start}
+aside h2{font:700 20px/1.1 "Barlow Condensed",sans-serif;margin:0}
+p{margin:0;color:var(--mute);font-size:14px}
+button{font:500 14px Barlow,sans-serif;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:7px 12px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button[aria-pressed="true"]{background:var(--acc);border-color:var(--acc);color:var(--acc-ink)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips button{font-size:13px;padding:5px 10px}
+#sel{border-left:3px solid var(--acc);padding-left:10px}
+#sel b{display:block;font:700 17px "Barlow Condensed",sans-serif}
+label{display:grid;gap:3px;font-size:13px;font-weight:500}
+label span{display:flex;justify-content:space-between;color:var(--mute)}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.hide{display:none!important}
+@media (max-width:820px){body{height:auto;min-height:100%}main{grid-template-columns:1fr}#stage{height:56vh}}
+</style>
+</head>
+<body>
+<header><h1>IES Academy<small>Civil engineering 3D lab</small></h1><div class="tabs" id="tabs" role="group" aria-label="Model"></div></header>
+<main>
+<div id="stage"><div id="tag">Drag to rotate, scroll or pinch to zoom, tap a part to identify it</div></div>
+<aside>
+  <div><h2 id="title"></h2><p id="note"></p></div>
+  <div class="chips" id="chips" aria-label="Parts"></div>
+  <div id="sel"><b>Select a part</b><p>Tap it in the model or choose it above.</p></div>
+  <label><span>Exploded view<em id="exv">0%</em></span><input id="ex" type="range" min="0" max="100" value="0"></label>
+  <div id="cutbox" class="hide" style="display:grid;gap:8px">
+    <label><span>Section cut<em id="cutv">off</em></span><input id="cut" type="range" min="0" max="100" value="100"></label>
+    <div class="row">Cut along
+      <button data-ax="x" aria-pressed="false">Length</button><button data-ax="y" aria-pressed="false">Height</button><button data-ax="z" aria-pressed="false">Width</button>
+      <label class="row" style="margin-left:auto"><input type="checkbox" id="xr" checked> See-through concrete</label></div>
+  </div>
+  <div id="instbox" class="hide" style="display:grid;gap:8px">
+    <label><span>Horizontal angle<em id="hv">0°</em></span><input id="hz" type="range" min="0" max="360" value="0"></label>
+    <label><span>Elevation of the line of sight<em id="vv">0°</em></span><input id="vt" type="range" min="-30" max="60" value="0"></label>
+    <p id="zen"></p>
+  </div>
+</aside>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const $=s=>document.querySelector(s),stage=$("#stage"),V=(x,y,z)=>new THREE.Vector3(x,y,z);
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.localClippingEnabled=true;
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;stage.prepend(renderer.domElement);
+const scene=new THREE.Scene(),camera=new THREE.PerspectiveCamera(40,1,.05,100);
+const controls=new THREE.OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.maxPolarAngle=Math.PI*.495;
+scene.add(new THREE.HemisphereLight(0xffffff,0x778088,.9));
+const sun=new THREE.DirectionalLight(0xffffff,.85);sun.position.set(5,9,6);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);
+Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-9,far:40});scene.add(sun);
+const floor=new THREE.Mesh(new THREE.PlaneGeometry(60,60),new THREE.ShadowMaterial({opacity:.2}));floor.rotation.x=-Math.PI/2;floor.receiveShadow=true;scene.add(floor);
+const grid=new THREE.GridHelper(24,24,0x2b6cb0,0x7f9bb8);grid.material.transparent=true;grid.material.opacity=.3;scene.add(grid);
+const plane=new THREE.Plane(V(-1,0,0),1e3);
+let model=new THREE.Group(),cur="beam",ax="x",bnd=new THREE.Box3(),sel=null,inst={},tw=null;scene.add(model);
+
+/* helpers */
+const M={};
+function mat(n,c,o={}){if(!M[n]){const m=M[n]=new THREE.MeshStandardMaterial({color:c,roughness:.7,metalness:o.metal?.55:.05,side:THREE.DoubleSide});
+  if(o.cut)m.clippingPlanes=[plane];if(o.a){m.transparent=true;m.opacity=o.a;m.depthWrite=false;}m.userData={xr:o.xr,cut:o.cut};}return M[n];}
+const bx=(w,h,d,x=0,y=0,z=0)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d));m.position.set(x,y,z);return m;};
+const cy=(r,l,a,x=0,y=0,z=0)=>{const g=new THREE.CylinderGeometry(r,r,l,12);if(a==="x")g.rotateZ(Math.PI/2);if(a==="z")g.rotateX(Math.PI/2);const m=new THREE.Mesh(g);m.position.set(x,y,z);return m;};
+const mem=(a,b,r)=>{const d=b.clone().sub(a),m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,d.length(),10));m.position.copy(a.clone().add(b).multiplyScalar(.5));m.quaternion.setFromUnitVectors(V(0,1,0),d.normalize());return m;};
+const grp=(...a)=>{const g=new THREE.Group();a.flat().forEach(m=>g.add(m));return g;};
+function put(o,name,desc,col,opt={},ex){const m=mat(name,col,opt);o.traverse(k=>{if(k.isMesh){k.material=m;k.castShadow=true;k.receiveShadow=true;}});o.userData={name,desc,ex};model.add(o);return o;}
+const tie=(s,y)=>grp(bx(2*s,.01,.01,0,y,s),bx(2*s,.01,.01,0,y,-s),bx(.01,.01,2*s,s,y,0),bx(.01,.01,2*s,-s,y,0));
+const stir=(x,yc,hh,hw)=>grp(bx(.01,.01,2*hw,x,yc+hh,0),bx(.01,.01,2*hw,x,yc-hh,0),bx(.01,2*hh,.01,x,yc,hw),bx(.01,2*hh,.01,x,yc,-hw));
+const CONC=0x9aa3aa,STEEL=0xb5532a,range=(a,b,s)=>{const r=[];for(let v=a;v<=b+1e-6;v+=s)r.push(v);return r;};
+const CD="Plain concrete resists compression and shields the steel from fire and corrosion. Concrete alone is weak in tension, which is why steel is added.";
+
+const BUILD={
+beam:{title:"RCC beam",cam:[3.4,2,4],tgt:[0,.7,0],cut:1,
+ note:"A simply supported beam sags under load. Drag the section cut along its length, then explode it to separate the layers.",
+ build(){const y=.7;
+  put(bx(3,.5,.3,0,y,0),"Concrete (M25)",CD,CONC,{cut:1,xr:1},V(0,.9,0));
+  put(grp([-.08,0,.08].map(z=>cy(.02,2.92,"x",0,y-.2,z))),"Main tension bars","Bottom bars carry the tension caused by sagging. They are placed near the bottom face, where tension is greatest.",STEEL,{metal:1},V(0,-.6,0));
+  put(grp([-.09,.09].map(z=>cy(.012,2.92,"x",0,y+.2,z))),"Hanger bars","Top bars hold the stirrups in position and add a little compression strength.",0x2f8f83,{metal:1},V(0,.45,0));
+  put(grp(range(-1.4,1.4,.2).map(x=>stir(x,y,.21,.11))),"Stirrups","Closed shear links resist diagonal shear cracks. They are spaced closer near the supports, where shear is highest.",0xc9a227,{metal:1},V(0,0,.9));}},
+column:{title:"RCC column",cam:[2.8,2,3.2],tgt:[0,1.2,0],cut:1,
+ note:"A short column under axial load. Cut it across its height to see the bar cage inside the concrete.",
+ build(){const h=2.4,b=[];
+  put(bx(.4,h,.4,0,h/2,0),"Concrete (M25)",CD,CONC,{cut:1,xr:1},V(0,2.9,0));
+  [-.15,0,.15].forEach(x=>[-.15,0,.15].forEach(z=>{if(x||z)b.push(cy(.0125,h-.06,"y",x,h/2,z));}));
+  put(grp(b),"Longitudinal bars","Vertical bars carry compression with the concrete and resist bending. Codes require at least four in a rectangular column.",STEEL,{metal:1});
+  put(grp(range(.1,2.3,.2).map(y=>tie(.16,y))),"Lateral ties","Ties stop the vertical bars from buckling outwards and confine the concrete core.",0xc9a227,{metal:1},V(1.2,0,0));}},
+truss:{title:"Warren truss bridge",cam:[9,5,10],tgt:[0,2,0],
+ note:"Under a central load, red members are in compression and blue members are in tension. Explode the bridge to see every member.",
+ build(){const Y=1.7,B=i=>V(-6+2*i,Y,0),T=i=>V(-5+2*i,Y+2,0),at=(v,z)=>V(v.x,v.y,z);
+  const C={tc:["Top chord","Compression: the top chords are squeezed as the bridge tries to sag.",0xc0392b],bc:["Bottom chord","Tension: the bottom chords are stretched, like the steel in a beam.",0x2b6cb0],
+   dc:["Diagonal (compression)","Diagonals leaning towards the centre from each support are pushed and carry shear in compression.",0xe67e22],dt:["Diagonal (tension)","Diagonals sloping the other way are pulled and carry shear in tension.",0x5dade2]};
+  const add=(k,a,b,z,r)=>{const c=C[k];put(mem(at(a,z),at(b,z),r),c[0],c[1],c[2],{metal:1});};
+  [-1.5,1.5].forEach(z=>{for(let i=0;i<6;i++){add("bc",B(i),B(i+1),z,.07);
+    const up=(a,b)=>{const mx=(a.x+b.x)/2;return mx<0;};
+    add((true===up(B(i),T(i)))?"dc":"dt",B(i),T(i),z,.05);add((false===up(T(i),B(i+1)))?"dc":"dt",T(i),B(i+1),z,.05);
+    if(i<5)add("tc",T(i),T(i+1),z,.07);}});
+  put(grp(range(0,6,1).map(i=>bx(.12,.2,3.2,-6+2*i,Y-.1,0)),range(0,4,1).map(i=>bx(.1,.1,3,-4+2*i,Y+2,0))),"Cross girders","Floor beams and top struts tie the two trusses together and stop them buckling sideways.",0x54606c,{metal:1},V(0,-.5,0));
+  put(bx(12.4,.18,3.4,0,Y+.14,0),"RCC deck slab","The reinforced concrete road slab spreads wheel loads onto the cross girders.",CONC,{},V(0,1,0));
+  put(grp(bx(1.2,1.6,3.4,-6.7,.8,0),bx(1.2,1.6,3.4,6.7,.8,0)),"Abutments","Masonry or concrete supports that carry the bridge reactions into the ground.",0x7d8791,{},V(0,-.6,0));}},
+wall:{title:"Cantilever retaining wall",cam:[6,3.5,6.5],tgt:[.6,1.6,0],cut:1,
+ note:"Soil pushes the wall over, and the heel slab uses the weight of the soil to resist it. Use the section cut on the soil to see the arrows.",
+ build(){const zs=range(-1.8,1.8,.4),a=[];
+  put(grp(bx(.4,3,4,0,1.9,0),bx(2.4,.4,4,.4,.2,0)),"RCC wall and base","The stem is a vertical cantilever fixed into the base slab. The toe, stem and heel together resist overturning and sliding.",CONC,{cut:1,xr:1},V(-1.6,0,0));
+  put(bx(3,3,4,1.7,1.9,0),"Backfill soil","Retained soil exerts lateral pressure and its weight on the heel adds stability.",0xb08d57,{cut:1,a:.4},V(2,0,0));
+  put(grp(zs.map(z=>cy(.012,3.25,"y",.13,1.725,z))),"Stem bars","Main bars sit on the soil face of the stem, which is the tension side.",STEEL,{metal:1});
+  put(grp(zs.map(z=>cy(.012,1.35,"x",.875,.33,z)),zs.map(z=>cy(.012,.8,"x",-.4,.07,z))),"Base slab bars","Top bars in the heel and bottom bars in the toe resist the slab bending in opposite directions.",0x2f8f83,{metal:1});
+  [-1.2,0,1.2].forEach(z=>range(.6,3.2,.4).forEach(y=>{const l=(3.4-y)*.38;a.push(grp(cy(.02,l,"x",.2+l/2,y,z),(()=>{const c=new THREE.Mesh(new THREE.ConeGeometry(.07,.16,10));c.rotation.z=Math.PI/2;c.position.set(.2+.08,y,z);return c;})()));}));
+  put(grp(a),"Earth pressure","Pressure grows with depth, so it is drawn as a triangle. The resultant acts at one third of the height from the base.",0xd9480f,{},V(1,0,0));}},
+footing:{title:"Isolated footing",cam:[4,2.5,4.5],tgt:[0,-.2,0],cut:1,
+ note:"A pad footing spreads a column load over the soil. Cut through it to see the two-way bottom mesh and the starter bars.",
+ build(){const m=[];
+  put(grp(bx(2,.5,2,0,-.65,0),bx(.4,1.2,.4,0,.2,0)),"RCC footing and column",CD,CONC,{cut:1,xr:1},V(0,2.2,0));
+  put(bx(2.2,.1,2.2,0,-.95,0),"PCC bed","A thin lean-concrete layer gives a clean, level surface and keeps the steel off the soil.",0xc7ccd0,{cut:1},V(0,-1.2,0));
+  put(bx(4,1,4,0,-.5,0),"Soil","The soil supports the footing. The pad is sized so that bearing pressure stays within the safe bearing capacity.",0xb08d57,{cut:1,a:.35},V(2.8,0,0));
+  const xs=range(-.88,.88,.22);xs.forEach(z=>m.push(cy(.01,1.9,"x",0,-.82,z)));xs.forEach(x=>m.push(cy(.01,1.9,"z",x,-.8,0)));
+  put(grp(m),"Bottom mesh","Bars in both directions resist the upward soil pressure that bends the pad like an upside-down slab.",STEEL,{metal:1});
+  put(grp([-.15,.15].flatMap(x=>[-.15,.15].map(z=>cy(.0125,1.62,"y",x,0,z))),range(-.3,.7,.2).map(y=>tie(.16,y))),"Column starter bars","Column bars continue into the footing so the load passes from column to pad.",0x2f8f83,{metal:1},V(1.3,0,0));}},
+theo:{title:"Theodolite",cam:[2.2,1.8,2.6],tgt:[0,1.4,0],inst:1,
+ note:"A theodolite measures horizontal and vertical angles. Turn the circles with the sliders, then explode it. A total station adds an electronic distance meter to the same telescope.",
+ build(){const L=[];
+  for(let k=0;k<3;k++){const a=k*Math.PI*2/3;L.push(mem(V(0,1.4,0),V(Math.cos(a)*.95,0,Math.sin(a)*.95),.02));}
+  put(grp(L,cy(.1,.05,"y",0,1.4,0)),"Tripod","Gives a stable support whose leg length can be adjusted. Leg tips are pressed into the ground.",0x8b6b3e,{},V(0,-.7,0));
+  const tb=grp(cy(.13,.03,"y"),[0,1,2].map(k=>cy(.016,.06,"y",Math.cos(k*2.1)*.11,-.04,Math.sin(k*2.1)*.11)));tb.position.set(0,1.45,0);
+  put(tb,"Tribrach and foot screws","Three foot screws level the instrument using the plate bubble, so the vertical axis is truly vertical.",0x4a5560,{metal:1},V(0,-.15,0));
+  const hc=grp(cy(.115,.025,"y"),(()=>{const t=new THREE.Mesh(new THREE.TorusGeometry(.1,.004,6,48));t.rotation.x=Math.PI/2;t.position.y=.015;return t;})());hc.position.set(0,1.49,0);
+  put(hc,"Horizontal circle","A graduated glass circle for horizontal angles. It stays fixed while the upper part turns above it.",0xe4e8ec,{},V(0,.1,0));
+  const al=grp(cy(.1,.03,"y"),bx(.025,.27,.07,.09,.15,0),bx(.025,.27,.07,-.09,.15,0),cy(.012,.09,"x",0,.04,-.07));al.position.set(0,1.54,0);
+  put(al,"Alidade (standards)","The upper body turns about the vertical axis. It carries the standards, the plate level and the optical plummet.",0x3d5a73,{},V(0,.4,0));
+  const te=grp(cy(.032,.34,"z"),cy(.04,.03,"z",0,0,.19),cy(.02,.06,"z",0,0,-.2),cy(.07,.012,"x",.065),cy(.01,.2,"x"));te.position.set(0,1.72,0);te.rotation.order="YXZ";
+  put(te,"Telescope and vertical circle","The telescope sights the target and tilts about the horizontal axis. The vertical circle reads the zenith angle.",0x8493a2,{metal:1},V(0,.85,0));
+  inst={al,te};}}
+};
+
+/* scene management */
+function show(k){
+  cur=k;scene.remove(model);model=new THREE.Group();scene.add(model);inst={};const B=BUILD[k];B.build();
+  bnd.setFromObject(model);const mc=bnd.getCenter(V(0,0,0));
+  model.children.forEach(o=>{o.userData.p0=o.position.clone();if(!o.userData.ex)o.userData.ex=new THREE.Box3().setFromObject(o).getCenter(V(0,0,0)).sub(mc).multiplyScalar(.7);});
+  $("#title").textContent=B.title;$("#note").textContent=B.note;
+  document.querySelectorAll("#tabs button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.k===k));
+  const names=[...new Set(model.children.map(o=>o.userData.name))];
+  $("#chips").innerHTML="";names.forEach(n=>{const b=document.createElement("button");b.textContent=n;b.dataset.n=n;b.setAttribute("aria-pressed","false");b.onclick=()=>select(n);$("#chips").appendChild(b);});
+  $("#cutbox").classList.toggle("hide",!B.cut);$("#instbox").classList.toggle("hide",!B.inst);
+  $("#ex").value=0;$("#cut").value=100;$("#xr").checked=true;
+  select(null);setAx("x");applyEx();applyXr();applyInst();goTo(V(...B.cam),V(...B.tgt));
+}
+function select(n){sel=n;Object.values(M).forEach(m=>m.emissive.set(0));if(n&&M[n])M[n].emissive.set(0x7a3300);
+  document.querySelectorAll("#chips button").forEach(b=>b.setAttribute("aria-pressed",b.dataset.n===n));
+  const o=n&&model.children.find(c=>c.userData.name===n);
+  $("#sel").innerHTML=o?`<b>${n}</b><p>${o.userData.desc}</p>`:"<b>Select a part</b><p>Tap it in the model or choose it above.</p>";}
+function applyEx(){const s=$("#ex").value/100;$("#exv").textContent=Math.round(s*100)+"%";
+  model.children.forEach(o=>o.position.copy(o.userData.p0).addScaledVector(o.userData.ex,s));}
+function applyCut(){const t=$("#cut").value/100;const c=bnd.min[ax]+t*(bnd.max[ax]-bnd.min[ax]);
+  plane.normal.set(0,0,0);plane.normal[ax]=-1;plane.constant=t>=.995?1e3:c;$("#cutv").textContent=t>=.995?"off":Math.round(t*100)+"% through";}
+function setAx(a){ax=a;document.querySelectorAll("[data-ax]").forEach(b=>b.setAttribute("aria-pressed",b.dataset.ax===a));applyCut();}
+function applyXr(){const on=$("#xr").checked;Object.values(M).forEach(m=>{if(m.userData.xr){m.transparent=on;m.opacity=on?.26:1;m.depthWrite=!on;}});}
+function applyInst(){if(!inst.al)return;const h=$("#hz").value*Math.PI/180,v=$("#vt").value;
+  inst.al.rotation.y=h;inst.te.rotation.y=h;inst.te.rotation.x=-v*Math.PI/180;
+  $("#hv").textContent=$("#hz").value+"°";$("#vv").textContent=v+"°";$("#zen").textContent="Zenith angle read on the vertical circle: "+(90-v)+"°";}
+function goTo(p,t){tw={p,t};}
+$("#ex").oninput=applyEx;$("#cut").oninput=applyCut;$("#xr").onchange=applyXr;$("#hz").oninput=$("#vt").oninput=applyInst;
+document.querySelectorAll("[data-ax]").forEach(b=>b.onclick=()=>setAx(b.dataset.ax));
+Object.entries(BUILD).forEach(([k,v])=>{const b=document.createElement("button");b.textContent=v.title;b.dataset.k=k;b.setAttribute("aria-pressed","false");b.onclick=()=>show(k);$("#tabs").appendChild(b);});
+
+/* picking */
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();let dn=null;const cv=renderer.domElement;
+cv.addEventListener("pointerdown",e=>dn=[e.clientX,e.clientY]);
+cv.addEventListener("pointerup",e=>{if(!dn||Math.hypot(e.clientX-dn[0],e.clientY-dn[1])>5)return;
+  const r=stage.getBoundingClientRect();ndc.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(ndc,camera);
+  const hits=ray.intersectObjects(model.children,true),h=($("#xr").checked&&hits.find(x=>!x.object.material.transparent))||hits[0];
+  if(h){let o=h.object;while(o.parent!==model)o=o.parent;select(o.userData.name);}else select(null);});
+
+function resize(){const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h);camera.aspect=w/h;camera.updateProjectionMatrix();}
+new ResizeObserver(resize).observe(stage);
+renderer.setAnimationLoop(()=>{if(tw){camera.position.lerp(tw.p,.08);controls.target.lerp(tw.t,.08);if(camera.position.distanceTo(tw.p)<.02)tw=null;}controls.update();renderer.render(scene,camera);});
+resize();show("beam");
+</script>
+</body>
+</html>
