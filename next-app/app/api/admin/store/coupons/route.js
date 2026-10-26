@@ -73,6 +73,7 @@ export async function POST(req) {
                 min_order_value: body.min_order_value ? parseFloat(body.min_order_value) : null,
                 influencer_name: body.influencer_name || null,
                 is_renewal_offer: body.is_renewal_offer || false,
+                show_on_checkout: body.show_on_checkout ?? false,
                 commission_percent: body.commission_percent ? parseFloat(body.commission_percent) : 0,
                 commission_fixed: body.commission_fixed ? parseFloat(body.commission_fixed) : 0,
                 influencer_id: influencerId,

@@ -14,17 +14,36 @@ import Exams from './exams';
 
 const Tab = createMaterialTopTabNavigator();
 
+let currentTab = 'Dashboard';
+
+export const setCurrentTab = (tabName) => {
+    currentTab = tabName;
+};
+
+export const getCurrentTab = () => currentTab;
+
 export default function TabsLayout({ route }) {
     const navigation = useNavigation();
 
     useEffect(() => {
         if (route?.params?.screen) {
+            currentTab = route.params.screen;
             navigation.navigate(route.params.screen);
         }
     }, [route?.params?.screen]);
 
     return (
         <Tab.Navigator
+            initialRouteName={route?.params?.screen || currentTab || "Dashboard"}
+            screenListeners={{
+                state: (e) => {
+                    const routes = e.data?.state?.routes;
+                    const idx = e.data?.state?.index;
+                    if (routes && routes[idx]) {
+                        currentTab = routes[idx].name;
+                    }
+                }
+            }}
             tabBarPosition="bottom"
             swipeEnabled={true}
             screenOptions={{

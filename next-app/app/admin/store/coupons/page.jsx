@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, Tag, User, BarChart, RefreshCw, Ticket, Check, X, Trash2 } from 'lucide-react';
+import { Plus, Search, Tag, User, BarChart, RefreshCw, Ticket, Check, X, Trash2, Eye, EyeOff } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { format } from 'date-fns';
@@ -19,6 +19,7 @@ const CouponsPage = () => {
         loading,
         fetchOffers: fetchCoupons,
         toggleOfferStatus,
+        toggleShowOnCheckout,
         bulkDeleteOffers,
         bulkUpdateOffers
     } = useOffers();
@@ -177,6 +178,7 @@ const CouponsPage = () => {
                                             <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-widest">Discount</th>
                                             <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-widest">Performance</th>
                                             <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-widest">Status</th>
+                                            <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-widest text-center">Show on Checkout</th>
                                             <th className="px-6 py-4 text-xs font-bold text-slate-400 uppercase tracking-widest">Expiry</th>
                                         </tr>
                                     </thead>
@@ -246,6 +248,28 @@ const CouponsPage = () => {
                                                             <span className="flex items-center gap-1.5"><Check size={12} strokeWidth={3} /> Active</span>
                                                         ) : (
                                                             <span className="flex items-center gap-1.5"><X size={12} strokeWidth={3} /> Expired</span>
+                                                        )}
+                                                    </button>
+                                                </td>
+                                                <td className="px-6 py-5 text-center">
+                                                    <button
+                                                        onClick={() => toggleShowOnCheckout(coupon.id)}
+                                                        title={coupon.show_on_checkout ? "Visible on Checkout - Click to Hide" : "Hidden from Checkout - Click to Show"}
+                                                        className={`px-3 py-1.5 rounded-xl text-[10px] font-black uppercase tracking-widest border transition-all active:scale-90 inline-flex items-center gap-1.5 ${coupon.show_on_checkout
+                                                            ? 'bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100'
+                                                            : 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100 hover:text-slate-500'
+                                                            }`}
+                                                    >
+                                                        {coupon.show_on_checkout ? (
+                                                            <>
+                                                                <Eye size={12} strokeWidth={2.5} />
+                                                                <span>Visible</span>
+                                                            </>
+                                                        ) : (
+                                                            <>
+                                                                <EyeOff size={12} strokeWidth={2.5} />
+                                                                <span>Hidden</span>
+                                                            </>
                                                         )}
                                                     </button>
                                                 </td>

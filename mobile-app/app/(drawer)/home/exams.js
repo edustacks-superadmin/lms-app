@@ -394,25 +394,9 @@ export default function Exams() {
                     {item.title}
                 </Text>
 
-                {/* Single-line Metadata row */}
-                <View className="flex-row items-center flex-wrap mb-2.5">
-                    <Text className="text-xs text-slate-500">
-                        {item.duration_minutes ? `${item.duration_minutes}m` : ''}
-                        {item.duration_minutes && item.number_of_questions ? '  •  ' : ''}
-                        {item.number_of_questions ? `${item.number_of_questions} Qs` : ''}
-                        {(item.duration_minutes || item.number_of_questions) && item.total_marks ? '  •  ' : ''}
-                        {item.total_marks ? `${item.total_marks} Marks` : ''}
-                    </Text>
-                    {Boolean(item.negative_marking_enabled) && (
-                        <Text className="text-xs text-rose-600 font-medium ml-1.5">
-                            •  -{item.negative_marks_per_question ?? 0.33} Neg
-                        </Text>
-                    )}
-                </View>
-
                 {/* Upcoming Schedule Info (if applicable) */}
                 {isUpcoming && item.start_date && (
-                    <View className="flex-row items-center bg-purple-50 px-2.5 py-1.5 rounded-lg mb-2.5 border border-purple-100">
+                    <View className="flex-row items-center bg-purple-50 px-2.5 py-1.5 rounded-lg mb-2 border border-purple-100">
                         <Ionicons name="calendar-outline" size={13} color="#7c3aed" />
                         <Text className="text-xs font-medium text-purple-800 ml-1.5">
                             Starts {new Date(item.start_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
@@ -420,48 +404,66 @@ export default function Exams() {
                     </View>
                 )}
 
-                {/* Action Buttons Row */}
-                <View className="flex-row items-center gap-2 pt-0.5">
-                    {isCompleted ? (
-                        <>
-                            <TouchableOpacity
-                                activeOpacity={0.8}
-                                onPress={() => handleReviewExam(item)}
-                                className="flex-1 flex-row items-center justify-center py-2 px-3 rounded-lg bg-blue-600"
-                            >
-                                <Ionicons name="eye-outline" size={14} color="#ffffff" />
-                                <Text className="text-white text-xs font-bold ml-1.5">Review Answers</Text>
-                            </TouchableOpacity>
+                {/* Metadata & Compact Action Row */}
+                <View className="flex-row items-center justify-between pt-1">
+                    <View className="flex-1 mr-3">
+                        <Text className="text-xs text-slate-500 font-medium" numberOfLines={1}>
+                            {item.duration_minutes ? `${item.duration_minutes} mins` : ''}
+                            {item.duration_minutes && item.number_of_questions ? ' • ' : ''}
+                            {item.number_of_questions ? `${item.number_of_questions} Qs` : ''}
+                            {(item.duration_minutes || item.number_of_questions) && item.total_marks ? ' • ' : ''}
+                            {item.total_marks ? `${item.total_marks} Marks` : ''}
+                        </Text>
+                        {Boolean(item.negative_marking_enabled) && (
+                            <Text className="text-[11px] text-rose-600 font-medium mt-0.5">
+                                -{item.negative_marks_per_question ?? 0.33} Negative Marking
+                            </Text>
+                        )}
+                    </View>
 
-                            {item.canRetake && (
+                    {/* Compact Action Buttons */}
+                    <View className="flex-row items-center gap-2">
+                        {isCompleted ? (
+                            <>
                                 <TouchableOpacity
                                     activeOpacity={0.8}
-                                    onPress={() => handleTakeExam(item)}
-                                    className="flex-row items-center justify-center py-2 px-3 rounded-lg bg-slate-100 border border-slate-200"
+                                    onPress={() => handleReviewExam(item)}
+                                    className="flex-row items-center justify-center py-1.5 px-3 rounded-lg bg-blue-600 shadow-sm"
                                 >
-                                    <Ionicons name="refresh-outline" size={13} color="#334155" />
-                                    <Text className="text-slate-700 text-xs font-bold ml-1">Retake</Text>
+                                    <Ionicons name="eye-outline" size={13} color="#ffffff" />
+                                    <Text className="text-white text-xs font-bold ml-1">Review</Text>
                                 </TouchableOpacity>
-                            )}
-                        </>
-                    ) : isAvailable ? (
-                        <TouchableOpacity
-                            activeOpacity={0.8}
-                            onPress={() => handleTakeExam(item)}
-                            className="flex-1 flex-row items-center justify-center py-2 px-4 rounded-lg bg-blue-600"
-                        >
-                            <Ionicons name="play" size={13} color="#ffffff" />
-                            <Text className="text-white text-xs font-bold ml-1.5">Start Exam</Text>
-                        </TouchableOpacity>
-                    ) : isUpcoming ? (
-                        <View className="flex-1 py-1.5 rounded-lg bg-slate-100 items-center justify-center">
-                            <Text className="text-slate-500 text-xs font-semibold">Test Not Started Yet</Text>
-                        </View>
-                    ) : (
-                        <View className="flex-1 py-1.5 rounded-lg bg-slate-100 items-center justify-center">
-                            <Text className="text-slate-400 text-xs font-semibold">Exam Ended</Text>
-                        </View>
-                    )}
+
+                                {item.canRetake && (
+                                    <TouchableOpacity
+                                        activeOpacity={0.8}
+                                        onPress={() => handleTakeExam(item)}
+                                        className="flex-row items-center justify-center py-1.5 px-2.5 rounded-lg bg-slate-100 border border-slate-200"
+                                    >
+                                        <Ionicons name="refresh-outline" size={12} color="#334155" />
+                                        <Text className="text-slate-700 text-xs font-bold ml-1">Retake</Text>
+                                    </TouchableOpacity>
+                                )}
+                            </>
+                        ) : isAvailable ? (
+                            <TouchableOpacity
+                                activeOpacity={0.8}
+                                onPress={() => handleTakeExam(item)}
+                                className="flex-row items-center justify-center py-1.5 px-3.5 rounded-lg bg-blue-600 shadow-sm"
+                            >
+                                <Ionicons name="play" size={12} color="#ffffff" />
+                                <Text className="text-white text-xs font-bold ml-1">Start Exam</Text>
+                            </TouchableOpacity>
+                        ) : isUpcoming ? (
+                            <View className="py-1 px-2.5 rounded-lg bg-slate-100 items-center justify-center">
+                                <Text className="text-slate-500 text-[11px] font-semibold">Not Started</Text>
+                            </View>
+                        ) : (
+                            <View className="py-1 px-2.5 rounded-lg bg-slate-100 items-center justify-center">
+                                <Text className="text-slate-400 text-[11px] font-semibold">Ended</Text>
+                            </View>
+                        )}
+                    </View>
                 </View>
             </View>
         );

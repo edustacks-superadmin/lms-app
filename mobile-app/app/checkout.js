@@ -4,7 +4,7 @@ import { useLocalSearchParams, useRouter, useNavigation, Stack } from 'expo-rout
 import { supabase } from '../lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { getApiUrl } from '../config/organization';
+import { ORG_CONFIG, getApiUrl } from '../config/organization';
 import { initiatePayment } from '../lib/payment';
 
 export default function Checkout() {
@@ -38,6 +38,7 @@ export default function Checkout() {
     const [appliedCoupon, setAppliedCoupon] = useState(null);
     const [couponError, setCouponError] = useState('');
     const [validatingCoupon, setValidatingCoupon] = useState(false);
+    const [availableCoupons, setAvailableCoupons] = useState([]);
 
     // Price calculation
     const [subtotal, setSubtotal] = useState(0);
@@ -94,6 +95,37 @@ export default function Checkout() {
             setSubtotal(productData.price || 0);
             setTotal(productData.price || 0);
 
+            // Fetch active available coupons for this institute
+            try {
+                const { data: offersData } = await supabase
+                    .from('offers')
+                    .select('*')
+                    .eq('institute_id', ORG_CONFIG.id)
+                    .eq('type', 'coupon')
+                    .eq('status', 'active')
+                    .eq('show_on_checkout', true);
+
+                if (offersData && offersData.length > 0) {
+                    const currentPid = parseInt(productId);
+                    const validCoupons = offersData.filter(o => {
+                        const endDate = o.end_date || o.valid_to;
+                        if (endDate && new Date(endDate) < new Date()) return false;
+                        const startDate = o.start_date || o.valid_from;
+                        if (startDate && new Date(startDate) > new Date()) return false;
+                        if (o.applicable_products && Array.isArray(o.applicable_products) && o.applicable_products.length > 0) {
+                            if (!o.applicable_products.includes(currentPid)) {
+                                return false;
+                            }
+                        }
+                        if (!o.discount_value || o.discount_value <= 0) return false;
+                        return true;
+                    });
+                    setAvailableCoupons(validCoupons);
+                }
+            } catch (couponFetchErr) {
+                console.error('Error fetching available coupons:', couponFetchErr);
+            }
+
         } catch (error) {
             console.error('Error fetching data:', error);
             Alert.alert('Error', 'Failed to load checkout data');
@@ -131,8 +163,9 @@ export default function Checkout() {
         }
     };
 
-    const validateCoupon = async () => {
-        if (!couponCode.trim()) {
+    const validateCoupon = async (customCode = null) => {
+        const code = (typeof customCode === 'string' ? customCode : couponCode).trim();
+        if (!code) {
             setCouponError('Please enter a coupon code');
             return;
         }
@@ -144,7 +177,7 @@ export default function Checkout() {
             const { data: offer, error } = await supabase
                 .from('offers')
                 .select('*')
-                .eq('code', couponCode.toUpperCase())
+                .eq('code', code.toUpperCase())
                 .eq('type', 'coupon')
                 .single();
 
@@ -238,7 +271,6 @@ export default function Checkout() {
             // Coupon is valid
             setAppliedCoupon(offer);
             setCouponError('');
-            Alert.alert('Success', 'Renewal coupon applied successfully!');
 
         } catch (error) {
             console.error('Error validating coupon:', error);
@@ -506,6 +538,62 @@ export default function Checkout() {
                             {couponError ? (
                                 <Text className="text-red-500 text-sm mt-2 ml-1">{couponError}</Text>
                             ) : null}
+
+                            {/* Available Coupons Section */}
+                            {availableCoupons.length > 0 && (
+                                <View className="mt-4 pt-3 border-t border-dashed border-gray-200">
+                                    <View className="flex-row items-center justify-between mb-2.5">
+                                        <View className="flex-row items-center">
+                                            <Ionicons name="pricetags-outline" size={15} color="#2563EB" />
+                                            <Text className="text-xs font-bold text-slate-700 ml-1.5 uppercase tracking-wide">
+                                                Available Coupons ({availableCoupons.length})
+                                            </Text>
+                                        </View>
+                                    </View>
+
+                                    <View className="gap-2.5">
+                                        {availableCoupons.map((coupon) => {
+                                            const isPercent = coupon.discount_type === 'percentage' || coupon.discount_type === 'percent';
+                                            const discountLabel = isPercent ? `${coupon.discount_value}% OFF` : `₹${coupon.discount_value} OFF`;
+
+                                            return (
+                                                <View
+                                                    key={coupon.id}
+                                                    className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex-row items-center justify-between"
+                                                >
+                                                    <View className="flex-1 mr-3">
+                                                        <View className="flex-row items-center gap-2">
+                                                            <View className="bg-white px-2 py-0.5 rounded border border-blue-400 border-dashed">
+                                                                <Text className="text-xs font-black text-blue-700 tracking-wider">
+                                                                    {coupon.code}
+                                                                </Text>
+                                                            </View>
+                                                            <Text className="text-xs font-extrabold text-emerald-600">
+                                                                {discountLabel}
+                                                            </Text>
+                                                        </View>
+                                                        <Text className="text-[11px] text-slate-500 mt-1" numberOfLines={2}>
+                                                            {coupon.description || (coupon.is_renewal_offer ? 'Exclusive renewal offer for returning students' : 'Valid for instant savings on this course')}
+                                                        </Text>
+                                                    </View>
+
+                                                    <TouchableOpacity
+                                                        onPress={() => {
+                                                            setCouponCode(coupon.code);
+                                                            validateCoupon(coupon.code);
+                                                        }}
+                                                        disabled={validatingCoupon}
+                                                        activeOpacity={0.7}
+                                                        className="bg-blue-600 px-3.5 py-1.5 rounded-lg shadow-sm"
+                                                    >
+                                                        <Text className="text-white text-xs font-bold">Apply</Text>
+                                                    </TouchableOpacity>
+                                                </View>
+                                            );
+                                        })}
+                                    </View>
+                                </View>
+                            )}
                         </>
                     )}
                 </View>

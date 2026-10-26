@@ -25,6 +25,7 @@ const CreateCouponPage = () => {
         influencer_email: searchParams.get('influencer_email') || '',
         commission_percent: '',
         is_renewal_offer: false,
+        show_on_checkout: true,
         applicable_products: []
     });
 
@@ -204,6 +205,21 @@ const CreateCouponPage = () => {
                             </label>
                             <p className="text-xs text-gray-500 mt-1 ml-6">
                                 If checked, this coupon will ONLY work for users who have previously purchased/enrolled in the selected product(s) and are expired.
+                            </p>
+                        </div>
+
+                        <div className="mb-5">
+                            <label className="flex items-center gap-2 cursor-pointer text-sm font-medium text-gray-700">
+                                <input
+                                    type="checkbox"
+                                    checked={formData.show_on_checkout}
+                                    onChange={e => setFormData({ ...formData, show_on_checkout: e.target.checked })}
+                                    className="w-4 h-4 text-blue-600 rounded"
+                                />
+                                Show on Checkout Page (Available to all students)
+                            </label>
+                            <p className="text-xs text-gray-500 mt-1 ml-6">
+                                If checked, this coupon will be publicly listed under "Available Coupons" on the checkout page for students to 1-tap apply.
                             </p>
                         </div>
 

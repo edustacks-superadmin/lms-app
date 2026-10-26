@@ -89,6 +89,7 @@ const PostsList = () => {
                     is_featured
                 `, { count: 'exact' })
                 .eq('is_deleted', false)
+                .eq('status', 'published')
                 .eq('institute_id', ORG_CONFIG.id)
                 .eq('access_control', 'Public')
                 .lte('publication_date', new Date().toISOString());

@@ -313,6 +313,7 @@ export default function Dashboard() {
                             .from('posts')
                             .select('id, title, description, icon, cover_image, created_at, category_id, publication_date, is_featured')
                             .eq('is_deleted', false)
+                            .eq('status', 'published')
                             .lte('publication_date', new Date().toISOString())
                             .order('is_featured', { ascending: false })
                             .order('created_at', { ascending: false })
@@ -440,48 +441,62 @@ export default function Dashboard() {
 
             {/* Welcome Greeting */}
             {userName && (
-                <View className="mb-4 px-6">
+                <View className="mb-2 px-6">
                     <Text className="text-xl font-bold text-slate-900">Welcome back, {userName}! 👋</Text>
                 </View>
             )}
 
             {/* Quote Widget */}
             {quote && (
-                <View className="px-6 mb-6">
-                    <View className="flex-row items-center bg-blue-50/50 p-3 rounded-xl border border-blue-100/50">
-                        <View className="w-1 h-8 bg-blue-500 rounded-full mr-3" />
+                <View className="px-6 mb-3">
+                    <View className="flex-row items-center bg-blue-50/50 p-2.5 rounded-xl border border-blue-100/50">
+                        <View className="w-1 h-7 bg-blue-500 rounded-full mr-3" />
                         <View className="flex-1">
-                            <Text className="text-slate-600 italic text-sm">"{quote.text}"</Text>
-                            <Text className="text-slate-400 text-xs mt-1 font-medium">— {quote.author}</Text>
+                            <Text className="text-slate-600 italic text-xs">"{quote.text}"</Text>
+                            <Text className="text-slate-400 text-[10px] mt-0.5 font-medium">— {quote.author}</Text>
                         </View>
                     </View>
                 </View>
             )}
 
-            {/* Stats Grid */}
-            <View className="flex-row flex-wrap justify-between px-6 mb-4">
-                <View className="w-[48%] mb-2.5">
-                    <StatsCard icon="book" label="Active Courses" value={stats.activeCourses} color="#06b6d4" bg="bg-cyan-50" />
+            {/* Compact Stats Row */}
+            <View className="flex-row items-center justify-between bg-white mx-6 p-2.5 rounded-2xl border border-gray-100 shadow-sm mb-3">
+                <View className="items-center flex-1">
+                    <View className="w-7 h-7 rounded-lg items-center justify-center mb-1 bg-cyan-50">
+                        <Ionicons name="book" size={14} color="#06b6d4" />
+                    </View>
+                    <Text className="text-sm font-bold text-slate-800">{stats.activeCourses}</Text>
+                    <Text className="text-gray-500 text-[10px] font-medium text-center">Active</Text>
                 </View>
-                <View className="w-[48%] mb-2.5">
-                    <StatsCard icon="checkmark-circle" label="Completed" value={stats.completedExams} color="#22c55e" bg="bg-green-50" />
+                <View className="w-[1px] h-8 bg-gray-100" />
+                <View className="items-center flex-1">
+                    <View className="w-7 h-7 rounded-lg items-center justify-center mb-1 bg-green-50">
+                        <Ionicons name="checkmark-circle" size={14} color="#22c55e" />
+                    </View>
+                    <Text className="text-sm font-bold text-slate-800">{stats.completedExams}</Text>
+                    <Text className="text-gray-500 text-[10px] font-medium text-center">Completed</Text>
                 </View>
-                <View className="w-[48%]">
-                    <StatsCard icon="trophy" label="Avg Score" value={`${stats.avgScore}%`} color="#f59e0b" bg="bg-amber-50" />
+                <View className="w-[1px] h-8 bg-gray-100" />
+                <View className="items-center flex-1">
+                    <View className="w-7 h-7 rounded-lg items-center justify-center mb-1 bg-amber-50">
+                        <Ionicons name="trophy" size={14} color="#f59e0b" />
+                    </View>
+                    <Text className="text-sm font-bold text-slate-800">{stats.avgScore}%</Text>
+                    <Text className="text-gray-500 text-[10px] font-medium text-center">Avg Score</Text>
                 </View>
-                <View className="w-[48%]">
-                    <StatsCard icon="medal" label="My Ranking" value={stats.myRank} color="#8b5cf6" bg="bg-purple-50" />
+                <View className="w-[1px] h-8 bg-gray-100" />
+                <View className="items-center flex-1">
+                    <View className="w-7 h-7 rounded-lg items-center justify-center mb-1 bg-purple-50">
+                        <Ionicons name="medal" size={14} color="#8b5cf6" />
+                    </View>
+                    <Text className="text-sm font-bold text-slate-800">{stats.myRank}</Text>
+                    <Text className="text-gray-500 text-[10px] font-medium text-center">My Rank</Text>
                 </View>
             </View>
 
-            {/* Separator Line */}
-            <View style={{ height: 1, backgroundColor: '#e2e8f0', marginHorizontal: 24, marginBottom: 16 }} />
-
-
-
             {/* Resume Your Study - Unified Section */}
             {pausedExams.length > 0 && (
-                <View className="bg-white p-4 mb-2 shadow-sm border border-gray-100">
+                <View className="bg-white px-5 py-3.5 border-b border-gray-100">
                     {/* Section Header */}
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
                         <View className="w-8 h-8 bg-indigo-50 rounded-lg items-center justify-center" style={{ marginRight: 12 }}>
@@ -634,7 +649,7 @@ export default function Dashboard() {
             {/* Recently Added Section */}
             {
                 recentContent.length > 0 && (
-                    <View className="bg-white p-4 mb-2 shadow-sm border border-gray-100">
+                    <View className="bg-white px-5 py-3.5 border-b border-gray-100">
                         <View className="flex-row items-center mb-3 gap-2">
                             <View className="w-8 h-8 bg-indigo-50 rounded-lg items-center justify-center">
                                 <Ionicons name="sparkles" size={16} color="#4f46e5" />
@@ -742,7 +757,7 @@ export default function Dashboard() {
 
             {/* All Courses Section */}
             {newCourses.length > 0 && (
-                <View className="bg-white p-4 mb-2 shadow-sm border border-gray-100">
+                <View className="bg-white px-5 py-3.5 border-b border-gray-100">
                     <View className="flex-row items-center justify-between mb-3">
                         <View className="flex-row items-center gap-2">
                             <View className="w-8 h-8 bg-blue-50 rounded-lg items-center justify-center">
@@ -811,7 +826,7 @@ export default function Dashboard() {
 
             {/* Recent Posts Section */}
             {recentPosts.length > 0 && (
-                <View className="bg-white p-4 mb-2 shadow-sm border border-gray-100">
+                <View className="bg-white px-5 py-3.5 border-b border-gray-100">
                     <View className="flex-row items-center justify-between mb-3">
                         <View className="flex-row items-center gap-2">
                             <View className="w-8 h-8 bg-purple-50 rounded-lg items-center justify-center">
@@ -892,7 +907,7 @@ export default function Dashboard() {
 
             {/* Announcements Section */}
             {bannerAds.length > 0 && (
-                <View className="bg-white p-4 mb-2 shadow-sm border border-gray-100">
+                <View className="bg-white px-5 py-3.5 border-b border-gray-100">
                     <View className="flex-row items-center mb-3 gap-2">
                         <View className="w-8 h-8 bg-amber-50 rounded-lg items-center justify-center">
                             <Ionicons name="megaphone" size={16} color="#f59e0b" />
@@ -938,7 +953,7 @@ export default function Dashboard() {
 
 
             {/* Monthly Leaderboard Preview - Top Students */}
-            <View className="bg-white p-4 mb-2 shadow-sm border border-gray-100">
+            <View className="bg-white px-5 py-3.5 border-b border-gray-100">
                 <View className="flex-row justify-between items-end mb-3">
                     <View className="flex-row items-center gap-2">
                         <View className="w-8 h-8 bg-yellow-50 rounded-lg items-center justify-center">

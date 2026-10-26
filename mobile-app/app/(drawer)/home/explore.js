@@ -142,7 +142,7 @@ export default function Store() {
                     if (item.id) {
                         router.push({
                             pathname: '/product/[id]',
-                            params: { id: item.id }
+                            params: { id: item.id, from: 'Store' }
                         });
                     }
                 }}
@@ -208,18 +208,19 @@ export default function Store() {
                     </View>
                 </View>
 
-                <View className="flex-row items-center bg-gray-100 rounded-xl px-3 py-2 mb-3 border border-gray-200">
-                    <Ionicons name="search" size={18} color="#94a3b8" style={{ marginRight: 8 }} />
+                <View className="flex-row items-center bg-gray-100 rounded-xl px-3 h-9 mb-2.5 border border-gray-200">
+                    <Ionicons name="search" size={15} color="#94a3b8" style={{ marginRight: 6 }} />
                     <TextInput
                         placeholder="Search courses..."
-                        className="flex-1 text-slate-800 text-[15px]"
+                        className="flex-1 text-slate-800 text-xs py-0"
+                        style={{ paddingVertical: 0 }}
                         placeholderTextColor="#94a3b8"
                         value={searchQuery}
                         onChangeText={setSearchQuery}
                     />
                     {searchQuery.length > 0 && (
                         <TouchableOpacity onPress={() => setSearchQuery('')}>
-                            <Ionicons name="close-circle" size={18} color="#cbd5e1" />
+                            <Ionicons name="close-circle" size={15} color="#cbd5e1" />
                         </TouchableOpacity>
                     )}
                 </View>

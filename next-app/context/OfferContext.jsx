@@ -58,6 +58,32 @@ export const OfferProvider = ({ children }) => {
         }
     };
 
+    
+    const toggleShowOnCheckout = async (id) => {
+        const offer = offers.find(o => o.id === id);
+        if (!offer) return;
+
+        const newShow = !offer.show_on_checkout;
+
+        // Optimistic update
+        setOffers(prev => prev.map(o => o.id === id ? { ...o, show_on_checkout: newShow } : o));
+
+        try {
+            const res = await fetch('/api/admin/store/coupons', {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ids: [id], updates: { show_on_checkout: newShow } })
+            });
+            if (!res.ok) throw new Error('Failed to toggle show on checkout');
+            return { success: true };
+        } catch (err) {
+            console.error('Error toggling show on checkout:', err);
+            // Revert on error
+            setOffers(prev => prev.map(o => o.id === id ? { ...o, show_on_checkout: offer.show_on_checkout } : o));
+            return { success: false, error: err.message };
+        }
+    };
+
     const toggleOfferStatus = async (id) => {
         const offer = offers.find(o => o.id === id);
         if (!offer) return;
@@ -143,6 +169,7 @@ export const OfferProvider = ({ children }) => {
             createOffer,
             deleteOffer,
             toggleOfferStatus,
+            toggleShowOnCheckout,
             bulkUpdateOffers,
             bulkDeleteOffers
         }}>

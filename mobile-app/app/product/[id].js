@@ -1,16 +1,49 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { View, Text, ScrollView, Image, TouchableOpacity, ActivityIndicator, Alert, useWindowDimensions } from 'react-native';
+import { View, Text, ScrollView, Image, TouchableOpacity, ActivityIndicator, Alert, useWindowDimensions, BackHandler } from 'react-native';
 import RenderHtml from 'react-native-render-html';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
 import { supabase } from '../../lib/supabase';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 export default function ProductDetails() {
-    const { id } = useLocalSearchParams();
+    const { id, from } = useLocalSearchParams();
     const router = useRouter();
+    const navigation = useNavigation();
+
+    const handleBack = useCallback(() => {
+        if (from === 'Store' || (!from && !router.canGoBack())) {
+            try {
+                navigation.navigate('(drawer)', {
+                    screen: 'home',
+                    params: { screen: 'Store' }
+                });
+                return;
+            } catch (e) {
+                console.log('Error navigating back to Store:', e);
+            }
+        }
+        if (from && from !== 'Store') {
+            router.replace(from);
+            return;
+        }
+        if (router.canGoBack()) {
+            router.back();
+        } else {
+            router.replace('/(drawer)/home');
+        }
+    }, [from, router, navigation]);
+
+    useEffect(() => {
+        const onBackPress = () => {
+            handleBack();
+            return true;
+        };
+        const sub = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+        return () => sub.remove();
+    }, [handleBack]);
     const [product, setProduct] = useState(null);
     const [loading, setLoading] = useState(true);
     const [buying, setBuying] = useState(false);
@@ -46,7 +79,7 @@ export default function ProductDetails() {
         } catch (error) {
             console.error('Error fetching product:', error);
             Alert.alert('Error', 'Product not found');
-            router.back();
+            handleBack();
             setLoading(false);
         }
     };
@@ -179,7 +212,7 @@ export default function ProductDetails() {
 
             <View className="flex-1 relative">
                 <TouchableOpacity
-                    onPress={() => router.back()}
+                    onPress={handleBack}
                     className="absolute top-4 left-4 z-20 w-10 h-10 bg-white/80 rounded-full items-center justify-center shadow-sm backdrop-blur-md"
                 >
                     <Ionicons name="arrow-back" size={24} color="#1e293b" />

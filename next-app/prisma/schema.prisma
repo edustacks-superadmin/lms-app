@@ -1126,6 +1126,7 @@ model offers {
   influencer_name     String?
   usage_count         Int?      @default(0)
   is_renewal_offer    Boolean?  @default(false)
+  show_on_checkout    Boolean?  @default(false)
   commission_percent  Decimal?  @default(0) @db.Decimal(5, 2)
   commission_fixed    Decimal?  @default(0) @db.Decimal(10, 2)
   influencer_id       Int?
