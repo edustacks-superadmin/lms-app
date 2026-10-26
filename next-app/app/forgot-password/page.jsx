@@ -20,17 +20,37 @@ export default function ForgotPasswordPage() {
         e.preventDefault();
         setLoading(true);
 
-        const { error } = await sendPasswordResetEmail(email);
+        try {
+            const res = await fetch('/api/auth/forgot-password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    email: email.trim(),
+                    origin: window.location.origin
+                })
+            });
+            const data = await res.json();
 
-        if (error) {
-            console.error('Supabase Reset Password Error:', error);
-            showToast(error.message || 'Failed to send reset link', 'error');
-            setLoading(false);
-        } else {
-            console.log('Supabase Reset Password Link Request Success');
-            setSubmitted(true);
-            setLoading(false);
-            showToast('Reset link sent successfully!', 'success');
+            if (data?.success) {
+                setSubmitted(true);
+                setLoading(false);
+                showToast(data.message || 'Reset link sent successfully!', 'success');
+            } else {
+                throw new Error(data?.error || 'Failed to send reset link');
+            }
+        } catch (apiErr) {
+            console.warn('API reset failed, attempting Supabase direct fallback:', apiErr);
+            const { error } = await sendPasswordResetEmail(email);
+
+            if (error) {
+                console.error('Supabase Reset Password Error:', error);
+                showToast(apiErr.message || error.message || 'Failed to send reset link', 'error');
+                setLoading(false);
+            } else {
+                setSubmitted(true);
+                setLoading(false);
+                showToast('Reset link sent successfully!', 'success');
+            }
         }
     };
 

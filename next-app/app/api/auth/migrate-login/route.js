@@ -24,16 +24,35 @@ export async function POST(request) {
             );
         }
 
-        const cleanEmail = email.trim().toLowerCase();
+        const rawIdentifier = (email || '').trim();
+        const cleanEmail = rawIdentifier.toLowerCase();
+        const cleanPassword = (password || '').trim();
 
-        // 1. Check if member exists in public.members
-        const { data: member, error: memberErr } = await supabaseAdmin
-            .from('members')
-            .select('id, email, password, phone_number, first_name, last_name, display_name, role, auth_user_id, institute_id, is_active, is_blocked')
-            .eq('email', cleanEmail)
-            .maybeSingle();
+        // 1. Identify member by email, username, or phone number
+        let member = null;
 
-        if (memberErr || !member) {
+        // Check if identifier looks like a phone number
+        const isPhoneInput = /^\+?[0-9\s-]{10,15}$/.test(rawIdentifier);
+        if (isPhoneInput) {
+            const rawDigits = rawIdentifier.replace(/\D/g, '').slice(-10);
+            const { data } = await supabaseAdmin
+                .from('members')
+                .select('id, email, username, password, phone_number, first_name, last_name, display_name, role, auth_user_id, institute_id, is_active, is_blocked')
+                .ilike('phone_number', `%${rawDigits}`)
+                .maybeSingle();
+            member = data;
+        }
+
+        if (!member) {
+            const { data } = await supabaseAdmin
+                .from('members')
+                .select('id, email, username, password, phone_number, first_name, last_name, display_name, role, auth_user_id, institute_id, is_active, is_blocked')
+                .or(`email.eq.${cleanEmail},username.eq.${cleanEmail}`)
+                .maybeSingle();
+            member = data;
+        }
+
+        if (!member) {
             return NextResponse.json(
                 { success: false, error: 'Member not found' },
                 { status: 404 }
@@ -47,49 +66,65 @@ export async function POST(request) {
             );
         }
 
-        // 2. Validate password against members table
-        // Matches member.password or member.phone_number
-        const passwordMatches = (member.password && member.password === password) ||
-                                (member.phone_number && member.phone_number === password);
+        // 2. Validate password
+        // Matches member.password OR member.phone_number (normalized to last 10 digits)
+        const memberPwd = (member.password || '').trim();
+        const memberPhone = (member.phone_number || '').trim();
+
+        const memberPhoneDigits = memberPhone.replace(/\D/g, '');
+        const inputDigits = cleanPassword.replace(/\D/g, '');
+
+        const phoneMatches = memberPhoneDigits.length >= 10 && 
+                             inputDigits.length >= 10 &&
+                             (memberPhoneDigits === inputDigits || memberPhoneDigits.slice(-10) === inputDigits.slice(-10));
+
+        const passwordMatches = (memberPwd && memberPwd === cleanPassword) || phoneMatches;
 
         if (!passwordMatches) {
             return NextResponse.json(
-                { success: false, error: 'Invalid password' },
+                { success: false, error: 'Invalid credentials. If this is your first time logging in, try using your 10-digit registered mobile number as your password, or use "Forgot Password".' },
                 { status: 401 }
             );
         }
 
-        // 3. Member password matches! Provision or update auth.users
+        const targetEmail = (member.email || '').trim().toLowerCase();
+        if (!targetEmail) {
+            return NextResponse.json(
+                { success: false, error: 'No email address registered for this member.' },
+                { status: 400 }
+            );
+        }
+
+        // 3. Member validated! Provision or sync auth.users
         let authUserId = member.auth_user_id;
 
         if (authUserId) {
-            // Already has an auth_user_id, update password in auth.users
-            const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(
-                authUserId,
-                { password: password }
-            );
-            if (updateError) {
-                console.error('Error updating existing auth user password:', updateError);
-            }
+            // Already has an auth_user_id, sync password in auth.users and members
+            await supabaseAdmin.auth.admin.updateUserById(authUserId, {
+                password: cleanPassword
+            });
+            await supabaseAdmin
+                .from('members')
+                .update({ password: cleanPassword })
+                .eq('id', member.id);
         } else {
             // Check if user already exists in auth.users by email
             const { data: existingUsers } = await supabaseAdmin.auth.admin.listUsers();
             const existingAuthUser = existingUsers?.users?.find(
-                u => u.email?.toLowerCase() === cleanEmail
+                u => u.email?.toLowerCase() === targetEmail
             );
 
             if (existingAuthUser) {
                 authUserId = existingAuthUser.id;
-                // Update password for existing auth user
                 await supabaseAdmin.auth.admin.updateUserById(authUserId, {
-                    password: password,
+                    password: cleanPassword,
                     email_confirm: true
                 });
             } else {
                 // Create user in auth.users
                 const { data: newUser, error: createError } = await supabaseAdmin.auth.admin.createUser({
-                    email: cleanEmail,
-                    password: password,
+                    email: targetEmail,
+                    password: cleanPassword,
                     email_confirm: true,
                     user_metadata: {
                         first_name: member.first_name || '',
@@ -112,18 +147,19 @@ export async function POST(request) {
                 authUserId = newUser.user.id;
             }
 
-            // Link auth_user_id in members table
+            // Link auth_user_id and set password in members table
             await supabaseAdmin
                 .from('members')
                 .update({
                     auth_user_id: authUserId,
-                    password: password
+                    password: cleanPassword
                 })
                 .eq('id', member.id);
         }
 
         return NextResponse.json({
             success: true,
+            email: targetEmail,
             auth_user_id: authUserId
         });
 

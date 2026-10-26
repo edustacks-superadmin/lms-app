@@ -257,12 +257,39 @@ export const AuthProvider = ({ children }) => {
     // -------------------------------------------------------------
     const signIn = async (email, password) => {
         try {
-            const { data, error } = await supabase.auth.signInWithPassword({
-                email,
-                password,
+            const cleanEmail = (email || '').trim();
+            const cleanPassword = (password || '').trim();
+
+            let { data, error } = await supabase.auth.signInWithPassword({
+                email: cleanEmail,
+                password: cleanPassword,
             });
-            if (error) throw error;
-            // onAuthStateChange will update user/role automatically
+
+            if (error) {
+                // Fallback: Check if user is a migrated member needing auto-provisioning
+                try {
+                    const migrateRes = await fetch('/api/auth/migrate-login', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ email: cleanEmail, password: cleanPassword })
+                    });
+                    const migrateData = await migrateRes.json();
+                    if (migrateData?.success) {
+                        const targetEmail = migrateData.email || cleanEmail;
+                        const retry = await supabase.auth.signInWithPassword({
+                            email: targetEmail,
+                            password: cleanPassword,
+                        });
+                        if (!retry.error && retry.data) {
+                            return { data: retry.data, error: null };
+                        }
+                    }
+                } catch (migrationErr) {
+                    console.warn('Migration login fallback failed:', migrationErr);
+                }
+                throw error;
+            }
+
             return { data, error: null };
         } catch (error) {
             return { data: null, error };
