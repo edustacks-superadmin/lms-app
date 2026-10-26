@@ -1,8 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Image, Dimensions, Linking, Platform, FlatList, Alert } from 'react-native';
+import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Image, Dimensions, Linking, Platform, FlatList, Alert, TextInput } from 'react-native';
 import PdfViewer from '../../components/PdfViewer';
 import ExamViewer from '../../components/ExamViewer';
-import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { supabase } from '../../lib/supabase';
 import { ResizeMode, Video } from 'expo-av';
 import { Ionicons } from '@expo/vector-icons';
@@ -133,6 +133,7 @@ export default function CoursePlayer() {
     const [loading, setLoading] = useState(true);
     const [activeChapterId, setActiveChapterId] = useState(null);
     const [activeTab, setActiveTab] = useState('learn');
+    const [examSearch, setExamSearch] = useState('');
 
     // Exams data
     const [allExams, setAllExams] = useState([]);
@@ -332,6 +333,14 @@ export default function CoursePlayer() {
         return start && start > now;
     });
 
+    const filteredRunningExams = runningExams.filter(e =>
+        !examSearch.trim() || e.title?.toLowerCase().includes(examSearch.toLowerCase())
+    );
+
+    const filteredUpcomingExams = upcomingExams.filter(e =>
+        !examSearch.trim() || e.title?.toLowerCase().includes(examSearch.toLowerCase())
+    );
+
     if (loading) {
         return (
             <View className="flex-1 bg-slate-50 justify-center items-center">
@@ -340,62 +349,134 @@ export default function CoursePlayer() {
         );
     }
 
-    const renderExamCard = (exam, status, index) => (
-        <TouchableOpacity
-            key={`${exam.id}-${exam.content_id || index}`}
-            onPress={() => handleExamPress(exam)}
-            className="p-4 bg-white border-b border-slate-200"
-        >
-            <View className="flex-row items-center justify-between">
-                <View className="flex-1">
-                    <Text className="font-semibold text-slate-800 text-base">{exam.title}</Text>
-                    <View className="flex-row items-center mt-2 gap-3">
-                        <View className="flex-row items-center">
-                            <Ionicons name="time-outline" size={14} color="#64748b" />
-                            <Text className="text-xs text-slate-500 ml-1">{exam.duration_minutes} min</Text>
+    const renderExamCard = (exam, status, index) => {
+        const isRunning = status === 'running';
+
+        return (
+            <View key={`${exam.id}-${exam.content_id || index}`} className="bg-white px-4 py-3.5 border-b border-slate-200">
+                {/* Header Row: Course Tag & Status Badge */}
+                <View className="flex-row items-center justify-between mb-1.5">
+                    <Text className="text-[11px] font-semibold text-blue-600 flex-1 mr-2" numberOfLines={1}>
+                        {course?.title || 'Online Test Series'}
+                    </Text>
+
+                    {isRunning ? (
+                        <View className="flex-row items-center bg-blue-50 px-2 py-0.5 rounded-md border border-blue-200">
+                            <View className="w-1.5 h-1.5 rounded-full bg-blue-600 mr-1" />
+                            <Text className="text-[11px] font-semibold text-blue-700">Available</Text>
                         </View>
-                        <View className="flex-row items-center">
-                            <Ionicons name="help-circle-outline" size={14} color="#64748b" />
-                            <Text className="text-xs text-slate-500 ml-1">{exam.number_of_questions || '?'} Q</Text>
+                    ) : (
+                        <View className="flex-row items-center bg-purple-50 px-2 py-0.5 rounded-md border border-purple-200">
+                            <Ionicons name="time" size={11} color="#7c3aed" />
+                            <Text className="text-[11px] font-semibold text-purple-700 ml-1">Upcoming</Text>
                         </View>
-                    </View>
-                    {exam.start_date && (
-                        <Text className="text-xs text-slate-400 mt-1">
-                            {status === 'upcoming' ? 'Starts: ' : 'Started: '}
-                            {new Date(exam.start_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                        </Text>
                     )}
                 </View>
-                <View className={`px-3 py-1.5 rounded-full ${status === 'running' ? 'bg-green-100' : 'bg-blue-100'}`}>
-                    <Text className={`text-xs font-medium ${status === 'running' ? 'text-green-700' : 'text-blue-700'}`}>
-                        {status === 'running' ? 'Take Now' : 'Upcoming'}
-                    </Text>
-                </View>
-            </View>
-        </TouchableOpacity>
-    );
 
-    const renderLeaderboardItem = (item) => (
-        <View key={item.member_id} className="p-4 bg-white flex-row items-center border-b border-slate-200">
-            <View className={`w-8 h-8 rounded-full items-center justify-center mr-3 ${item.rank <= 3 ? 'bg-yellow-100' : 'bg-gray-100'}`}>
-                <Text className={`font-bold text-sm ${item.rank <= 3 ? 'text-yellow-600' : 'text-gray-600'}`}>{item.rank}</Text>
-            </View>
-            {item.photo_url ? (
-                <Image source={{ uri: item.photo_url }} style={{ marginRight: 12 }} className="w-10 h-10 rounded-full mr-3" />
-            ) : (
-                <View className="w-10 h-10 rounded-full bg-blue-100 items-center justify-center mr-3">
-                    <Text className="text-blue-600 font-bold">{item.name?.charAt(0)?.toUpperCase() || '?'}</Text>
+                {/* Exam Title */}
+                <Text className="text-[15px] font-bold text-slate-800 leading-snug mb-1">
+                    {exam.title}
+                </Text>
+
+                {/* Upcoming Schedule Info (if applicable) */}
+                {!isRunning && exam.start_date && (
+                    <View className="flex-row items-center bg-purple-50 px-2.5 py-1.5 rounded-lg mb-2 border border-purple-100">
+                        <Ionicons name="calendar-outline" size={13} color="#7c3aed" />
+                        <Text className="text-xs font-medium text-purple-800 ml-1.5">
+                            Starts {new Date(exam.start_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}
+                        </Text>
+                    </View>
+                )}
+
+                {/* Metadata & Compact Action Row */}
+                <View className="flex-row items-center justify-between pt-1">
+                    <View className="flex-1 mr-3">
+                        <Text className="text-xs text-slate-500 font-medium" numberOfLines={1}>
+                            {exam.duration_minutes ? `${exam.duration_minutes} mins` : ''}
+                            {exam.duration_minutes && exam.number_of_questions ? '  •  ' : ''}
+                            {exam.number_of_questions ? `${exam.number_of_questions} Qs` : ''}
+                            {(exam.duration_minutes || exam.number_of_questions) && exam.total_marks ? '  •  ' : ''}
+                            {exam.total_marks ? `${exam.total_marks} Marks` : ''}
+                        </Text>
+                        {Boolean(exam.negative_marking_enabled) && (
+                            <Text className="text-[11px] text-rose-600 font-medium mt-0.5">
+                                -{exam.negative_marks_per_question ?? 0.33} Negative Marking
+                            </Text>
+                        )}
+                    </View>
+
+                    {/* Compact Action Buttons */}
+                    <View className="flex-row items-center gap-2">
+                        {isRunning ? (
+                            <TouchableOpacity
+                                activeOpacity={0.8}
+                                onPress={() => handleExamPress(exam)}
+                                className="flex-row items-center justify-center py-1.5 px-3.5 rounded-lg bg-blue-600 shadow-sm"
+                            >
+                                <Ionicons name="play" size={12} color="#ffffff" />
+                                <Text className="text-white text-xs font-bold ml-1">Start Exam</Text>
+                            </TouchableOpacity>
+                        ) : (
+                            <View className="py-1 px-2.5 rounded-lg bg-slate-100 items-center justify-center">
+                                <Text className="text-slate-500 text-[11px] font-semibold">Not Started</Text>
+                            </View>
+                        )}
+                    </View>
                 </View>
-            )}
-            <View className="flex-1">
-                <Text className="font-medium text-slate-800">{item.name}</Text>
             </View>
-            <View className="items-end">
-                <Text className="font-bold text-blue-600">{parseFloat(Number(item.total || 0).toFixed(2))}</Text>
-                <Text className="text-xs text-slate-400">points</Text>
+        );
+    };
+
+    const renderLeaderboardItem = (item, index) => {
+        const isTop3 = item.rank <= 3;
+        const rankColors = {
+            1: { bg: 'bg-amber-100', text: 'text-amber-800', border: 'border-amber-300' },
+            2: { bg: 'bg-slate-200', text: 'text-slate-800', border: 'border-slate-300' },
+            3: { bg: 'bg-orange-100', text: 'text-orange-800', border: 'border-orange-300' },
+        };
+        const badge = rankColors[item.rank] || { bg: 'bg-slate-100', text: 'text-slate-600', border: 'border-slate-100' };
+
+        return (
+            <View
+                key={item.member_id || index}
+                className={`mx-3.5 my-1.5 p-3 bg-white rounded-2xl border flex-row items-center justify-between shadow-sm ${
+                    isTop3 ? badge.border : 'border-slate-100'
+                }`}
+            >
+                <View className="flex-row items-center flex-1 mr-3">
+                    <View className={`w-8 h-8 rounded-full items-center justify-center mr-3 ${badge.bg}`}>
+                        <Text className={`font-black text-xs ${badge.text}`}>#{item.rank}</Text>
+                    </View>
+
+                    {item.photo_url ? (
+                        <Image source={{ uri: item.photo_url }} className="w-9 h-9 rounded-full mr-2.5 bg-slate-100" />
+                    ) : (
+                        <View className="w-9 h-9 rounded-full bg-blue-100 items-center justify-center mr-2.5">
+                            <Text className="text-blue-600 font-bold text-sm">
+                                {item.name?.charAt(0)?.toUpperCase() || '?'}
+                            </Text>
+                        </View>
+                    )}
+
+                    <View className="flex-1">
+                        <Text className="font-bold text-slate-800 text-sm" numberOfLines={1}>
+                            {item.name || 'Anonymous Student'}
+                        </Text>
+                        {isTop3 && (
+                            <Text className="text-[10px] text-amber-600 font-bold">Top Performer</Text>
+                        )}
+                    </View>
+                </View>
+
+                <View className="bg-blue-50 px-2.5 py-1 rounded-lg items-end border border-blue-100">
+                    <Text className="font-black text-blue-700 text-xs">
+                        {parseFloat(Number(item.total || 0).toFixed(1))}
+                    </Text>
+                    <Text className="text-[9px] text-blue-500 font-medium">pts</Text>
+                </View>
             </View>
-        </View>
-    );
+        );
+    };
 
     const handleBack = () => {
         if (currentParentChapter) {
@@ -422,26 +503,39 @@ export default function CoursePlayer() {
                 </Text>
             </View>
 
-            {/* Tab Bar */}
-            <View className="bg-white border-b border-gray-100">
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} className="px-2">
-                    {TABS.map(tab => (
-                        <TouchableOpacity
-                            key={tab.id}
-                            onPress={() => setActiveTab(tab.id)}
-                            className={`flex-row items-center px-4 py-3 mr-1 border-b-2 ${activeTab === tab.id ? 'border-blue-600' : 'border-transparent'}`}
-                        >
-                            <Ionicons
-                                name={tab.icon}
-                                size={18}
-                                color={activeTab === tab.id ? '#2563EB' : '#94a3b8'}
-                            />
-                            <Text className={`ml-2 font-medium text-sm ${activeTab === tab.id ? 'text-blue-600' : 'text-slate-500'}`}>
-                                {tab.label}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
-                </ScrollView>
+            {/* Tabs */}
+            <View className="flex-row border-b border-gray-200 bg-white">
+                <TouchableOpacity
+                    onPress={() => setActiveTab('learn')}
+                    className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'learn' ? 'border-blue-600' : 'border-transparent'}`}
+                >
+                    <Text className={`font-semibold text-sm ${activeTab === 'learn' ? 'text-blue-600' : 'text-slate-500'}`}>Learn</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    onPress={() => setActiveTab('running')}
+                    className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'running' ? 'border-blue-600' : 'border-transparent'}`}
+                >
+                    <Text className={`font-semibold text-sm ${activeTab === 'running' ? 'text-blue-600' : 'text-slate-500'}`}>
+                        Running ({runningExams.length})
+                    </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    onPress={() => setActiveTab('upcoming')}
+                    className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'upcoming' ? 'border-blue-600' : 'border-transparent'}`}
+                >
+                    <Text className={`font-semibold text-sm ${activeTab === 'upcoming' ? 'text-blue-600' : 'text-slate-500'}`}>
+                        Upcoming ({upcomingExams.length})
+                    </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    onPress={() => {
+                        setActiveTab('leaderboard');
+                        fetchLeaderboard();
+                    }}
+                    className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'leaderboard' ? 'border-blue-600' : 'border-transparent'}`}
+                >
+                    <Text className={`font-semibold text-sm ${activeTab === 'leaderboard' ? 'text-blue-600' : 'text-slate-500'}`}>Leaderboard</Text>
+                </TouchableOpacity>
             </View>
 
             {/* Tab Content */}
@@ -555,47 +649,87 @@ export default function CoursePlayer() {
 
                 {activeTab === 'running' && (
                     <View>
-                        {runningExams.length > 0 ? (
+                        {runningExams.length > 2 && (
+                            <View className="bg-white px-4 py-2 border-b border-slate-200">
+                                <View className="flex-row items-center bg-slate-100 rounded-xl px-3 h-9">
+                                    <Ionicons name="search" size={15} color="#94a3b8" />
+                                    <TextInput
+                                        value={examSearch}
+                                        onChangeText={setExamSearch}
+                                        placeholder="Search tests..."
+                                        placeholderTextColor="#94a3b8"
+                                        className="flex-1 text-xs text-slate-800 ml-2 py-0"
+                                        style={{ paddingVertical: 0 }}
+                                    />
+                                    {examSearch.length > 0 && (
+                                        <TouchableOpacity onPress={() => setExamSearch('')}>
+                                            <Ionicons name="close-circle" size={15} color="#94a3b8" />
+                                        </TouchableOpacity>
+                                    )}
+                                </View>
+                            </View>
+                        )}
+                        {filteredRunningExams.length > 0 ? (
                             <View className="bg-white border-t border-slate-200">
-                                {runningExams.map((exam, index) => renderExamCard(exam, 'running', index))}
+                                {filteredRunningExams.map((exam, index) => renderExamCard(exam, 'running', index))}
                             </View>
                         ) : (
-                            <View className="items-center py-12">
-                                <Ionicons name="play-circle-outline" size={48} color="#cbd5e1" />
-                                <Text className="text-slate-400 mt-3">No running exams</Text>
+                            <View className="items-center py-16 bg-white mx-4 mt-4 rounded-2xl border border-slate-100">
+                                <Ionicons name="search-outline" size={42} color="#cbd5e1" />
+                                <Text className="text-slate-500 font-semibold mt-3 text-sm">
+                                    {examSearch ? `No tests matching "${examSearch}"` : 'No running exams'}
+                                </Text>
+                                <Text className="text-slate-400 text-xs mt-1">Check back later or explore other subjects</Text>
                             </View>
                         )}
                     </View>
                 )}
 
                 {activeTab === 'upcoming' && (
-                    <View>
-                        {upcomingExams.length > 0 ? (
-                            <View className="bg-white border-t border-slate-200">
-                                {upcomingExams.map((exam, index) => renderExamCard(exam, 'upcoming', index))}
+                    <View className="pt-2">
+                        {upcomingExams.length > 2 && (
+                            <View className="mx-3.5 mb-2 flex-row items-center bg-white border border-slate-200 rounded-xl px-3 h-9">
+                                <Ionicons name="search" size={15} color="#94a3b8" />
+                                <TextInput
+                                    value={examSearch}
+                                    onChangeText={setExamSearch}
+                                    placeholder="Search upcoming tests..."
+                                    placeholderTextColor="#94a3b8"
+                                    className="flex-1 text-xs text-slate-800 ml-2 py-0"
+                                    style={{ paddingVertical: 0 }}
+                                />
+                                {examSearch.length > 0 && (
+                                    <TouchableOpacity onPress={() => setExamSearch('')}>
+                                        <Ionicons name="close-circle" size={15} color="#94a3b8" />
+                                    </TouchableOpacity>
+                                )}
                             </View>
+                        )}
+                        {filteredUpcomingExams.length > 0 ? (
+                            filteredUpcomingExams.map((exam, index) => renderExamCard(exam, 'upcoming', index))
                         ) : (
-                            <View className="items-center py-12">
-                                <Ionicons name="time-outline" size={48} color="#cbd5e1" />
-                                <Text className="text-slate-400 mt-3">No upcoming exams</Text>
+                            <View className="items-center py-16 bg-white mx-3.5 mt-2 rounded-2xl border border-slate-100">
+                                <Ionicons name="time-outline" size={42} color="#cbd5e1" />
+                                <Text className="text-slate-500 font-semibold mt-3 text-sm">No upcoming exams</Text>
+                                <Text className="text-slate-400 text-xs mt-1">New schedule will appear here when posted</Text>
                             </View>
                         )}
                     </View>
                 )}
 
                 {activeTab === 'leaderboard' && (
-                    <View>
+                    <View className="pt-2">
                         {leaderboardLoading ? (
                             <ActivityIndicator size="large" color="#2563EB" style={{ marginTop: 24 }} />
                         ) : leaderboard.length > 0 ? (
-                            <View className="bg-white border-t border-slate-200">
-                                {leaderboard.slice(0, 50).map(item => renderLeaderboardItem(item))}
+                            <View>
+                                {leaderboard.slice(0, 50).map((item, index) => renderLeaderboardItem(item, index))}
                             </View>
                         ) : (
-                            <View className="items-center py-12">
-                                <Ionicons name="trophy-outline" size={48} color="#cbd5e1" />
-                                <Text className="text-slate-400 mt-3">No rankings yet</Text>
-                                <Text className="text-xs text-slate-300 mt-1">Complete exams to appear on the leaderboard</Text>
+                            <View className="items-center py-16 bg-white mx-3.5 mt-2 rounded-2xl border border-slate-100">
+                                <Ionicons name="trophy-outline" size={42} color="#cbd5e1" />
+                                <Text className="text-slate-500 font-semibold mt-3 text-sm">No rankings yet</Text>
+                                <Text className="text-xs text-slate-400 mt-1">Complete exams in this course to earn rank</Text>
                             </View>
                         )}
                     </View>

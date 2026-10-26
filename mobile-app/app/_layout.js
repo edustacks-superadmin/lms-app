@@ -17,7 +17,12 @@ import {
     addNotificationResponseListener
 } from '../lib/pushNotifications';
 import * as ScreenCapture from 'expo-screen-capture';
-import * as Updates from 'expo-updates';
+let Updates = null;
+try {
+    Updates = require('expo-updates');
+} catch (e) {
+    // expo-updates not available in dev client
+}
 
 // Keep the splash screen visible while we fetch resources
 SplashScreen.preventAutoHideAsync();
@@ -44,7 +49,7 @@ export default function RootLayout() {
         async function prepare() {
             try {
                 // Check and apply OTA updates immediately on cold start
-                if (!__DEV__) {
+                if (!__DEV__ && Updates?.checkForUpdateAsync) {
                     try {
                         const update = await Updates.checkForUpdateAsync();
                         if (update.isAvailable) {
@@ -77,9 +82,9 @@ export default function RootLayout() {
                 const config = await fetchAppConfig(true);
                 setAppConfig(config);
 
-                // Configure screenshot protection based on admin settings
+                // Configure screenshot protection based on admin settings (allow in DEV for debugging/screenshots)
                 const sec = config?.security || config?.mobileFeatures || {};
-                if (sec.preventAllScreenshots) {
+                if (!__DEV__ && sec.preventAllScreenshots) {
                     await ScreenCapture.preventScreenCaptureAsync();
                 } else {
                     await ScreenCapture.allowScreenCaptureAsync();

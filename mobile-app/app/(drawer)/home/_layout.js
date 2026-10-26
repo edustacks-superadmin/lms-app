@@ -16,12 +16,6 @@ const Tab = createMaterialTopTabNavigator();
 
 let currentTab = 'Dashboard';
 
-export const setCurrentTab = (tabName) => {
-    currentTab = tabName;
-};
-
-export const getCurrentTab = () => currentTab;
-
 export default function TabsLayout({ route }) {
     const navigation = useNavigation();
 
