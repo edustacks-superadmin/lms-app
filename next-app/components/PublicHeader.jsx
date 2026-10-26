@@ -118,6 +118,7 @@ const PublicHeader = () => {
                             <div className="absolute top-full left-0 bg-white border border-gray-200 shadow-xl rounded-lg overflow-hidden min-w-[180px] z-50 flex flex-col py-1 animate-in fade-in zoom-in-95 duration-100">
                                 <button onClick={() => router.push('/achievers')} className="px-4 py-2.5 text-left hover:bg-gray-50 text-sm text-gray-700">Achievers</button>
                                 <button onClick={() => router.push('/results')} className="px-4 py-2.5 text-left hover:bg-gray-50 text-sm text-gray-700">Results</button>
+                                <button onClick={() => router.push('/selfie-booth')} className="px-4 py-2.5 text-left hover:bg-gray-50 text-sm text-gray-700 font-medium text-amber-600 flex items-center justify-between">Selfie Booth <span className="bg-amber-100 text-amber-800 text-[10px] px-1.5 py-0.5 rounded-full font-bold">New</span></button>
                             </div>
                         )}
                     </div>
@@ -271,6 +272,7 @@ const PublicHeader = () => {
                         <div className="flex flex-col gap-1 pl-2">
                             <MobileNavItem href="/achievers">Achievers</MobileNavItem>
                             <MobileNavItem href="/results">Results</MobileNavItem>
+                            <MobileNavItem href="/selfie-booth">Selfie Booth (Brand Ambassador)</MobileNavItem>
                         </div>
                     </div>
 

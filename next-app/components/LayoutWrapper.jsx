@@ -31,6 +31,8 @@ const LayoutWrapper = ({ children }) => {
         pathname.startsWith('/store') ||
         pathname.startsWith('/3d-lab') ||
         pathname.startsWith('/3d') ||
+        pathname.startsWith('/selfie-booth') ||
+        pathname.startsWith('/ambassador') ||
         pathname === '/about-us' ||
         pathname === '/faq' ||
         pathname === '/instructors' ||
