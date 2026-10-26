@@ -3,6 +3,62 @@
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
 
+/**
+ * Real-time member search for cash payment recording
+ */
+export async function searchMembersForPayment({ search, instituteId = 10 }) {
+    try {
+        if (!search || search.trim().length < 2) {
+            return { success: true, data: [] };
+        }
+
+        const term = search.trim();
+        const targetInstituteId = instituteId ? BigInt(instituteId) : BigInt(10);
+
+        const members = await prisma.members.findMany({
+            where: {
+                institute_id: targetInstituteId,
+                OR: [
+                    { email: { contains: term, mode: 'insensitive' } },
+                    { display_name: { contains: term, mode: 'insensitive' } },
+                    { first_name: { contains: term, mode: 'insensitive' } },
+                    { last_name: { contains: term, mode: 'insensitive' } },
+                    { phone_number: { contains: term, mode: 'insensitive' } },
+                    { username: { contains: term, mode: 'insensitive' } }
+                ]
+            },
+            select: {
+                id: true,
+                email: true,
+                phone_number: true,
+                first_name: true,
+                last_name: true,
+                display_name: true,
+                username: true,
+                auth_user_id: true
+            },
+            take: 15
+        });
+
+        const formatted = members.map(m => {
+            const fullName = `${m.first_name || ''} ${m.last_name || ''}`.trim();
+            const displayName = m.display_name || fullName || m.username || m.email || 'No Name';
+            return {
+                id: m.id,
+                email: m.email || '',
+                phone: m.phone_number || '',
+                displayName: displayName,
+                auth_user_id: m.auth_user_id || null
+            };
+        });
+
+        return { success: true, data: formatted };
+    } catch (error) {
+        console.error('Error searching members for payment:', error);
+        return { success: false, error: error.message, data: [] };
+    }
+}
+
 export async function recordCashPayment(data) {
     try {
         const {
@@ -12,32 +68,69 @@ export async function recordCashPayment(data) {
             notes,
             productName,
             userEmail,
-            userId, // Auth user ID if available, else null
+            userId, // Auth user ID or integer member ID
             instituteId = 10 // Default to 10 as per schema defaults
         } = data;
+
+        const pId = parseInt(productId);
+        const mId = parseInt(memberId);
+        const instId = BigInt(instituteId || 10);
 
         // 1. Create order record
         const order = await prisma.orders.create({
             data: {
-                product_id: parseInt(productId),
-                member_id: parseInt(memberId),
+                product_id: pId,
+                member_id: mId,
                 amount: parseFloat(amount),
                 status: 'completed', // Standardized status
                 payment_method: 'cash',
                 payment_verified_at: new Date(),
-                user_id: userId || null,
+                user_id: userId && !isNaN(parseInt(userId)) ? parseInt(userId) : mId,
                 user_email: userEmail,
                 payment_notes: notes,
-                institute_id: BigInt(instituteId) // Ensure BigInt for institute_id
+                institute_id: instId
             }
         });
 
-        // Convert BigInt to string for serialization if needed, though server actions usually handle JSON.
-        // Prisma return object might have BigInts which nextjs server actions can't serialize to client directly?
-        // We usually need to map it or utilize a helper. 
-        // Let's return a simple success response to avoid serialization issues with the full order object if it contains BigInts.
+        // 2. Automatically enroll member in courses linked to this product
+        try {
+            const linkedCourses = await prisma.courses.findMany({
+                where: {
+                    allowed_products: {
+                        has: pId
+                    }
+                },
+                select: { id: true }
+            });
 
+            for (const course of linkedCourses) {
+                const existingEnrollment = await prisma.enrollments.findFirst({
+                    where: {
+                        member_id: mId,
+                        course_id: course.id
+                    }
+                });
+
+                if (!existingEnrollment) {
+                    await prisma.enrollments.create({
+                        data: {
+                            member_id: mId,
+                            course_id: course.id,
+                            status: 'active',
+                            progress: 0,
+                            enrolled_at: new Date(),
+                            institute_id: instId
+                        }
+                    });
+                }
+            }
+        } catch (enrollErr) {
+            console.error('Non-critical error enrolling member in linked courses:', enrollErr);
+        }
+
+        revalidatePath(`/admin/store/product/${productId}`);
         revalidatePath(`/store/product/${productId}`);
+        revalidatePath('/admin/store');
         revalidatePath('/store');
 
         return { success: true, data: { id: order.id } };
