@@ -22,6 +22,10 @@
       "package": "com.maheshiesacademy.mobile",
       "versionCode": 29,
       "targetSdkVersion": 34,
+      "navigationBar": {
+        "barStyle": "dark-content",
+        "backgroundColor": "#ffffff"
+      },
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#000000"

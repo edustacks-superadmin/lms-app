@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { TouchableOpacity, Platform, View, Text } from 'react-native';
 import { useNavigation } from 'expo-router';
 import { DrawerActions } from '@react-navigation/native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Import screens
 import Dashboard from './index';
@@ -18,6 +19,7 @@ let currentTab = 'Dashboard';
 
 export default function TabsLayout({ route }) {
     const navigation = useNavigation();
+    const insets = useSafeAreaInsets();
 
     useEffect(() => {
         if (route?.params?.screen) {
@@ -25,6 +27,11 @@ export default function TabsLayout({ route }) {
             navigation.navigate(route.params.screen);
         }
     }, [route?.params?.screen]);
+
+    // Dynamic bottom inset to prevent overlapping Android 3-button navigation (≡ □ ◁) & iOS Home Bar
+    const bottomInset = insets.bottom || 0;
+    const tabHeight = 60 + bottomInset;
+    const paddingBottom = bottomInset > 0 ? bottomInset : 8;
 
     return (
         <Tab.Navigator
@@ -44,17 +51,20 @@ export default function TabsLayout({ route }) {
                 tabBarActiveTintColor: '#2563EB',
                 tabBarInactiveTintColor: '#64748b',
                 tabBarStyle: {
-                    height: Platform.select({ ios: 90, default: 70 }),
-                    paddingBottom: Platform.select({ ios: 30, default: 12 }),
-                    paddingTop: 3,
+                    height: tabHeight,
+                    paddingBottom: paddingBottom,
+                    paddingTop: 6,
                     backgroundColor: '#ffffff',
                     borderTopWidth: 1,
                     borderTopColor: '#e5e7eb',
-                    elevation: 0,
-                    shadowOpacity: 0,
+                    elevation: 8,
+                    shadowOpacity: 0.05,
+                    shadowRadius: 4,
+                    shadowColor: '#000',
+                    shadowOffset: { width: 0, height: -2 },
                 },
                 tabBarLabelStyle: {
-                    fontSize: 10,
+                    fontSize: 11,
                     fontWeight: '600',
                     textTransform: 'none',
                     marginTop: 2,
