@@ -636,6 +636,7 @@ export default function ContentPlayer() {
                 ) : content.type === 'pdf' ? (
                     <View className="flex-1">
                         <PdfViewer
+                            key={content.id || content.url}
                             url={content.url || getApiUrl(`/api/proxy-pdf?id=${content.id}`)}
                             headers={{ 'x-platform': 'mobile' }}
                             initialPage={lastPosition || 1}

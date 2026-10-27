@@ -48,6 +48,16 @@ export default function PdfViewer({ url, headers, ...props }) {
     const isExpoGo = Constants.appOwnership === 'expo';
     const isAndroidProd = !isExpoGo && Platform.OS === 'android';
 
+    // Watchdog timer: ensure "Rendering..." never hangs indefinitely (e.g. native event drop on reopen)
+    React.useEffect(() => {
+        if (!isRendering) return;
+        const timer = setTimeout(() => {
+            console.log('[PdfViewer] Rendering watchdog timed out, dismissing spinner');
+            setIsRendering(false);
+        }, 3500);
+        return () => clearTimeout(timer);
+    }, [isRendering, localPdfPath]);
+
     const scrubTimeoutRef = React.useRef(null);
     const startThumbTopRef = React.useRef(0);
 
@@ -230,6 +240,9 @@ export default function PdfViewer({ url, headers, ...props }) {
                             if (isMounted) {
                                 setLocalPdfPath(fileUri);
                                 setIsDownloading(false);
+                                if (localPdfPath === fileUri) {
+                                    setIsRendering(false);
+                                }
                             }
                             return;
                         }
@@ -453,11 +466,17 @@ export default function PdfViewer({ url, headers, ...props }) {
             <View style={{ flex: 1, backgroundColor: '#0f172a' }}>
                 <StatusBar hidden={true} />
                 <Pdf
+                    key={localPdfPath}
                     ref={pdfRef}
                     source={{ uri: localPdfPath }}
                     page={props.initialPage || 1}
+                    fitPolicy={0}
+                    spacing={8}
+                    singlePage={false}
+                    trustAllCerts={false}
                     onPageChanged={(page, numberOfPages) => {
                         console.log(`[PdfViewer] Page changed: ${page} / ${numberOfPages}`);
+                        setIsRendering(false);
                         if (!isScrubbing) {
                             setCurrentPage(page);
                             setScrubPage(page);
@@ -473,6 +492,9 @@ export default function PdfViewer({ url, headers, ...props }) {
                     showsVerticalScrollIndicator={true}
                     onLoadProgress={(percent) => {
                         console.log(`PDF Rendering: ${Math.round(percent * 100)}%`);
+                        if (percent >= 1) {
+                            setIsRendering(false);
+                        }
                     }}
                     onLoadComplete={(numberOfPages, filePath) => {
                         console.log(`PDF Rendered: ${numberOfPages} pages`);
@@ -603,7 +625,7 @@ export default function PdfViewer({ url, headers, ...props }) {
                 </Modal>
 
                 {isRendering && (
-                    <View style={styles.overlay}>
+                    <View style={styles.overlay} pointerEvents="none">
                         <ActivityIndicator size="large" color="#2563EB" />
                         <Text style={styles.grayText}>Rendering...</Text>
                     </View>
