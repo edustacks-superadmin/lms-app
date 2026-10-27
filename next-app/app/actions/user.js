@@ -35,12 +35,19 @@ export async function checkUsersByEmail(emails) {
         // Check against the original list (normalized) to find missing ones
         const notFoundEmails = normalizedEmails.filter(email => !foundEmailSet.has(email));
 
-        // Map found users to a standardized format if needed, or return as is
-        const users = foundUsers.map(u => ({
-            id: u.id,
-            email: u.email,
-            name: u.display_name || u.username || 'User'
-        }));
+        // Deduplicate found users by lowercase email (ensuring each input email matches at most 1 user)
+        const userMap = new Map();
+        for (const u of foundUsers) {
+            const key = u.email.toLowerCase().trim();
+            if (!userMap.has(key)) {
+                userMap.set(key, {
+                    id: u.id,
+                    email: u.email,
+                    name: u.display_name || u.username || 'User'
+                });
+            }
+        }
+        const users = Array.from(userMap.values());
 
         return {
             success: true,
