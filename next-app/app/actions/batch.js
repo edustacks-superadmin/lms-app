@@ -415,3 +415,28 @@ export async function getBatchCoursesAction(batchId) {
         return { success: false, error: error.message };
     }
 }
+
+/**
+ * Get single batch by id
+ */
+export async function getBatchByIdAction(batchId) {
+    try {
+        const parsedBatchId = parseInt(batchId);
+        if (isNaN(parsedBatchId)) {
+            return { success: false, error: 'Invalid batch id' };
+        }
+
+        const batch = await prisma.batches.findUnique({
+            where: { id: parsedBatchId }
+        });
+
+        if (!batch) {
+            return { success: false, error: 'Batch not found' };
+        }
+
+        return { success: true, data: batch };
+    } catch (error) {
+        console.error('Error fetching batch by id:', error);
+        return { success: false, error: error.message };
+    }
+}

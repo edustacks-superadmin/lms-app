@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useBatches } from '../../../context/BatchContext';
 import { useUsers } from '../../../context/UserContext';
+import { getBatchByIdAction } from '../../../app/actions/batch';
 import { ArrowLeft, User, Search, Trash2, Plus, X, Calendar, AlertTriangle, CheckCircle2 } from 'lucide-react';
 
 const BatchDetailsPage = () => {
@@ -34,16 +35,38 @@ const BatchDetailsPage = () => {
     const [bulkRemovingByEmails, setBulkRemovingByEmails] = useState(false);
 
     useEffect(() => {
-        if (id && batches.length > 0) {
-            const foundBatch = batches.find(b => b.id.toString() === id.toString());
-            if (foundBatch) {
-                setBatch(foundBatch);
-                fetchMembers(foundBatch.id);
-            } else {
+        if (!id) return;
+
+        const loadBatchData = async () => {
+            setLoading(true);
+            try {
+                // 1. Check if batch is already in batches context
+                let currentBatch = batches.find(b => b.id.toString() === id.toString());
+
+                // 2. If not found in context (e.g. hard refresh), fetch directly by ID from server
+                if (!currentBatch) {
+                    const res = await getBatchByIdAction(id);
+                    if (res?.success && res.data) {
+                        currentBatch = res.data;
+                    }
+                }
+
+                if (currentBatch) {
+                    setBatch(currentBatch);
+                    await fetchMembers(currentBatch.id);
+                } else {
+                    setBatch(null);
+                }
+            } catch (err) {
+                console.error('Error loading batch:', err);
+                setBatch(null);
+            } finally {
                 setLoading(false);
             }
-        }
-    }, [id, batches]);
+        };
+
+        loadBatchData();
+    }, [id]);
 
     useEffect(() => {
         fetchUsers();
