@@ -9,6 +9,7 @@ import { checkUsersByEmail } from '../app/actions/user';
 import AdvancedPagination from './AdvancedPagination';
 import DeleteConfirmationModal from './DeleteConfirmationModal';
 import AddExistingUsersModal from './AddExistingUsersModal';
+import BulkRemoveUsersModal from './BulkRemoveUsersModal';
 import * as XLSX from 'xlsx';
 
 
@@ -305,21 +306,11 @@ const BatchManagement = () => {
                 }}
             />
 
-            {/* Unassign Users Modal */}
-            <UnassignUsersModal
+            {/* Bulk Remove Users Modal */}
+            <BulkRemoveUsersModal
                 isOpen={unassignUsersModal.isOpen}
                 batch={unassignUsersModal.batch}
-                users={users}
                 onClose={() => setUnassignUsersModal({ isOpen: false, batch: null })}
-                onConfirm={async (selectedUserIds) => {
-                    try {
-                        await removeMembersFromBatch(unassignUsersModal.batch.id, selectedUserIds);
-                        alert(`${selectedUserIds.length} user(s) removed from batch`);
-                        setUnassignUsersModal({ isOpen: false, batch: null });
-                    } catch (error) {
-                        alert('Error removing users: ' + error.message);
-                    }
-                }}
             />
 
             {/* Bulk Create Users Modal */}
@@ -504,90 +495,6 @@ const TestpressImportModal = ({ isOpen, onClose }) => {
                             {importing ? 'Importing...' : 'Start Import'}
                         </button>
                     )}
-                </div>
-            </div>
-        </div>
-    );
-};
-
-// Unassign Users Modal Component
-const UnassignUsersModal = ({ isOpen, batch, users, onClose, onConfirm }) => {
-    const [selectedUsers, setSelectedUsers] = useState([]);
-    const [searchTerm, setSearchTerm] = useState('');
-
-    if (!isOpen || !batch) return null;
-
-    // Filter batch members (you would fetch from batch_members table)
-    const batchMembers = users.filter(user =>
-        (user.displayName || user.name || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (user.email || '').toLowerCase().includes(searchTerm.toLowerCase())
-    );
-
-    const toggleUser = (userId) => {
-        setSelectedUsers(prev =>
-            prev.includes(userId)
-                ? prev.filter(id => id !== userId)
-                : [...prev, userId]
-        );
-    };
-
-    return (
-        <div className="fixed inset-0 bg-black/50 z-[2000] flex items-center justify-center backdrop-blur-sm">
-            <div className="bg-white rounded-xl shadow-2xl p-6 w-[500px] max-h-[80vh] flex flex-col w-[90%] animate-in zoom-in-95 duration-200">
-                <div className="flex justify-between items-center mb-5">
-                    <h3 className="m-0 text-lg font-semibold text-slate-900">Remove Users from {batch.name}</h3>
-                    <button onClick={onClose} className="border-none bg-none cursor-pointer hover:bg-slate-100 p-1 rounded-full transition-colors">
-                        <X size={20} className="text-slate-500" />
-                    </button>
-                </div>
-
-                <input
-                    type="text"
-                    placeholder="Search users..."
-                    value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
-                    className="w-full px-4 py-2 border border-slate-300 rounded-lg mb-4 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm"
-                />
-
-                <div className="flex-1 overflow-y-auto mb-5 border border-slate-100 rounded-lg divide-y divide-slate-100">
-                    {batchMembers.map(user => (
-                        <label key={user.id} className="flex items-center p-3 cursor-pointer hover:bg-slate-50 transition-colors">
-                            <input
-                                type="checkbox"
-                                checked={selectedUsers.includes(user.id)}
-                                onChange={() => toggleUser(user.id)}
-                                className="mr-3 w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500"
-                            />
-                            <div>
-                                <div className="font-medium text-slate-800 text-sm">{user.displayName || user.name || 'User'}</div>
-                                <div className="text-xs text-slate-500">{user.email}</div>
-                            </div>
-                        </label>
-                    ))}
-                    {batchMembers.length === 0 && (
-                        <div className="text-center text-slate-400 py-8 text-sm">
-                            No users in this batch
-                        </div>
-                    )}
-                </div>
-
-                <div className="flex gap-3 justify-end">
-                    <button
-                        onClick={onClose}
-                        className="px-4 py-2 bg-slate-100 text-slate-700 rounded-lg hover:bg-slate-200 transition-colors font-medium text-sm border-none cursor-pointer"
-                    >
-                        Cancel
-                    </button>
-                    <button
-                        onClick={() => {
-                            onConfirm(selectedUsers);
-                            setSelectedUsers([]);
-                        }}
-                        className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium text-sm border-none cursor-pointer disabled:opacity-50"
-                        disabled={selectedUsers.length === 0}
-                    >
-                        Remove {selectedUsers.length} User(s)
-                    </button>
                 </div>
             </div>
         </div>

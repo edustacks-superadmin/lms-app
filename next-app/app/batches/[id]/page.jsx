@@ -6,6 +6,7 @@ import { useBatches } from '../../../context/BatchContext';
 import { useUsers } from '../../../context/UserContext';
 import { getBatchByIdAction } from '../../../app/actions/batch';
 import AddExistingUsersModal from '../../../components/AddExistingUsersModal';
+import BulkRemoveUsersModal from '../../../components/BulkRemoveUsersModal';
 import { ArrowLeft, User, Search, Trash2, Plus, X, Calendar, AlertTriangle, CheckCircle2 } from 'lucide-react';
 
 const BatchDetailsPage = () => {
@@ -29,8 +30,6 @@ const BatchDetailsPage = () => {
 
     // Bulk Remove by Email Modal State
     const [openBulkRemoveModal, setOpenBulkRemoveModal] = useState(false);
-    const [bulkEmailsInput, setBulkEmailsInput] = useState('');
-    const [bulkRemovingByEmails, setBulkRemovingByEmails] = useState(false);
 
     useEffect(() => {
         if (!id) return;
@@ -368,51 +367,12 @@ const BatchDetailsPage = () => {
             />
 
             {/* Bulk Remove by Email Modal */}
-            {openBulkRemoveModal && (
-                <div className="fixed inset-0 bg-black/50 z-[1000] flex items-center justify-center backdrop-blur-sm p-4">
-                    <div className="bg-white rounded-xl shadow-xl max-w-lg w-full p-6 animate-in zoom-in-95 duration-150">
-                        <div className="flex justify-between items-center mb-4">
-                            <h3 className="text-lg font-bold text-slate-900 m-0">Bulk Remove Users by Email</h3>
-                            <button
-                                onClick={() => setOpenBulkRemoveModal(false)}
-                                className="text-slate-400 hover:text-slate-600 p-1 rounded-full transition-colors"
-                            >
-                                <X size={20} />
-                            </button>
-                        </div>
-
-                        <p className="text-sm text-slate-600 mb-3">
-                            Paste user emails below (separated by commas or new lines). Any matching enrolled members will be removed from this batch.
-                        </p>
-
-                        <textarea
-                            value={bulkEmailsInput}
-                            onChange={(e) => setBulkEmailsInput(e.target.value)}
-                            placeholder="student1@example.com&#10;student2@example.com..."
-                            rows={8}
-                            className="w-full p-3 border border-slate-300 rounded-lg mb-4 font-mono text-xs focus:ring-2 focus:ring-red-500 focus:border-red-500 outline-none"
-                        />
-
-                        <div className="flex justify-end gap-3">
-                            <button
-                                type="button"
-                                onClick={() => setOpenBulkRemoveModal(false)}
-                                className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors font-medium text-sm"
-                            >
-                                Cancel
-                            </button>
-                            <button
-                                onClick={handleBulkRemoveByEmails}
-                                disabled={bulkRemovingByEmails || !bulkEmailsInput.trim()}
-                                className="px-5 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors font-medium text-sm shadow-sm disabled:opacity-50 flex items-center gap-2"
-                            >
-                                <Trash2 size={16} />
-                                {bulkRemovingByEmails ? 'Removing...' : 'Remove Matching Members'}
-                            </button>
-                        </div>
-                    </div>
-                </div>
-            )}
+            <BulkRemoveUsersModal
+                isOpen={openBulkRemoveModal}
+                batch={batch}
+                onClose={() => setOpenBulkRemoveModal(false)}
+                onSuccess={() => fetchMembers(id)}
+            />
         </div>
     );
 };
