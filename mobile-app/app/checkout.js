@@ -3,7 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator,
 import { useLocalSearchParams, useRouter, useNavigation, Stack } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ORG_CONFIG, getApiUrl } from '../config/organization';
 import { initiatePayment } from '../lib/payment';
 
@@ -11,6 +11,7 @@ export default function Checkout() {
     const { productId } = useLocalSearchParams();
     const router = useRouter();
     const navigation = useNavigation();
+    const insets = useSafeAreaInsets();
 
     const navigateToMyCourses = () => {
         try {
@@ -638,7 +639,10 @@ export default function Checkout() {
             </ScrollView>
 
             {/* Pay Button */}
-            <View className="p-4 bg-white border-t border-gray-200">
+            <View
+                className="p-4 bg-white border-t border-gray-200"
+                style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
+            >
                 <TouchableOpacity
                     className={`py-4 rounded-xl items-center ${processing ? 'bg-blue-400' : 'bg-blue-600'}`}
                     onPress={handleProceedToPay}

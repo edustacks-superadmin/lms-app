@@ -3,7 +3,7 @@ import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, Image, Alert
 import { useRouter, useNavigation } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { cartService } from '../../lib/cartService';
 import { ORG_CONFIG } from '../../config/organization';
 import { initiateCartPayment } from '../../lib/payment';
@@ -12,6 +12,7 @@ import { supabase } from '../../lib/supabase';
 export default function CartScreen() {
     const router = useRouter();
     const navigation = useNavigation();
+    const insets = useSafeAreaInsets();
 
     const navigateToMyCourses = () => {
         try {

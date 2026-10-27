@@ -6,12 +6,13 @@ import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
 import { supabase } from '../../lib/supabase';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 export default function ProductDetails() {
     const { id, from } = useLocalSearchParams();
     const router = useRouter();
     const navigation = useNavigation();
+    const insets = useSafeAreaInsets();
 
     const handleBack = useCallback(() => {
         if (from === 'Store' || (!from && !router.canGoBack())) {
@@ -218,7 +219,7 @@ export default function ProductDetails() {
                     <Ionicons name="arrow-back" size={24} color="#1e293b" />
                 </TouchableOpacity>
 
-                <ScrollView contentContainerStyle={{ paddingBottom: 100 }}>
+                <ScrollView contentContainerStyle={{ paddingBottom: 140 }}>
                     <View className="w-full bg-white">
                         {getImageUrl(product.image) ? (
                             <Image
@@ -370,7 +371,10 @@ export default function ProductDetails() {
                     </View>
                 </ScrollView>
 
-                <View className="absolute bottom-0 left-0 right-0 bg-white border-t border-gray-100 p-4 px-6 pb-8 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+                <View
+                    className="absolute bottom-0 left-0 right-0 bg-white border-t border-gray-100 p-4 px-6 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]"
+                    style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
+                >
                     <TouchableOpacity
                         onPress={handleBuy}
                         disabled={buying}
