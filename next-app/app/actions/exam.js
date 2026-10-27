@@ -1,17 +1,26 @@
 'use server';
 
 import prisma from '@/lib/prisma';
+import { getAuthenticatedUser } from '@/lib/server/auth';
 
 /**
- * Fetch exam questions with options using Prisma (bypasses RLS)
- * Note: exam_questions table doesn't have relations in Prisma, so we use separate queries
+ * Fetch exam questions with options using Prisma
+ * If isAdminView is false or caller is not an admin, strips is_correct and explanation
+ * to prevent leaking answers and explanations to students before submission.
  */
-export async function getExamQuestionsWithOptions(examId) {
+export async function getExamQuestionsWithOptions(examId, isAdminView = false) {
     try {
         const examIdInt = parseInt(examId);
         if (isNaN(examIdInt)) {
             console.error('Invalid exam ID');
             return [];
+        }
+
+        // If admin view is requested, verify the user is actually an admin
+        let allowedAdminView = false;
+        if (isAdminView) {
+            const { isAdmin } = await getAuthenticatedUser();
+            allowedAdminView = Boolean(isAdmin);
         }
 
         // First, fetch exam_questions (just the junction table data)
@@ -70,14 +79,15 @@ export async function getExamQuestionsWithOptions(examId) {
                 question_text: q.question_text,
                 question_type: q.question_type,
                 difficulty: q.difficulty_level,
-                explanation: q.explanation,
+                // Only disclose explanation to authenticated staff/admins
+                explanation: allowedAdminView ? q.explanation : null,
                 subjects: q.subjects ? { name: q.subjects.name } : null,
-                // Map question_options to options for component compatibility
+                // Map question_options; strip is_correct for non-admin callers
                 options: (q.question_options || []).map(opt => ({
                     id: Number(opt.id),
                     option_label: opt.option_label,
                     option_text: opt.option_text,
-                    is_correct: opt.is_correct
+                    ...(allowedAdminView ? { is_correct: opt.is_correct } : {})
                 })),
                 tags: (q.question_tags || []).map(tag => ({
                     id: Number(tag.id),
@@ -106,6 +116,13 @@ export async function getExamQuestionsWithOptions(examId) {
 }
 
 /**
+ * Student-safe question fetcher: guarantees answers and explanations are omitted
+ */
+export async function getStudentExamQuestions(examId) {
+    return getExamQuestionsWithOptions(examId, false);
+}
+
+/**
  * Fetch a single exam by ID using Prisma
  */
 export async function getExamById(examId) {
@@ -131,10 +148,10 @@ export async function getExamById(examId) {
             total_marks: exam.total_marks,
             number_of_questions: exam.number_of_questions,
             status: exam.status,
-            type: exam.type, // Added type
-            settings: exam.settings, // Added settings
-            instructions: exam.instructions, // Added instructions
-            pass_percentage: exam.pass_percentage, // Added pass_percentage
+            type: exam.type,
+            settings: exam.settings,
+            instructions: exam.instructions,
+            pass_percentage: exam.pass_percentage,
             negative_marking_enabled: exam.negative_marking_enabled,
             negative_marks_per_question: exam.negative_marks_per_question,
             randomize_questions: exam.randomize_questions,
@@ -183,5 +200,208 @@ export async function getExamSections(examId) {
     } catch (error) {
         console.error('Error fetching exam sections:', error);
         return [];
+    }
+}
+
+/**
+ * Server-side exam submission and score calculation.
+ * Prevents client-side grading tampering and calculates negative marking securely.
+ */
+export async function submitExamAttemptAction({ examId, answers, tabSwitches, isAutoSubmitted, courseId }) {
+    try {
+        const { user, member, isAuthenticated } = await getAuthenticatedUser();
+        if (!isAuthenticated || !member) {
+            return { success: false, error: 'Unauthorized: You must be logged in to submit an exam.' };
+        }
+
+        const examIdInt = parseInt(examId);
+        if (isNaN(examIdInt)) {
+            return { success: false, error: 'Invalid exam ID.' };
+        }
+
+        const exam = await prisma.exams.findUnique({
+            where: { id: examIdInt }
+        });
+
+        if (!exam) {
+            return { success: false, error: 'Exam not found.' };
+        }
+
+        // Fetch exam questions with marks
+        const examQuestions = await prisma.exam_questions.findMany({
+            where: { exam_id: examIdInt },
+            orderBy: { order: 'asc' }
+        });
+
+        const questionIds = examQuestions.map(eq => eq.question_id).filter(id => id !== null);
+
+        // Fetch questions and correct options from database
+        const questions = await prisma.questions.findMany({
+            where: { id: { in: questionIds } },
+            include: {
+                question_options: {
+                    orderBy: { option_label: 'asc' }
+                }
+            }
+        });
+
+        const questionsMap = new Map();
+        questions.forEach(q => questionsMap.set(q.id, q));
+
+        let score = 0;
+        let totalMarks = 0;
+        const answerRecords = [];
+
+        for (const eq of examQuestions) {
+            if (!eq.question_id) continue;
+            const q = questionsMap.get(eq.question_id);
+            if (!q) continue;
+
+            const qMarks = eq.marks ? Number(eq.marks) : 1;
+            totalMarks += qMarks;
+
+            const sortedOptions = (q.question_options || []).sort((a, b) =>
+                (a.option_label || '').localeCompare(b.option_label || '')
+            );
+
+            // User's selected index into sorted options
+            const selectedIdx = answers ? answers[q.id] : undefined;
+            let isCorrect = false;
+
+            if (selectedIdx !== undefined && selectedIdx !== null && selectedIdx !== '') {
+                const numIdx = Number(selectedIdx);
+                if (numIdx >= 0 && numIdx < sortedOptions.length) {
+                    if (sortedOptions[numIdx]?.is_correct) {
+                        isCorrect = true;
+                    }
+                }
+            }
+
+            let marksObtained = 0;
+            if (isCorrect) {
+                score += qMarks;
+                marksObtained = qMarks;
+            } else if (selectedIdx !== undefined && selectedIdx !== null && selectedIdx !== '' && exam.negative_marking_enabled) {
+                const negMarks = Number(exam.negative_marks_per_question) || 0;
+                score -= negMarks;
+                marksObtained = -negMarks;
+            }
+
+            answerRecords.push({
+                question_id: q.id,
+                selected_option_index: (selectedIdx !== undefined && selectedIdx !== null && selectedIdx !== '') ? Number(selectedIdx) : null,
+                is_correct: isCorrect,
+                marks_obtained: marksObtained,
+                institute_id: member.institute_id || 10
+            });
+        }
+
+        score = Math.max(0, Math.round(score * 100) / 100);
+
+        const previousAttemptsCount = await prisma.exam_attempts.count({
+            where: {
+                exam_id: examIdInt,
+                member_id: member.id
+            }
+        });
+
+        const attempt = await prisma.exam_attempts.create({
+            data: {
+                exam_id: examIdInt,
+                member_id: member.id,
+                attempt_number: previousAttemptsCount + 1,
+                score: score,
+                total_marks: totalMarks || Number(exam.total_marks) || 0,
+                status: 'completed',
+                submitted_at: new Date(),
+                answers: answers || {},
+                tab_switches: Number(tabSwitches) || 0,
+                is_auto_submitted: Boolean(isAutoSubmitted),
+                institute_id: member.institute_id || 10
+            }
+        });
+
+        if (answerRecords.length > 0) {
+            await prisma.exam_answers.createMany({
+                data: answerRecords.map(a => ({
+                    attempt_id: attempt.id,
+                    question_id: a.question_id,
+                    selected_option_index: a.selected_option_index,
+                    is_correct: a.is_correct,
+                    marks_obtained: a.marks_obtained,
+                    institute_id: a.institute_id
+                }))
+            });
+        }
+
+        // Track course progress if courseId is passed
+        if (courseId) {
+            const courseIdInt = parseInt(courseId);
+            if (!isNaN(courseIdInt)) {
+                try {
+                    const compPct = exam.total_marks && Number(exam.total_marks) > 0
+                        ? Math.min(100, Math.round((score / Number(exam.total_marks)) * 100))
+                        : 100;
+
+                    const existingProgress = await prisma.content_progress.findFirst({
+                        where: {
+                            member_id: member.id,
+                            content_id: examIdInt,
+                            content_type: 'exam'
+                        }
+                    });
+
+                    if (existingProgress) {
+                        await prisma.content_progress.update({
+                            where: { id: existingProgress.id },
+                            data: {
+                                completed: true,
+                                completion_percentage: compPct,
+                                completed_at: new Date(),
+                                updated_at: new Date()
+                            }
+                        });
+                    } else {
+                        await prisma.content_progress.create({
+                            data: {
+                                member_id: member.id,
+                                course_id: courseIdInt,
+                                chapter_id: exam.chapter_id,
+                                content_type: 'exam',
+                                content_id: examIdInt,
+                                content_title: exam.title,
+                                completed: true,
+                                completion_percentage: compPct,
+                                completed_at: new Date(),
+                                institute_id: member.institute_id || 10
+                            }
+                        });
+                    }
+
+                    // Attempt calculate_course_progress RPC if available
+                    try {
+                        await prisma.$executeRawUnsafe(
+                            `SELECT calculate_course_progress($1, $2)`,
+                            member.id,
+                            courseIdInt
+                        );
+                    } catch (_) {
+                        // Ignore RPC errors
+                    }
+                } catch (progErr) {
+                    console.error('Error tracking exam progress:', progErr);
+                }
+            }
+        }
+
+        return {
+            success: true,
+            attemptId: attempt.id,
+            score,
+            totalMarks
+        };
+    } catch (error) {
+        console.error('Error in submitExamAttemptAction:', error);
+        return { success: false, error: error.message || 'Submission failed' };
     }
 }

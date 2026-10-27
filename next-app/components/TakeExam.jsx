@@ -27,7 +27,7 @@ import {
     HelpCircle,
     AlertTriangle
 } from 'lucide-react';
-import { getExamById, getExamSections, getExamQuestionsWithOptions } from '../app/actions/exam';
+import { getExamById, getExamSections, getStudentExamQuestions, submitExamAttemptAction } from '../app/actions/exam';
 
 const TakeExam = () => {
     const { id } = useParams();
@@ -126,7 +126,7 @@ const TakeExam = () => {
                 setSections(sectionsData || []);
 
                 // 3. Fetch Questions with options
-                const qData = await getExamQuestionsWithOptions(id);
+                const qData = await getStudentExamQuestions(id);
                 console.log("Fetched qData with options:", qData);
 
                 if (!qData || qData.length === 0) {
@@ -147,14 +147,11 @@ const TakeExam = () => {
                     // Logic to extract text from options objects:
                     const optionsArray = q.options || [];
                     const optionTexts = optionsArray.map(opt => opt.option_text);
-                    const correctIndex = optionsArray.findIndex(opt => opt.is_correct);
-
                     return {
                         id: q.id,
                         question: q.question_text,
                         options: optionTexts,
                         marks: item.marks,
-                        correctAnswerIndex: correctIndex,
                         section_id: item.section_id,
                         is_mandatory: item.is_mandatory === true,
                     };
@@ -188,12 +185,10 @@ const TakeExam = () => {
                     finalQuestions = finalQuestions.map(q => {
                         const optionsWithIndex = q.options.map((opt, idx) => ({ text: opt, originalIndex: idx }));
                         const shuffledOptions = shuffleArray(optionsWithIndex);
-                        const newCorrectIndex = shuffledOptions.findIndex(opt => opt.originalIndex === q.correctAnswerIndex);
-
                         return {
                             ...q,
                             options: shuffledOptions.map(opt => opt.text),
-                            correctAnswerIndex: newCorrectIndex
+                            optionIndexMap: shuffledOptions.map(opt => opt.originalIndex)
                         };
                     });
                 }
@@ -410,61 +405,26 @@ const TakeExam = () => {
         if (submitting) return;
         setSubmitting(true);
         try {
-            // Get member ID
-            let { data: memberData } = await supabase.from('members').select('id').eq('auth_user_id', user.id).single();
-            if (!memberData) {
-                const { data: memberByEmail } = await supabase.from('members').select('id').eq('email', user.email).single();
-                memberData = memberByEmail;
-            }
-            if (!memberData) throw new Error('Student profile not found');
-
-            let score = 0;
-            const answerRecords = questions.map(q => {
-                const selectedIdx = answers[q.id];
-                const isCorrect = selectedIdx !== undefined && selectedIdx === q.correctAnswerIndex;
-                if (isCorrect) score += (q.marks || 1);
-                else if (selectedIdx !== undefined && exam.negative_marking_enabled) score -= exam.negative_marks_per_question;
-                return { question_id: q.id, selected_option_index: selectedIdx, is_correct: isCorrect };
+            // Map student selections back to the original option order (if options were shuffled)
+            const submittedAnswers = {};
+            questions.forEach(q => {
+                const selectedUiIdx = answers[q.id];
+                if (selectedUiIdx !== undefined) {
+                    submittedAnswers[q.id] = q.optionIndexMap ? q.optionIndexMap[selectedUiIdx] : selectedUiIdx;
+                }
             });
-            score = Math.max(0, Math.round(score * 100) / 100);
 
-            const { data: attempt, error: attemptError } = await supabase.from('exam_attempts').insert([{
-                exam_id: id,
-                member_id: memberData.id,
-                attempt_number: previousAttempts.length + 1,
-                score,
-                total_marks: questions.reduce((sum, q) => sum + (q.marks || 1), 0),
-                status: 'completed',
-                submitted_at: new Date().toISOString(),
-                answers: answers,
-                tab_switches: tabSwitchCount,
-                is_auto_submitted: isAutoSubmitted
-            }]).select().single();
+            // Submit attempt and calculate score securely on the server
+            const result = await submitExamAttemptAction({
+                examId: id,
+                answers: submittedAnswers,
+                tabSwitches: tabSwitchCount,
+                isAutoSubmitted: isAutoSubmitted,
+                courseId: courseId || null
+            });
 
-            if (attemptError) throw attemptError;
-
-            await supabase.from('exam_answers').insert(answerRecords.map(a => ({
-                attempt_id: attempt.id,
-                question_id: a.question_id,
-                selected_option_index: a.selected_option_index,
-                is_correct: a.is_correct
-            })));
-
-            if (courseId) {
-                // Progress tracking (fire and forget)
-                supabase.from('content_progress').upsert({
-                    student_id: memberData.id,
-                    course_id: courseId,
-                    chapter_id: exam.chapter_id,
-                    content_type: 'exam',
-                    content_id: id,
-                    content_title: exam.title,
-                    completed: true,
-                    completion_percentage: Math.round((score / exam.total_marks) * 100),
-                    completed_at: new Date().toISOString()
-                }, { onConflict: 'student_id,content_id,content_type' }).then(() => {
-                    supabase.rpc('calculate_course_progress', { p_student_id: memberData.id, p_course_id: courseId });
-                });
+            if (!result || !result.success) {
+                throw new Error(result?.error || 'Failed to submit exam');
             }
 
             router.push(`/student/exam/${id}/results?courseId=${courseId || ''}`);

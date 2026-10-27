@@ -1,9 +1,15 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { getAuthenticatedUser } from '@/lib/server/auth';
 
 // Get users with this role
 export async function GET(request, { params }) {
     try {
+        const { isAdmin } = await getAuthenticatedUser();
+        if (!isAdmin) {
+            return NextResponse.json({ error: 'Unauthorized: Admin access required' }, { status: 403 });
+        }
+
         const { id } = await params;
         const role = await prisma.roles.findUnique({
             where: { id: BigInt(id) },
@@ -14,11 +20,7 @@ export async function GET(request, { params }) {
             return NextResponse.json({ error: 'Role not found' }, { status: 404 });
         }
 
-        // Fetch users from members table where role matches or custom logic
-        // Since members.role is a string, we assume it stores the role name 
-        // OR we need to migrate members.role to be a relation.
-        // For Phase 1, we will match members.role = role.name
-
+        // Fetch users from members table where role matches
         const users = await prisma.members.findMany({
             where: { role: role.name },
             select: {
@@ -39,6 +41,11 @@ export async function GET(request, { params }) {
 // Assign user to role
 export async function POST(request, { params }) {
     try {
+        const { isAdmin } = await getAuthenticatedUser();
+        if (!isAdmin) {
+            return NextResponse.json({ error: 'Unauthorized: Admin access required' }, { status: 403 });
+        }
+
         const { id } = await params;
         const body = await request.json();
         const { userId } = body;
@@ -65,10 +72,14 @@ export async function POST(request, { params }) {
     }
 }
 
-// Remove user from role (set to 'student' or null?)
-// For now set to default 'student'
+// Remove user from role (set to default 'student')
 export async function DELETE(request, { params }) {
     try {
+        const { isAdmin } = await getAuthenticatedUser();
+        if (!isAdmin) {
+            return NextResponse.json({ error: 'Unauthorized: Admin access required' }, { status: 403 });
+        }
+
         const { id } = await params;
         const { searchParams } = new URL(request.url);
         const userId = searchParams.get('userId');

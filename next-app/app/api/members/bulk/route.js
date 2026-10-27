@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { getAuthenticatedUser } from '@/lib/server/auth';
 
 // Email validation regex
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -94,6 +95,11 @@ function processBatchSubscriptions(expiryData) {
 
 export async function POST(request) {
     try {
+        const { isAdmin } = await getAuthenticatedUser();
+        if (!isAdmin) {
+            return NextResponse.json({ error: 'Unauthorized: Admin access required' }, { status: 403 });
+        }
+
         // Initialize Supabase client with service role key for admin operations
         const supabaseAdmin = createClient(
             process.env.NEXT_PUBLIC_SUPABASE_URL,

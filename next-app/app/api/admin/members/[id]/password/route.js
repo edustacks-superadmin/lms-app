@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { getAuthenticatedUser } from '@/lib/server/auth';
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -14,6 +15,14 @@ const supabaseAdmin = createClient(
 
 export async function POST(request, { params }) {
     try {
+        const { isAdmin } = await getAuthenticatedUser();
+        if (!isAdmin) {
+            return NextResponse.json(
+                { success: false, error: 'Unauthorized: Admin access required' },
+                { status: 403 }
+            );
+        }
+
         const { id } = await params;
         const body = await request.json();
         const { password } = body || {};
@@ -57,45 +66,40 @@ export async function POST(request, { params }) {
 
             if (existing) {
                 authUserId = existing.id;
-                await supabaseAdmin.auth.admin.updateUserById(authUserId, {
-                    password,
-                    email_confirm: true
-                });
+                await supabaseAdmin.auth.admin.updateUserById(authUserId, { password });
             } else {
+                // Create new auth user
                 const { data: newUser, error: createErr } = await supabaseAdmin.auth.admin.createUser({
                     email: member.email,
-                    password,
+                    password: password,
                     email_confirm: true,
                     user_metadata: {
-                        first_name: member.first_name || '',
-                        last_name: member.last_name || '',
-                        display_name: member.display_name || 'Student',
-                        role: member.role || 'student',
-                        member_id: member.id,
-                        institute_id: member.institute_id || 10
+                        name: member.display_name || member.first_name || 'Member',
+                        institute_id: member.institute_id
                     }
                 });
 
                 if (createErr) {
+                    console.error('Error creating auth user:', createErr);
                     return NextResponse.json({ success: false, error: createErr.message }, { status: 500 });
                 }
                 authUserId = newUser.user.id;
             }
+
+            // Link the auth_user_id back to members table
+            await supabaseAdmin
+                .from('members')
+                .update({ auth_user_id: authUserId })
+                .eq('id', memberId);
         }
 
-        // Update members table with new password and auth_user_id
-        await supabaseAdmin
-            .from('members')
-            .update({
-                password,
-                auth_user_id: authUserId,
-                updated_at: new Date().toISOString()
-            })
-            .eq('id', memberId);
+        return NextResponse.json({
+            success: true,
+            message: 'Password updated successfully'
+        });
 
-        return NextResponse.json({ success: true, auth_user_id: authUserId });
-    } catch (error) {
-        console.error('Password API error:', error);
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    } catch (err) {
+        console.error('Admin password reset error:', err);
+        return NextResponse.json({ success: false, error: err.message }, { status: 500 });
     }
 }

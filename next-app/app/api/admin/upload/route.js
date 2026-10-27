@@ -1,6 +1,6 @@
-
 import { NextResponse } from 'next/server';
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { getAuthenticatedUser } from '@/lib/server/auth';
 
 // R2 Configuration
 const R2_ACCOUNT_ID = process.env.R2_ACCOUNT_ID;
@@ -20,19 +20,42 @@ const r2Client = new S3Client({
 
 export async function POST(req) {
     try {
+        const { isAdmin } = await getAuthenticatedUser();
+        if (!isAdmin) {
+            return NextResponse.json({ error: 'Forbidden: Admin access required' }, { status: 403 });
+        }
+
         const formData = await req.formData();
         const file = formData.get('file');
-        const folder = formData.get('folder') || 'uploads'; // Default folder
+        const rawFolder = formData.get('folder') || 'uploads';
+        const folder = rawFolder.toString().replace(/[^a-zA-Z0-9_-]/g, '');
 
         if (!file) {
             return NextResponse.json({ error: 'No file provided' }, { status: 400 });
         }
 
-        // Sanitize filename
-        const timestamp = Date.now();
-        const safeName = file.name ? file.name.replace(/[^a-zA-Z0-9.-]/g, '_') : 'image.png';
-        const fileName = `${timestamp}-${safeName}`;
+        // File size check (max 50MB)
+        const MAX_SIZE = 50 * 1024 * 1024;
+        if (file.size > MAX_SIZE) {
+            return NextResponse.json({ error: 'File size exceeds 50MB limit' }, { status: 400 });
+        }
 
+        // Allowed extensions
+        const safeName = file.name ? file.name.replace(/[^a-zA-Z0-9.-]/g, '_') : 'image.png';
+        const ext = safeName.split('.').pop()?.toLowerCase() || '';
+        const allowedExtensions = [
+            'jpg', 'jpeg', 'png', 'webp', 'gif', 'svg',
+            'pdf', 'mp3', 'wav', 'ogg', 'mp4', 'webm', 'zip'
+        ];
+
+        if (!allowedExtensions.includes(ext)) {
+            return NextResponse.json({
+                error: `Invalid file extension. Allowed extensions: ${allowedExtensions.join(', ')}`
+            }, { status: 400 });
+        }
+
+        const timestamp = Date.now();
+        const fileName = `${timestamp}-${safeName}`;
         const key = `${folder}/${fileName}`;
 
         // Convert file to buffer

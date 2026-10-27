@@ -1,13 +1,34 @@
-
 import { NextResponse } from 'next/server';
 import { getTestpressToken } from '../../../../lib/testpressAuth';
+import { getAuthenticatedUser } from '@/lib/server/auth';
 
 export async function GET(request) {
+    // 1. Require authenticated session
+    const { isAuthenticated } = await getAuthenticatedUser();
+    if (!isAuthenticated) {
+        return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const targetUrl = searchParams.get('url');
 
     if (!targetUrl) {
         return NextResponse.json({ error: 'Missing url parameter' }, { status: 400 });
+    }
+
+    // 2. Strict URL validation to prevent SSRF and token leakage
+    try {
+        const parsed = new URL(targetUrl);
+        if (parsed.protocol !== 'https:') {
+            return NextResponse.json({ error: 'Only HTTPS URLs are permitted' }, { status: 400 });
+        }
+        const hostname = parsed.hostname.toLowerCase();
+        const isAllowedDomain = hostname === 'testpress.in' || hostname.endsWith('.testpress.in');
+        if (!isAllowedDomain) {
+            return NextResponse.json({ error: 'Invalid target host: only Testpress endpoints allowed' }, { status: 400 });
+        }
+    } catch {
+        return NextResponse.json({ error: 'Malformed URL provided' }, { status: 400 });
     }
 
     try {
@@ -35,14 +56,11 @@ export async function GET(request) {
             }
             // 2. Check for Embed code
             else if (data.video.embed_code) {
-                // simple extraction if it's an iframe src
                 const srcMatch = data.video.embed_code.match(/src="([^"]+)"/);
                 if (srcMatch) {
                     videoUrl = srcMatch[1];
                     isEmbed = true;
                 } else {
-                    // Return raw embed code? Or just fail for now. 
-                    // Usually we want a URL.
                     videoUrl = null;
                 }
             }

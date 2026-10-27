@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { getAuthenticatedUser } from '@/lib/server/auth';
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -8,6 +9,10 @@ const supabaseAdmin = createClient(
 
 export async function GET(request) {
     try {
+        const { isAdmin } = await getAuthenticatedUser();
+        if (!isAdmin) {
+            return NextResponse.json({ error: 'Unauthorized: Admin access required' }, { status: 403 });
+        }
         const { searchParams } = new URL(request.url);
         const role = searchParams.get('role') || 'student';
         const page = parseInt(searchParams.get('page')) || 1;

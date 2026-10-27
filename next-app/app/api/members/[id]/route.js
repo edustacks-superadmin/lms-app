@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { getAuthenticatedUser } from '@/lib/server/auth';
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -9,6 +10,10 @@ const supabaseAdmin = createClient(
 export async function GET(request, { params }) {
     try {
         const { id } = await params;
+        const { isAdmin, member: currentMember } = await getAuthenticatedUser();
+        if (!isAdmin && (!currentMember || currentMember.id !== parseInt(id))) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 403 });
+        }
 
         // Fetch member with batch associations
         const { data: member, error } = await supabaseAdmin
