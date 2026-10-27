@@ -29,13 +29,28 @@ export const useBatches = () => {
 
 export const BatchProvider = ({ children }) => {
     const [batches, setBatches] = useState([]);
-    const [pagination, setPagination] = useState({
-        page: 1,
-        limit: 10,
-        total: 0,
-        totalPages: 0
+    const [pagination, setPagination] = useState(() => {
+        let page = 1;
+        let limit = 10;
+        if (typeof window !== 'undefined' && window.location.pathname.startsWith('/batches')) {
+            const sp = new URLSearchParams(window.location.search);
+            page = parseInt(sp.get('page'), 10) || 1;
+            limit = parseInt(sp.get('limit'), 10) || 10;
+        }
+        return {
+            page,
+            limit,
+            total: 0,
+            totalPages: 0
+        };
     });
-    const [searchTerm, setSearchTerm] = useState('');
+    const [searchTerm, setSearchTerm] = useState(() => {
+        if (typeof window !== 'undefined' && window.location.pathname.startsWith('/batches')) {
+            const sp = new URLSearchParams(window.location.search);
+            return sp.get('search') || sp.get('q') || '';
+        }
+        return '';
+    });
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const { institute } = useInstitute();

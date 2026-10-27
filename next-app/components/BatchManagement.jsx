@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Search, Plus, Upload, X, FileSpreadsheet, Download, UserPlus, Users, UserMinus, Copy, LogOut, Edit as EditIcon, Trash2, ChevronDown, RefreshCw } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useBatches } from '../context/BatchContext';
 import { useUsers } from '../context/UserContext';
 import { checkUsersByEmail } from '../app/actions/user';
@@ -15,11 +15,17 @@ import * as XLSX from 'xlsx';
 
 const BatchManagement = () => {
     const router = useRouter();
+    const searchParams = useSearchParams();
+    const urlSearch = searchParams?.get('search') ?? searchParams?.get('q') ?? '';
+    const urlPage = parseInt(searchParams?.get('page'), 10) || 1;
+    const urlLimit = parseInt(searchParams?.get('limit'), 10) || 10;
+
     const {
         batches,
         pagination,
         searchTerm,
         error,
+        fetchBatches,
         deleteBatch,
         cloneBatch,
         addMembersToBatch,
@@ -43,21 +49,58 @@ const BatchManagement = () => {
     const [testpressImportModal, setTestpressImportModal] = useState(false);
     const [forceLogoutModal, setForceLogoutModal] = useState({ isOpen: false, batch: null });
 
-    // Local search state for debouncing
-    const [localSearchTerm, setLocalSearchTerm] = useState(searchTerm);
+    // Local search state initialized from URL search
+    const [localSearchTerm, setLocalSearchTerm] = useState(urlSearch);
 
-    // Debounce search - wait 600ms after user stops typing
+    // Sync URL query params helper
+    const updateUrl = React.useCallback((updates) => {
+        const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
+        Object.entries(updates).forEach(([key, val]) => {
+            if (val === null || val === undefined || val === '' || (key === 'page' && val === 1) || (key === 'limit' && val === 10)) {
+                params.delete(key);
+                if (key === 'search') params.delete('q');
+            } else {
+                params.set(key, String(val));
+                if (key === 'search') params.delete('q');
+            }
+        });
+        const qs = params.toString();
+        const newPath = qs ? `/batches?${qs}` : '/batches';
+        router.replace(newPath, { scroll: false });
+    }, [searchParams, router]);
+
+    // Keep local search term in sync if URL search param changes (e.g. browser back/forward or direct link)
+    useEffect(() => {
+        setLocalSearchTerm(urlSearch);
+    }, [urlSearch]);
+
+    // Debounce search: when user types, update the URL (and reset page to 1)
     useEffect(() => {
         const timer = setTimeout(() => {
-            if (localSearchTerm !== searchTerm) {
-                searchBatches(localSearchTerm);
+            if (localSearchTerm !== urlSearch) {
+                updateUrl({ search: localSearchTerm.trim(), page: 1 });
             }
-        }, 600);
+        }, 400);
         return () => clearTimeout(timer);
-    }, [localSearchTerm, searchTerm, searchBatches]);
+    }, [localSearchTerm, urlSearch, updateUrl]);
+
+    // Whenever URL params change, fetch the appropriate batch list
+    useEffect(() => {
+        if (pagination.page !== urlPage || searchTerm !== urlSearch || pagination.limit !== urlLimit) {
+            fetchBatches({ page: urlPage, limit: urlLimit, search: urlSearch });
+        }
+    }, [urlSearch, urlPage, urlLimit]);
 
     const handleSearchChange = (e) => {
         setLocalSearchTerm(e.target.value);
+    };
+
+    const handlePageChange = (newPage) => {
+        updateUrl({ page: newPage });
+    };
+
+    const handleLimitChange = (newLimit) => {
+        updateUrl({ limit: newLimit, page: 1 });
     };
 
     const handleDeleteClick = (batch) => {
@@ -123,6 +166,19 @@ const BatchManagement = () => {
                                     className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm text-slate-900 placeholder:text-slate-400"
                                 />
                                 <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                {localSearchTerm ? (
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setLocalSearchTerm('');
+                                            updateUrl({ search: '', page: 1 });
+                                        }}
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100 transition-colors border-none bg-transparent cursor-pointer"
+                                        title="Clear search"
+                                    >
+                                        <X size={14} />
+                                    </button>
+                                ) : null}
                             </div>
                             <button
                                 className="flex items-center gap-2 px-3 py-2 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg transition-colors font-medium text-sm border border-slate-200"
@@ -271,8 +327,8 @@ const BatchManagement = () => {
                         totalPages={pagination.totalPages}
                         totalItems={pagination.total}
                         itemsPerPage={pagination.limit}
-                        onPageChange={changePage}
-                        onItemsPerPageChange={changeLimit}
+                        onPageChange={handlePageChange}
+                        onItemsPerPageChange={handleLimitChange}
                     />
                 </div>
             </div>
