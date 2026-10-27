@@ -159,6 +159,7 @@ const BatchDetailsPage = () => {
                                 <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">User</th>
                                 <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Email</th>
                                 <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Contact</th>
+                                <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Enrolled At</th>
                                 <th className="px-5 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">Actions</th>
                             </tr>
                         </thead>
@@ -182,6 +183,15 @@ const BatchDetailsPage = () => {
                                         </td>
                                         <td className="px-5 py-4 text-sm text-slate-600">{member.email}</td>
                                         <td className="px-5 py-4 text-sm text-slate-600">{member.phone_number || member.mobile || '--'}</td>
+                                        <td className="px-5 py-4 text-sm text-slate-500 whitespace-nowrap">
+                                            {member.joined_at ? new Date(member.joined_at).toLocaleString('en-IN', {
+                                                day: '2-digit',
+                                                month: 'short',
+                                                year: 'numeric',
+                                                hour: '2-digit',
+                                                minute: '2-digit'
+                                            }) : '--'}
+                                        </td>
                                         <td className="px-5 py-4 text-right">
                                             <button
                                                 onClick={() => handleRemoveMember(member.id)}
@@ -195,7 +205,7 @@ const BatchDetailsPage = () => {
                                 ))
                             ) : (
                                 <tr>
-                                    <td colSpan="4" className="px-10 py-16 text-center text-slate-500 text-sm">
+                                    <td colSpan="5" className="px-10 py-16 text-center text-slate-500 text-sm">
                                         {members.length === 0 ? 'No users in this batch yet.' : 'No users match your search.'}
                                     </td>
                                 </tr>
