@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Settings, Save } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { supabase } from '@/supabaseClient';
 
 export default function VideoRestrictionsSettings({ courseId }) {
     const [loading, setLoading] = useState(true);

@@ -99,7 +99,7 @@ const CourseSettings = ({ courseId }) => {
                         <input
                             type="text"
                             name="title"
-                            value={courseData.title}
+                            value={courseData.title || ''}
                             onChange={handleChange}
                             className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all font-medium text-slate-900"
                             placeholder="e.g. Advanced React Patterns"
@@ -122,7 +122,7 @@ const CourseSettings = ({ courseId }) => {
                             </div>
                             <textarea
                                 name="description"
-                                value={courseData.description}
+                                value={courseData.description || ''}
                                 onChange={handleChange}
                                 className="w-full h-32 p-4 outline-none resize-none text-slate-700 text-sm leading-relaxed"
                                 placeholder="Write a catchy description for your course..."
@@ -164,7 +164,7 @@ const CourseSettings = ({ courseId }) => {
                                 <div className="relative">
                                     <select
                                         name="courseLayout"
-                                        value={courseData.courseLayout}
+                                        value={courseData.courseLayout || 'List'}
                                         onChange={handleChange}
                                         className="w-full pl-4 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none appearance-none transition-all text-sm"
                                     >
@@ -206,7 +206,7 @@ const CourseSettings = ({ courseId }) => {
                                     <input
                                         type="checkbox"
                                         name="enableProgressiveLock"
-                                        checked={courseData.enableProgressiveLock}
+                                        checked={courseData.enableProgressiveLock || false}
                                         onChange={handleChange}
                                         className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                                     />
@@ -225,7 +225,7 @@ const CourseSettings = ({ courseId }) => {
                                     <input
                                         type="checkbox"
                                         name="showScheduledContent"
-                                        checked={courseData.showScheduledContent}
+                                        checked={courseData.showScheduledContent || false}
                                         onChange={handleChange}
                                         className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                                     />

@@ -1,13 +1,20 @@
 'use client';
 
 import React from 'react';
+import { useParams } from 'next/navigation';
 import CourseSettings from '../../../../components/CourseSettings';
 
-
-// Using React.use to unwrap params for Next.js 15+
 const CourseSettingsPage = ({ params }) => {
-    const resolvedParams = React.use(params);
-    const id = resolvedParams.id;
+    const routeParams = useParams();
+    let id = routeParams?.id;
+    if (!id && params) {
+        try {
+            const resolvedParams = params.then ? React.use(params) : params;
+            id = resolvedParams?.id;
+        } catch (e) {
+            // fallback
+        }
+    }
 
     return (
         <CourseSettings courseId={id} />

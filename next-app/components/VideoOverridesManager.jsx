@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { Shield, Trash2, Plus, UserPlus } from 'lucide-react';
-import { supabase } from '@/lib/supabase';
+import { supabase } from '@/supabaseClient';
 
 export default function VideoOverridesManager({ courseId }) {
     const [overrides, setOverrides] = useState([]);

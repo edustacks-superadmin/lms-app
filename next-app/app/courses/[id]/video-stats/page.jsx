@@ -3,10 +3,12 @@
 import React, { useState, useEffect } from 'react';
 import { BarChart3, RefreshCw, Eye } from 'lucide-react';
 import Link from 'next/link';
-import { supabase } from '@/lib/supabase';
+import { useParams } from 'next/navigation';
+import { supabase } from '@/supabaseClient';
 
 export default function VideoStatsPage({ params }) {
-    const { id } = React.use(params);
+    const routeParams = useParams();
+    const id = routeParams?.id || (params && (params.id || (params.then ? undefined : params.id)));
     const courseId = id;
     const [stats, setStats] = useState([]);
     const [totalVideos, setTotalVideos] = useState(0);
