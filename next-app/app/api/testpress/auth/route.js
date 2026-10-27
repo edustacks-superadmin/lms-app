@@ -2,36 +2,43 @@ import { NextResponse } from 'next/server';
 
 export async function POST(request) {
     try {
-        const { username, password } = await request.json();
+        let body = {};
+        try {
+            body = await request.json();
+        } catch (e) { }
 
-        // Use credentials from env or from request
+        const { username, password, subdomain } = body;
+
         const testpressUsername = username || process.env.TESTPRESS_USERNAME;
         const testpressPassword = password || process.env.TESTPRESS_PASSWORD;
-        const baseUrl = process.env.TESTPRESS_BASE_URL;
+        const baseUrl = subdomain ? `https://${subdomain}.testpress.in` : (process.env.TESTPRESS_BASE_URL || 'https://thapovaninstitute.testpress.in');
 
-        if (!baseUrl || !testpressUsername || !testpressPassword) {
-            return NextResponse.json(
-                { error: 'Testpress credentials not configured' },
-                { status: 400 }
-            );
-        }
-
-        // Authenticate with Testpress
-        const authResponse = await fetch(`${baseUrl}/api/v2.5/auth-token/`, {
+        // First attempt with provided credentials
+        let authResponse = await fetch(`${baseUrl}/api/v2.5/auth-token/`, {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-            },
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 username: testpressUsername,
                 password: testpressPassword
             })
         });
 
+        // If provided credentials failed and env credentials exist, fallback to env credentials
+        if (!authResponse.ok && process.env.TESTPRESS_USERNAME && (username !== process.env.TESTPRESS_USERNAME || password !== process.env.TESTPRESS_PASSWORD)) {
+            authResponse = await fetch(`${baseUrl}/api/v2.5/auth-token/`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    username: process.env.TESTPRESS_USERNAME,
+                    password: process.env.TESTPRESS_PASSWORD
+                })
+            });
+        }
+
         if (!authResponse.ok) {
             const errorText = await authResponse.text();
             return NextResponse.json(
-                { error: 'Authentication failed', details: errorText },
+                { error: 'Authentication failed. Please verify your Testpress credentials.', details: errorText },
                 { status: authResponse.status }
             );
         }

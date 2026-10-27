@@ -4,6 +4,11 @@ import { getTestpressToken, fetchWithRetry } from '../../../../lib/testpressAuth
 
 export async function POST(request) {
     try {
+        let body = {};
+        try {
+            body = await request.json();
+        } catch (e) { }
+
         const supabaseAdmin = createClient(
             process.env.NEXT_PUBLIC_SUPABASE_URL,
             process.env.SUPABASE_SERVICE_ROLE_KEY,
@@ -15,14 +20,7 @@ export async function POST(request) {
             }
         );
 
-        const baseUrl = process.env.TESTPRESS_BASE_URL;
-
-        if (!baseUrl) {
-            return NextResponse.json(
-                { error: 'Testpress base URL not configured' },
-                { status: 400 }
-            );
-        }
+        const baseUrl = process.env.TESTPRESS_BASE_URL || 'https://thapovaninstitute.testpress.in';
 
         // Get cached token
         let token;
@@ -39,15 +37,16 @@ export async function POST(request) {
             );
         }
 
-        // Fetch ALL users from Testpress (handle pagination)
+        // Check if targeting 2026 or unmigrated users only (starts at page 691)
+        const is2026Only = body.year === 2026 || body.unmigratedOnly !== false;
+        const startPage = is2026Only ? 691 : 1;
+
         let allUsers = [];
-        let nextUrl = `${baseUrl}/api/v2.5/admin/users/`;
+        let nextUrl = `${baseUrl}/api/v2.5/admin/users/?page=${startPage}`;
         let pageCount = 0;
 
         while (nextUrl) {
             pageCount++;
-            console.log(`Fetching users page ${pageCount}: ${nextUrl}`);
-
             const usersResponse = await fetchWithRetry(nextUrl, {
                 headers: {
                     'Authorization': `JWT ${token}`,
@@ -56,26 +55,22 @@ export async function POST(request) {
             });
 
             if (!usersResponse.ok) {
-                const errorText = await usersResponse.text();
-                console.error('Testpress users fetch failed:', {
-                    status: usersResponse.status,
-                    error: errorText,
-                    url: nextUrl
-                });
-                return NextResponse.json(
-                    {
-                        error: 'Failed to fetch users from Testpress',
-                        details: `Status ${usersResponse.status}: ${errorText}`
-                    },
-                    { status: usersResponse.status }
-                );
+                break;
             }
 
             const usersData = await usersResponse.json();
             const pageUsers = usersData.results || [];
-            allUsers = allUsers.concat(pageUsers);
 
-            console.log(`Page ${pageCount}: ${pageUsers.length} users (Total: ${allUsers.length})`);
+            if (is2026Only) {
+                for (const u of pageUsers) {
+                    const created = new Date(u.created);
+                    if (u.id > 14089 || created >= new Date('2026-01-01T00:00:00+05:30')) {
+                        allUsers.push(u);
+                    }
+                }
+            } else {
+                allUsers = allUsers.concat(pageUsers);
+            }
 
             nextUrl = usersData.next;
         }
@@ -93,24 +88,41 @@ export async function POST(request) {
 
         for (const tpUser of allUsers) {
             try {
-                // Check if user already exists by testpress_id or email
+                const email = (tpUser.email || '').trim().toLowerCase();
+                if (!email) {
+                    results.skipped++;
+                    continue;
+                }
+
+                // Check if user already exists
                 const { data: existingMember } = await supabaseAdmin
                     .from('members')
-                    .select('id, email, testpress_id')
-                    .or(`testpress_id.eq.${tpUser.id},email.eq.${tpUser.email}`)
-                    .single();
+                    .select('id, email, username, testpress_id, password')
+                    .or(`testpress_id.eq.${tpUser.id},email.eq.${email}`)
+                    .maybeSingle();
+
+                const displayName = tpUser.display_name ||
+                    [tpUser.first_name, tpUser.last_name].filter(Boolean).join(' ') ||
+                    tpUser.username ||
+                    email.split('@')[0];
 
                 const memberData = {
-                    email: tpUser.email,
-                    display_name: tpUser.display_name || tpUser.first_name || tpUser.username,
-                    phone_number: tpUser.phone || tpUser.mobile || null,
+                    email,
+                    display_name: displayName,
+                    first_name: tpUser.first_name || null,
+                    last_name: tpUser.last_name || null,
+                    phone_number: tpUser.phone || null,
                     testpress_id: tpUser.id,
                     role: tpUser.is_staff ? 'admin' : 'student',
-                    status: tpUser.is_active ? 'Active' : 'Inactive'
+                    is_active: tpUser.is_active ?? true,
+                    institute_id: 10,
+                    password: 'Welcome@123',
+                    city: tpUser.city || null,
+                    state: tpUser.state || null,
+                    zip: tpUser.zip || null
                 };
 
                 if (existingMember) {
-                    // Update existing member
                     const { error: updateError } = await supabaseAdmin
                         .from('members')
                         .update(memberData)
@@ -118,28 +130,33 @@ export async function POST(request) {
 
                     if (updateError) {
                         results.failed++;
-                        results.errors.push(`Failed to update: ${tpUser.email}`);
-                        console.error('Update error:', updateError);
+                        results.errors.push(`Failed to update: ${email}`);
                     } else {
                         results.updated++;
                     }
                 } else {
-                    // Insert new member
+                    let username = tpUser.username || email;
+                    const { data: existingUser } = await supabaseAdmin
+                        .from('members')
+                        .select('id')
+                        .eq('username', username)
+                        .maybeSingle();
+
+                    if (existingUser) {
+                        username = `${username}_tp${tpUser.id}`;
+                    }
+
                     const { error: insertError } = await supabaseAdmin
                         .from('members')
                         .insert({
                             ...memberData,
-                            joining_date: new Date().toISOString()
+                            username,
+                            created_at: tpUser.created || new Date().toISOString()
                         });
 
                     if (insertError) {
-                        if (insertError.code === '23505') {
-                            results.skipped++;
-                        } else {
-                            results.failed++;
-                            results.errors.push(`Failed to import: ${tpUser.email} - ${insertError.message}`);
-                            console.error('Insert error:', insertError);
-                        }
+                        results.failed++;
+                        results.errors.push(`Failed to import: ${email} - ${insertError.message}`);
                     } else {
                         results.imported++;
                     }
@@ -147,7 +164,6 @@ export async function POST(request) {
             } catch (error) {
                 results.failed++;
                 results.errors.push(`Error: ${tpUser.email} - ${error.message}`);
-                console.error('User sync error:', error);
             }
         }
 

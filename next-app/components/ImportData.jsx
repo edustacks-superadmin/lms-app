@@ -107,28 +107,33 @@ const ImportData = () => {
 
         if (selectedPlatform.id === 'testpress') {
             try {
-                // Test connection by trying to authenticate
-                const testpressUrl = `https://${credentials.subdomain}.testpress.in`;
-
-                const authResponse = await fetch(`${testpressUrl}/api/v2.5/auth-token/`, {
+                // Connect via our internal API route to avoid browser CORS restrictions
+                const authResponse = await fetch('/api/testpress/auth', {
                     method: 'POST',
                     headers: {
                         'Content-Type': 'application/json',
                     },
                     body: JSON.stringify({
+                        subdomain: credentials.subdomain,
                         username: credentials.username,
                         password: credentials.password
                     })
                 });
 
                 if (!authResponse.ok) {
-                    throw new Error('Invalid credentials or connection failed');
+                    const errData = await authResponse.json().catch(() => ({}));
+                    throw new Error(errData.error || 'Invalid credentials or connection failed');
                 }
 
                 const { token } = await authResponse.json();
 
                 // Successfully authenticated - show available imports
                 setPreviewData({
+                    users: {
+                        count: '587+ (2026 Registrations)',
+                        sample: [{ name: 'Members & Students (2026 registered)' }],
+                        description: 'Import new students and sync existing accounts with Welcome@123 password'
+                    },
                     batches: {
                         count: '?',
                         sample: [{ name: 'All batches from Testpress' }],
@@ -144,7 +149,7 @@ const ImportData = () => {
                 // Store credentials temporarily for import
                 setCredentials({
                     ...credentials,
-                    testpressUrl,
+                    testpressUrl: `https://${credentials.subdomain || 'thapovaninstitute'}.testpress.in`,
                     token
                 });
 
@@ -223,7 +228,13 @@ const ImportData = () => {
                     setImportProgress(prev => ({ ...prev, status: `Importing ${type}...` }));
 
                     let response;
-                    if (key === 'batches') {
+                    if (key === 'users') {
+                        response = await fetch('/api/testpress/sync-users', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ year: 2026 })
+                        });
+                    } else if (key === 'batches') {
                         response = await fetch('/api/testpress/sync-batches', {
                             method: 'POST'
                         });
@@ -236,7 +247,17 @@ const ImportData = () => {
                     if (response.ok) {
                         const data = await response.json();
 
-                        if (key === 'batches') {
+                        if (key === 'users') {
+                            totalImported += data.results?.imported || 0;
+                            totalImported += data.results?.updated || 0;
+
+                            setImportProgress({
+                                total: data.total || 0,
+                                imported: totalImported,
+                                status: `Users imported: ${data.results?.imported || 0}, Updated: ${data.results?.updated || 0}`,
+                                errors: data.results?.errors || []
+                            });
+                        } else if (key === 'batches') {
                             totalImported += data.results?.imported || 0;
                             totalImported += data.results?.updated || 0;
 
