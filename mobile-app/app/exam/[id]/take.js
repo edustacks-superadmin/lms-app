@@ -11,6 +11,7 @@ import * as Haptics from 'expo-haptics';
 import * as ScreenCapture from 'expo-screen-capture';
 import { isScreenshotProtectionEnabled } from '../../../lib/configService';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming } from 'react-native-reanimated';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 // Helper: Shuffle Array
 const shuffleArray = (array) => {
@@ -131,6 +132,7 @@ export default function NativeExamScreen() {
     const { id, courseId, quizMode: quizModeParam } = useLocalSearchParams();
     const router = useRouter();
     const { width } = useWindowDimensions();
+    const insets = useSafeAreaInsets();
 
     // Data State
     const [loading, setLoading] = useState(true);
@@ -1094,7 +1096,10 @@ export default function NativeExamScreen() {
             />
 
             {/* Bottom Bar: Navigation Palette */}
-            <View className="absolute bottom-0 left-0 right-0 bg-white border-t border-gray-100 px-4 py-3 pb-6 flex-row justify-between items-center shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-50">
+            <View
+                className="absolute bottom-0 left-0 right-0 bg-white border-t border-gray-100 px-4 pt-3 flex-row justify-between items-center shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)] z-50"
+                style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
+            >
                 <TouchableOpacity
                     disabled={currentIndex === 0}
                     onPress={() => scrollToQuestion(currentIndex - 1)}

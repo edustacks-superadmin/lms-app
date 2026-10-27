@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { supabase } from '../../../lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import MathWebView from '../../../components/MathWebView';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ScreenCapture from 'expo-screen-capture';
 import { isScreenshotProtectionEnabled } from '../../../lib/configService';
 
@@ -12,6 +13,7 @@ export default function ExamReviewScreen() {
     const { id } = useLocalSearchParams();
     const router = useRouter();
     const { width } = useWindowDimensions();
+    const insets = useSafeAreaInsets();
 
     const [loading, setLoading] = useState(true);
     const [exam, setExam] = useState(null);
@@ -638,7 +640,10 @@ export default function ExamReviewScreen() {
             />
 
             {/* Footer Navigation */}
-            <View className="absolute bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-5 py-4 flex-row justify-between items-center shadow-lg">
+            <View
+                className="absolute bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-5 pt-4 flex-row justify-between items-center shadow-lg"
+                style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
+            >
                 <TouchableOpacity
                     disabled={currentIndex === 0}
                     onPress={() => scrollToQuestion(currentIndex - 1)}
