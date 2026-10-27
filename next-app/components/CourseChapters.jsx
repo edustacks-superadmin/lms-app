@@ -326,6 +326,12 @@ const CourseChapters = () => {
     };
 
     const handleEditContentClick = (content, chapterId) => {
+        const examId = content.exam_id || content.examId || (content.exams && content.exams.id);
+        if (content.type === 'exam' && examId) {
+            router.push(`/exams/edit/${examId}`);
+            return;
+        }
+
         setEditingContent(content);
         setContentModal({ isOpen: true, type: content.type, chapterId });
 

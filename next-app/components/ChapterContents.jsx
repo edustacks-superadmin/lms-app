@@ -232,6 +232,12 @@ const ChapterContents = () => {
     };
 
     const handleEditContent = (content) => {
+        const examId = content.exam_id || content.examId || (content.exams && content.exams.id);
+        if (content.type === 'exam' && examId) {
+            router.push(`/exams/edit/${examId}`);
+            return;
+        }
+
         setContentModal({ isOpen: true, type: content.type, isEditing: true, contentId: content.id });
         setContentFormData({
             title: content.title,
