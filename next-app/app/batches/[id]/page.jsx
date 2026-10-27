@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useBatches } from '../../../context/BatchContext';
 import { useUsers } from '../../../context/UserContext';
 import { getBatchByIdAction } from '../../../app/actions/batch';
+import AddExistingUsersModal from '../../../components/AddExistingUsersModal';
 import { ArrowLeft, User, Search, Trash2, Plus, X, Calendar, AlertTriangle, CheckCircle2 } from 'lucide-react';
 
 const BatchDetailsPage = () => {
@@ -23,11 +24,8 @@ const BatchDetailsPage = () => {
     const [selectedMemberIds, setSelectedMemberIds] = useState([]);
     const [removingBulk, setRemovingBulk] = useState(false);
 
-    // Add Member Modal State
+    // Add Member Modal State (Bulk Add by Email)
     const [openAddModal, setOpenAddModal] = useState(false);
-    const [selectedUser, setSelectedUser] = useState('');
-    const [expiryDate, setExpiryDate] = useState('');
-    const [addingMember, setAddingMember] = useState(false);
 
     // Bulk Remove by Email Modal State
     const [openBulkRemoveModal, setOpenBulkRemoveModal] = useState(false);
@@ -168,25 +166,7 @@ const BatchDetailsPage = () => {
         }
     };
 
-    const handleAddMember = async (e) => {
-        e.preventDefault();
-        if (!selectedUser) return;
 
-        try {
-            setAddingMember(true);
-            await addMembersToBatch(id, [selectedUser], expiryDate || null);
-            setOpenAddModal(false);
-            setSelectedUser('');
-            setExpiryDate('');
-            fetchMembers(id);
-            alert('Member added successfully!');
-        } catch (error) {
-            console.error('Error adding member:', error);
-            alert('Failed to add member: ' + error.message);
-        } finally {
-            setAddingMember(false);
-        }
-    };
 
     const filteredMembers = members.filter(member =>
         (member.display_name || member.name || '').toLowerCase().includes(searchQuery.toLowerCase()) ||
@@ -379,72 +359,13 @@ const BatchDetailsPage = () => {
                 </div>
             </div>
 
-            {/* Add Member Modal */}
-            {openAddModal && (
-                <div className="fixed inset-0 bg-black/50 z-[1000] flex items-center justify-center backdrop-blur-sm p-4">
-                    <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 animate-in zoom-in-95 duration-150">
-                        <div className="flex justify-between items-center mb-6">
-                            <h3 className="text-lg font-bold text-slate-900 m-0">Add Member to Batch</h3>
-                            <button
-                                onClick={() => setOpenAddModal(false)}
-                                className="text-slate-400 hover:text-slate-600 p-1 rounded-full transition-colors"
-                            >
-                                <X size={20} />
-                            </button>
-                        </div>
-
-                        <form onSubmit={handleAddMember}>
-                            <div className="mb-4">
-                                <label className="block text-sm font-medium text-slate-700 mb-1">
-                                    Select User <span className="text-red-500">*</span>
-                                </label>
-                                <select
-                                    value={selectedUser}
-                                    onChange={(e) => setSelectedUser(e.target.value)}
-                                    required
-                                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm bg-white"
-                                >
-                                    <option value="">-- Choose a user --</option>
-                                    {availableUsers.map(u => (
-                                        <option key={u.id} value={u.id}>
-                                            {u.display_name || u.name} ({u.email})
-                                        </option>
-                                    ))}
-                                </select>
-                            </div>
-
-                            <div className="mb-6">
-                                <label className="block text-sm font-medium text-slate-700 mb-1">
-                                    Expiry Date (Optional)
-                                </label>
-                                <input
-                                    type="date"
-                                    value={expiryDate}
-                                    onChange={(e) => setExpiryDate(e.target.value)}
-                                    className="w-full px-3 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm"
-                                />
-                            </div>
-
-                            <div className="flex justify-end gap-3">
-                                <button
-                                    type="button"
-                                    onClick={() => setOpenAddModal(false)}
-                                    className="px-4 py-2 border border-slate-300 text-slate-700 rounded-lg hover:bg-slate-50 transition-colors font-medium text-sm"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    type="submit"
-                                    disabled={addingMember || !selectedUser}
-                                    className="px-5 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors font-medium text-sm shadow-sm disabled:opacity-50"
-                                >
-                                    {addingMember ? 'Adding...' : 'Add User'}
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                </div>
-            )}
+            {/* Add Existing Users Modal (Bulk Add by Email) */}
+            <AddExistingUsersModal
+                isOpen={openAddModal}
+                batch={batch}
+                onClose={() => setOpenAddModal(false)}
+                onSuccess={() => fetchMembers(id)}
+            />
 
             {/* Bulk Remove by Email Modal */}
             {openBulkRemoveModal && (
