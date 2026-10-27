@@ -645,26 +645,7 @@ export default function ContentPlayer() {
                                 updateWatchTime(0, page);
                             }}
                         />
-                        {!isCompleted && (
-                            <View className="p-4 bg-slate-900 border-t border-slate-800">
-                                <TouchableOpacity
-                                    onPress={markAsComplete}
-                                    disabled={isMarkingComplete}
-                                    className="flex-row items-center justify-center p-4 rounded-xl bg-blue-600"
-                                >
-                                    {isMarkingComplete ? (
-                                        <ActivityIndicator color="white" />
-                                    ) : (
-                                        <>
-                                            <Ionicons name="checkmark-circle-outline" size={24} color="white" />
-                                            <Text className="text-white font-bold ml-2 text-lg">
-                                                Mark as Complete
-                                            </Text>
-                                        </>
-                                    )}
-                                </TouchableOpacity>
-                            </View>
-                        )}
+
                     </View>
                 ) : content.type === 'exam' ? (
                     <ScrollView
