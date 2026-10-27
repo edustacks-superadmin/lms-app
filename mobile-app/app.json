@@ -72,7 +72,8 @@
           }
         }
       ],
-      "@react-native-community/datetimepicker"
+      "@react-native-community/datetimepicker",
+      "./plugins/withAndroidQueries"
     ],
     "extra": {
       "router": {},
