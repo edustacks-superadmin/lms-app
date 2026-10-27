@@ -1,5 +1,4 @@
 import { NextResponse } from 'next/server';
-import { validateMemberProfile } from '@/lib/profile';
 
 export const runtime = 'nodejs';
 
@@ -19,25 +18,6 @@ export async function POST(request) {
         const { default: prisma } = await import('../../../../lib/prisma');
         const { supabaseAdmin } = await import('../../../../lib/supabase');
 
-        // Gatekeeper: Validate Profile if User ID is present
-        if (userId) {
-            const validation = await validateMemberProfile(supabaseAdmin, userId);
-            if (!validation.valid) {
-                // If checking profile fails (e.g. 404), maybe just ignore? 
-                // No, if they are logged in, they MUST have a profile.
-                // But `validateMemberProfile` returns 404 if not found.
-                // `validateMemberProfile` checks for `photo_url` etc.
-                if (validation.missing_fields && validation.missing_fields.length > 0) {
-                    return NextResponse.json({
-                        success: false,
-                        error: validation.error,
-                        requires_action: validation.requires_action,
-                        missing_fields: validation.missing_fields
-                    }, { status: 403 });
-                }
-            }
-        }
-
         // 1. Fetch Product Details
         const products = await prisma.products.findMany({
             where: { id: { in: idsToProcess.map(id => parseInt(id)) } }
@@ -48,11 +28,20 @@ export async function POST(request) {
         }
 
         // Fetch member_id early for validation and order creation
-        const { data: member } = await supabaseAdmin
+        let { data: member } = await supabaseAdmin
             .from('members')
             .select('id')
-            .eq('email', userEmail)
-            .single();
+            .ilike('email', userEmail || '')
+            .maybeSingle();
+
+        if (!member && userId) {
+            const { data: memberByAuth } = await supabaseAdmin
+                .from('members')
+                .select('id')
+                .eq('auth_user_id', userId)
+                .maybeSingle();
+            member = memberByAuth;
+        }
 
         let totalOriginalAmount = 0;
         products.forEach(p => {
