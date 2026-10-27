@@ -440,3 +440,90 @@ export async function getBatchByIdAction(batchId) {
         return { success: false, error: error.message };
     }
 }
+
+/**
+ * Get all batches assigned to a course with real member counts
+ */
+export async function getCourseBatchesAction(courseId) {
+    try {
+        const parsedCourseId = parseInt(courseId);
+        if (isNaN(parsedCourseId)) {
+            return { success: false, error: 'Invalid course id' };
+        }
+
+        const batchCourses = await prisma.batch_courses.findMany({
+            where: { course_id: parsedCourseId },
+            include: {
+                batches: {
+                    include: {
+                        _count: {
+                            select: {
+                                batch_members: true
+                            }
+                        }
+                    }
+                }
+            }
+        });
+
+        const batches = batchCourses
+            .filter(bc => bc.batches)
+            .map(bc => ({
+                id: Number(bc.batches.id),
+                name: String(bc.batches.name || ''),
+                institute_id: bc.batches.institute_id ? String(bc.batches.institute_id) : null,
+                users: Number(bc.batches._count?.batch_members || 0),
+                members: Number(bc.batches._count?.batch_members || 0),
+                created_at: bc.batches.created_at ? new Date(bc.batches.created_at).toISOString() : null
+            }));
+
+        return { success: true, data: JSON.parse(JSON.stringify(batches)) };
+    } catch (error) {
+        console.error('Error fetching course batches:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+/**
+ * Add batches to a course
+ */
+export async function addBatchesToCourseAction(courseId, batchIds) {
+    try {
+        const parsedCourseId = parseInt(courseId);
+        const data = batchIds.map(batchId => ({
+            course_id: parsedCourseId,
+            batch_id: parseInt(batchId)
+        }));
+
+        await prisma.batch_courses.createMany({
+            data,
+            skipDuplicates: true
+        });
+
+        revalidatePath(`/courses/${courseId}/access-control`);
+        return { success: true };
+    } catch (error) {
+        console.error('Error adding batches to course:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+/**
+ * Remove a batch from a course
+ */
+export async function removeBatchFromCourseAction(courseId, batchId) {
+    try {
+        await prisma.batch_courses.deleteMany({
+            where: {
+                course_id: parseInt(courseId),
+                batch_id: parseInt(batchId)
+            }
+        });
+
+        revalidatePath(`/courses/${courseId}/access-control`);
+        return { success: true };
+    } catch (error) {
+        console.error('Error removing batch from course:', error);
+        return { success: false, error: error.message };
+    }
+}

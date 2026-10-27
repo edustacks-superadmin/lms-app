@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../../../../supabaseClient';
 import { useBatches } from '../../../../context/BatchContext';
+import { getCourseBatchesAction, addBatchesToCourseAction, removeBatchFromCourseAction, getBatches as getAllBatchesAction } from '../../../../app/actions/batch';
 import { Trash2, Plus, X, Search, Layers, Lock, ShieldCheck, Monitor, AlertCircle, Check, Smartphone, Globe, MonitorCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
@@ -14,6 +15,7 @@ const CourseAccessControlPage = ({ params }) => {
     const { batches: allBatches, fetchBatches } = useBatches();
 
     const [assignedBatches, setAssignedBatches] = useState([]);
+    const [allAvailableBatches, setAllAvailableBatches] = useState([]);
     const [loading, setLoading] = useState(true);
     const [showAddModal, setShowAddModal] = useState(false);
     const [selectedBatches, setSelectedBatches] = useState([]);
@@ -34,7 +36,7 @@ const CourseAccessControlPage = ({ params }) => {
         if (id) {
             fetchAssignedBatches();
             fetchCourseSettings();
-            if (allBatches.length === 0) fetchBatches();
+            fetchAllBatches();
             fetchProducts();
         }
     }, [id]);
@@ -77,29 +79,34 @@ const CourseAccessControlPage = ({ params }) => {
         }
     };
 
+    
+    const fetchAllBatches = async () => {
+        try {
+            const res = await getAllBatchesAction({ limit: 500 });
+            if (res.success && res.data?.batches) {
+                const mapped = res.data.batches.map(b => ({
+                    ...b,
+                    users: b._count?.batch_members || 0
+                }));
+                setAllAvailableBatches(mapped);
+            }
+        } catch (e) {
+            console.error('Error fetching all batches:', e);
+        }
+    };
+
     const fetchAssignedBatches = async () => {
         try {
-            const { data, error } = await supabase
-                .from('batch_courses')
-                .select('batch_id')
-                .eq('course_id', id);
-
-            if (error) throw error;
-
-            if (data && data.length > 0) {
-                const batchIds = data.map(b => b.batch_id);
-                const { data: batchDetails, error: detailsError } = await supabase
-                    .from('batches')
-                    .select('*')
-                    .in('id', batchIds);
-
-                if (detailsError) throw detailsError;
-                setAssignedBatches(batchDetails || []);
+            setLoading(true);
+            const res = await getCourseBatchesAction(id);
+            if (res.success && res.data) {
+                setAssignedBatches(res.data);
             } else {
                 setAssignedBatches([]);
             }
         } catch (error) {
             console.error('Error fetching assigned batches:', error);
+            setAssignedBatches([]);
         } finally {
             setLoading(false);
         }
@@ -152,9 +159,9 @@ const CourseAccessControlPage = ({ params }) => {
         if (selectedBatches.length === 0) return;
         setProcessing(true);
         try {
-            const inserts = selectedBatches.map(batchId => ({ course_id: id, batch_id: batchId }));
-            const { error } = await supabase.from('batch_courses').insert(inserts);
-            if (error) throw error;
+            const res = await addBatchesToCourseAction(id, selectedBatches);
+            if (!res.success) throw new Error(res.error);
+
             await fetchAssignedBatches();
             setShowAddModal(false);
             setSelectedBatches([]);
@@ -186,8 +193,8 @@ const CourseAccessControlPage = ({ params }) => {
     const handleRemoveBatch = async (batchId) => {
         if (!confirm('Revoke access for this batch?')) return;
         try {
-            const { error } = await supabase.from('batch_courses').delete().eq('course_id', id).eq('batch_id', batchId);
-            if (error) throw error;
+            const res = await removeBatchFromCourseAction(id, batchId);
+            if (!res.success) throw new Error(res.error);
             setAssignedBatches(prev => prev.filter(b => b.id !== batchId));
         } catch (error) {
             alert('Failed: ' + error.message);
@@ -206,7 +213,7 @@ const CourseAccessControlPage = ({ params }) => {
         }
     };
 
-    const availableBatches = allBatches.filter(b => !assignedBatches.find(ab => ab.id === b.id) && b.name.toLowerCase().includes(searchTerm.toLowerCase()));
+    const availableBatches = (allAvailableBatches.length > 0 ? allAvailableBatches : allBatches).filter(b => !assignedBatches.find(ab => ab.id === b.id) && b.name.toLowerCase().includes(searchTerm.toLowerCase()));
     const availableProducts = allProducts.filter(p => !assignedProducts.find(ap => ap.id === p.id) && p.title.toLowerCase().includes(productSearchTerm.toLowerCase()));
 
     return (
@@ -315,7 +322,7 @@ const CourseAccessControlPage = ({ params }) => {
                                         <tr key={batch.id} className="hover:bg-slate-50 transition-colors">
                                             <td className="px-6 py-4 font-medium text-slate-900">{batch.name}</td>
                                             <td className="px-6 py-4 text-slate-600 text-sm">{batch.institute_id || 'Global'}</td>
-                                            <td className="px-6 py-4 text-slate-600 text-sm">{batch.users || 0}</td>
+                                            <td className="px-6 py-4 text-slate-600 text-sm">{batch.users ?? batch.members ?? 0}</td>
                                             <td className="px-6 py-4 text-right">
                                                 <button onClick={() => handleRemoveBatch(batch.id)} className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors">
                                                     <Trash2 size={16} />
