@@ -1,3 +1,33 @@
+function formatPersonName(name) {
+    if (!name || typeof name !== 'string') return name;
+    if (name.includes('@')) return name; // Don't format email addresses
+    const trimmed = name.trim();
+    if (!trimmed) return name;
+
+    return trimmed
+        .split(/\s+/)
+        .map(word => {
+            if (word.includes('.')) {
+                return word
+                    .split('.')
+                    .map(part => {
+                        if (!part) return '';
+                        if (part.length === 1) return part.toUpperCase();
+                        return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+                    })
+                    .join('.');
+            }
+            if (word.length === 1) {
+                return word.toUpperCase();
+            }
+            if (/^(II|III|IV|VI|VII|VIII)$/i.test(word)) {
+                return word.toUpperCase();
+            }
+            return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+        })
+        .join(' ');
+}
+
 import React, { useState } from 'react';
 import { useUsers } from '../context/UserContext';
 import { useBatches } from '../context/BatchContext';
@@ -330,7 +360,7 @@ const MembersManagement = () => {
                                                 <div style={{ position: 'relative', width: '40px', height: '40px' }}>
                                                     <img
                                                         src={member.avatar}
-                                                        alt={member.displayName}
+                                                        alt={formatPersonName(member.displayName)}
                                                         style={{
                                                             width: '100%',
                                                             height: '100%',

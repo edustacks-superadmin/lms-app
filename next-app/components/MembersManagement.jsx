@@ -1,3 +1,33 @@
+function formatPersonName(name) {
+    if (!name || typeof name !== 'string') return name;
+    if (name.includes('@')) return name; // Don't format email addresses
+    const trimmed = name.trim();
+    if (!trimmed) return name;
+
+    return trimmed
+        .split(/\s+/)
+        .map(word => {
+            if (word.includes('.')) {
+                return word
+                    .split('.')
+                    .map(part => {
+                        if (!part) return '';
+                        if (part.length === 1) return part.toUpperCase();
+                        return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+                    })
+                    .join('.');
+            }
+            if (word.length === 1) {
+                return word.toUpperCase();
+            }
+            if (/^(II|III|IV|VI|VII|VIII)$/i.test(word)) {
+                return word.toUpperCase();
+            }
+            return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+        })
+        .join(' ');
+}
+
 'use client';
 
 import React, { useState, useEffect } from 'react';
@@ -582,7 +612,7 @@ const MembersManagement = () => {
                                                             className="text-sm font-semibold text-slate-900 hover:text-blue-600 hover:underline cursor-pointer"
                                                             onClick={() => router.push(`/members/${member.id}`)}
                                                         >
-                                                            {member.displayName || 'Unknown Name'}
+                                                            {formatPersonName(member.displayName) || 'Unknown Name'}
                                                         </span>
                                                         <span className="text-xs text-slate-500 font-medium">
                                                             {member.email}

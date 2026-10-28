@@ -1,3 +1,33 @@
+function formatPersonName(name) {
+    if (!name || typeof name !== 'string') return name;
+    if (name.includes('@')) return name; // Don't format email addresses
+    const trimmed = name.trim();
+    if (!trimmed) return name;
+
+    return trimmed
+        .split(/\s+/)
+        .map(word => {
+            if (word.includes('.')) {
+                return word
+                    .split('.')
+                    .map(part => {
+                        if (!part) return '';
+                        if (part.length === 1) return part.toUpperCase();
+                        return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+                    })
+                    .join('.');
+            }
+            if (word.length === 1) {
+                return word.toUpperCase();
+            }
+            if (/^(II|III|IV|VI|VII|VIII)$/i.test(word)) {
+                return word.toUpperCase();
+            }
+            return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+        })
+        .join(' ');
+}
+
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { getAuthenticatedUser } from '@/lib/server/auth';
@@ -106,7 +136,7 @@ export async function GET(request) {
         // Map database fields to UI-friendly names
         const mappedMembers = (members || []).map(member => ({
             ...member,
-            displayName: member.display_name || member.email || 'No Name',
+            displayName: formatPersonName(member.display_name) || member.email || 'No Name',
             joinedDate: member.created_at ? new Date(member.created_at).toLocaleDateString('en-GB') : '-',
             batches: member.batch_members && member.batch_members.length > 0
                 ? member.batch_members.map(bm => bm.batches?.name).filter(Boolean).join(', ')
