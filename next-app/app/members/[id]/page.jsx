@@ -1,3 +1,29 @@
+function formatPersonName(name) {
+    if (!name || typeof name !== 'string') return name;
+    if (name.includes('@')) return name;
+    const trimmed = name.trim();
+    if (!trimmed) return name;
+
+    return trimmed
+        .split(/\s+/)
+        .map(word => {
+            if (word.includes('.')) {
+                return word
+                    .split('.')
+                    .map(part => {
+                        if (!part) return '';
+                        if (part.length === 1) return part.toUpperCase();
+                        return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+                    })
+                    .join('.');
+            }
+            if (word.length === 1) return word.toUpperCase();
+            if (/^(II|III|IV|VI|VII|VIII)$/i.test(word)) return word.toUpperCase();
+            return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+        })
+        .join(' ');
+}
+
 'use client';
 
 import React, { useState, useEffect, use } from 'react';
@@ -551,7 +577,7 @@ const MemberDetails = ({ params }) => {
                                 <div className="flex justify-between items-start">
                                     <div>
                                         <h2 className="text-2xl font-bold text-slate-900 mb-2 tracking-tight">
-                                            {user.display_name || user.username || 'Unknown User'}
+                                            {formatPersonName(user.display_name || user.username || 'Unknown User')}
                                         </h2>
                                         <div className="flex gap-2 items-center">
                                             <span className={`px-3 py-1 rounded-full text-xs font-semibold capitalize ${user.role === 'admin' ? 'bg-purple-100 text-purple-700' :
@@ -595,11 +621,21 @@ const MemberDetails = ({ params }) => {
                                     Personal Information
                                 </h3>
                                 <div className="flex flex-col">
-                                    <DetailItem icon={User} label="Full Name" value={`${user.first_name || ''} ${user.last_name || ''}`.trim()} />
+                                    <DetailItem icon={User} label="Full Name" value={formatPersonName((`${user.first_name || ''} ${user.last_name || ''}`).trim() || user.display_name)} />
                                     <DetailItem icon={Mail} label="Email Address" value={user.email} />
-                                    <DetailItem icon={Phone} label="Mobile Number" value={user.phone_number || user.mobile} />
-                                    <DetailItem icon={Calendar} label="Birth Date" value={user.birth_date ? new Date(user.birth_date).toLocaleDateString() : null} />
-                                    <DetailItem icon={User} label="Gender" value={user.gender} />
+                                    <DetailItem icon={Phone} label="Mobile Number" value={user.phone_number || user.mobile || user.custom_data?.phone_number || user.custom_data?.mobile} />
+                                    <DetailItem icon={Calendar} label="Birth Date" value={
+                                        user.birth_date ? new Date(user.birth_date).toLocaleDateString() :
+                                        (user.custom_data?.birth_date ? new Date(user.custom_data.birth_date).toLocaleDateString() :
+                                        (user.custom_data?.dob ? new Date(user.custom_data.dob).toLocaleDateString() : null))
+                                    } />
+                                    <DetailItem icon={User} label="Gender" value={
+                                        (() => {
+                                            const g = user.gender || user.custom_data?.gender;
+                                            if (!g) return null;
+                                            return g.charAt(0).toUpperCase() + g.slice(1).toLowerCase();
+                                        })()
+                                    } />
                                 </div>
                             </div>
 
@@ -632,7 +668,7 @@ const MemberDetails = ({ params }) => {
 
                                     <DetailItem icon={Calendar} label="Joined Date" value={user.joinedDate} />
                                     <DetailItem icon={MapPin} label="Address" value={
-                                        [user.address1, user.address2, user.city, user.state, user.zip]
+                                        [user.address1, user.address2, user.city || user.custom_data?.city, user.state || user.custom_data?.state, user.zip || user.custom_data?.zip || user.custom_data?.pincode]
                                             .filter(Boolean)
                                             .join(', ') || 'Not Provided'
                                     } />

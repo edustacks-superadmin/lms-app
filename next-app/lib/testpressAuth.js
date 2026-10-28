@@ -1,15 +1,56 @@
 // Testpress API Authentication & Token Management
-// This service handles token caching to avoid rate limits
+// This service handles token caching in memory & on disk to avoid rate limits
+import fs from 'fs';
+import path from 'path';
 
 let cachedToken = null;
 let tokenExpiry = null;
-const TOKEN_LIFETIME = 3600000; // 1 hour in milliseconds
+const TOKEN_LIFETIME = 12 * 3600 * 1000; // 12 hours in milliseconds
+
+function getCacheFilePath() {
+    return path.join(process.cwd(), '.testpress_token_cache.json');
+}
+
+function loadTokenFromDisk() {
+    try {
+        const filePath = getCacheFilePath();
+        if (fs.existsSync(filePath)) {
+            const data = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+            if (data.token && data.tokenExpiry && Date.now() < data.tokenExpiry) {
+                return data;
+            }
+        }
+    } catch (e) {
+        // ignore read error
+    }
+    return null;
+}
+
+function saveTokenToDisk(token, expiry) {
+    try {
+        const filePath = getCacheFilePath();
+        fs.writeFileSync(filePath, JSON.stringify({ token, tokenExpiry: expiry }), 'utf8');
+    } catch (e) {
+        // ignore write error
+    }
+}
 
 export async function getTestpressToken(forceRefresh = false) {
     // Return cached token if still valid
     if (!forceRefresh && cachedToken && tokenExpiry && Date.now() < tokenExpiry) {
-        console.log('Using cached Testpress token');
+        console.log('Using in-memory cached Testpress token');
         return cachedToken;
+    }
+
+    // Check disk cache
+    if (!forceRefresh) {
+        const diskData = loadTokenFromDisk();
+        if (diskData) {
+            cachedToken = diskData.token;
+            tokenExpiry = diskData.tokenExpiry;
+            console.log('Using disk-cached Testpress token');
+            return cachedToken;
+        }
     }
 
     // Fetch new token
@@ -52,8 +93,9 @@ export async function getTestpressToken(forceRefresh = false) {
     // Cache the token
     cachedToken = token;
     tokenExpiry = Date.now() + TOKEN_LIFETIME;
+    saveTokenToDisk(cachedToken, tokenExpiry);
 
-    console.log('New Testpress token cached');
+    console.log('New Testpress token cached in-memory and on-disk');
 
     return token;
 }
@@ -98,5 +140,11 @@ export async function fetchWithRetry(url, options = {}, maxRetries = 3) {
 export function clearTokenCache() {
     cachedToken = null;
     tokenExpiry = null;
+    try {
+        const filePath = getCacheFilePath();
+        if (fs.existsSync(filePath)) fs.unlinkSync(filePath);
+    } catch (e) {
+        // ignore
+    }
     console.log('Testpress token cache cleared');
 }

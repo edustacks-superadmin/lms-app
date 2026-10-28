@@ -113,16 +113,34 @@ const StudentSignup = () => {
         setLoading(true);
 
         try {
-            // 1. Sign up with Supabase Auth
+            // Prepare phone number with country code if available
+            let phoneVal = formData.phone_number || formData.mobile || formData.phone || '';
+            const phoneKey = formData.phone_number ? 'phone_number' : (formData.mobile ? 'mobile' : 'phone');
+            if (phoneVal && countryCodes && countryCodes[phoneKey]) {
+                phoneVal = `${countryCodes[phoneKey]} ${phoneVal}`.trim();
+            }
+
+            // 1. Sign up with Supabase Auth (passing all metadata for handle_new_user trigger)
+            const userMetaData = {
+                first_name: formData.first_name || '',
+                last_name: formData.last_name || '',
+                role: 'student',
+                phone_number: phoneVal || undefined,
+                birth_date: formData.birth_date || formData.dob || undefined,
+                gender: formData.gender || undefined,
+                city: formData.city || undefined,
+                state: formData.state || undefined,
+                address1: formData.address1 || formData.address || undefined,
+                address2: formData.address2 || undefined,
+                zip: formData.zip || formData.pincode || formData.zipcode || undefined,
+                ...formData
+            };
+
             const { data: authData, error: authError } = await supabase.auth.signUp({
                 email: formData.email,
                 password: formData.password,
                 options: {
-                    data: {
-                        first_name: formData.first_name,
-                        last_name: formData.last_name,
-                        role: 'student'
-                    }
+                    data: userMetaData
                 }
             });
 
@@ -135,22 +153,43 @@ const StudentSignup = () => {
                     photo_url = await uploadPhoto(authData.user.id);
                 }
 
-                // 3. Prepare custom data (exclude standard fields)
-                const standardFields = ['first_name', 'last_name', 'email', 'password', 'confirmPassword', 'photo', 'photo_url'];
+                // 3. Prepare data for update (map to native columns vs custom_data)
+                const nativeFields = [
+                    'first_name', 'last_name', 'username', 'email', 'phone_number',
+                    'address1', 'address2', 'city', 'state', 'state_code', 'zip',
+                    'birth_date', 'gender', 'photo_id_proof'
+                ];
+
+                const updates = {};
                 const custom_data = {};
 
                 Object.keys(formData).forEach(key => {
-                    if (!standardFields.includes(key) && formData[key]) {
-                        custom_data[key] = formData[key];
+                    if (['password', 'confirmPassword', 'photo'].includes(key)) return;
+
+                    let dbKey = key;
+                    let value = formData[key];
+
+                    // Field Mappings
+                    if (key === 'mobile' || key === 'phone') dbKey = 'phone_number';
+                    if (key === 'dob') dbKey = 'birth_date';
+                    if (key === 'pincode' || key === 'zipcode') dbKey = 'zip';
+                    if (key === 'address') dbKey = 'address1';
+
+                    if (nativeFields.includes(dbKey)) {
+                        updates[dbKey] = value;
+                    } else if (['first_name', 'last_name', 'email'].includes(key)) {
+                        // Already handled
+                    } else if (value) {
+                        custom_data[key] = value;
                     }
                 });
 
-                // 4. Update members table with photo_url and custom_data
-                if (photo_url || Object.keys(custom_data).length > 0) {
-                    const updates = {};
-                    if (photo_url) updates.photo_url = photo_url;
-                    if (Object.keys(custom_data).length > 0) updates.custom_data = custom_data;
+                // 4. Update members table
+                updates.auth_user_id = authData.user.id;
+                if (photo_url) updates.photo_url = photo_url;
+                if (Object.keys(custom_data).length > 0) updates.custom_data = custom_data;
 
+                if (Object.keys(updates).length > 0) {
                     const { error: updateError } = await supabase
                         .from('members')
                         .update(updates)

@@ -158,16 +158,34 @@ const StudentSignup = () => {
         setLoading(true);
 
         try {
-            // 1. Sign up with Supabase Auth
+            // Prepare phone number with country code if available
+            let phoneVal = formData.phone_number || formData.mobile || formData.phone || '';
+            const phoneKey = formData.phone_number ? 'phone_number' : (formData.mobile ? 'mobile' : 'phone');
+            if (phoneVal && countryCodes[phoneKey]) {
+                phoneVal = `${countryCodes[phoneKey]} ${phoneVal}`.trim();
+            }
+
+            // 1. Sign up with Supabase Auth (passing all metadata for handle_new_user trigger)
+            const userMetaData = {
+                first_name: formData.first_name || '',
+                last_name: formData.last_name || '',
+                role: 'student',
+                phone_number: phoneVal || undefined,
+                birth_date: formData.birth_date || formData.dob || undefined,
+                gender: formData.gender || undefined,
+                city: formData.city || undefined,
+                state: formData.state || undefined,
+                address1: formData.address1 || formData.address || undefined,
+                address2: formData.address2 || undefined,
+                zip: formData.zip || formData.pincode || formData.zipcode || undefined,
+                ...formData
+            };
+
             const { data: authData, error: authError } = await supabase.auth.signUp({
                 email: formData.email,
                 password: formData.password,
                 options: {
-                    data: {
-                        first_name: formData.first_name,
-                        last_name: formData.last_name,
-                        role: 'student'
-                    }
+                    data: userMetaData
                 }
             });
 

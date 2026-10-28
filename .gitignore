@@ -28,3 +28,4 @@ dist-ssr
 _recycle_bin/
 
 .vercel
+.testpress_token*
