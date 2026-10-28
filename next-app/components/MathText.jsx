@@ -58,9 +58,49 @@ function preprocessLatex(latex) {
 // 5. \text{...} (Explicit command - typically inline)
 const MATH_REGEX = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$[^$]+?\$|\\text\{[\s\S]+?\})/;
 
+function sanitizeLatexInHTML(html) {
+    if (!html) return html;
+
+    // 1. Clean HTML tags accidentally embedded inside math delimiters \( ... \), \[ ... \], $ ... $
+    let text = html.replace(/\\\(([\s\S]*?)\\\)/g, (match, inner) => {
+        if (!/<[^>]+>/.test(inner)) return match;
+        const clean = inner
+            .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
+            .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
+            .replace(/<[^>]+>/g, '');
+        return `\\(${clean}\\)`;
+    });
+
+    text = text.replace(/\\\[([\s\S]*?)\\\]/g, (match, inner) => {
+        if (!/<[^>]+>/.test(inner)) return match;
+        const clean = inner
+            .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
+            .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
+            .replace(/<[^>]+>/g, '');
+        return `\\[${clean}\\]`;
+    });
+
+    text = text.replace(/\$\$([\s\S]*?)\$\$/g, (match, inner) => {
+        if (!/<[^>]+>/.test(inner)) return match;
+        const clean = inner
+            .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
+            .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
+            .replace(/<[^>]+>/g, '');
+        return `$${clean}$`;
+    });
+
+    // Strip redundant .math-tex wrapper around explicit delimiters
+    text = text.replace(/<span class="math-tex">\s*(\\\([\s\S]*?\\\))\s*<\/span>/gi, '$1');
+    text = text.replace(/<span class="math-tex">\s*(\\\[[\s\S]*?\\\])\s*<\/span>/gi, '$1');
+    text = text.replace(/<span class="math-tex">\s*(\$\$[\s\S]*?\$\$)\s*<\/span>/gi, '$1');
+
+    return text;
+}
+
 function processHTMLWithLatex(html) {
+    const sanitized = sanitizeLatexInHTML(html);
     const temp = document.createElement('div');
-    temp.innerHTML = html;
+    temp.innerHTML = sanitized;
 
     // 1. Handle explicit .math-tex elements (Legacy support)
     const mathElements = temp.querySelectorAll('.math-tex');

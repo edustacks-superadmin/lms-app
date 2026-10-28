@@ -1,9 +1,47 @@
 function cleanMathHTML(html) {
     if (!html) return html;
 
-    let text = html;
+    // 1. Clean any <sub> or <sup> or other HTML tags accidentally injected inside math delimiters
+    let text = html.replace(/\\\(([\s\S]*?)\\\)/g, (match, inner) => {
+        let clean = inner
+            .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
+            .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
+            .replace(/<[^>]+>/g, ''); // strip any other html tags inside math
+        return `\\(${clean}\\)`;
+    });
 
-    // 1. Replace raw LaTeX Greek symbols outside of math-tex with Unicode
+    text = text.replace(/\\\[([\s\S]*?)\\\]/g, (match, inner) => {
+        let clean = inner
+            .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
+            .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
+            .replace(/<[^>]+>/g, '');
+        return `\\[${clean}\\]`;
+    });
+
+    text = text.replace(/\$\$([\s\S]*?)\$\$/g, (match, inner) => {
+        let clean = inner
+            .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
+            .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
+            .replace(/<[^>]+>/g, '');
+        return `$$${clean}$$`;
+    });
+
+    // Strip redundant <span class="math-tex"> wrappers around explicit delimiters to avoid DOM splitting
+    text = text.replace(/<span class="math-tex">\s*(\\\([\s\S]*?\\\))\s*<\/span>/gi, '$1');
+    text = text.replace(/<span class="math-tex">\s*(\\\[[\s\S]*?\\\])\s*<\/span>/gi, '$1');
+    text = text.replace(/<span class="math-tex">\s*(\$\$[\s\S]*?\$\$)\s*<\/span>/gi, '$1');
+
+    // Extract and protect all LaTeX math blocks: \(...\), $...$, \[...\], $$...$$
+    // Use token with NO underscores and characters outside [a-zA-Z] so subsequent regexes never touch it
+    const mathBlocks = [];
+    text = text.replace(/(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$[^$]+?\$)/g, (match) => {
+        const placeholder = `§§MATHBLOCK${mathBlocks.length}§§`;
+        mathBlocks.push(match);
+        return placeholder;
+    });
+
+    // For plain text OUTSIDE of math blocks:
+    // 1. Replace raw LaTeX Greek symbols with clean Unicode
     const greekMap = {
         '\\\\lambda': 'λ',
         '\\\\sigma': 'σ',
@@ -25,14 +63,14 @@ function cleanMathHTML(html) {
         text = text.replace(new RegExp(raw + '(?![a-zA-Z])', 'g'), unicode);
     }
 
-    // 2. Fix raw variable underscores like r_min, L_eff, f_ck, f_y, I_min, A_st, P_cr, σ_max, etc.
+    // 2. Fix raw variable underscores outside math (e.g. r_min -> r<sub>min</sub>, f_ck -> f<sub>ck</sub>)
     text = text.replace(/([a-zA-Z\u0370-\u03FF]+)_([a-zA-Z0-9]+)/g, '$1<sub>$2</sub>');
 
-    // 3. Fix raw superscripts like m^2, m^3, mm^2, cm^3, H^(5/2), x^2
-    text = text.replace(/([a-zA-Z0-9]+)\^([0-9/()]+)/g, '$1<sup>$2</sup>');
+    // 3. Fix raw superscripts outside math (e.g. m^2 -> m<sup>2</sup>, mm^3 -> mm<sup>3</sup>)
+    text = text.replace(/\b([a-zA-Z0-9]+)\^([0-9/()]+)\b/g, '$1<sup>$2</sup>');
 
-    // 4. Wrap standalone \( ... \) into <span class="math-tex">\( ... \)</span> for Katex rendering
-    text = text.replace(/(?<!<span class="math-tex">)\\\((.*?)\\\)/g, '<span class="math-tex">\\($1\\)</span>');
+    // Restore protected math blocks
+    text = text.replace(/§§MATHBLOCK(\d+)§§/g, (_, index) => mathBlocks[Number(index)]);
 
     return text;
 }

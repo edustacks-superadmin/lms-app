@@ -5,29 +5,42 @@ import 'katex/dist/katex.min.css';
 
 /**
  * MathText Component
- * Renders text with LaTeX equations and HTML content
+ * Renders text with LaTeX equations and HTML content.
+ * Now supports identifying LaTeX in text nodes within HTML.
  */
 const MathText = ({ children }) => {
-    if (!children) return null;
-
-    const text = String(children);
-
-    // Check if content contains HTML tags
+    const text = String(children || '');
     const hasHTML = /<[^>]+>/.test(text);
 
+    const [content, setContent] = React.useState(hasHTML ? text : null);
+    const [isClient, setIsClient] = React.useState(false);
+
+    React.useEffect(() => {
+        setIsClient(true);
+        if (hasHTML) {
+            setContent(processHTMLWithLatex(text));
+        }
+    }, [text, hasHTML]);
+
+    if (!children) return null;
+
     if (hasHTML) {
-        // Process HTML with LaTeX synchronously
-        const processedHTML = useMemo(() => processHTMLWithLatex(text), [text]);
-        return <div dangerouslySetInnerHTML={{ __html: processedHTML }} className="math-text-content" style={{ display: 'inline-block', maxWidth: '100%', verticalAlign: 'middle' }} />;
+        if (!isClient) {
+            return <div dangerouslySetInnerHTML={{ __html: text }} className="inline" />;
+        }
+        return <div dangerouslySetInnerHTML={{ __html: content }} className="inline" />;
     }
 
     return <PlainMathContent text={text} />;
 };
 
+function cleanLatexString(latex) {
+    return latex.trim();
+}
+
 // Preprocess LaTeX to preserve spaces in text
 function preprocessLatex(latex) {
-    // Only wrap sequences of actual words separated by spaces,
-    // avoiding backslash commands (like \sum, \implies, \sin, \cos) and already wrapped \text{}
+    if (!latex) return '';
     return latex.replace(/(?<!\\[a-zA-Z]*)\b([a-zA-Z]{2,}\s+[a-zA-Z]{2,}(?:\s+[a-zA-Z]{2,})*)\b/g, (match, words, offset, fullStr) => {
         const preceding = fullStr.slice(0, offset);
         if (/\\text\s*\{[^}]*$/.test(preceding)) {
@@ -37,15 +50,59 @@ function preprocessLatex(latex) {
     });
 }
 
-// Process HTML content and render LaTeX in math-tex spans AND raw LaTeX delimiters
+// Regex to capture:
+// 1. $$...$$ (Display)
+// 2. \[...\] (Display)
+// 3. \(...\) (Inline)
+// 4. $...$ (Inline)
+// 5. \text{...} (Explicit command - typically inline)
+const MATH_REGEX = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$[^$]+?\$|\\text\{[\s\S]+?\})/;
+
+function sanitizeLatexInHTML(html) {
+    if (!html) return html;
+
+    // 1. Clean HTML tags accidentally embedded inside math delimiters \( ... \), \[ ... \], $ ... $
+    let text = html.replace(/\\\(([\s\S]*?)\\\)/g, (match, inner) => {
+        if (!/<[^>]+>/.test(inner)) return match;
+        const clean = inner
+            .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
+            .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
+            .replace(/<[^>]+>/g, '');
+        return `\\(${clean}\\)`;
+    });
+
+    text = text.replace(/\\\[([\s\S]*?)\\\]/g, (match, inner) => {
+        if (!/<[^>]+>/.test(inner)) return match;
+        const clean = inner
+            .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
+            .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
+            .replace(/<[^>]+>/g, '');
+        return `\\[${clean}\\]`;
+    });
+
+    text = text.replace(/\$\$([\s\S]*?)\$\$/g, (match, inner) => {
+        if (!/<[^>]+>/.test(inner)) return match;
+        const clean = inner
+            .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
+            .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
+            .replace(/<[^>]+>/g, '');
+        return `$${clean}$`;
+    });
+
+    // Strip redundant .math-tex wrapper around explicit delimiters
+    text = text.replace(/<span class="math-tex">\s*(\\\([\s\S]*?\\\))\s*<\/span>/gi, '$1');
+    text = text.replace(/<span class="math-tex">\s*(\\\[[\s\S]*?\\\])\s*<\/span>/gi, '$1');
+    text = text.replace(/<span class="math-tex">\s*(\$\$[\s\S]*?\$\$)\s*<\/span>/gi, '$1');
+
+    return text;
+}
+
 function processHTMLWithLatex(html) {
-    if (!html) return '';
-
-    // Create a temporary div to parse HTML
+    const sanitized = sanitizeLatexInHTML(html);
     const temp = document.createElement('div');
-    temp.innerHTML = html;
+    temp.innerHTML = sanitized;
 
-    // 1. Process explicit .math-tex spans
+    // 1. Handle explicit .math-tex elements (Legacy support)
     const mathElements = temp.querySelectorAll('.math-tex');
     mathElements.forEach((el) => {
         const rawContent = el.textContent.trim();
@@ -65,152 +122,127 @@ function processHTMLWithLatex(html) {
             }
         }
 
-        let cleanLatex = rawContent
-            .replace(/^\\\(/, '')
-            .replace(/\\\)$/, '')
-            .replace(/^\\\[/, '')
-            .replace(/\\\]$/, '')
-            .trim();
-
-        cleanLatex = preprocessLatex(cleanLatex);
-
-        const container = document.createElement('span');
-        container.className = 'katex-container';
-
-        try {
-            katex.render(cleanLatex, container, {
-                throwOnError: false,
-                displayMode: false,
-                output: 'html'
-            });
-            el.parentNode.replaceChild(container, el);
-        } catch (error) {
-            console.warn('LaTeX render error for math-tex:', rawContent, error);
-        }
+        renderLatexInElement(el, rawContent);
     });
 
-    // 2. Walk all remaining text nodes in temp to render any \(...\), \[...\], $$...$$, or $...$
+    // 2. Walk text nodes to find embedded LaTeX
     const walker = document.createTreeWalker(temp, NodeFilter.SHOW_TEXT, null, false);
     const textNodes = [];
-    let currentNode;
-    while ((currentNode = walker.nextNode())) {
-        if (currentNode.parentElement && !currentNode.parentElement.closest('.katex, .katex-container, script, style')) {
-            if (/(\\\[|\\\(|\$\$|\$[^$<>\n]+\$)/.test(currentNode.nodeValue)) {
-                textNodes.push(currentNode);
+    let node;
+    while ((node = walker.nextNode())) {
+        if (node.parentElement && !node.parentElement.closest('.katex, .katex-container, script, style')) {
+            if (/(\\\[|\\\(|\$\$|\$[^$<>\n]+\$|\\text\{)/.test(node.nodeValue)) {
+                textNodes.push(node);
             }
         }
     }
 
-    textNodes.forEach((node) => {
-        const text = node.nodeValue;
-        const regex = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$[^$<>\n]+?\$)/g;
-        if (!regex.test(text)) return;
+    textNodes.forEach((textNode) => {
+        const text = textNode.nodeValue;
+        if (!text || !MATH_REGEX.test(text)) return;
 
         const fragment = document.createDocumentFragment();
-        let lastIdx = 0;
-        let match;
-        const re = new RegExp(regex);
+        const parts = text.split(MATH_REGEX);
 
-        while ((match = re.exec(text)) !== null) {
-            if (match.index > lastIdx) {
-                fragment.appendChild(document.createTextNode(text.slice(lastIdx, match.index)));
+        parts.forEach((part) => {
+            if (!part) return;
+
+            if (MATH_REGEX.test(part)) {
+                // Determine display mode and clean
+                let math = part;
+                let displayMode = false;
+
+                if (part.startsWith('$$')) {
+                    math = part.slice(2, -2);
+                    displayMode = true;
+                } else if (part.startsWith('\\[')) {
+                    math = part.slice(2, -2);
+                    displayMode = true;
+                } else if (part.startsWith('\\(')) {
+                    math = part.slice(2, -2);
+                } else if (part.startsWith('$')) {
+                    math = part.slice(1, -1);
+                } else if (part.startsWith('\\text{')) {
+                    // It's a raw command, pass as is
+                    math = part;
+                }
+
+                const span = document.createElement('span');
+                span.className = 'katex-container';
+                try {
+                    katex.render(preprocessLatex(cleanLatexString(math)), span, {
+                        throwOnError: false,
+                        displayMode: displayMode,
+                        output: 'html'
+                    });
+                    fragment.appendChild(span);
+                } catch (e) {
+                    console.error('KaTeX Error:', e);
+                    fragment.appendChild(document.createTextNode(part));
+                }
+            } else {
+                fragment.appendChild(document.createTextNode(part));
             }
+        });
 
-            const rawMatch = match[0];
-            let math = '';
-            let displayMode = false;
-
-            if (rawMatch.startsWith('$$') && rawMatch.endsWith('$$')) {
-                math = rawMatch.slice(2, -2);
-                displayMode = true;
-            } else if (rawMatch.startsWith('\\[') && rawMatch.endsWith('\\]')) {
-                math = rawMatch.slice(2, -2);
-                displayMode = true;
-            } else if (rawMatch.startsWith('\\(') && rawMatch.endsWith('\\)')) {
-                math = rawMatch.slice(2, -2);
-                displayMode = false;
-            } else if (rawMatch.startsWith('$') && rawMatch.endsWith('$') && rawMatch.length > 2) {
-                math = rawMatch.slice(1, -1);
-                displayMode = false;
-            }
-
-            const span = document.createElement('span');
-            span.className = 'katex-container';
-            try {
-                katex.render(preprocessLatex(math.trim()), span, {
-                    throwOnError: false,
-                    displayMode: displayMode,
-                    output: 'html'
-                });
-                fragment.appendChild(span);
-            } catch (err) {
-                fragment.appendChild(document.createTextNode(rawMatch));
-            }
-
-            lastIdx = re.lastIndex;
-        }
-
-        if (lastIdx < text.length) {
-            fragment.appendChild(document.createTextNode(text.slice(lastIdx)));
-        }
-
-        if (node.parentNode) {
-            node.parentNode.replaceChild(fragment, node);
+        if (textNode.parentNode) {
+            textNode.parentNode.replaceChild(fragment, textNode);
         }
     });
 
     return temp.innerHTML;
 }
 
-// Component to render plain text with LaTeX delimiters
+function renderLatexInElement(el, latex) {
+    if (!latex) return;
+    try {
+        let cleanLatex = latex
+            .replace(/^\\\(/, '')
+            .replace(/\\\)$/, '')
+            .replace(/^\\\[/, '')
+            .replace(/\\\]$/, '')
+            .trim();
+
+        cleanLatex = preprocessLatex(cleanLatexString(cleanLatex));
+        const container = document.createElement('span');
+        container.className = 'katex-container';
+
+        katex.render(cleanLatex, container, {
+            throwOnError: false,
+            displayMode: false,
+            output: 'html'
+        });
+
+        el.parentNode.replaceChild(container, el);
+    } catch (error) {
+        console.warn('Legacy LaTeX render error:', error);
+    }
+}
+
+
 const PlainMathContent = ({ text }) => {
-    // Split by multiple LaTeX delimiters
-    const parts = text.split(/(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$[^$<>\n]+?\$)/);
+    // Split by the regex
+    const parts = text.split(MATH_REGEX);
 
     return (
         <>
             {parts.map((part, index) => {
-                // Block math with $$...$$
                 if (part.startsWith('$$') && part.endsWith('$$')) {
-                    const math = preprocessLatex(part.slice(2, -2));
-                    try {
-                        return <BlockMath key={index} math={math} />;
-                    } catch (error) {
-                        return <span key={index} style={{ color: 'red' }}>[Invalid LaTeX]</span>;
-                    }
+                    return <BlockMath key={index} math={preprocessLatex(cleanLatexString(part.slice(2, -2)))} errorColor={'#cc0000'} />;
                 }
-
-                // Block math with \[...\]
                 if (part.startsWith('\\[') && part.endsWith('\\]')) {
-                    const math = preprocessLatex(part.slice(2, -2));
-                    try {
-                        return <BlockMath key={index} math={math} />;
-                    } catch (error) {
-                        return <span key={index} style={{ color: 'red' }}>[Invalid LaTeX]</span>;
-                    }
+                    return <BlockMath key={index} math={preprocessLatex(cleanLatexString(part.slice(2, -2)))} errorColor={'#cc0000'} />;
                 }
-
-                // Inline math with \(...\)
                 if (part.startsWith('\\(') && part.endsWith('\\)')) {
-                    const math = preprocessLatex(part.slice(2, -2));
-                    try {
-                        return <InlineMath key={index} math={math} />;
-                    } catch (error) {
-                        return <span key={index} style={{ color: 'red' }}>[Invalid LaTeX]</span>;
-                    }
+                    return <InlineMath key={index} math={preprocessLatex(cleanLatexString(part.slice(2, -2)))} errorColor={'#cc0000'} />;
                 }
-
-                // Inline math with $...$
                 if (part.startsWith('$') && part.endsWith('$') && part.length > 1) {
-                    const math = preprocessLatex(part.slice(1, -1));
-                    try {
-                        return <InlineMath key={index} math={math} />;
-                    } catch (error) {
-                        return <span key={index} style={{ color: 'red' }}>[Invalid LaTeX]</span>;
-                    }
+                    return <InlineMath key={index} math={preprocessLatex(cleanLatexString(part.slice(1, -1)))} errorColor={'#cc0000'} />;
+                }
+                if (part.startsWith('\\text{')) {
+                    return <InlineMath key={index} math={preprocessLatex(cleanLatexString(part))} errorColor={'#cc0000'} />;
                 }
 
-                // Regular text
                 return <span key={index}>{part}</span>;
             })}
         </>
