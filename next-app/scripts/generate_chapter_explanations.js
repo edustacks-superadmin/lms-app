@@ -35,6 +35,9 @@ STRICT INSTRUCTIONS:
    - Use standard Unicode Greek letters directly: λ, σ, τ, μ, θ, γ, ε, π, Δ.
    - For subscripts and superscripts, ALWAYS use <sub>...</sub> and <sup>...</sup> (e.g. f<sub>ck</sub>, f<sub>y</sub>, r<sub>min</sub>, L<sub>eff</sub>).
    - NEVER output raw backslashes (like \lambda or \frac) and NEVER leave raw underscores (like r_min or L_eff) in plain text.
+6. NO COMMERCIAL TEXTBOOK OR AUTHOR NAMES:
+   - Do NOT mention or cite individual textbook authors (e.g. 'R.K. Bansal', 'B.C. Punmia', 'Khanna and Justo', 'Modi and Seth', etc.).
+   - State only the objective engineering principles, standard governing formulas, and official codes (IS 456, IS 800, IRC, etc.).
 
 REQUIRED FORMAT:
 <p><strong>Correct Answer: (${correctLabel}) ${correctText}</strong></p>
@@ -180,7 +183,8 @@ async function runBatch() {
 
         const examMap = {};
         for (const c of chapter.chapter_contents) {
-            if (c.exam_id) examMap[c.exam_id] = { examTitle: c.title, chapterName: chapter.name };
+            const cleanChapterName = chapter.name.replace(/\s*-\s*(?:Dr\.?|Prof\.?|Er\.?)?\s*[A-Z][a-zA-Z\s.]+$/i, '').trim();
+            if (c.exam_id) examMap[c.exam_id] = { examTitle: c.title, chapterName: cleanChapterName };
         }
 
         const examIds = Object.keys(examMap).map(Number);
