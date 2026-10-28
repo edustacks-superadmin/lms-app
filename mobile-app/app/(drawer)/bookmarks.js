@@ -232,23 +232,32 @@ export default function BookmarksScreen() {
 
                 {/* Question Text */}
                 <View className="mb-4">
-                    <MathWebView content={item.question_text} />
+                    <MathWebView content={item.question_text} isQuestion={true} />
                 </View>
 
                 {/* Options */}
                 <View className="space-y-2">
-                    {item.options.map((opt, idx) => (
-                        <View key={idx} className={`flex-row p-3 rounded-lg border ${opt.is_correct ? 'border-green-500 bg-green-50' : 'border-gray-100 bg-gray-50'}`}>
-                            <View className="flex-1">
-                                <View pointerEvents="none">
-                                    <MathWebView content={opt.option_text} style={{ minHeight: 20 }} />
+                    {item.options.map((opt, idx) => {
+                        const optionLetter = String.fromCharCode(65 + idx);
+                        const isCorrect = opt.is_correct;
+                        return (
+                            <View key={idx} className={`flex-row items-center p-3 rounded-lg border ${isCorrect ? 'border-green-500 bg-green-50' : 'border-gray-100 bg-gray-50'}`}>
+                                <View className={`w-6 h-6 rounded-full border mr-3 items-center justify-center ${isCorrect ? 'bg-green-600 border-green-600' : 'bg-white border-gray-300'}`}>
+                                    <Text className={`text-[11px] font-bold ${isCorrect ? 'text-white' : 'text-slate-700'}`}>
+                                        {optionLetter}
+                                    </Text>
                                 </View>
+                                <View className="flex-1">
+                                    <View pointerEvents="none">
+                                        <MathWebView content={opt.option_text} style={{ minHeight: 20 }} />
+                                    </View>
+                                </View>
+                                {isCorrect && (
+                                    <Ionicons name="checkmark-circle" size={20} color="#22c55e" style={{ marginLeft: 8 }} />
+                                )}
                             </View>
-                            {opt.is_correct && (
-                                <Ionicons name="checkmark-circle" size={20} color="#22c55e" style={{ marginLeft: 8 }} />
-                            )}
-                        </View>
-                    ))}
+                        );
+                    })}
                 </View>
 
                 {/* Explanation */}

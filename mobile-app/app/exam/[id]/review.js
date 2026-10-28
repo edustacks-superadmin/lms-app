@@ -542,6 +542,8 @@ export default function ExamReviewScreen() {
                     <View className="px-4 py-3">
                         <MathWebView
                             content={item.question}
+                            isQuestion={true}
+                            fontSize={fontSizes.question}
                             style={{ minHeight: 24 }}
                             onScrollStatusChange={handleMathScrollStatusChange}
                         />
@@ -560,23 +562,40 @@ export default function ExamReviewScreen() {
                             const isSelectedByUser = selectedIndex === idx;
                             const isLast = idx === item.options.length - 1;
                             const hasExplanationBelow = !!item.explanation;
+                            const optionLetter = String.fromCharCode(65 + idx);
 
                             let bgClass = 'bg-white';
-                            let icon = null;
+                            let badgeBg = 'bg-slate-100 border-slate-300';
+                            let badgeText = 'text-slate-700';
+                            let rightBadge = null;
 
                             if (isTheCorrectAnswer) {
                                 bgClass = 'bg-emerald-50';
-                                icon = <Ionicons name="checkmark-circle" size={isTablet ? 24 : 20} color="#16a34a" />;
+                                badgeBg = 'bg-emerald-600 border-emerald-600';
+                                badgeText = 'text-white';
+                                rightBadge = (
+                                    <View className="flex-row items-center bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-200 ml-2">
+                                        <Ionicons name="checkmark-circle" size={isTablet ? 16 : 14} color="#16a34a" />
+                                        <Text className="text-[11px] font-bold text-emerald-800 ml-1">Correct</Text>
+                                    </View>
+                                );
                             }
 
                             if (isSelectedByUser) {
                                 if (isTheCorrectAnswer) {
                                     // Correctly selected
-                                    bgClass = 'bg-emerald-100';
+                                    bgClass = 'bg-emerald-100/70';
                                 } else {
                                     // Wrongly selected
                                     bgClass = 'bg-rose-50';
-                                    icon = <Ionicons name="close-circle" size={isTablet ? 24 : 20} color="#dc2626" />;
+                                    badgeBg = 'bg-rose-600 border-rose-600';
+                                    badgeText = 'text-white';
+                                    rightBadge = (
+                                        <View className="flex-row items-center bg-rose-100 px-2 py-0.5 rounded-full border border-rose-200 ml-2">
+                                            <Ionicons name="close-circle" size={isTablet ? 16 : 14} color="#dc2626" />
+                                            <Text className="text-[11px] font-bold text-rose-800 ml-1">Your Choice</Text>
+                                        </View>
+                                    );
                                 }
                             }
 
@@ -585,15 +604,21 @@ export default function ExamReviewScreen() {
                                     key={idx}
                                     className={`flex-row items-center ${isTablet ? 'py-4 px-6' : 'py-3.5 px-4'} ${bgClass} ${(!hasExplanationBelow && isLast) ? '' : 'border-b border-slate-100'}`}
                                 >
+                                    <View className={`${isTablet ? 'w-8 h-8 mr-4' : 'w-7 h-7 mr-3.5'} rounded-full border items-center justify-center ${badgeBg}`}>
+                                        <Text className={`${isTablet ? 'text-sm' : 'text-xs'} font-bold ${badgeText}`}>
+                                            {optionLetter}
+                                        </Text>
+                                    </View>
                                     <View className="flex-1">
                                         <View pointerEvents="none">
                                             <MathWebView
                                                 content={opt.text}
+                                                fontSize={fontSizes.option}
                                                 style={{ minHeight: 20 }}
                                             />
                                         </View>
                                     </View>
-                                    {icon && <View className="ml-2">{icon}</View>}
+                                    {rightBadge}
                                 </View>
                             );
                         })}
@@ -608,6 +633,7 @@ export default function ExamReviewScreen() {
                             </View>
                             <MathWebView
                                 content={item.explanation}
+                                fontSize={fontSizes.explanation}
                                 style={{ minHeight: 20 }}
                                 onScrollStatusChange={handleMathScrollStatusChange}
                             />

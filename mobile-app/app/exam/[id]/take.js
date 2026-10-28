@@ -61,32 +61,46 @@ const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOp
     }, [isSelectedOption, quizMode]); // Removed item from dependency to reduce checks
 
     const isSelected = isSelectedOption === index;
+    const optionLetter = String.fromCharCode(65 + index); // 0 -> A, 1 -> B, 2 -> C, 3 -> D
+
     let bgColor = 'bg-white';
-    let indicatorColor = 'border-slate-300';
-    let indicatorBg = 'transparent';
+    let badgeBorder = 'border-slate-300';
+    let badgeBg = 'bg-slate-100';
+    let badgeTextColor = 'text-slate-700';
 
     // Logic for styling
     if (quizMode && isSelectedOption !== undefined) {
         const isCorrectOption = index === item.correctAnswerIndex;
-        // Only mark wrong if THIS option was selected and is wrong
         const isSelectedWrong = isSelected && !isCorrectOption;
 
-        // Visual optimization: only calculate complex styles if needed
         if (isCorrectOption) {
             bgColor = 'bg-emerald-50';
-            indicatorColor = 'border-emerald-500';
-            indicatorBg = 'bg-emerald-500';
+            badgeBorder = 'border-emerald-600';
+            badgeBg = 'bg-emerald-600';
+            badgeTextColor = 'text-white';
         } else if (isSelectedWrong) {
             bgColor = 'bg-rose-50';
-            indicatorColor = 'border-rose-500';
-            indicatorBg = 'bg-rose-500';
+            badgeBorder = 'border-rose-600';
+            badgeBg = 'bg-rose-600';
+            badgeTextColor = 'text-white';
+        } else {
+            bgColor = 'bg-white';
+            badgeBorder = 'border-slate-200';
+            badgeBg = 'bg-slate-50';
+            badgeTextColor = 'text-slate-400';
         }
     } else {
         // Standard Exam Mode
         if (isSelected) {
             bgColor = 'bg-blue-50/70';
-            indicatorColor = 'border-blue-600';
-            indicatorBg = 'bg-blue-600';
+            badgeBorder = 'border-blue-600';
+            badgeBg = 'bg-blue-600';
+            badgeTextColor = 'text-white';
+        } else {
+            bgColor = 'bg-white';
+            badgeBorder = 'border-slate-300';
+            badgeBg = 'bg-slate-100';
+            badgeTextColor = 'text-slate-700';
         }
     }
 
@@ -102,14 +116,15 @@ const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOp
                 onPress={selectOption}
                 className={`flex-row items-center ${isTablet ? 'py-4 px-6' : 'py-3.5 px-4'} ${bgColor} ${!isLast ? 'border-b border-slate-100' : ''}`}
             >
-                <View className={`${isTablet ? 'w-6 h-6 mr-4' : 'w-5 h-5 mr-3.5'} rounded-full border-2 items-center justify-center ${indicatorColor} ${isSelected || (quizMode && isSelectedOption !== undefined && index === item.correctAnswerIndex) ? indicatorBg : 'bg-transparent'}`}>
-                    {(isSelected || (quizMode && isSelectedOption !== undefined && index === item.correctAnswerIndex)) && (
-                        <View className={`${isTablet ? 'w-2.5 h-2.5' : 'w-2 h-2'} rounded-full bg-white`} />
-                    )}
+                <View className={`${isTablet ? 'w-8 h-8 mr-4' : 'w-7 h-7 mr-3.5'} rounded-full border items-center justify-center ${badgeBorder} ${badgeBg}`}>
+                    <Text className={`${isTablet ? 'text-sm' : 'text-xs'} font-bold ${badgeTextColor}`}>
+                        {optionLetter}
+                    </Text>
                 </View>
                 <View className="flex-1" pointerEvents="none">
                     <MathWebView
                         content={item.options[index] || ''}
+                        fontSize={fontSize}
                         style={{ minHeight: 20 }}
                     />
                 </View>
@@ -123,7 +138,9 @@ const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOp
         prevProps.quizMode === nextProps.quizMode &&
         prevProps.index === nextProps.index &&
         prevProps.item.id === nextProps.item.id &&
-        prevProps.isLast === nextProps.isLast
+        prevProps.isLast === nextProps.isLast &&
+        prevProps.fontSize === nextProps.fontSize &&
+        prevProps.isTablet === nextProps.isTablet
     );
 });
 
@@ -995,6 +1012,8 @@ export default function NativeExamScreen() {
                     <View className="px-4 py-3">
                         <MathWebView
                             content={item.question}
+                            isQuestion={true}
+                            fontSize={fontSizes.question}
                             style={{ minHeight: 24 }}
                             onScrollStatusChange={handleMathScrollStatusChange}
                         />
@@ -1016,6 +1035,8 @@ export default function NativeExamScreen() {
                                     isSelectedOption={isSelectedOption}
                                     handleOptionSelect={handleOptionSelect}
                                     quizMode={quizMode}
+                                    isTablet={isTablet}
+                                    fontSize={fontSizes.option}
                                 />
                             );
                         })}
@@ -1030,6 +1051,7 @@ export default function NativeExamScreen() {
                             </View>
                             <MathWebView
                                 content={item.explanation}
+                                fontSize={fontSizes.explanation}
                                 style={{ minHeight: 20, backgroundColor: 'transparent' }}
                                 onScrollStatusChange={handleMathScrollStatusChange}
                             />

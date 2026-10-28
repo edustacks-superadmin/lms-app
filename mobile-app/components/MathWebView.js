@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { WebView } from 'react-native-webview';
 import { View, Platform, useWindowDimensions } from 'react-native';
 
-const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, fontSize }) => {
+const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, fontSize, isQuestion = false, fontWeight }) => {
     const { width: winWidth, height: winHeight } = useWindowDimensions();
     const isTablet = Math.min(winWidth, winHeight) >= 600 || winWidth >= 768;
     const defaultFontSize = isTablet ? 20 : 16;
@@ -40,6 +40,8 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
             return `<div${attrs}>\\[ ${formula.trim()} \\]</div>`;
         });
 
+        const effectiveWeight = isQuestion || fontWeight ? (fontWeight || 600) : 400;
+
         return `
       <!DOCTYPE html>
       <html>
@@ -48,6 +50,12 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
           <meta name="color-scheme" content="light">
           
+          <!-- Inter Font -->
+          <link rel="preconnect" href="https://fonts.googleapis.com">
+          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+          <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+          <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
+
           <!-- KaTeX CSS with CDN fallback -->
           <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
           <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous">
@@ -77,18 +85,31 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
               margin: 0;
               padding: 0;
               background-color: transparent;
-              color: #0f172a !important;
-              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+              color: ${isQuestion ? '#0f172a' : '#1e293b'} !important;
+              font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
               font-size: ${effectiveFontSize}px !important;
-              line-height: 1.5;
+              font-weight: ${effectiveWeight};
+              line-height: ${isQuestion ? 1.55 : 1.5};
+              letter-spacing: -0.01em;
               word-wrap: break-word;
               overflow-wrap: break-word;
               overflow-x: hidden;
+              -webkit-font-smoothing: antialiased;
             }
             #content {
               width: 100%;
               max-width: 100%;
             }
+            ${isQuestion ? `
+            #content, #content p, #content div, #content b, #content strong {
+              font-weight: 600 !important;
+              color: #0f172a !important;
+            }
+            ` : `
+            #content, #content p, #content div {
+              color: #1e293b !important;
+            }
+            `}
             img {
               max-width: 100% !important;
               height: auto !important;
@@ -391,7 +412,7 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
         </body>
       </html>
     `;
-    }, [content, effectiveFontSize]);
+    }, [content, effectiveFontSize, isQuestion, fontWeight]);
 
     return (
         <View style={{ width: '100%', overflow: 'hidden' }}>
