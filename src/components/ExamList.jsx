@@ -8,7 +8,8 @@ import DeleteConfirmationModal from './DeleteConfirmationModal';
 const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = [] }) => {
     const { exams, loading, deleteExam } = useExams();
     const navigate = useNavigate();
-    const [searchQuery, setSearchQuery] = useState('');
+    const initialSearch = searchParams.get('search') || searchParams.get('q') || '';
+    const [searchQuery, setSearchQuery] = useState(initialSearch);
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, exam: null });
     const [searchParams, setSearchParams] = useSearchParams();
 
@@ -18,6 +19,36 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
 
     const perPageFromUrl = parseInt(searchParams.get('per_page') || searchParams.get('page_size'), 10);
     const itemsPerPage = isNaN(perPageFromUrl) || perPageFromUrl < 1 ? 20 : perPageFromUrl;
+
+    // Sync state when URL search parameter changes externally
+    useEffect(() => {
+        const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
+        if (urlSearch !== searchQuery) {
+            setSearchQuery(urlSearch);
+        }
+    }, [searchParams]);
+
+    // Sync debounced search to URL
+    useEffect(() => {
+        const timer = setTimeout(() => {
+            const currentSearch = searchParams.get('search') || searchParams.get('q') || '';
+            const trimmed = searchQuery.trim();
+            if (trimmed !== currentSearch) {
+                const nextParams = new URLSearchParams(searchParams);
+                if (trimmed) {
+                    nextParams.set('search', trimmed);
+                    nextParams.delete('q');
+                } else {
+                    nextParams.delete('search');
+                    nextParams.delete('q');
+                }
+                nextParams.set('page', '1');
+                setSearchParams(nextParams, { replace: true });
+            }
+        }, 400);
+        return () => clearTimeout(timer);
+    }, [searchQuery]);
+
 
     const handlePageChange = (newPage) => {
         const nextParams = new URLSearchParams(searchParams);

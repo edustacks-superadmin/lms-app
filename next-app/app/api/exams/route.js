@@ -11,7 +11,7 @@ export async function GET(request) {
         const { searchParams } = new URL(request.url);
         const status = searchParams.get('status') || 'running';
         const page = parseInt(searchParams.get('page')) || 1;
-        const search = searchParams.get('search') || '';
+        const search = searchParams.get('search') || searchParams.get('q') || '';
         const instituteId = searchParams.get('instituteId');
         const pageSize = 20;
 

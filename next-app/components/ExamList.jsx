@@ -21,8 +21,9 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
     const pathname = usePathname();
     const searchParams = useSearchParams();
     const { institute } = useInstitute();
-    const [searchQuery, setSearchQuery] = useState('');
-    const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
+    const initialSearch = searchParams.get('search') || searchParams.get('q') || '';
+    const [searchQuery, setSearchQuery] = useState(initialSearch);
+    const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(initialSearch);
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, exam: null });
     const [printModal, setPrintModal] = useState({ isOpen: false, exam: null });
     const [activeMenuId, setActiveMenuId] = useState(null);
@@ -62,11 +63,36 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
         hasPrev: false
     });
 
-    // Debounce Search
+    // Sync state when URL search parameter changes externally
+    useEffect(() => {
+        const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
+        if (urlSearch !== searchQuery) {
+            setSearchQuery(urlSearch);
+            setDebouncedSearchQuery(urlSearch);
+        }
+    }, [searchParams]);
+
+    // Debounce Search & sync to URL
     useEffect(() => {
         const timer = setTimeout(() => {
             setDebouncedSearchQuery(searchQuery);
-        }, 500);
+
+            const currentUrlSearch = searchParams.get('search') || searchParams.get('q') || '';
+            const trimmed = searchQuery.trim();
+            if (trimmed !== currentUrlSearch) {
+                const params = new URLSearchParams(searchParams.toString());
+                if (trimmed) {
+                    params.set('search', trimmed);
+                    params.delete('q');
+                } else {
+                    params.delete('search');
+                    params.delete('q');
+                }
+                params.set('page', '1');
+                setCurrentPage(1);
+                router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+            }
+        }, 400);
 
         return () => clearTimeout(timer);
     }, [searchQuery]);
