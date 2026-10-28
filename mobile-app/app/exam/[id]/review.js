@@ -12,9 +12,53 @@ import { isScreenshotProtectionEnabled } from '../../../lib/configService';
 
 export default function ExamReviewScreen() {
     const { id } = useLocalSearchParams();
-    const router = useRouter();
-    const { width } = useWindowDimensions();
+        const router = useRouter();
+    const { width, height: windowHeight } = useWindowDimensions();
+    const isTablet = Math.min(width, windowHeight) >= 600 || width >= 768;
     const insets = useSafeAreaInsets();
+
+    // Font size state: 'normal' | 'large' | 'xl'
+    const [fontSizeLevel, setFontSizeLevel] = useState('normal');
+    const [showFontSizeModal, setShowFontSizeModal] = useState(false);
+
+    useEffect(() => {
+        AsyncStorage.getItem('exam_font_size_preference_v1').then(val => {
+            if (val && ['normal', 'large', 'xl'].includes(val)) {
+                setFontSizeLevel(val);
+            }
+        }).catch(() => {});
+    }, []);
+
+    const updateFontSize = async (level) => {
+        setFontSizeLevel(level);
+        try {
+            await AsyncStorage.setItem('exam_font_size_preference_v1', level);
+        } catch (e) {}
+    };
+
+    const fontSizes = useMemo(() => {
+        if (isTablet) {
+            switch (fontSizeLevel) {
+                case 'large':
+                    return { question: 25, option: 23, explanation: 23 };
+                case 'xl':
+                    return { question: 28, option: 26, explanation: 26 };
+                case 'normal':
+                default:
+                    return { question: 22, option: 20, explanation: 20 };
+            }
+        } else {
+            switch (fontSizeLevel) {
+                case 'large':
+                    return { question: 19, option: 18, explanation: 18 };
+                case 'xl':
+                    return { question: 22, option: 21, explanation: 21 };
+                case 'normal':
+                default:
+                    return { question: 17, option: 16, explanation: 16 };
+            }
+        }
+    }, [isTablet, fontSizeLevel]);
 
     const [loading, setLoading] = useState(true);
     const [exam, setExam] = useState(null);
