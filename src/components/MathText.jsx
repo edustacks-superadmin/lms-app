@@ -34,8 +34,22 @@ const MathText = ({ children }) => {
     return <PlainMathContent text={text} />;
 };
 
+function decodeMathEntities(str) {
+    if (!str) return str;
+    return str
+        .replace(/&gt;/g, '>')
+        .replace(/&lt;/g, '<')
+        .replace(/&amp;/g, '&')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&times;/g, '\\times ')
+        .replace(/&plusmn;/g, '\\pm ')
+        .replace(/&le;/g, '\\le ')
+        .replace(/&ge;/g, '\\ge ')
+        .replace(/&ne;/g, '\\ne ');
+}
+
 function cleanLatexString(latex) {
-    return latex.trim();
+    return decodeMathEntities(latex.trim());
 }
 
 // Preprocess LaTeX to preserve spaces in text
@@ -61,31 +75,37 @@ const MATH_REGEX = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\
 function sanitizeLatexInHTML(html) {
     if (!html) return html;
 
-    // 1. Clean HTML tags accidentally embedded inside math delimiters \( ... \), \[ ... \], $ ... $
+    // 1. Clean HTML tags and entities accidentally embedded inside math delimiters \( ... \), \[ ... \], $ ... $
     let text = html.replace(/\\\(([\s\S]*?)\\\)/g, (match, inner) => {
-        if (!/<[^>]+>/.test(inner)) return match;
-        const clean = inner
-            .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
-            .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
-            .replace(/<[^>]+>/g, '');
+        let clean = decodeMathEntities(inner);
+        if (/<[^>]+>/.test(clean)) {
+            clean = clean
+                .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
+                .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
+                .replace(/<[^>]+>/g, '');
+        }
         return `\\(${clean}\\)`;
     });
 
     text = text.replace(/\\\[([\s\S]*?)\\\]/g, (match, inner) => {
-        if (!/<[^>]+>/.test(inner)) return match;
-        const clean = inner
-            .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
-            .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
-            .replace(/<[^>]+>/g, '');
+        let clean = decodeMathEntities(inner);
+        if (/<[^>]+>/.test(clean)) {
+            clean = clean
+                .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
+                .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
+                .replace(/<[^>]+>/g, '');
+        }
         return `\\[${clean}\\]`;
     });
 
     text = text.replace(/\$\$([\s\S]*?)\$\$/g, (match, inner) => {
-        if (!/<[^>]+>/.test(inner)) return match;
-        const clean = inner
-            .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
-            .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
-            .replace(/<[^>]+>/g, '');
+        let clean = decodeMathEntities(inner);
+        if (/<[^>]+>/.test(clean)) {
+            clean = clean
+                .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
+                .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
+                .replace(/<[^>]+>/g, '');
+        }
         return `$${clean}$`;
     });
 

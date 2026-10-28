@@ -1,9 +1,23 @@
+function decodeMathEntities(str) {
+    if (!str) return str;
+    return str
+        .replace(/&gt;/g, '>')
+        .replace(/&lt;/g, '<')
+        .replace(/&amp;/g, '&')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&times;/g, '\\times ')
+        .replace(/&plusmn;/g, '\\pm ')
+        .replace(/&le;/g, '\\le ')
+        .replace(/&ge;/g, '\\ge ')
+        .replace(/&ne;/g, '\\ne ');
+}
+
 function cleanMathHTML(html) {
     if (!html) return html;
 
-    // 1. Clean any <sub> or <sup> or other HTML tags accidentally injected inside math delimiters
+    // 1. Clean any <sub> or <sup> or other HTML tags or HTML entities inside math delimiters
     let text = html.replace(/\\\(([\s\S]*?)\\\)/g, (match, inner) => {
-        let clean = inner
+        let clean = decodeMathEntities(inner)
             .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
             .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
             .replace(/<[^>]+>/g, ''); // strip any other html tags inside math
@@ -11,7 +25,7 @@ function cleanMathHTML(html) {
     });
 
     text = text.replace(/\\\[([\s\S]*?)\\\]/g, (match, inner) => {
-        let clean = inner
+        let clean = decodeMathEntities(inner)
             .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
             .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
             .replace(/<[^>]+>/g, '');
@@ -19,7 +33,7 @@ function cleanMathHTML(html) {
     });
 
     text = text.replace(/\$\$([\s\S]*?)\$\$/g, (match, inner) => {
-        let clean = inner
+        let clean = decodeMathEntities(inner)
             .replace(/<sub>(.*?)<\/sub>/gi, '_{$1}')
             .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
             .replace(/<[^>]+>/g, '');
@@ -75,4 +89,4 @@ function cleanMathHTML(html) {
     return text;
 }
 
-module.exports = { cleanMathHTML };
+module.exports = { cleanMathHTML, decodeMathEntities };
