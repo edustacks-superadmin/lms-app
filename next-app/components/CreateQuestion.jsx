@@ -43,7 +43,7 @@ const CreateQuestion = ({ questionId }) => {
     const [selectedFolders, setSelectedFolders] = useState([]);
     const [error, setError] = useState(null);
     const [submitting, setSubmitting] = useState(false);
-    const [loading, setLoading] = useState(false);
+    const [loading, setLoading] = useState(() => Boolean(questionId || params?.id));
 
 
     useEffect(() => {
@@ -166,7 +166,12 @@ const CreateQuestion = ({ questionId }) => {
     };
 
     if (loading) {
-        return <div className="p-10 text-center text-gray-500">Loading question...</div>;
+        return (
+            <div className="max-w-5xl mx-auto p-16 text-center text-gray-500 flex flex-col items-center justify-center gap-3">
+                <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin" />
+                <p className="text-sm font-medium">Loading question details...</p>
+            </div>
+        );
     }
 
     return (

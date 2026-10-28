@@ -1,4 +1,4 @@
-const CACHE_NAME = 'edustacks-pwa-v7';
+const CACHE_NAME = 'edustacks-pwa-v8';
 const PRECACHE_ASSETS = [
   '/',
   '/index.html',
@@ -37,7 +37,7 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
 
-  // 1. Never cache non-GET requests, Supabase API, Razorpay, or external media
+  // 1. Never intercept non-GET, APIs, Next.js internals, Supabase, Razorpay, or external media
   if (
     request.method !== 'GET' ||
     url.hostname.includes('supabase.co') ||
@@ -45,7 +45,11 @@ self.addEventListener('fetch', (event) => {
     url.hostname.includes('youtube.com') ||
     url.hostname.includes('googlevideo.com') ||
     url.pathname.includes('/rest/v1/') ||
-    url.pathname.includes('/auth/v1/')
+    url.pathname.includes('/auth/v1/') ||
+    url.pathname.startsWith('/api/') ||
+    url.pathname.startsWith('/_next/') ||
+    url.searchParams.has('_rsc') ||
+    request.headers.has('RSC')
   ) {
     return;
   }
@@ -72,8 +76,7 @@ self.addEventListener('fetch', (event) => {
         }
         return networkResponse;
       }).catch(() => {
-        // Fallback if offline
-        return cachedResponse;
+        return cachedResponse || new Response('Offline', { status: 503, statusText: 'Offline' });
       });
 
       return cachedResponse || fetchPromise;
