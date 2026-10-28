@@ -1,10 +1,12 @@
 const { PrismaClient } = require('@prisma/client');
 const prisma = new PrismaClient();
+const { cleanMathHTML } = require('./clean_math');
 
+const deepseekApiKey = process.env.DEEPSEEK_API_KEY || "sk-170c8d86a2844112b5305f95b05c9d53";
 const groqApiKey = process.env.GROQ_API_KEY || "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";
 const anthropicApiKey = process.env.ANTHROPIC_API_KEY;
 
-async function generateConciseExplanation(question, options, context, provider = 'groq', maxRetries = 6) {
+async function generateConciseExplanation(question, options, context, provider = 'deepseek', maxRetries = 5) {
     const correctOpt = options.find(o => o.is_correct);
     const optionsText = options.map(o => `(${o.option_label}) ${o.option_text ? o.option_text.replace(/<[^>]*>/g, '').trim() : ''}`).join('\n');
     const cleanQ = question.question_text ? question.question_text.replace(/<[^>]*>/g, '').trim() : '';
@@ -28,6 +30,11 @@ STRICT INSTRUCTIONS:
 2. Keep it SHORT & PUNCHY (2 to 4 sentences, 50 to 85 words MAXIMUM). Do NOT write lengthy essays or long lists of every option.
 3. State the direct reason, governing formula, or standard code clause (e.g. IRC specifications, IS codes, standard highway/railway formulas).
 4. ALWAYS finish every sentence completely. Never leave any sentence, bracket, or thought incomplete.
+5. MATHEMATICAL NOTATION:
+   - For all formulas, write clean, readable HTML with Unicode symbols (e.g. λ = L / r<sub>min</sub>, σ = E · ε, τ = T·r / J, 10<sup>5</sup>, m<sup>3</sup>, kg/m<sup>2</sup>).
+   - Use standard Unicode Greek letters directly: λ, σ, τ, μ, θ, γ, ε, π, Δ.
+   - For subscripts and superscripts, ALWAYS use <sub>...</sub> and <sup>...</sup> (e.g. f<sub>ck</sub>, f<sub>y</sub>, r<sub>min</sub>, L<sub>eff</sub>).
+   - NEVER output raw backslashes (like \lambda or \frac) and NEVER leave raw underscores (like r_min or L_eff) in plain text.
 
 REQUIRED FORMAT:
 <p><strong>Correct Answer: (${correctLabel}) ${correctText}</strong></p>
@@ -35,7 +42,38 @@ REQUIRED FORMAT:
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
-            if (provider === 'groq') {
+            if (provider === 'deepseek') {
+                const response = await fetch("https://api.deepseek.com/chat/completions", {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${deepseekApiKey}`,
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({
+                        model: "deepseek-chat",
+                        messages: [{ role: "user", content: prompt }],
+                        temperature: 0.1,
+                        max_tokens: 600
+                    })
+                });
+
+                if (response.status === 429) {
+                    const waitSec = Math.min(attempt * 5, 25);
+                    console.warn(`[DeepSeek Rate limit 429] Waiting ${waitSec}s (attempt ${attempt}/${maxRetries})...`);
+                    await new Promise(r => setTimeout(r, waitSec * 1000));
+                    continue;
+                }
+
+                const data = await response.json();
+                if (data.error) throw new Error(data.error.message);
+
+                let text = data.choices && data.choices[0] && data.choices[0].message ? data.choices[0].message.content.trim() : '';
+                if (!text) throw new Error("Empty response from DeepSeek");
+                if (text.startsWith("```html")) text = text.slice(7);
+                if (text.startsWith("```")) text = text.slice(3);
+                if (text.endsWith("```")) text = text.slice(0, -3);
+                return cleanMathHTML(text.trim());
+            } else if (provider === 'groq') {
                 const groqModel = "openai/gpt-oss-20b";
                 const response = await fetch("https://api.groq.com/openai/v1/chat/completions", {
                     method: "POST",
@@ -66,7 +104,7 @@ REQUIRED FORMAT:
                 if (text.startsWith("```html")) text = text.slice(7);
                 if (text.startsWith("```")) text = text.slice(3);
                 if (text.endsWith("```")) text = text.slice(0, -3);
-                return text.trim();
+                return cleanMathHTML(text.trim());
             } else {
                 const response = await fetch("https://api.anthropic.com/v1/messages", {
                     method: "POST",
@@ -97,7 +135,7 @@ REQUIRED FORMAT:
                 if (text.startsWith("```html")) text = text.slice(7);
                 if (text.startsWith("```")) text = text.slice(3);
                 if (text.endsWith("```")) text = text.slice(0, -3);
-                return text.trim();
+                return cleanMathHTML(text.trim());
             }
         } catch (err) {
             if (attempt === maxRetries) throw err;
@@ -114,10 +152,10 @@ async function runBatch() {
             return idx !== -1 && process.argv[idx + 1] ? process.argv[idx + 1] : null;
         };
 
-        const chapterId = parseInt(getArg('--chapter') || '59', 10);
+        const chapterId = parseInt(getArg('--chapter') || '17', 10);
         const limitArg = getArg('--limit') ? parseInt(getArg('--limit'), 10) : null;
         const forceAll = process.argv.includes('--force');
-        const provider = getArg('--provider') || (groqApiKey ? 'groq' : 'claude');
+        const provider = getArg('--provider') || (deepseekApiKey ? 'deepseek' : groqApiKey ? 'groq' : 'claude');
 
         const chapter = await prisma.chapters.findUnique({
             where: { id: chapterId },
@@ -184,8 +222,8 @@ async function runBatch() {
 
         let successCount = 0;
         let failCount = 0;
-        const CONCURRENCY = provider === 'groq' ? 1 : 4;
-        const DELAY_MS = provider === 'groq' ? 2200 : 400;
+        const CONCURRENCY = provider === 'deepseek' ? 4 : provider === 'groq' ? 1 : 4;
+        const DELAY_MS = provider === 'deepseek' ? 300 : provider === 'groq' ? 2200 : 400;
 
         for (let i = 0; i < questionsToProcess.length; i += CONCURRENCY) {
             const chunk = questionsToProcess.slice(i, i + CONCURRENCY);
