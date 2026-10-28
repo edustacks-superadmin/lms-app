@@ -1,5 +1,6 @@
 
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, Text, ActivityIndicator, Alert, SafeAreaView, TouchableOpacity, ScrollView, Dimensions, useWindowDimensions, Modal, BackHandler, FlatList } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { supabase } from '../../../lib/supabase';
@@ -32,7 +33,7 @@ const formatTime = (seconds) => {
 };
 
 // Helper: Option Card Component with Animation and Haptics
-const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOptionSelect, quizMode }) => {
+const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOptionSelect, quizMode, isTablet, fontSize }) => {
     const scale = useSharedValue(1);
     const translateX = useSharedValue(0);
 
@@ -99,11 +100,11 @@ const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOp
                 activeOpacity={0.7}
                 delayPressIn={0}
                 onPress={selectOption}
-                className={`flex-row items-center py-3.5 px-4 ${bgColor} ${!isLast ? 'border-b border-slate-100' : ''}`}
+                className={`flex-row items-center ${isTablet ? 'py-4 px-6' : 'py-3.5 px-4'} ${bgColor} ${!isLast ? 'border-b border-slate-100' : ''}`}
             >
-                <View className={`w-5 h-5 rounded-full border-2 items-center justify-center mr-3.5 ${indicatorColor} ${isSelected || (quizMode && isSelectedOption !== undefined && index === item.correctAnswerIndex) ? indicatorBg : 'bg-transparent'}`}>
+                <View className={`${isTablet ? 'w-6 h-6 mr-4' : 'w-5 h-5 mr-3.5'} rounded-full border-2 items-center justify-center ${indicatorColor} ${isSelected || (quizMode && isSelectedOption !== undefined && index === item.correctAnswerIndex) ? indicatorBg : 'bg-transparent'}`}>
                     {(isSelected || (quizMode && isSelectedOption !== undefined && index === item.correctAnswerIndex)) && (
-                        <View className="w-2 h-2 rounded-full bg-white" />
+                        <View className={`${isTablet ? 'w-2.5 h-2.5' : 'w-2 h-2'} rounded-full bg-white`} />
                     )}
                 </View>
                 <View className="flex-1" pointerEvents="none">
@@ -1193,6 +1194,72 @@ export default function NativeExamScreen() {
                         </TouchableOpacity>
                     </View>
                 </View>
+            </Modal>
+
+
+            {/* Text Size Modal */}
+            <Modal
+                visible={showFontSizeModal}
+                transparent={true}
+                animationType="fade"
+                onRequestClose={() => setShowFontSizeModal(false)}
+            >
+                <TouchableOpacity
+                    activeOpacity={1}
+                    onPress={() => setShowFontSizeModal(false)}
+                    className="flex-1 bg-black/60 justify-center items-center px-4"
+                >
+                    <TouchableOpacity activeOpacity={1} className="bg-white rounded-2xl p-6 w-full max-w-sm shadow-xl">
+                        <View className="flex-row justify-between items-center mb-3">
+                            <View className="flex-row items-center gap-2">
+                                <Ionicons name="text" size={22} color="#2563EB" />
+                                <Text className="text-lg font-bold text-slate-800">Reading Text Size</Text>
+                            </View>
+                            <TouchableOpacity onPress={() => setShowFontSizeModal(false)} className="p-1 rounded-full bg-slate-100">
+                                <Ionicons name="close" size={18} color="#64748b" />
+                            </TouchableOpacity>
+                        </View>
+
+                        <Text className="text-xs text-slate-500 mb-5">
+                            {isTablet ? 'Optimized for tablets. Choose your preferred text scale:' : 'Choose your preferred text size for questions & options:'}
+                        </Text>
+
+                        <View className="flex-row gap-2.5 mb-5">
+                            {[
+                                { key: 'normal', label: 'Default', sizeLabel: isTablet ? '20px' : '16px' },
+                                { key: 'large', label: 'Large', sizeLabel: isTablet ? '23px' : '18px' },
+                                { key: 'xl', label: 'Extra Large', sizeLabel: isTablet ? '26px' : '21px' },
+                            ].map((opt) => (
+                                <TouchableOpacity
+                                    key={opt.key}
+                                    onPress={() => updateFontSize(opt.key)}
+                                    className={`flex-1 py-3 px-2 rounded-xl items-center border-2 ${
+                                        fontSizeLevel === opt.key
+                                            ? 'bg-blue-50 border-blue-600'
+                                            : 'bg-slate-50 border-slate-200'
+                                    }`}
+                                >
+                                    <Text className={`font-bold text-base mb-0.5 ${fontSizeLevel === opt.key ? 'text-blue-700' : 'text-slate-700'}`}>
+                                        {opt.key === 'normal' ? 'A' : opt.key === 'large' ? 'A+' : 'A++'}
+                                    </Text>
+                                    <Text className={`text-[11px] font-semibold ${fontSizeLevel === opt.key ? 'text-blue-700' : 'text-slate-500'}`}>
+                                        {opt.label}
+                                    </Text>
+                                    <Text className="text-[10px] text-slate-400 mt-0.5">
+                                        {opt.sizeLabel}
+                                    </Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+
+                        <TouchableOpacity
+                            onPress={() => setShowFontSizeModal(false)}
+                            className="bg-blue-600 py-3 rounded-xl items-center"
+                        >
+                            <Text className="text-white font-bold text-sm">Done</Text>
+                        </TouchableOpacity>
+                    </TouchableOpacity>
+                </TouchableOpacity>
             </Modal>
 
             {/* Question Palette Modal */}

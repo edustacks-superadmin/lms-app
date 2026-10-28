@@ -1,9 +1,14 @@
 import React, { useState, useMemo } from 'react';
 import { WebView } from 'react-native-webview';
-import { View, Platform } from 'react-native';
+import { View, Platform, useWindowDimensions } from 'react-native';
 
-const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress }) => {
-    const minHeight = style?.minHeight || 20;
+const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, fontSize }) => {
+    const { width: winWidth, height: winHeight } = useWindowDimensions();
+    const isTablet = Math.min(winWidth, winHeight) >= 600 || winWidth >= 768;
+    const defaultFontSize = isTablet ? 20 : 16;
+    const effectiveFontSize = fontSize || defaultFontSize;
+
+    const minHeight = style?.minHeight || (isTablet ? 26 : 20);
     const [height, setHeight] = useState(minHeight);
 
     const onMessage = (event) => {
@@ -74,8 +79,8 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress }) =>
               background-color: transparent;
               color: #0f172a !important;
               font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-              font-size: 15px;
-              line-height: 1.45;
+              font-size: ${effectiveFontSize}px !important;
+              line-height: 1.5;
               word-wrap: break-word;
               overflow-wrap: break-word;
               overflow-x: hidden;
@@ -386,7 +391,7 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress }) =>
         </body>
       </html>
     `;
-    }, [content]);
+    }, [content, effectiveFontSize]);
 
     return (
         <View style={{ width: '100%', overflow: 'hidden' }}>
