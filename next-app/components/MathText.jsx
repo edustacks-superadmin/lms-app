@@ -8,8 +8,29 @@ import 'katex/dist/katex.min.css';
  * Renders text with LaTeX equations and HTML content.
  * Now supports identifying LaTeX in text nodes within HTML.
  */
+function stripTrailingEmptyHTML(html) {
+    if (!html) return html;
+    let s = html.trim();
+    let prev;
+    const trailingEmptyRegex = /(?:<p[^>]*>((?:(?!<p[\s>])[\s\S])*?)<\/p>|<div[^>]*>((?:(?!<div[\s>])[\s\S])*?)<\/div>|<br\s*\/?>)\s*$/i;
+    do {
+        prev = s;
+        const match = s.match(trailingEmptyRegex);
+        if (match) {
+            const inner = match[1] || match[2] || '';
+            const textOnly = inner.replace(/<[^>]+>/g, '').replace(/&nbsp;|&#160;|\u00A0|\s/g, '');
+            const hasImg = /<img\b/i.test(inner);
+            if (textOnly.length === 0 && !hasImg) {
+                s = s.slice(0, match.index).trim();
+            }
+        }
+    } while (s !== prev);
+    return s;
+}
+
 const MathText = ({ children }) => {
-    const text = String(children || '');
+    const rawText = String(children || "");
+    const text = stripTrailingEmptyHTML(rawText);
     const hasHTML = /<[^>]+>/.test(text);
 
     const [content, setContent] = React.useState(hasHTML ? text : null);
@@ -118,9 +139,20 @@ function sanitizeLatexInHTML(html) {
 }
 
 function processHTMLWithLatex(html) {
-    const sanitized = sanitizeLatexInHTML(html);
+        const sanitized = sanitizeLatexInHTML(html);
     const temp = document.createElement('div');
     temp.innerHTML = sanitized;
+
+    // Remove any empty paragraphs or divs (containing only whitespace/nbsp)
+    const blocks = temp.querySelectorAll('p, div');
+    blocks.forEach(el => {
+        if (!el.querySelector('img, input, svg')) {
+            const clean = el.textContent.replace(/[\s\u00A0]/g, '');
+            if (clean.length === 0) {
+                el.remove();
+            }
+        }
+    });
 
     // 1. Handle explicit .math-tex elements (Legacy support)
     const mathElements = temp.querySelectorAll('.math-tex');

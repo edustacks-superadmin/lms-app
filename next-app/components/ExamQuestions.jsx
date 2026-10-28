@@ -385,7 +385,7 @@ const ExamQuestions = ({ examId }) => {
                                                         `}>
                                                             {option.option_label}
                                                         </span>
-                                                        <span className={`flex-1 ${option.is_correct ? 'text-green-800 font-medium' : 'text-slate-600'}`}>
+                                                        <span className={`flex-1 [&_p]:inline [&_p]:m-0 ${option.is_correct ? 'text-green-800 font-medium' : 'text-slate-600'}`}>
                                                             <MathText>{option.option_text}</MathText>
                                                         </span>
                                                         {option.is_correct && <CheckCircle size={16} className="text-green-600 shrink-0" />}
