@@ -271,11 +271,11 @@ export async function POST(request) {
         const formattedMembers = membersData.map(m => {
             const rawName = m.display_name || `${m.first_name || ''} ${m.last_name || ''}`.trim() || 'Student Aspirant';
             const links = memberLinkMap.get(m.id) || { courses: new Set(), batches: new Set(), products: new Set() };
-            const linkedVia = [
-                ...Array.from(links.courses).map(c => `Course: ${c}`),
+            const linkedVia = [...new Set([
+                ...Array.from(links.courses).map(c => `Product: ${c}`),
                 ...Array.from(links.batches).map(b => `Batch: ${b}`),
                 ...Array.from(links.products).map(p => `Product: ${p}`)
-            ];
+            ])];
 
             const memberOrders = memberOrdersMap.get(m.id) || [];
             const memberSubs = memberSubsMap.get(m.id) || [];

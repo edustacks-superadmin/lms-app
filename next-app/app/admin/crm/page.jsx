@@ -801,7 +801,7 @@ export default function AdminCrmPage() {
                                                                             className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg truncate cursor-help ${
                                                                                 link.startsWith('Batch')
                                                                                     ? 'bg-blue-50 text-blue-800 border border-blue-100 hover:border-blue-300'
-                                                                                    : link.startsWith('Course')
+                                                                                    : link.startsWith('Product') || link.startsWith('Course')
                                                                                     ? 'bg-purple-50 text-purple-800 border border-purple-100 hover:border-purple-300'
                                                                                     : 'bg-emerald-50 text-emerald-800 border border-emerald-100 hover:border-emerald-300'
                                                                             }`}
