@@ -206,25 +206,31 @@ const SettingsSubscription = () => {
         }
     };
 
-    const getUserName = (userId) => {
-        // userId here can be Auth ID or Member ID
-        // We need to find the member who has this user_id or id
+        const getUserName = (userId) => {
+        if (!userId) return '';
         const user = users.find(u => u.user_id === userId || u.id == userId);
-        return user ? (user.name || user.display_name || user.email) : userId; // Fallback to ID if name not found
+        if (user) {
+            return String(user.name || user.display_name || user.email || userId);
+        }
+        return String(userId);
     };
 
-    const filteredSubscriptions = subscriptions.filter(sub => {
-        // Get user name safely - use member data if available, otherwise fetch from context
-        const memberName = sub.member?.display_name || sub.member?.email || '';
-        const userName = memberName || (sub.member_id ? (getUserName(sub.member_id) || '') : '');
-        const batchName = sub.batch?.name || '';
-        const query = searchQuery.toLowerCase();
+        const filteredSubscriptions = subscriptions.filter(sub => {
+        const memberFullName = (`${sub.member?.first_name || ''} ${sub.member?.last_name || ''}`).trim();
+        const memberName = sub.member?.display_name || memberFullName || sub.member?.email || '';
+        const rawUserName = memberName || (sub.member_id ? getUserName(sub.member_id) : '');
+        const userName = String(rawUserName || '');
+        const batchName = String(sub.batch?.name || '');
+        const email = String(sub.member?.email || '');
+        const query = String(searchQuery || '').toLowerCase().trim();
 
-        // Safe toLowerCase with fallback to empty string
-        const userNameLower = (userName || '').toLowerCase();
-        const batchNameLower = (batchName || '').toLowerCase();
+        if (!query) return true;
 
-        return userNameLower.includes(query) || batchNameLower.includes(query);
+        const userNameLower = userName.toLowerCase();
+        const batchNameLower = batchName.toLowerCase();
+        const emailLower = email.toLowerCase();
+
+        return userNameLower.includes(query) || batchNameLower.includes(query) || emailLower.includes(query);
     });
 
     // Pagination calculations
@@ -401,7 +407,7 @@ const SettingsSubscription = () => {
                                     <tr key={sub.id} className="hover:bg-slate-50/80 transition-colors group">
                                         <td className="px-6 py-4">
                                             <div className="font-medium text-slate-900">
-                                                {sub.member?.display_name || (sub.member_id ? getUserName(sub.member_id) : 'Unknown User')}
+                                                {sub.member?.display_name || (`${sub.member?.first_name || ''} ${sub.member?.last_name || ''}`).trim() || (sub.member_id ? String(getUserName(sub.member_id)) : 'Unknown User')}
                                             </div>
                                             <div className="text-xs text-slate-500 mt-0.5">
                                                 {sub.member?.email || ''}
