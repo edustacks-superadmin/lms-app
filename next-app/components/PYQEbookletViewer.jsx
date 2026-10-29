@@ -206,14 +206,18 @@ export default function PYQEbookletViewer({
     }
   };
 
-  // Group questions into distinct Parent Subjects and Child Chapters
+  // Group questions into distinct Parent Subjects and Child Chapters (scoped by selectedFolder)
   const { parentSubjects, childSubjectsByParent } = useMemo(() => {
     if (!data?.questions) return { parentSubjects: [], childSubjectsByParent: {} };
 
+    // Scope questions to selectedFolder so counts and available options are ALWAYS accurate!
+    const scopedQuestions = selectedFolder === 'All'
+      ? data.questions
+      : data.questions.filter(q => q.folder_name === selectedFolder);
+
     const parentMap = {};
 
-    data.questions.forEach(q => {
-      // Determine logical parent: if child has a meaningful parent (not 'Civil'), use it, otherwise q.subject
+    scopedQuestions.forEach(q => {
       const pName = (q.parent_subject && q.parent_subject !== 'Civil')
         ? q.parent_subject
         : (q.subject || 'General');
@@ -240,10 +244,30 @@ export default function PYQEbookletViewer({
     });
 
     return {
-      parentSubjects: [{ name: 'All', count: data.questions.length }, ...parents],
+      parentSubjects: [{ name: 'All', count: scopedQuestions.length }, ...parents],
       childSubjectsByParent: childrenMap
     };
-  }, [data]);
+  }, [data, selectedFolder]);
+
+  // Auto-reset child chapter and validate parent subject when folder or parent changes
+  useEffect(() => {
+    if (selectedFolder !== 'All') {
+      if (selectedParentSubject !== 'All') {
+        const parentStillValid = parentSubjects.some(p => p.name === selectedParentSubject);
+        if (!parentStillValid) {
+          setSelectedParentSubject('All');
+          setSelectedChildSubject('All');
+          return;
+        }
+      }
+    }
+    if (selectedChildSubject !== 'All') {
+      const childStillValid = availableChildSubjects.some(c => c.name === selectedChildSubject);
+      if (!childStillValid) {
+        setSelectedChildSubject('All');
+      }
+    }
+  }, [selectedFolder, selectedParentSubject, parentSubjects, availableChildSubjects]);
 
   // Child chapters available under the currently selected parent subject
   const availableChildSubjects = useMemo(() => {
@@ -355,22 +379,40 @@ export default function PYQEbookletViewer({
         if (tag !== 'input' && tag !== 'textarea') e.preventDefault();
       }}
       onDragStart={(e) => e.preventDefault()}
-      className="h-screen w-full overflow-y-auto bg-slate-50/70 pb-20 relative select-none ebooklet-protected"
+      className="h-screen w-full max-w-[100vw] overflow-y-auto overflow-x-hidden bg-slate-50/70 pb-20 relative select-none ebooklet-protected"
       style={{
         WebkitUserSelect: 'none',
         MozUserSelect: 'none',
         msUserSelect: 'none',
         userSelect: 'none',
+        overflowX: 'hidden',
+        maxWidth: '100vw',
       }}
     >
       <style jsx global>{`
-        .ebooklet-protected,
+        html, body {
+          overflow-x: hidden !important;
+          max-width: 100vw !important;
+          width: 100% !important;
+        }
+        .ebooklet-protected {
+          overflow-x: hidden !important;
+          max-width: 100vw !important;
+          width: 100% !important;
+          box-sizing: border-box !important;
+        }
         .ebooklet-protected * {
           -webkit-user-select: none !important;
           -moz-user-select: none !important;
           -ms-user-select: none !important;
           user-select: none !important;
           -webkit-touch-callout: none !important;
+          box-sizing: border-box;
+        }
+        .ebooklet-protected select {
+          min-width: 0 !important;
+          max-width: 100% !important;
+          box-sizing: border-box !important;
         }
         .ebooklet-protected input,
         .ebooklet-protected textarea {
@@ -378,6 +420,7 @@ export default function PYQEbookletViewer({
           -moz-user-select: text !important;
           -ms-user-select: text !important;
           user-select: text !important;
+          min-width: 0 !important;
         }
       `}</style>
       {/* Compact Top Header & Filters Sticky Bar (Minimal Height on Mobile) */}
@@ -498,55 +541,63 @@ export default function PYQEbookletViewer({
             </div>
 
             {/* Row 2: Two Side-by-side Dropdowns on Mobile */}
-            <div className="grid grid-cols-2 gap-1.5">
+            <div className="grid grid-cols-2 gap-1.5 w-full min-w-0">
               {/* Folder Filter */}
-              <select
-                value={selectedFolder}
-                onChange={e => setSelectedFolder(e.target.value)}
-                className="w-full py-1 px-1.5 text-[11px] sm:text-xs font-medium bg-slate-100/90 border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500 truncate"
-              >
-                {sourceFoldersWithCounts.map(f => (
-                  <option key={f.name} value={f.name}>
-                    {f.name === 'All' ? `All Folders (${f.count})` : `${f.name} (${f.count})`}
-                  </option>
-                ))}
-              </select>
-
-              {/* Subject / Unit Filter */}
-              <select
-                value={selectedParentSubject}
-                onChange={e => {
-                  setSelectedParentSubject(e.target.value);
-                  setSelectedChildSubject('All');
-                }}
-                className="w-full py-1 px-1.5 text-[11px] sm:text-xs font-semibold bg-slate-100/90 border border-slate-200 rounded-md text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 truncate"
-              >
-                {parentSubjects.map(p => (
-                  <option key={p.name} value={p.name}>
-                    {p.name === 'All' ? `All Subjects (${p.count})` : `${p.name} (${p.count})`}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Row 3 (Optional): Child Chapter Selector if a Parent Unit is Selected */}
-            {selectedParentSubject !== 'All' && availableChildSubjects.length > 1 && (
-              <div className="flex items-center gap-1.5 animate-in fade-in duration-150">
-                <span className="text-[10px] font-bold text-indigo-500 shrink-0">↳ Chapter:</span>
+              <div className="w-full min-w-0">
                 <select
-                  value={selectedChildSubject}
-                  onChange={e => setSelectedChildSubject(e.target.value)}
-                  className="flex-1 py-1 px-2 text-[11px] font-semibold bg-indigo-50 border border-indigo-200 rounded-md text-indigo-900 focus:outline-none focus:ring-1 focus:ring-indigo-500 truncate shadow-2xs"
+                  value={selectedFolder}
+                  onChange={e => {
+                    setSelectedFolder(e.target.value);
+                  }}
+                  className="w-full min-w-0 py-1 px-1.5 text-[11px] font-medium bg-slate-100/90 border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500 truncate"
                 >
-                  <option value="All">
-                    All Chapters in {selectedParentSubject} ({parentSubjects.find(p => p.name === selectedParentSubject)?.count})
-                  </option>
-                  {availableChildSubjects.map(c => (
-                    <option key={c.name} value={c.name}>
-                      {c.name} ({c.count})
+                  {sourceFoldersWithCounts.map(f => (
+                    <option key={f.name} value={f.name}>
+                      {f.name === 'All' ? `All Folders (${f.count})` : `${f.name} (${f.count})`}
                     </option>
                   ))}
                 </select>
+              </div>
+
+              {/* Subject / Unit Filter */}
+              <div className="w-full min-w-0">
+                <select
+                  value={selectedParentSubject}
+                  onChange={e => {
+                    setSelectedParentSubject(e.target.value);
+                    setSelectedChildSubject('All');
+                  }}
+                  className="w-full min-w-0 py-1 px-1.5 text-[11px] font-semibold bg-slate-100/90 border border-slate-200 rounded-md text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 truncate"
+                >
+                  {parentSubjects.map(p => (
+                    <option key={p.name} value={p.name}>
+                      {p.name === 'All' ? `All Subjects (${p.count})` : `${p.name} (${p.count})`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Row 3 (Optional): Child Chapter Selector if a Parent Unit is Selected */}
+            {selectedParentSubject !== 'All' && availableChildSubjects.length > 0 && (
+              <div className="flex items-center gap-1.5 animate-in fade-in duration-150 w-full min-w-0">
+                <span className="text-[10px] font-bold text-indigo-500 shrink-0">↳ Chapter:</span>
+                <div className="flex-1 min-w-0">
+                  <select
+                    value={selectedChildSubject}
+                    onChange={e => setSelectedChildSubject(e.target.value)}
+                    className="w-full min-w-0 py-1 px-2 text-[11px] font-semibold bg-indigo-50 border border-indigo-200 rounded-md text-indigo-900 focus:outline-none focus:ring-1 focus:ring-indigo-500 truncate shadow-2xs"
+                  >
+                    <option value="All">
+                      All in {selectedParentSubject.replace(/Unit [IVXLCDM]+:\s*/i, '')} ({parentSubjects.find(p => p.name === selectedParentSubject)?.count || 0})
+                    </option>
+                    {availableChildSubjects.map(c => (
+                      <option key={c.name} value={c.name}>
+                        {c.name} ({c.count})
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             )}
           </div>
@@ -556,18 +607,36 @@ export default function PYQEbookletViewer({
       {/* Main Reading Container (Zero left/right padding on mobile for edge-to-edge unified card layout) */}
       <div className="max-w-5xl mx-auto px-0 sm:px-4 mt-1 sm:mt-4 space-y-2 sm:space-y-3.5">
         {filteredQuestions.length === 0 ? (
-          <div className="text-center py-12 bg-white rounded-xl border border-slate-200 p-6">
+          <div className="text-center py-10 bg-white rounded-none sm:rounded-xl border-y sm:border border-slate-200 p-6">
             <BookOpen className="w-10 h-10 text-slate-300 mx-auto mb-2" />
             <h3 className="text-sm font-bold text-slate-800">No questions match your filter</h3>
             <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-              Try clearing your search query or selecting "All" topics to view all questions.
+              {selectedFolder !== 'All' && selectedChildSubject !== 'All'
+                ? `There are no questions in "${selectedChildSubject}" for "${selectedFolder}".`
+                : 'Try clearing your search query or selecting "All" topics.'}
             </p>
-            <button
-              onClick={() => { setSearchQuery(''); setSelectedParentSubject('All'); setSelectedChildSubject('All'); setSelectedFolder('All'); setShowBookmarkedOnly(false); }}
-              className="mt-3 px-3 py-1 bg-indigo-50 text-indigo-700 rounded-md text-xs font-semibold hover:bg-indigo-100 transition-colors cursor-pointer"
-            >
-              Reset Filters
-            </button>
+            <div className="flex flex-wrap items-center justify-center gap-2 mt-3">
+              {selectedChildSubject !== 'All' && (
+                <button
+                  onClick={() => setSelectedChildSubject('All')}
+                  className="px-3 py-1 bg-indigo-50 text-indigo-700 rounded-md text-xs font-semibold hover:bg-indigo-100 transition-colors cursor-pointer"
+                >
+                  Show All in {selectedParentSubject === 'All' ? 'Folder' : selectedParentSubject.replace(/Unit [IVXLCDM]+:\s*/i, '')}
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  setSearchQuery('');
+                  setSelectedParentSubject('All');
+                  setSelectedChildSubject('All');
+                  setSelectedFolder('All');
+                  setShowBookmarkedOnly(false);
+                }}
+                className="px-3 py-1 bg-slate-100 text-slate-700 rounded-md text-xs font-semibold hover:bg-slate-200 transition-colors cursor-pointer"
+              >
+                Reset All Filters
+              </button>
+            </div>
           </div>
         ) : (
           filteredQuestions.slice(0, visibleCount).map((q) => {
