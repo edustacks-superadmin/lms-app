@@ -17,14 +17,20 @@ import {
     CheckCircle2,
     Package,
     Shield,
-    Sparkles
+    Sparkles,
+    BookOpen,
+    X
 } from 'lucide-react';
+import MultiSelect from './MultiSelect';
 
 export default function CrmSidebar({
     selectedTab = 'all',
     onSelectTab,
     examFilter = 'all',
     onSelectExam,
+    courseOptions = [],
+    selectedCourseIds = [],
+    onSelectCourses,
     metrics = {},
     onExportExcel
 }) {
@@ -84,6 +90,39 @@ export default function CrmSidebar({
                     </span>
                     <ArrowUpRight size={13} />
                 </Link>
+
+                {/* Search & Multi-Select Course Filter */}
+                <div className="bg-slate-50 border border-slate-200 rounded-2xl p-3">
+                    <div className="flex items-center justify-between mb-1">
+                        <span className="text-[10px] font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1">
+                            <BookOpen size={13} className="text-blue-600" />
+                            Filter by Course
+                        </span>
+                        {selectedCourseIds.length > 0 && (
+                            <button
+                                onClick={() => onSelectCourses && onSelectCourses([])}
+                                className="text-[10px] text-rose-600 hover:underline font-bold"
+                            >
+                                Clear ({selectedCourseIds.length})
+                            </button>
+                        )}
+                    </div>
+                    <p className="text-[10px] text-slate-400 mb-2 leading-tight">
+                        Displays members linked via batches or products
+                    </p>
+                    <MultiSelect
+                        options={courseOptions}
+                        value={selectedCourseIds}
+                        onChange={onSelectCourses}
+                        placeholder="Search & pick courses..."
+                        searchable={true}
+                    />
+                    {selectedCourseIds.length > 0 && (
+                        <div className="mt-2 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg">
+                            ✓ Filtering by {selectedCourseIds.length} course(s)
+                        </div>
+                    )}
+                </div>
 
                 {/* Pipeline Stages */}
                 <div>

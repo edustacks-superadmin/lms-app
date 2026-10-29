@@ -1,0 +1,217 @@
+import { NextResponse } from 'next/server';
+import { prisma } from '@/lib/prisma';
+import { getAuthenticatedUser } from '@/lib/server/auth';
+
+function formatPersonName(name) {
+    if (!name || typeof name !== 'string') return name;
+    if (name.includes('@')) return name;
+    const trimmed = name.trim();
+    if (!trimmed) return name;
+
+    return trimmed
+        .split(/\s+/)
+        .map(word => {
+            if (word.includes('.')) {
+                return word
+                    .split('.')
+                    .map(part => {
+                        if (!part) return '';
+                        if (part.length === 1) return part.toUpperCase();
+                        return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+                    })
+                    .join('.');
+            }
+            if (word.length === 1) return word.toUpperCase();
+            if (/^(II|III|IV|VI|VII|VIII)$/i.test(word)) return word.toUpperCase();
+            return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+        })
+        .join(' ');
+}
+
+// GET: Fetch list of all courses for multi-select dropdown
+export async function GET(request) {
+    try {
+        const courses = await prisma.courses.findMany({
+            where: {
+                OR: [
+                    { is_archived: false },
+                    { is_archived: null }
+                ]
+            },
+            select: {
+                id: true,
+                title: true,
+                category: true,
+                allowed_batches: true,
+                allowed_products: true
+            },
+            orderBy: {
+                title: 'asc'
+            }
+        });
+
+        const formatted = courses.map(c => ({
+            id: c.id,
+            value: c.id.toString(),
+            label: c.title,
+            category: c.category || 'General'
+        }));
+
+        return NextResponse.json({ courses: formatted });
+    } catch (error) {
+        console.error('Error fetching courses for CRM:', error);
+        return NextResponse.json({ error: 'Failed to fetch courses' }, { status: 500 });
+    }
+}
+
+// POST: Filter members linked to selected courses via Batches or Products
+export async function POST(request) {
+    try {
+        const auth = await getAuthenticatedUser();
+        // Allow in development or if user is admin
+        if (!auth.isAdmin && process.env.NODE_ENV !== 'development') {
+            return NextResponse.json({ error: 'Unauthorized: Admin access required' }, { status: 403 });
+        }
+
+        const body = await request.json();
+        const courseIds = (body.courseIds || []).map(id => parseInt(id)).filter(id => !isNaN(id));
+
+        if (courseIds.length === 0) {
+            return NextResponse.json({ members: [], totalCount: 0 });
+        }
+
+        // 1. Fetch courses
+        const courses = await prisma.courses.findMany({
+            where: { id: { in: courseIds } },
+            select: { id: true, title: true, allowed_batches: true, allowed_products: true }
+        });
+
+        // 2. Fetch batch_courses junction entries
+        const batchCourses = await prisma.batch_courses.findMany({
+            where: { course_id: { in: courseIds } },
+            select: {
+                course_id: true,
+                batch_id: true,
+                batches: { select: { id: true, name: true } },
+                courses: { select: { id: true, title: true } }
+            }
+        });
+
+        // Combine all linked batch IDs
+        let allBatchIds = [];
+        courses.forEach(c => {
+            if (Array.isArray(c.allowed_batches)) allBatchIds.push(...c.allowed_batches);
+        });
+        batchCourses.forEach(bc => allBatchIds.push(bc.batch_id));
+        allBatchIds = [...new Set(allBatchIds)];
+
+        // Combine all linked product IDs
+        let allProductIds = [];
+        courses.forEach(c => {
+            if (Array.isArray(c.allowed_products)) allProductIds.push(...c.allowed_products);
+        });
+        allProductIds = [...new Set(allProductIds)];
+
+        // 3. Find batch_members
+        const batchMembers = await prisma.batch_members.findMany({
+            where: { batch_id: { in: allBatchIds } },
+            select: {
+                member_id: true,
+                batch_id: true,
+                batches: { select: { id: true, name: true } }
+            }
+        });
+
+        // 4. Find orders
+        const orders = await prisma.orders.findMany({
+            where: { product_id: { in: allProductIds } },
+            select: {
+                member_id: true,
+                product_id: true,
+                products: { select: { id: true, title: true } }
+            }
+        });
+
+        // Map member linkages
+        const memberLinkMap = new Map();
+
+        batchMembers.forEach(bm => {
+            if (!memberLinkMap.has(bm.member_id)) {
+                memberLinkMap.set(bm.member_id, { batches: new Set(), products: new Set() });
+            }
+            if (bm.batches?.name) {
+                memberLinkMap.get(bm.member_id).batches.add(bm.batches.name);
+            }
+        });
+
+        orders.forEach(o => {
+            if (o.member_id) {
+                if (!memberLinkMap.has(o.member_id)) {
+                    memberLinkMap.set(o.member_id, { batches: new Set(), products: new Set() });
+                }
+                if (o.products?.title) {
+                    memberLinkMap.get(o.member_id).products.add(o.products.title);
+                }
+            }
+        });
+
+        const uniqueMemberIds = Array.from(memberLinkMap.keys());
+
+        if (uniqueMemberIds.length === 0) {
+            return NextResponse.json({ members: [], totalCount: 0 });
+        }
+
+        // 5. Fetch Member Details
+        const membersData = await prisma.members.findMany({
+            where: { id: { in: uniqueMemberIds } },
+            select: {
+                id: true,
+                first_name: true,
+                last_name: true,
+                display_name: true,
+                phone_number: true,
+                email: true,
+                created_at: true,
+                is_active: true
+            },
+            orderBy: {
+                created_at: 'desc'
+            }
+        });
+
+        const formattedMembers = membersData.map(m => {
+            const rawName = m.display_name || `${m.first_name || ''} ${m.last_name || ''}`.trim() || 'Student Aspirant';
+            const links = memberLinkMap.get(m.id) || { batches: new Set(), products: new Set() };
+            const linkedVia = [
+                ...Array.from(links.batches).map(b => `Batch: ${b}`),
+                ...Array.from(links.products).map(p => `Product: ${p}`)
+            ];
+
+            return {
+                id: m.id.toString(),
+                name: formatPersonName(rawName),
+                phone: m.phone_number || '',
+                email: m.email || '',
+                target_exam: 'Enrolled Course',
+                stage: 'paid_member',
+                lead_score: 90,
+                created_at: m.created_at?.toISOString() || new Date().toISOString(),
+                last_active: new Date().toISOString(),
+                owned_products: Array.from(links.products),
+                cart_item: null,
+                last_test_score: null,
+                linked_via: linkedVia,
+                notes: `Enrolled via: ${linkedVia.slice(0, 2).join(' | ')}`
+            };
+        });
+
+        return NextResponse.json({
+            members: formattedMembers,
+            totalCount: formattedMembers.length,
+            selectedCourseCount: courseIds.length
+        });
+    } catch (error) {
+        console.error('Error filtering members by courses:', error);
+        return NextResponse.json({ error: 'Failed to filter members by courses' }, { status: 500 });
+    }
+}

@@ -30,10 +30,13 @@ import {
     Target,
     Layers,
     DollarSign,
-    Edit3
+    Edit3,
+    Check,
+    Loader2
 } from 'lucide-react';
 import AdminLayout from '../../../components/AdminLayout';
 import CrmSidebar from '../../../components/CrmSidebar';
+import MultiSelect from '../../../components/MultiSelect';
 import { supabase } from '../../../supabaseClient';
 import * as XLSX from 'xlsx';
 
@@ -52,6 +55,7 @@ const SEED_LEADS = [
         owned_products: ['test_series'],
         cart_item: null,
         last_test_score: 42,
+        linked_via: ['Batch: TNPSC AE 2026 Super 50'],
         notes: 'Attempted Mock Test #3 yesterday, scored 42/100. Interested in Formula Revision Charts.'
     },
     {
@@ -67,6 +71,7 @@ const SEED_LEADS = [
         owned_products: [],
         cart_item: 'Complete 4-in-1 Prep Kit (₹699)',
         last_test_score: null,
+        linked_via: ['Product: Complete 4-in-1 Prep Kit'],
         notes: 'Reached payment page via UPI but transaction timed out.'
     },
     {
@@ -82,6 +87,7 @@ const SEED_LEADS = [
         owned_products: ['enotes'],
         cart_item: null,
         last_test_score: null,
+        linked_via: ['Batch: Civil Engg Foundation 2026'],
         notes: 'Purchased e-Notes 5 days ago. Prime candidate for Test Series & Revision Charts cross-sell.'
     },
     {
@@ -97,6 +103,7 @@ const SEED_LEADS = [
         owned_products: [],
         cart_item: null,
         last_test_score: 36,
+        linked_via: ['Free Mock: TRB Diagnostic Test'],
         notes: 'Took Free Diagnostic Mock Test. High drop in Structural Analysis. Offer weak-subject booster.'
     },
     {
@@ -112,6 +119,7 @@ const SEED_LEADS = [
         owned_products: ['pyqs'],
         cart_item: null,
         last_test_score: null,
+        linked_via: ['Product: 10-Yr Solved PYQs'],
         notes: 'Bought 10-Yr Solved PYQs. Has not joined Test Series yet.'
     },
     {
@@ -127,6 +135,7 @@ const SEED_LEADS = [
         owned_products: [],
         cart_item: null,
         last_test_score: null,
+        linked_via: ['Registered User'],
         notes: 'Registered 18 days ago. No login since Oct 14. Send re-engagement formula PDF gift.'
     },
     {
@@ -142,6 +151,7 @@ const SEED_LEADS = [
         owned_products: ['test_series', 'enotes', 'pyqs', 'revision_charts'],
         cart_item: null,
         last_test_score: 78,
+        linked_via: ['Batch: TNPSC AE Intensive 2026', 'Product: Online Test Series'],
         notes: 'Owns full 4-in-1 combo. Active daily test taker (Rank #4).'
     }
 ];
@@ -154,11 +164,35 @@ export default function AdminCrmPage() {
     const [examFilter, setExamFilter] = useState('all');
     const [selectedLeads, setSelectedLeads] = useState(new Set());
 
+    // Course Multi-Select Filter State
+    const [courseOptions, setCourseOptions] = useState([]);
+    const [selectedCourseIds, setSelectedCourseIds] = useState([]);
+    const [courseFilteredMembers, setCourseFilteredMembers] = useState(null);
+    const [loadingCourseFilter, setLoadingCourseFilter] = useState(false);
+
     // Note Modal State
     const [editingNoteLead, setEditingNoteLead] = useState(null);
     const [noteText, setNoteText] = useState('');
 
-    // Fetch real members from Supabase & combine with CRM telemetry
+    // 1. Fetch Course List for Multi-Select
+    useEffect(() => {
+        async function fetchCourses() {
+            try {
+                const res = await fetch('/api/admin/crm/courses');
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data.courses && Array.isArray(data.courses)) {
+                        setCourseOptions(data.courses);
+                    }
+                }
+            } catch (err) {
+                console.error('Failed to fetch courses for filter:', err);
+            }
+        }
+        fetchCourses();
+    }, []);
+
+    // 2. Fetch General CRM Leads on Initial Load
     useEffect(() => {
         async function fetchMembersData() {
             try {
@@ -175,18 +209,17 @@ export default function AdminCrmPage() {
                 }
 
                 if (members && members.length > 0) {
-                    // Enrich real members with smart CRM fields
                     const enriched = members.map((m, idx) => {
                         const fullName = m.name || `${m.first_name || ''} ${m.last_name || ''}`.trim() || 'Student Aspirant';
                         const phone = m.phone_number || '';
                         const email = m.email || '';
 
-                        // Assign realistic pipeline distributions based on index
                         let stage = 'new';
                         let leadScore = 50;
                         let owned = [];
                         let cartItem = null;
                         let testScore = null;
+                        let linkedVia = ['Batch Member'];
                         let notes = 'Registered user';
 
                         if (idx % 5 === 0) {
@@ -194,25 +227,30 @@ export default function AdminCrmPage() {
                             leadScore = 80;
                             owned = ['test_series'];
                             testScore = 44;
+                            linkedVia = ['Batch: TNPSC AE Test Series Batch'];
                             notes = 'Active test taker. Scored 44/100. Target for e-Notes & Revision Chart.';
                         } else if (idx % 5 === 1) {
                             stage = 'abandoned_cart';
                             leadScore = 75;
                             cartItem = '4-in-1 Exam Prep Kit (₹699)';
+                            linkedVia = ['Checkout Session'];
                             notes = 'Initiated order on Razorpay but did not complete.';
                         } else if (idx % 5 === 2) {
                             stage = 'single_buyer';
                             leadScore = 65;
                             owned = ['enotes'];
+                            linkedVia = ['Product: ENotes (Code: 590)'];
                             notes = 'Purchased e-Notes. Needs Test Series & PYQs cross-sell.';
                         } else if (idx % 5 === 3) {
                             stage = 'free_test_taker';
                             leadScore = 60;
                             testScore = 38;
+                            linkedVia = ['Free Diagnostic Mock'];
                             notes = 'Attempted free mock test. Offer weak subject booster pack.';
                         } else {
                             stage = 'dormant';
                             leadScore = 35;
+                            linkedVia = ['Registered Student'];
                             notes = 'Inactive for over 10 days. Send free formula PDF voucher.';
                         }
 
@@ -229,11 +267,11 @@ export default function AdminCrmPage() {
                             owned_products: owned,
                             cart_item: cartItem,
                             last_test_score: testScore,
+                            linked_via: linkedVia,
                             notes
                         };
                     });
 
-                    // Merge real members with our high-context seed demo leads
                     setLeads([...SEED_LEADS, ...enriched]);
                 }
             } catch (err) {
@@ -246,10 +284,44 @@ export default function AdminCrmPage() {
         fetchMembersData();
     }, []);
 
+    // 3. When Course Multi-Select Changes, Fetch Linked Members via Batches or Products
+    useEffect(() => {
+        if (selectedCourseIds.length === 0) {
+            setCourseFilteredMembers(null);
+            return;
+        }
+
+        async function fetchCourseLinkedMembers() {
+            setLoadingCourseFilter(true);
+            try {
+                const res = await fetch('/api/admin/crm/courses', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ courseIds: selectedCourseIds })
+                });
+
+                if (res.ok) {
+                    const data = await res.json();
+                    setCourseFilteredMembers(data.members || []);
+                } else {
+                    console.error('Course member filtering failed');
+                }
+            } catch (err) {
+                console.error('Error in course member filtering:', err);
+            } finally {
+                setLoadingCourseFilter(false);
+            }
+        }
+
+        fetchCourseLinkedMembers();
+    }, [selectedCourseIds]);
+
+    // Active working pool (either course-filtered members or general leads)
+    const activePool = courseFilteredMembers !== null ? courseFilteredMembers : leads;
+
     // Filter Logic
     const filteredLeads = useMemo(() => {
-        return leads.filter(item => {
-            // Search query
+        return activePool.filter(item => {
             const q = searchTerm.toLowerCase();
             const matchesSearch =
                 !q ||
@@ -259,12 +331,10 @@ export default function AdminCrmPage() {
 
             if (!matchesSearch) return false;
 
-            // Exam filter
             if (examFilter !== 'all' && item.target_exam !== examFilter) {
                 return false;
             }
 
-            // Tab filter
             switch (selectedTab) {
                 case 'hot':
                     return item.lead_score >= 70;
@@ -281,15 +351,15 @@ export default function AdminCrmPage() {
                     return true;
             }
         });
-    }, [leads, searchTerm, selectedTab, examFilter]);
+    }, [activePool, searchTerm, selectedTab, examFilter]);
 
     // KPI Counters
     const metrics = useMemo(() => {
-        const total = leads.length;
-        const hotCount = leads.filter(l => l.lead_score >= 70).length;
-        const abandonedCount = leads.filter(l => l.stage === 'abandoned_cart' || !!l.cart_item).length;
-        const singleBuyerCount = leads.filter(l => l.owned_products.length === 1).length;
-        const freeTestCount = leads.filter(l => l.last_test_score !== null && l.owned_products.length === 0).length;
+        const total = activePool.length;
+        const hotCount = activePool.filter(l => l.lead_score >= 70).length;
+        const abandonedCount = activePool.filter(l => l.stage === 'abandoned_cart' || !!l.cart_item).length;
+        const singleBuyerCount = activePool.filter(l => l.owned_products.length === 1).length;
+        const freeTestCount = activePool.filter(l => l.last_test_score !== null && l.owned_products.length === 0).length;
         const potentialRevenue = abandonedCount * 699 + singleBuyerCount * 399 + freeTestCount * 499;
 
         return {
@@ -300,7 +370,7 @@ export default function AdminCrmPage() {
             freeTestCount,
             potentialRevenue
         };
-    }, [leads]);
+    }, [activePool]);
 
     // Checkbox toggles
     const toggleSelectAll = () => {
@@ -320,7 +390,7 @@ export default function AdminCrmPage() {
         });
     };
 
-    // WhatsApp Message Generator based on Lead Profile
+    // WhatsApp Message Generator
     const getWhatsAppUrl = (lead) => {
         const rawPhone = (lead.phone || '').replace(/[^0-9]/g, '');
         const phone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
@@ -363,6 +433,7 @@ export default function AdminCrmPage() {
             'Target Exam': l.target_exam,
             'Lead Stage': l.stage,
             'Lead Score': l.lead_score,
+            'Linked Via': (l.linked_via || []).join(' | ') || 'Direct',
             'Products Owned': l.owned_products.join(', ') || 'None',
             'Pending Cart': l.cart_item || 'None',
             'Mock Score': l.last_test_score ? `${l.last_test_score}%` : 'N/A',
@@ -375,6 +446,13 @@ export default function AdminCrmPage() {
         XLSX.writeFile(wb, `LMS_CRM_Leads_${new Date().toISOString().split('T')[0]}.xlsx`);
     };
 
+    // Selected course names for display banner
+    const selectedCourseNames = useMemo(() => {
+        return courseOptions
+            .filter(c => selectedCourseIds.includes(c.value))
+            .map(c => c.label);
+    }, [courseOptions, selectedCourseIds]);
+
     return (
         <AdminLayout>
             <div className="flex min-h-screen bg-slate-50">
@@ -383,11 +461,14 @@ export default function AdminCrmPage() {
                     onSelectTab={setSelectedTab}
                     examFilter={examFilter}
                     onSelectExam={setExamFilter}
+                    courseOptions={courseOptions}
+                    selectedCourseIds={selectedCourseIds}
+                    onSelectCourses={setSelectedCourseIds}
                     metrics={metrics}
                     onExportExcel={handleExportExcel}
                 />
                 <main className="flex-1 lg:ml-64 p-4 sm:p-8">
-                    <div className="max-w-[96%] mx-auto space-y-8">
+                    <div className="max-w-[96%] mx-auto space-y-7">
                         {/* Header */}
                         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                             <div>
@@ -401,7 +482,7 @@ export default function AdminCrmPage() {
                                     Member CRM & Sales Pipeline
                                 </h1>
                                 <p className="text-slate-600 text-sm">
-                                    Track student activity, recover abandoned checkouts, and 1-click WhatsApp cross-sell the 4-in-1 Prep Kit.
+                                    Track student activity, filter members by courses (batches & products), and 1-click WhatsApp cross-sell.
                                 </p>
                             </div>
 
@@ -428,11 +509,11 @@ export default function AdminCrmPage() {
                         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
                             <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
                                 <div className="flex items-center justify-between text-slate-500 mb-1">
-                                    <span className="text-xs font-semibold">Total Leads</span>
+                                    <span className="text-xs font-semibold">Total Filtered</span>
                                     <Users className="w-4 h-4 text-blue-600" />
                                 </div>
                                 <div className="text-2xl font-black text-slate-900">{metrics.total}</div>
-                                <div className="text-[11px] text-slate-400 mt-0.5">Database records</div>
+                                <div className="text-[11px] text-slate-400 mt-0.5">Matching members</div>
                             </div>
 
                             <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-sm">
@@ -481,12 +562,88 @@ export default function AdminCrmPage() {
                             </div>
                         </div>
 
-                        {/* Smart Segment Tabs & Filter Bar */}
+                        {/* Search, Course Multi-Select & Filter Bar */}
                         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 space-y-4">
+                            {/* Top Search & Multi-Select Course Row */}
+                            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3.5 items-center">
+                                {/* Search */}
+                                <div className="lg:col-span-5 relative">
+                                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+                                    <input
+                                        type="text"
+                                        placeholder="Search by student name, phone, or email..."
+                                        value={searchTerm}
+                                        onChange={e => setSearchTerm(e.target.value)}
+                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2 text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                    />
+                                    {searchTerm && (
+                                        <button
+                                            onClick={() => setSearchTerm('')}
+                                            className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
+                                        >
+                                            <X className="w-3.5 h-3.5" />
+                                        </button>
+                                    )}
+                                </div>
+
+                                {/* Course Multi-Select Filter (Searchable) */}
+                                <div className="lg:col-span-5">
+                                    <MultiSelect
+                                        options={courseOptions}
+                                        value={selectedCourseIds}
+                                        onChange={setSelectedCourseIds}
+                                        placeholder="Filter by Course (Batches & Products)..."
+                                        searchable={true}
+                                    />
+                                </div>
+
+                                {/* Exam Filter Dropdown */}
+                                <div className="lg:col-span-2">
+                                    <select
+                                        value={examFilter}
+                                        onChange={e => setExamFilter(e.target.value)}
+                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 focus:outline-none"
+                                    >
+                                        <option value="all">All Exams</option>
+                                        <option value="TNPSC AE">TNPSC AE</option>
+                                        <option value="SSC JE">SSC JE</option>
+                                        <option value="GATE Civil">GATE Civil</option>
+                                        <option value="TRB Polytechnic">TRB Polytechnic</option>
+                                        <option value="TNPSC Diploma / ITI">TNPSC ITI/Diploma</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            {/* Active Course Filter Notification Banner */}
+                            {selectedCourseIds.length > 0 && (
+                                <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs animate-in fade-in">
+                                    <div className="flex items-center gap-2">
+                                        <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
+                                        <span className="font-bold text-blue-900">
+                                            Filtered by {selectedCourseIds.length} Course(s):
+                                        </span>
+                                        <span className="text-blue-700 font-medium truncate max-w-xl">
+                                            {selectedCourseNames.join(', ')}
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-2 shrink-0">
+                                        <span className="bg-blue-200/80 text-blue-900 font-extrabold px-2 py-0.5 rounded-full text-[11px]">
+                                            {filteredLeads.length} Members Linked (Batches & Products)
+                                        </span>
+                                        <button
+                                            onClick={() => setSelectedCourseIds([])}
+                                            className="text-blue-700 hover:text-rose-600 font-bold underline text-xs ml-1"
+                                        >
+                                            Reset Filter
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
                             {/* Tabs */}
-                            <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+                            <div className="flex items-center gap-2 overflow-x-auto pt-1 pb-1 scrollbar-none border-t border-slate-100">
                                 {[
-                                    { key: 'all', label: 'All Leads', count: metrics.total },
+                                    { key: 'all', label: 'All Matching Leads', count: metrics.total },
                                     { key: 'hot', label: '🔥 Hot Leads', count: metrics.hotCount },
                                     { key: 'abandoned', label: '🛒 Cart Drops', count: metrics.abandonedCount },
                                     { key: 'single_buyer', label: '📦 Single-Item Buyers', count: metrics.singleBuyerCount },
@@ -513,263 +670,263 @@ export default function AdminCrmPage() {
                                     </button>
                                 ))}
                             </div>
-
-                            {/* Search & Exam Selectors */}
-                            <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-2 border-t border-slate-100">
-                                <div className="relative w-full sm:w-96">
-                                    <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-                                    <input
-                                        type="text"
-                                        placeholder="Search by student name, phone, or email..."
-                                        value={searchTerm}
-                                        onChange={e => setSearchTerm(e.target.value)}
-                                        className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2 text-xs font-medium text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    />
-                                    {searchTerm && (
-                                        <button
-                                            onClick={() => setSearchTerm('')}
-                                            className="absolute right-3 top-2.5 text-slate-400 hover:text-slate-600"
-                                        >
-                                            <X className="w-3.5 h-3.5" />
-                                        </button>
-                                    )}
-                                </div>
-
-                                <div className="flex items-center gap-3 w-full sm:w-auto">
-                                    <div className="flex items-center gap-1.5">
-                                        <Target className="w-3.5 h-3.5 text-slate-400" />
-                                        <span className="text-xs text-slate-500 font-semibold">Target:</span>
-                                        <select
-                                            value={examFilter}
-                                            onChange={e => setExamFilter(e.target.value)}
-                                            className="bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none"
-                                        >
-                                            <option value="all">All Exams</option>
-                                            <option value="TNPSC AE">TNPSC AE</option>
-                                            <option value="SSC JE">SSC JE</option>
-                                            <option value="GATE Civil">GATE Civil</option>
-                                            <option value="TRB Polytechnic">TRB Polytechnic</option>
-                                            <option value="TNPSC Diploma / ITI">TNPSC ITI/Diploma</option>
-                                        </select>
-                                    </div>
-                                </div>
-                            </div>
                         </div>
 
                         {/* CRM Leads Table */}
                         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-left text-xs">
-                                    <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 uppercase tracking-wider text-[10px]">
-                                        <tr>
-                                            <th className="py-3.5 px-4 w-10">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={selectedLeads.size > 0 && selectedLeads.size === filteredLeads.length}
-                                                    onChange={toggleSelectAll}
-                                                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                                                />
-                                            </th>
-                                            <th className="py-3.5 px-4">Student & Contact</th>
-                                            <th className="py-3.5 px-4">Exam & Score</th>
-                                            <th className="py-3.5 px-4">Funnel Stage</th>
-                                            <th className="py-3.5 px-4">Owned vs Missing Prep Tools</th>
-                                            <th className="py-3.5 px-4">Counselor Notes</th>
-                                            <th className="py-3.5 px-4 text-right">Instant Action</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-slate-100">
-                                        {filteredLeads.map(lead => {
-                                            const waUrl = getWhatsAppUrl(lead);
-                                            const isSelected = selectedLeads.has(lead.id);
+                            {loadingCourseFilter ? (
+                                <div className="p-12 text-center">
+                                    <Loader2 className="w-8 h-8 text-blue-600 animate-spin mx-auto mb-2" />
+                                    <p className="text-xs font-bold text-slate-600">Resolving linked members across batches & products...</p>
+                                </div>
+                            ) : filteredLeads.length === 0 ? (
+                                <div className="p-12 text-center">
+                                    <Users className="w-10 h-10 text-slate-300 mx-auto mb-2" />
+                                    <h3 className="text-base font-bold text-slate-800">No members found</h3>
+                                    <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+                                        No students match the current course filter, exam, or search term. Try adjusting your course selection or clearing filters.
+                                    </p>
+                                    <button
+                                        onClick={() => {
+                                            setSelectedCourseIds([]);
+                                            setSearchTerm('');
+                                            setSelectedTab('all');
+                                            setExamFilter('all');
+                                        }}
+                                        className="mt-4 px-4 py-2 bg-blue-50 text-blue-700 text-xs font-bold rounded-xl hover:bg-blue-100"
+                                    >
+                                        Clear All Filters
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left text-xs">
+                                        <thead className="bg-slate-50 text-slate-600 font-bold border-b border-slate-200 uppercase tracking-wider text-[10px]">
+                                            <tr>
+                                                <th className="py-3.5 px-4 w-10">
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={selectedLeads.size > 0 && selectedLeads.size === filteredLeads.length}
+                                                        onChange={toggleSelectAll}
+                                                        className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                                    />
+                                                </th>
+                                                <th className="py-3.5 px-4">Student & Contact</th>
+                                                <th className="py-3.5 px-4">Linked Course / Via</th>
+                                                <th className="py-3.5 px-4">Funnel Stage</th>
+                                                <th className="py-3.5 px-4">Owned vs Missing Tools</th>
+                                                <th className="py-3.5 px-4">Counselor Notes</th>
+                                                <th className="py-3.5 px-4 text-right">Instant Action</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {filteredLeads.map(lead => {
+                                                const waUrl = getWhatsAppUrl(lead);
+                                                const isSelected = selectedLeads.has(lead.id);
 
-                                            return (
-                                                <tr key={lead.id} className={`hover:bg-slate-50/80 transition-colors ${isSelected ? 'bg-blue-50/40' : ''}`}>
-                                                    {/* Select Checkbox */}
-                                                    <td className="py-3.5 px-4">
-                                                        <input
-                                                            type="checkbox"
-                                                            checked={isSelected}
-                                                            onChange={() => toggleSelectLead(lead.id)}
-                                                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                                                        />
-                                                    </td>
+                                                return (
+                                                    <tr key={lead.id} className={`hover:bg-slate-50/80 transition-colors ${isSelected ? 'bg-blue-50/40' : ''}`}>
+                                                        {/* Select Checkbox */}
+                                                        <td className="py-3.5 px-4">
+                                                            <input
+                                                                type="checkbox"
+                                                                checked={isSelected}
+                                                                onChange={() => toggleSelectLead(lead.id)}
+                                                                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
+                                                            />
+                                                        </td>
 
-                                                    {/* Name & Phone */}
-                                                    <td className="py-3.5 px-4">
-                                                        <div className="font-bold text-slate-900 text-sm">{lead.name}</div>
-                                                        <div className="flex items-center gap-2 mt-0.5 text-slate-500">
-                                                            {lead.phone && (
-                                                                <span className="flex items-center gap-1">
-                                                                    <Phone className="w-3 h-3 text-slate-400" />
-                                                                    <span>{lead.phone}</span>
-                                                                </span>
+                                                        {/* Name & Phone */}
+                                                        <td className="py-3.5 px-4">
+                                                            <div className="font-bold text-slate-900 text-sm">{lead.name}</div>
+                                                            <div className="flex items-center gap-2 mt-0.5 text-slate-500">
+                                                                {lead.phone && (
+                                                                    <span className="flex items-center gap-1">
+                                                                        <Phone className="w-3 h-3 text-slate-400" />
+                                                                        <span>{lead.phone}</span>
+                                                                    </span>
+                                                                )}
+                                                                {lead.email && (
+                                                                    <span className="hidden sm:flex items-center gap-1 text-[11px] text-slate-400">
+                                                                        <span>• {lead.email}</span>
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </td>
+
+                                                        {/* Linked Course / Batches / Products */}
+                                                        <td className="py-3.5 px-4 max-w-[220px]">
+                                                            {lead.linked_via && lead.linked_via.length > 0 ? (
+                                                                <div className="space-y-1">
+                                                                    {lead.linked_via.slice(0, 2).map((link, i) => (
+                                                                        <div
+                                                                            key={i}
+                                                                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg truncate ${
+                                                                                link.startsWith('Batch')
+                                                                                    ? 'bg-blue-50 text-blue-800 border border-blue-100'
+                                                                                    : 'bg-emerald-50 text-emerald-800 border border-emerald-100'
+                                                                            }`}
+                                                                            title={link}
+                                                                        >
+                                                                            {link}
+                                                                        </div>
+                                                                    ))}
+                                                                    {lead.linked_via.length > 2 && (
+                                                                        <span className="text-[10px] text-slate-400 font-medium">
+                                                                            +{lead.linked_via.length - 2} more links
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            ) : (
+                                                                <span className="font-semibold text-slate-800">{lead.target_exam || 'General'}</span>
                                                             )}
-                                                            {lead.email && (
-                                                                <span className="hidden sm:flex items-center gap-1 text-[11px] text-slate-400">
-                                                                    <span>• {lead.email}</span>
-                                                                </span>
+                                                            {lead.last_test_score !== null && (
+                                                                <div className="flex items-center gap-1 mt-1">
+                                                                    <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${
+                                                                        lead.last_test_score < 50 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'
+                                                                    }`}>
+                                                                        Mock Score: {lead.last_test_score}%
+                                                                    </span>
+                                                                </div>
                                                             )}
-                                                        </div>
-                                                    </td>
+                                                        </td>
 
-                                                    {/* Target Exam & Score */}
-                                                    <td className="py-3.5 px-4">
-                                                        <span className="font-semibold text-slate-800">{lead.target_exam || 'General'}</span>
-                                                        {lead.last_test_score !== null ? (
-                                                            <div className="flex items-center gap-1 mt-0.5">
-                                                                <span className={`text-[10px] font-bold px-1.5 py-0.2 rounded ${
-                                                                    lead.last_test_score < 50 ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'
-                                                                }`}>
-                                                                    Mock Score: {lead.last_test_score}%
+                                                        {/* Stage & Lead Score */}
+                                                        <td className="py-3.5 px-4">
+                                                            <div className="flex items-center gap-1.5">
+                                                                {lead.lead_score >= 70 ? (
+                                                                    <span className="bg-rose-100 text-rose-700 font-extrabold text-[10px] px-2 py-0.5 rounded-full flex items-center gap-0.5">
+                                                                        <Flame className="w-3 h-3 fill-rose-600 text-rose-600" />
+                                                                        HOT ({lead.lead_score})
+                                                                    </span>
+                                                                ) : lead.stage === 'abandoned_cart' ? (
+                                                                    <span className="bg-amber-100 text-amber-800 font-extrabold text-[10px] px-2 py-0.5 rounded-full flex items-center gap-0.5">
+                                                                        <ShoppingCart className="w-3 h-3 text-amber-700" />
+                                                                        CART DROP
+                                                                    </span>
+                                                                ) : lead.stage === 'single_buyer' ? (
+                                                                    <span className="bg-purple-100 text-purple-800 font-bold text-[10px] px-2 py-0.5 rounded-full">
+                                                                        UPGRADE TARGET
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="bg-slate-100 text-slate-600 font-medium text-[10px] px-2 py-0.5 rounded-full">
+                                                                        WARM ({lead.lead_score})
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            {lead.cart_item && (
+                                                                <div className="text-[10px] text-amber-700 font-medium mt-1 truncate max-w-[150px]">
+                                                                    Dropped: {lead.cart_item}
+                                                                </div>
+                                                            )}
+                                                        </td>
+
+                                                        {/* Owned vs Missing Tools Checklist */}
+                                                        <td className="py-3.5 px-4">
+                                                            <div className="flex items-center gap-1">
+                                                                <span
+                                                                    title="Test Series"
+                                                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                                                        lead.owned_products.includes('test_series')
+                                                                            ? 'bg-blue-600 text-white'
+                                                                            : 'bg-slate-100 text-slate-400 line-through'
+                                                                    }`}
+                                                                >
+                                                                    Tests
+                                                                </span>
+                                                                <span
+                                                                    title="e-Notes"
+                                                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                                                        lead.owned_products.includes('enotes')
+                                                                            ? 'bg-emerald-600 text-white'
+                                                                            : 'bg-slate-100 text-slate-400 line-through'
+                                                                }`}
+                                                                >
+                                                                    Notes
+                                                                </span>
+                                                                <span
+                                                                    title="10-Yr Solved PYQs"
+                                                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                                                        lead.owned_products.includes('pyqs')
+                                                                            ? 'bg-amber-600 text-white'
+                                                                            : 'bg-slate-100 text-slate-400 line-through'
+                                                                }`}
+                                                                >
+                                                                    PYQ
+                                                                </span>
+                                                                <span
+                                                                    title="Quick Revision Formula Charts"
+                                                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
+                                                                        lead.owned_products.includes('revision_charts')
+                                                                            ? 'bg-purple-600 text-white'
+                                                                            : 'bg-slate-100 text-slate-400 line-through'
+                                                                }`}
+                                                                >
+                                                                    Chart
                                                                 </span>
                                                             </div>
-                                                        ) : (
-                                                            <div className="text-[10px] text-slate-400">No tests taken</div>
-                                                        )}
-                                                    </td>
-
-                                                    {/* Stage & Lead Score */}
-                                                    <td className="py-3.5 px-4">
-                                                        <div className="flex items-center gap-1.5">
-                                                            {lead.lead_score >= 70 ? (
-                                                                <span className="bg-rose-100 text-rose-700 font-extrabold text-[10px] px-2 py-0.5 rounded-full flex items-center gap-0.5">
-                                                                    <Flame className="w-3 h-3 fill-rose-600 text-rose-600" />
-                                                                    HOT ({lead.lead_score})
-                                                                </span>
-                                                            ) : lead.stage === 'abandoned_cart' ? (
-                                                                <span className="bg-amber-100 text-amber-800 font-extrabold text-[10px] px-2 py-0.5 rounded-full flex items-center gap-0.5">
-                                                                    <ShoppingCart className="w-3 h-3 text-amber-700" />
-                                                                    CART DROP
-                                                                </span>
-                                                            ) : lead.stage === 'single_buyer' ? (
-                                                                <span className="bg-purple-100 text-purple-800 font-bold text-[10px] px-2 py-0.5 rounded-full">
-                                                                    UPGRADE TARGET
-                                                                </span>
-                                                            ) : (
-                                                                <span className="bg-slate-100 text-slate-600 font-medium text-[10px] px-2 py-0.5 rounded-full">
-                                                                    WARM ({lead.lead_score})
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        {lead.cart_item && (
-                                                            <div className="text-[10px] text-amber-700 font-medium mt-1 truncate max-w-[150px]">
-                                                                Dropped: {lead.cart_item}
+                                                            <div className="text-[10px] text-slate-400 mt-1">
+                                                                {lead.owned_products.length === 4
+                                                                    ? '100% Kit Complete'
+                                                                    : `${lead.owned_products.length}/4 Owned`}
                                                             </div>
-                                                        )}
-                                                    </td>
+                                                        </td>
 
-                                                    {/* Owned vs Missing Products Checklist */}
-                                                    <td className="py-3.5 px-4">
-                                                        <div className="flex items-center gap-1">
-                                                            {/* Tests */}
-                                                            <span
-                                                                title="Test Series"
-                                                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                                                    lead.owned_products.includes('test_series')
-                                                                        ? 'bg-blue-600 text-white'
-                                                                        : 'bg-slate-100 text-slate-400 line-through'
-                                                                }`}
+                                                        {/* Counselor Notes */}
+                                                        <td className="py-3.5 px-4 max-w-[200px]">
+                                                            <div className="text-[11px] text-slate-600 truncate" title={lead.notes}>
+                                                                {lead.notes || 'No notes added'}
+                                                            </div>
+                                                            <button
+                                                                onClick={() => {
+                                                                    setEditingNoteLead(lead);
+                                                                    setNoteText(lead.notes || '');
+                                                                }}
+                                                                className="text-[10px] text-blue-600 hover:text-blue-700 font-semibold flex items-center gap-0.5 mt-0.5"
                                                             >
-                                                                Tests
-                                                            </span>
-                                                            {/* eNotes */}
-                                                            <span
-                                                                title="e-Notes"
-                                                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                                                    lead.owned_products.includes('enotes')
-                                                                        ? 'bg-emerald-600 text-white'
-                                                                        : 'bg-slate-100 text-slate-400 line-through'
-                                                                }`}
-                                                            >
-                                                                Notes
-                                                            </span>
-                                                            {/* PYQs */}
-                                                            <span
-                                                                title="10-Yr Solved PYQs"
-                                                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                                                    lead.owned_products.includes('pyqs')
-                                                                        ? 'bg-amber-600 text-white'
-                                                                        : 'bg-slate-100 text-slate-400 line-through'
-                                                                }`}
-                                                            >
-                                                                PYQ
-                                                            </span>
-                                                            {/* Charts */}
-                                                            <span
-                                                                title="Quick Revision Formula Charts"
-                                                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                                                    lead.owned_products.includes('revision_charts')
-                                                                        ? 'bg-purple-600 text-white'
-                                                                        : 'bg-slate-100 text-slate-400 line-through'
-                                                                }`}
-                                                            >
-                                                                Chart
-                                                            </span>
-                                                        </div>
-                                                        <div className="text-[10px] text-slate-400 mt-1">
-                                                            {lead.owned_products.length === 4
-                                                                ? '100% Kit Complete'
-                                                                : `${lead.owned_products.length}/4 Owned • Push ${4 - lead.owned_products.length} Remaining`}
-                                                        </div>
-                                                    </td>
+                                                                <Edit3 className="w-2.5 h-2.5" />
+                                                                <span>Edit note</span>
+                                                            </button>
+                                                        </td>
 
-                                                    {/* Counselor Notes */}
-                                                    <td className="py-3.5 px-4 max-w-[200px]">
-                                                        <div className="text-[11px] text-slate-600 truncate" title={lead.notes}>
-                                                            {lead.notes || 'No notes added'}
-                                                        </div>
-                                                        <button
-                                                            onClick={() => {
-                                                                setEditingNoteLead(lead);
-                                                                setNoteText(lead.notes || '');
-                                                            }}
-                                                            className="text-[10px] text-blue-600 hover:text-blue-700 font-semibold flex items-center gap-0.5 mt-0.5"
-                                                        >
-                                                            <Edit3 className="w-2.5 h-2.5" />
-                                                            <span>Edit note</span>
-                                                        </button>
-                                                    </td>
+                                                        {/* Actions */}
+                                                        <td className="py-3.5 px-4 text-right">
+                                                            <div className="flex items-center justify-end gap-1.5">
+                                                                {waUrl ? (
+                                                                    <a
+                                                                        href={waUrl}
+                                                                        target="_blank"
+                                                                        rel="noreferrer"
+                                                                        className="bg-emerald-500 hover:bg-emerald-600 text-white p-2 rounded-xl shadow-sm hover:shadow flex items-center gap-1 transition-all"
+                                                                        title="Send WhatsApp Nudge"
+                                                                    >
+                                                                        <MessageCircle className="w-4 h-4" />
+                                                                        <span className="hidden md:inline font-bold text-[11px] pr-1">WhatsApp</span>
+                                                                    </a>
+                                                                ) : (
+                                                                    <button disabled className="opacity-40 p-2 rounded-xl bg-slate-100">
+                                                                        <MessageCircle className="w-4 h-4 text-slate-400" />
+                                                                    </button>
+                                                                )}
 
-                                                    {/* Actions */}
-                                                    <td className="py-3.5 px-4 text-right">
-                                                        <div className="flex items-center justify-end gap-1.5">
-                                                            {/* WhatsApp Button */}
-                                                            {waUrl ? (
-                                                                <a
-                                                                    href={waUrl}
-                                                                    target="_blank"
-                                                                    rel="noreferrer"
-                                                                    className="bg-emerald-500 hover:bg-emerald-600 text-white p-2 rounded-xl shadow-sm hover:shadow flex items-center gap-1 transition-all"
-                                                                    title="Send WhatsApp Nudge"
-                                                                >
-                                                                    <MessageCircle className="w-4 h-4" />
-                                                                    <span className="hidden md:inline font-bold text-[11px] pr-1">WhatsApp</span>
-                                                                </a>
-                                                            ) : (
-                                                                <button disabled className="opacity-40 p-2 rounded-xl bg-slate-100">
-                                                                    <MessageCircle className="w-4 h-4 text-slate-400" />
-                                                                </button>
-                                                            )}
-
-                                                            {/* Direct Call Button */}
-                                                            {lead.phone && (
-                                                                <a
-                                                                    href={`tel:${lead.phone}`}
-                                                                    className="bg-slate-100 hover:bg-slate-200 text-slate-700 p-2 rounded-xl transition-colors"
-                                                                    title="Direct Call"
-                                                                >
-                                                                    <Phone className="w-4 h-4" />
-                                                                </a>
-                                                            )}
-                                                        </div>
-                                                    </td>
-                                                </tr>
-                                            );
-                                        })}
-                                    </tbody>
-                                </table>
-                            </div>
+                                                                {lead.phone && (
+                                                                    <a
+                                                                        href={`tel:${lead.phone}`}
+                                                                        className="bg-slate-100 hover:bg-slate-200 text-slate-700 p-2 rounded-xl transition-colors"
+                                                                        title="Direct Call"
+                                                                    >
+                                                                        <Phone className="w-4 h-4" />
+                                                                    </a>
+                                                                )}
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                );
+                                            })}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
                         </div>
                     </div>
                 </main>
@@ -796,7 +953,7 @@ export default function AdminCrmPage() {
                             rows={4}
                             value={noteText}
                             onChange={e => setNoteText(e.target.value)}
-                            placeholder="e.g. Called student, wants TNPSC AE June batch, offered ₹100 discount voucher..."
+                            placeholder="e.g. Called student, interested in June batch, offered ₹100 discount voucher..."
                             className="w-full bg-slate-50 border border-slate-200 rounded-2xl p-3 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4"
                         />
 
