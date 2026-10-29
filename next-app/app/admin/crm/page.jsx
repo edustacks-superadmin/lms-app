@@ -32,7 +32,11 @@ import {
     DollarSign,
     Edit3,
     Check,
-    Loader2
+    Loader2,
+    Sparkles,
+    Copy,
+    Send,
+    ExternalLink
 } from 'lucide-react';
 import AdminLayout from '../../../components/AdminLayout';
 import CrmSidebar from '../../../components/CrmSidebar';
@@ -173,6 +177,12 @@ export default function AdminCrmPage() {
     // Note Modal State
     const [editingNoteLead, setEditingNoteLead] = useState(null);
     const [noteText, setNoteText] = useState('');
+
+    // Marketing Offer Modal State for Missing Courses
+    const [marketingModalLead, setMarketingModalLead] = useState(null);
+    const [activeTemplate, setActiveTemplate] = useState('combo');
+    const [marketingMessage, setMarketingMessage] = useState('');
+    const [copiedMessage, setCopiedMessage] = useState(false);
 
     // 1. Fetch Course List for Multi-Select
     useEffect(() => {
@@ -390,22 +400,92 @@ export default function AdminCrmPage() {
         });
     };
 
+    // Marketing Offer Pitch Generator
+    const generatePitchMessage = (lead, templateKey = 'combo') => {
+        if (!lead) return '';
+        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://maheshiesacademy.com';
+        const missingList = lead.missing_courses && lead.missing_courses.length > 0 ? lead.missing_courses : [];
+        const missingNames = missingList.length > 0 ? missingList.map(c => c.title).join(', ') : (lead.cart_item || 'the complete preparation course');
+        const firstMissingId = missingList[0]?.id;
+        const targetLink = firstMissingId ? `${origin}/courses/${firstMissingId}` : `${origin}/store`;
+        const ownedCount = lead.owned_courses?.length || lead.owned_products?.length || 0;
+
+        switch (templateKey) {
+            case 'scholarship':
+                return `Hi ${lead.name}! 🎓 Exclusive offer for enrolled students at Mahesh IES Academy: We have unlocked an exclusive student scholarship voucher on *${missingNames}*. Complete your syllabus with instant access: ${targetLink}\n\nValid for the next 24 hours only. Need help with activation? Reply directly to this WhatsApp message! - Mahesh IES Academy`;
+            
+            case 'booster':
+                return `Hi ${lead.name}! 🚀 Boost your rank in upcoming exams! You already have your core course materials; pair them with *${missingNames}* to revise formulas & high-weightage topics in minutes: ${targetLink}\n\nClick the link above to activate your access today! All the best for your prep! - Mahesh IES Academy`;
+            
+            case 'combo':
+            default:
+                return `Hi ${lead.name}! 👋 We noticed you are actively enrolled in ${ownedCount > 0 ? `${ownedCount} of our course materials` : 'our core courses'}. To complete your preparation combo, grab the missing *${missingNames}* today!\n\nUse student coupon code *COMPLETE15* to get an extra 15% OFF here: ${targetLink}\n\nLet us know if you need any study guidance! - Mahesh IES Academy`;
+        }
+    };
+
+    // Open Marketing Offer Modal
+    const openMarketingModal = (lead) => {
+        setMarketingModalLead(lead);
+        setActiveTemplate('combo');
+        setMarketingMessage(generatePitchMessage(lead, 'combo'));
+        setCopiedMessage(false);
+    };
+
+    // Apply Pitch Template
+    const handleApplyTemplate = (templateKey) => {
+        setActiveTemplate(templateKey);
+        setMarketingMessage(generatePitchMessage(marketingModalLead, templateKey));
+    };
+
+    // Copy Message to Clipboard
+    const copyMarketingMessage = () => {
+        if (!marketingMessage) return;
+        navigator.clipboard.writeText(marketingMessage);
+        setCopiedMessage(true);
+        setTimeout(() => setCopiedMessage(false), 2500);
+    };
+
+    // Send WhatsApp and Log Note
+    const sendMarketingWhatsApp = () => {
+        if (!marketingModalLead) return;
+        const rawPhone = (marketingModalLead.phone || '').replace(/[^0-9]/g, '');
+        const phone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
+        if (!phone) {
+            alert('No phone number available for this student');
+            return;
+        }
+
+        const url = `https://wa.me/${phone}?text=${encodeURIComponent(marketingMessage)}`;
+        window.open(url, '_blank');
+
+        // Automatically log counselor note
+        const noteStamp = `[WhatsApp Pitch Sent: ${new Date().toLocaleDateString()}]`;
+        const updatedNotes = marketingModalLead.notes ? `${marketingModalLead.notes} | ${noteStamp}` : noteStamp;
+        setCourseFilteredMembers(prev => prev ? prev.map(m => m.id === marketingModalLead.id ? { ...m, notes: updatedNotes } : m) : null);
+        setLeads(prev => prev.map(l => l.id === marketingModalLead.id ? { ...l, notes: updatedNotes } : l));
+        setMarketingModalLead(null);
+    };
+
     // WhatsApp Message Generator
     const getWhatsAppUrl = (lead) => {
         const rawPhone = (lead.phone || '').replace(/[^0-9]/g, '');
         const phone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
         if (!phone) return null;
 
+        const origin = typeof window !== 'undefined' ? window.location.origin : 'https://maheshiesacademy.com';
+
         let message = '';
-        if (lead.stage === 'abandoned_cart' || lead.cart_item) {
-            message = `Hi ${lead.name}, we noticed you were enrolling for ${lead.cart_item || 'the 4-in-1 Prep Kit'} but the payment didn't go through. Did you face an issue with UPI or Card? Here is a quick link to resume your enrollment: https://edustacks.co.in/prep-kit with an extra 5% scholarship voucher. Reply if you need help!`;
+        if (lead.missing_courses && lead.missing_courses.length > 0) {
+            message = generatePitchMessage(lead, 'combo');
+        } else if (lead.stage === 'abandoned_cart' || lead.cart_item) {
+            message = `Hi ${lead.name}, we noticed you were enrolling for ${lead.cart_item || 'the preparation course'} but the payment didn't go through. Did you face an issue with UPI or Card? Here is a quick link to resume your enrollment: ${origin}/store with an extra scholarship voucher. Reply if you need help! - Mahesh IES Academy`;
         } else if (lead.owned_products.length === 1) {
             const ownedName = lead.owned_products[0] === 'test_series' ? 'Test Series' : lead.owned_products[0] === 'enotes' ? 'e-Notes' : 'PYQ Bank';
-            message = `Hi ${lead.name}! Since you are already enrolled in our ${ownedName}, we have unlocked a special member upgrade: Get the remaining 3 items (Tests, Notes, PYQs & Revision Charts) for just ₹399 instead of ₹1,996! View your prorated upgrade here: https://edustacks.co.in/prep-kit`;
+            message = `Hi ${lead.name}! Since you are already enrolled in our ${ownedName}, we have unlocked a special member upgrade: Get the remaining prep kit items with special pricing! View your prorated upgrade here: ${origin}/store - Mahesh IES Academy`;
         } else if (lead.last_test_score !== null) {
-            message = `Hi ${lead.name}, great attempt on today's Mock Test (Score: ${lead.last_test_score}%)! We noticed formula confusion in structural analysis. Revise all 120 key formulas in 10 mins daily with our 1-Page Quick Revision Charts: https://edustacks.co.in/prep-kit`;
+            message = `Hi ${lead.name}, great attempt on today's Mock Test (Score: ${lead.last_test_score}%)! Revise all 120 key formulas in 10 mins daily with our Quick Revision Charts: ${origin}/store - Mahesh IES Academy`;
         } else {
-            message = `Hi ${lead.name}! Are you preparing for ${lead.target_exam || 'upcoming competitive exams'}? Here is the free 10-Year Solved PYQ Analysis PDF and syllabus breakdown: https://edustacks.co.in/prep-kit. Let us know if you need any study material advice!`;
+            message = `Hi ${lead.name}! Are you preparing for ${lead.target_exam || 'upcoming competitive exams'}? Here are the 10-Year Solved PYQ Analysis PDF and study materials: ${origin}/store. Let us know if you need any study material advice! - Mahesh IES Academy`;
         }
 
         return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
@@ -912,6 +992,16 @@ export default function AdminCrmPage() {
                                                                     ? '100% Kit Complete'
                                                                     : `${lead.owned_products.length}/4 Owned`}
                                                             </div>
+                                                            {lead.missing_courses && lead.missing_courses.length > 0 && (
+                                                                <button
+                                                                    onClick={() => openMarketingModal(lead)}
+                                                                    className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 px-2 py-0.5 rounded border border-amber-200 mt-1 transition-colors cursor-pointer group/miss"
+                                                                    title={`Click to pitch missing course: ${lead.missing_courses.map(c => c.title).join(', ')}`}
+                                                                >
+                                                                    <Sparkles size={10} className="text-amber-500 group-hover/miss:animate-spin" />
+                                                                    <span>Pitch Missing ({lead.missing_courses.length})</span>
+                                                                </button>
+                                                            )}
                                                         </td>
 
                                                         {/* Counselor Notes */}
@@ -934,13 +1024,24 @@ export default function AdminCrmPage() {
                                                         {/* Actions */}
                                                         <td className="py-3.5 px-4 text-right">
                                                             <div className="flex items-center justify-end gap-1.5">
+                                                                {lead.missing_courses && lead.missing_courses.length > 0 && (
+                                                                    <button
+                                                                        onClick={() => openMarketingModal(lead)}
+                                                                        className="bg-purple-600 hover:bg-purple-700 text-white px-2.5 py-2 rounded-xl shadow-sm hover:shadow flex items-center gap-1.5 transition-all text-xs font-bold cursor-pointer whitespace-nowrap"
+                                                                        title={`Open Marketing Offer Drawer to pitch missing course: ${lead.missing_courses.map(c => c.title).join(', ')}`}
+                                                                    >
+                                                                        <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                                                                        <span className="hidden sm:inline font-bold text-[11px]">Pitch Offer</span>
+                                                                    </button>
+                                                                )}
+
                                                                 {waUrl ? (
                                                                     <a
                                                                         href={waUrl}
                                                                         target="_blank"
                                                                         rel="noreferrer"
                                                                         className="bg-emerald-500 hover:bg-emerald-600 text-white p-2 rounded-xl shadow-sm hover:shadow flex items-center gap-1 transition-all"
-                                                                        title="Send WhatsApp Nudge"
+                                                                        title={lead.missing_courses && lead.missing_courses.length > 0 ? `Send 1-Click WhatsApp Offer for ${lead.missing_courses.map(c => c.title).join(', ')}` : "Send WhatsApp Nudge"}
                                                                     >
                                                                         <MessageCircle className="w-4 h-4" />
                                                                         <span className="hidden md:inline font-bold text-[11px] pr-1">WhatsApp</span>
@@ -973,6 +1074,193 @@ export default function AdminCrmPage() {
                     </div>
                 </main>
             </div>
+
+            {/* Marketing Pitch Offer Modal for Missing Courses */}
+            {marketingModalLead && (
+                <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                    <div className="bg-white rounded-2xl shadow-2xl max-w-xl w-full border border-slate-200 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+                        {/* Header */}
+                        <div className="p-5 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-purple-50 via-white to-slate-50">
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-xl bg-purple-100 text-purple-700 flex items-center justify-center shadow-xs">
+                                    <Sparkles className="w-5 h-5 text-purple-600" />
+                                </div>
+                                <div>
+                                    <h3 className="font-bold text-slate-900 text-base">Send Marketing Pitch for Missing Course</h3>
+                                    <p className="text-xs text-slate-500">1-click WhatsApp cross-sell tailored for {marketingModalLead.name}</p>
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => setMarketingModalLead(null)}
+                                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <div className="p-6 space-y-5 max-h-[80vh] overflow-y-auto">
+                            {/* Student Info Card */}
+                            <div className="bg-slate-50 rounded-xl p-3.5 border border-slate-200/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                <div>
+                                    <span className="font-semibold text-slate-500">Student: </span>
+                                    <span className="font-bold text-slate-900">{marketingModalLead.name}</span>
+                                </div>
+                                <div>
+                                    <span className="font-semibold text-slate-500">Phone: </span>
+                                    <span className="font-mono font-bold text-slate-900">{marketingModalLead.phone || 'N/A'}</span>
+                                </div>
+                                <div>
+                                    <span className="font-semibold text-slate-500">Email: </span>
+                                    <span className="text-slate-700">{marketingModalLead.email || 'N/A'}</span>
+                                </div>
+                            </div>
+
+                            {/* Course Status: Owned vs Missing */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                                {/* Owned Courses */}
+                                <div className="bg-emerald-50/60 border border-emerald-200/70 rounded-xl p-3 space-y-1.5">
+                                    <div className="font-bold text-emerald-800 flex items-center gap-1.5">
+                                        <CheckCircle2 size={14} className="text-emerald-600" />
+                                        <span>Enrolled Courses ({marketingModalLead.owned_courses?.length || 0})</span>
+                                    </div>
+                                    <div className="space-y-1">
+                                        {marketingModalLead.owned_courses && marketingModalLead.owned_courses.length > 0 ? (
+                                            marketingModalLead.owned_courses.map(c => (
+                                                <div key={c.id} className="text-[11px] text-emerald-900 font-medium truncate bg-white/70 px-2 py-0.5 rounded border border-emerald-100" title={c.title}>
+                                                    ✓ {c.title}
+                                                </div>
+                                            ))
+                                        ) : (
+                                            <div className="text-[11px] text-slate-500 italic">None from filtered set</div>
+                                        )}
+                                    </div>
+                                </div>
+
+                                {/* Missing Courses to Buy */}
+                                <div className="bg-amber-50/70 border border-amber-300 rounded-xl p-3 space-y-1.5">
+                                    <div className="font-bold text-amber-900 flex items-center gap-1.5">
+                                        <Sparkles size={14} className="text-amber-600" />
+                                        <span>Missing Course to Pitch ({marketingModalLead.missing_courses?.length || 0})</span>
+                                    </div>
+                                    <div className="space-y-1">
+                                        {marketingModalLead.missing_courses && marketingModalLead.missing_courses.length > 0 ? (
+                                            marketingModalLead.missing_courses.map(c => (
+                                                <div key={c.id} className="text-[11px] text-amber-950 font-bold truncate bg-amber-100/80 px-2 py-0.5 rounded border border-amber-200" title={c.title}>
+                                                    🎯 {c.title}
+                                                </div>
+                                            ))
+                                        ) : (
+                                            <div className="text-[11px] text-slate-500 italic">All filtered courses owned!</div>
+                                        )}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Template Selector */}
+                            <div>
+                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2">
+                                    Choose Pitch Angle / Template:
+                                </label>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => handleApplyTemplate('combo')}
+                                        className={`p-2.5 rounded-xl border text-left transition-all text-xs flex flex-col justify-between cursor-pointer ${
+                                            activeTemplate === 'combo'
+                                                ? 'bg-purple-50 border-purple-500 text-purple-900 ring-2 ring-purple-500/20 shadow-xs'
+                                                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                        }`}
+                                    >
+                                        <span className="font-bold block">1. Complete Combo</span>
+                                        <span className="text-[10px] text-slate-500 mt-0.5">Pitch missing tool with 15% discount</span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => handleApplyTemplate('scholarship')}
+                                        className={`p-2.5 rounded-xl border text-left transition-all text-xs flex flex-col justify-between cursor-pointer ${
+                                            activeTemplate === 'scholarship'
+                                                ? 'bg-purple-50 border-purple-500 text-purple-900 ring-2 ring-purple-500/20 shadow-xs'
+                                                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                        }`}
+                                    >
+                                        <span className="font-bold block">2. Scholarship Voucher</span>
+                                        <span className="text-[10px] text-slate-500 mt-0.5">24h exclusive student price voucher</span>
+                                    </button>
+
+                                    <button
+                                        type="button"
+                                        onClick={() => handleApplyTemplate('booster')}
+                                        className={`p-2.5 rounded-xl border text-left transition-all text-xs flex flex-col justify-between cursor-pointer ${
+                                            activeTemplate === 'booster'
+                                                ? 'bg-purple-50 border-purple-500 text-purple-900 ring-2 ring-purple-500/20 shadow-xs'
+                                                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                        }`}
+                                    >
+                                        <span className="font-bold block">3. Rapid Revision</span>
+                                        <span className="text-[10px] text-slate-500 mt-0.5">High-scoring formula/revision hook</span>
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* Editable WhatsApp Text Preview */}
+                            <div className="space-y-1.5">
+                                <div className="flex items-center justify-between text-xs">
+                                    <label className="font-bold text-slate-700 flex items-center gap-1.5">
+                                        <MessageCircle size={14} className="text-emerald-600" />
+                                        <span>WhatsApp Message Copy (Editable):</span>
+                                    </label>
+                                    <span className="text-[11px] text-slate-400 font-mono">
+                                        {marketingMessage.length} characters
+                                    </span>
+                                </div>
+                                <textarea
+                                    value={marketingMessage}
+                                    onChange={(e) => setMarketingMessage(e.target.value)}
+                                    rows={6}
+                                    className="w-full text-xs font-sans text-slate-900 bg-white border border-slate-300 rounded-xl p-3 focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 outline-none resize-none leading-relaxed"
+                                    placeholder="Write or customize your offer message here..."
+                                />
+                                <p className="text-[10px] text-slate-400">
+                                    Tip: You can edit the text, coupon code, or link above directly before hitting send.
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* Footer Actions */}
+                        <div className="p-4 border-t border-slate-100 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2">
+                            <button
+                                onClick={copyMarketingMessage}
+                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition-colors shadow-2xs cursor-pointer"
+                            >
+                                {copiedMessage ? <Check size={14} className="text-emerald-600" /> : <Copy size={14} />}
+                                <span>{copiedMessage ? 'Copied to Clipboard!' : 'Copy Text'}</span>
+                            </button>
+
+                            <div className="flex items-center gap-2">
+                                <button
+                                    onClick={() => setMarketingModalLead(null)}
+                                    className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200/60 rounded-xl transition-colors cursor-pointer"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    onClick={sendMarketingWhatsApp}
+                                    disabled={!marketingModalLead.phone}
+                                    className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white shadow-sm transition-all ${
+                                        marketingModalLead.phone
+                                            ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20 hover:shadow-md cursor-pointer'
+                                            : 'bg-slate-300 cursor-not-allowed'
+                                    }`}
+                                >
+                                    <MessageCircle size={15} />
+                                    <span>Send via WhatsApp</span>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Note Editing Modal */}
             {editingNoteLead && (

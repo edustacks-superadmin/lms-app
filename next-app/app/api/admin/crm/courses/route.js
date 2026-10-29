@@ -97,6 +97,23 @@ export async function POST(request) {
             }
         });
 
+        // Map each course to its allowed batch IDs and product IDs for accurate owned vs missing calculation
+        const courseBatchMap = new Map();
+        const courseProductMap = new Map();
+
+        courses.forEach(c => {
+            const batches = new Set(Array.isArray(c.allowed_batches) ? c.allowed_batches : []);
+            const products = new Set(Array.isArray(c.allowed_products) ? c.allowed_products : []);
+            courseBatchMap.set(c.id, batches);
+            courseProductMap.set(c.id, products);
+        });
+
+        batchCourses.forEach(bc => {
+            if (courseBatchMap.has(bc.course_id)) {
+                courseBatchMap.get(bc.course_id).add(bc.batch_id);
+            }
+        });
+
         // Combine all linked batch IDs
         let allBatchIds = [];
         courses.forEach(c => {
@@ -166,6 +183,9 @@ export async function POST(request) {
 
         // Map member linkages across direct enrollments, batches, subscriptions, and orders
         const memberLinkMap = new Map();
+        const memberEnrolledCourseIdsMap = new Map();
+        const memberBatchIdsMap = new Map();
+
         const getOrCreateMemberLink = (memberId) => {
             if (!memberLinkMap.has(memberId)) {
                 memberLinkMap.set(memberId, {
@@ -178,20 +198,43 @@ export async function POST(request) {
         };
 
         directEnrollments.forEach(e => {
-            if (e.member_id && e.courses?.title) {
-                getOrCreateMemberLink(e.member_id).courses.add(e.courses.title);
+            if (e.member_id) {
+                if (!memberEnrolledCourseIdsMap.has(e.member_id)) {
+                    memberEnrolledCourseIdsMap.set(e.member_id, new Set());
+                }
+                memberEnrolledCourseIdsMap.get(e.member_id).add(e.course_id);
+
+                if (e.courses?.title) {
+                    getOrCreateMemberLink(e.member_id).courses.add(e.courses.title);
+                }
             }
         });
 
         batchMembers.forEach(bm => {
-            if (bm.member_id && bm.batches?.name) {
-                getOrCreateMemberLink(bm.member_id).batches.add(bm.batches.name);
+            if (bm.member_id) {
+                if (!memberBatchIdsMap.has(bm.member_id)) {
+                    memberBatchIdsMap.set(bm.member_id, new Set());
+                }
+                memberBatchIdsMap.get(bm.member_id).add(bm.batch_id);
+
+                if (bm.batches?.name) {
+                    getOrCreateMemberLink(bm.member_id).batches.add(bm.batches.name);
+                }
             }
         });
 
         subscriptions.forEach(s => {
-            if (s.member_id && s.batches?.name) {
-                getOrCreateMemberLink(s.member_id).batches.add(s.batches.name);
+            if (s.member_id) {
+                if (s.batch_id) {
+                    if (!memberBatchIdsMap.has(s.member_id)) {
+                        memberBatchIdsMap.set(s.member_id, new Set());
+                    }
+                    memberBatchIdsMap.get(s.member_id).add(s.batch_id);
+                }
+
+                if (s.batches?.name) {
+                    getOrCreateMemberLink(s.member_id).batches.add(s.batches.name);
+                }
             }
         });
 
@@ -304,6 +347,31 @@ export async function POST(request) {
                 }
             });
 
+            // Calculate exact owned vs missing courses from the filtered course set
+            const enrolledCourseIds = memberEnrolledCourseIdsMap.get(m.id) || new Set();
+            const memberBatchIdSet = memberBatchIdsMap.get(m.id) || new Set();
+            const memberPurchasedProductSet = new Set(
+                memberOrders.filter(o => o.status === 'completed').map(o => o.product_id).filter(Boolean)
+            );
+
+            const ownedCourseList = [];
+            const missingCourseList = [];
+
+            courses.forEach(c => {
+                const batches = courseBatchMap.get(c.id) || new Set();
+                const products = courseProductMap.get(c.id) || new Set();
+
+                const hasEnroll = enrolledCourseIds.has(c.id);
+                const hasBatch = Array.from(batches).some(bId => memberBatchIdSet.has(bId));
+                const hasProduct = Array.from(products).some(pId => memberPurchasedProductSet.has(pId));
+
+                if (hasEnroll || hasBatch || hasProduct) {
+                    ownedCourseList.push({ id: c.id, title: c.title });
+                } else {
+                    missingCourseList.push({ id: c.id, title: c.title });
+                }
+            });
+
             // Check for pending / abandoned checkout orders
             const pendingOrders = memberOrders.filter(o => o.status === 'pending');
             let cartItem = null;
@@ -328,6 +396,8 @@ export async function POST(request) {
             let notes = `Enrolled via: ${linkedVia.slice(0, 2).join(' | ')}`;
             if (pendingOrders.length > 0) {
                 notes = `⚠️ ${pendingOrders.length} pending order attempt(s). Dropped: ${cartItem}. Ready for WhatsApp checkout recovery.`;
+            } else if (missingCourseList.length > 0) {
+                notes = `🎯 Missing ${missingCourseList.length} course(s): ${missingCourseList.map(c => c.title).join(', ')}. Target for cross-sell.`;
             }
 
             return {
@@ -341,6 +411,8 @@ export async function POST(request) {
                 created_at: m.created_at?.toISOString() || new Date().toISOString(),
                 last_active: new Date().toISOString(),
                 owned_products: Array.from(owned),
+                owned_courses: ownedCourseList,
+                missing_courses: missingCourseList,
                 cart_item: cartItem,
                 last_test_score: null,
                 linked_via: linkedVia,
