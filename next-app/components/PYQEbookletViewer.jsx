@@ -137,6 +137,54 @@ export default function PYQEbookletViewer({
     loadData();
   }, [content, contentId, folderIds, subjectId, topic, memberId]);
 
+  useEffect(() => {
+    // Content Protection: Prevent text selection, copy, cut, context menu, and keyboard shortcuts (Ctrl+C, Ctrl+A, Ctrl+P, Ctrl+S, Ctrl+U)
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && ['c', 'a', 'p', 's', 'u'].includes(e.key?.toLowerCase())) {
+        const targetTag = e.target?.tagName?.toLowerCase();
+        if ((targetTag === 'input' || targetTag === 'textarea') && ['a', 'c'].includes(e.key.toLowerCase())) {
+          return;
+        }
+        e.preventDefault();
+      }
+    };
+
+    const handleCopyCut = (e) => {
+      const targetTag = e.target?.tagName?.toLowerCase();
+      if (targetTag !== 'input' && targetTag !== 'textarea') {
+        e.preventDefault();
+      }
+    };
+
+    const handleContextMenu = (e) => {
+      const targetTag = e.target?.tagName?.toLowerCase();
+      if (targetTag !== 'input' && targetTag !== 'textarea') {
+        e.preventDefault();
+      }
+    };
+
+    const handleSelectStart = (e) => {
+      const targetTag = e.target?.tagName?.toLowerCase();
+      if (targetTag !== 'input' && targetTag !== 'textarea') {
+        e.preventDefault();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('copy', handleCopyCut);
+    window.addEventListener('cut', handleCopyCut);
+    window.addEventListener('contextmenu', handleContextMenu);
+    document.addEventListener('selectstart', handleSelectStart);
+
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('copy', handleCopyCut);
+      window.removeEventListener('cut', handleCopyCut);
+      window.removeEventListener('contextmenu', handleContextMenu);
+      document.removeEventListener('selectstart', handleSelectStart);
+    };
+  }, []);
+
   const toggleBookmark = async (qId) => {
     if (!memberId) {
       alert('Please log in to bookmark questions.');
@@ -298,8 +346,40 @@ export default function PYQEbookletViewer({
     <div
       ref={containerRef}
       onScroll={handleScroll}
-      className="h-screen w-full overflow-y-auto bg-slate-50/70 pb-20 relative"
+      onCopy={(e) => {
+        const tag = e.target?.tagName?.toLowerCase();
+        if (tag !== 'input' && tag !== 'textarea') e.preventDefault();
+      }}
+      onContextMenu={(e) => {
+        const tag = e.target?.tagName?.toLowerCase();
+        if (tag !== 'input' && tag !== 'textarea') e.preventDefault();
+      }}
+      onDragStart={(e) => e.preventDefault()}
+      className="h-screen w-full overflow-y-auto bg-slate-50/70 pb-20 relative select-none ebooklet-protected"
+      style={{
+        WebkitUserSelect: 'none',
+        MozUserSelect: 'none',
+        msUserSelect: 'none',
+        userSelect: 'none',
+      }}
     >
+      <style jsx global>{`
+        .ebooklet-protected,
+        .ebooklet-protected * {
+          -webkit-user-select: none !important;
+          -moz-user-select: none !important;
+          -ms-user-select: none !important;
+          user-select: none !important;
+          -webkit-touch-callout: none !important;
+        }
+        .ebooklet-protected input,
+        .ebooklet-protected textarea {
+          -webkit-user-select: text !important;
+          -moz-user-select: text !important;
+          -ms-user-select: text !important;
+          user-select: text !important;
+        }
+      `}</style>
       {/* Compact Top Header & Filters Sticky Bar */}
       <div className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 md:px-6 py-2.5 shadow-2xs print:hidden">
         <div className="max-w-5xl mx-auto">
