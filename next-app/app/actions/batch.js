@@ -280,16 +280,33 @@ export async function addMembersToBatch(batchId, memberIds, expiryDate = null, i
  */
 export async function removeMembersFromBatch(batchId, memberIds) {
     try {
-        await prisma.batch_members.deleteMany({
-            where: {
-                batch_id: parseInt(batchId),
-                member_id: {
-                    in: memberIds.map(id => parseInt(id))
+        const parsedBatchId = parseInt(batchId);
+        const parsedMemberIds = (Array.isArray(memberIds) ? memberIds : [memberIds])
+            .map(id => parseInt(id))
+            .filter(id => !isNaN(id));
+
+        if (isNaN(parsedBatchId) || parsedMemberIds.length === 0) {
+            return { success: false, error: 'Invalid batch ID or member IDs provided' };
+        }
+
+        // Delete from BOTH batch_members AND subscriptions in an atomic transaction
+        await prisma.$transaction([
+            prisma.batch_members.deleteMany({
+                where: {
+                    batch_id: parsedBatchId,
+                    member_id: { in: parsedMemberIds }
                 }
-            }
-        });
+            }),
+            prisma.subscriptions.deleteMany({
+                where: {
+                    batch_id: parsedBatchId,
+                    member_id: { in: parsedMemberIds }
+                }
+            })
+        ]);
 
         revalidatePath('/batches');
+        revalidatePath('/settings/subscription');
         return { success: true };
     } catch (error) {
         console.error('Error removing members from batch:', error);
