@@ -179,6 +179,49 @@ export async function POST(request) {
             }
         });
 
+        // 6. Fetch Orders (to detect Cart Drops / pending checkouts & completed product purchases)
+        const allMemberOrders = await prisma.orders.findMany({
+            where: { member_id: { in: uniqueMemberIds } },
+            select: {
+                id: true,
+                member_id: true,
+                status: true,
+                amount: true,
+                created_at: true,
+                products: { select: { id: true, title: true } }
+            },
+            orderBy: {
+                created_at: 'desc'
+            }
+        });
+
+        const memberOrdersMap = new Map();
+        allMemberOrders.forEach(o => {
+            if (!memberOrdersMap.has(o.member_id)) {
+                memberOrdersMap.set(o.member_id, []);
+            }
+            memberOrdersMap.get(o.member_id).push(o);
+        });
+
+        // 7. Fetch Subscriptions for complete product/batch ownership
+        const allMemberSubs = await prisma.subscriptions.findMany({
+            where: { member_id: { in: uniqueMemberIds } },
+            select: {
+                member_id: true,
+                batches: { select: { id: true, name: true } }
+            }
+        });
+
+        const memberSubsMap = new Map();
+        allMemberSubs.forEach(s => {
+            if (!memberSubsMap.has(s.member_id)) {
+                memberSubsMap.set(s.member_id, []);
+            }
+            if (s.batches?.name) {
+                memberSubsMap.get(s.member_id).push(s.batches.name);
+            }
+        });
+
         const formattedMembers = membersData.map(m => {
             const rawName = m.display_name || `${m.first_name || ''} ${m.last_name || ''}`.trim() || 'Student Aspirant';
             const links = memberLinkMap.get(m.id) || { batches: new Set(), products: new Set() };
@@ -187,21 +230,73 @@ export async function POST(request) {
                 ...Array.from(links.products).map(p => `Product: ${p}`)
             ];
 
+            const memberOrders = memberOrdersMap.get(m.id) || [];
+            const memberSubs = memberSubsMap.get(m.id) || [];
+
+            // Detect tool ownership across batches, subscriptions, and completed orders
+            const owned = new Set();
+            const allItems = [
+                ...Array.from(links.batches),
+                ...Array.from(links.products),
+                ...memberSubs,
+                ...memberOrders.filter(o => o.status === 'completed').map(o => o.products?.title).filter(Boolean)
+            ];
+
+            allItems.forEach(item => {
+                const lower = item.toLowerCase();
+                if (lower.includes('test') || lower.includes('mock') || lower.includes('exam')) owned.add('test_series');
+                if (lower.includes('note')) owned.add('enotes');
+                if (lower.includes('pyq') || lower.includes('previous year') || lower.includes('question')) owned.add('pyqs');
+                if (lower.includes('chart') || lower.includes('revision') || lower.includes('formula')) owned.add('chart');
+                if (lower.includes('combo') || lower.includes('all-in-one') || lower.includes('prep kit')) {
+                    owned.add('test_series');
+                    owned.add('enotes');
+                    owned.add('pyqs');
+                    owned.add('chart');
+                }
+            });
+
+            // Check for pending / abandoned checkout orders
+            const pendingOrders = memberOrders.filter(o => o.status === 'pending');
+            let cartItem = null;
+            let stage = 'hot';
+            let leadScore = 80;
+
+            if (pendingOrders.length > 0) {
+                const latest = pendingOrders[0];
+                const itemTitle = latest.products?.title || 'Course Package';
+                const amt = latest.amount ? Number(latest.amount) : 0;
+                cartItem = `${itemTitle}${amt ? ` (₹${amt})` : ''}`;
+                stage = 'abandoned_cart';
+                leadScore = 85;
+            } else if (owned.size === 1) {
+                stage = 'single_buyer';
+                leadScore = 70;
+            } else if (owned.size >= 2) {
+                stage = 'hot';
+                leadScore = 90;
+            }
+
+            let notes = `Enrolled via: ${linkedVia.slice(0, 2).join(' | ')}`;
+            if (pendingOrders.length > 0) {
+                notes = `⚠️ ${pendingOrders.length} pending order attempt(s). Dropped: ${cartItem}. Ready for WhatsApp checkout recovery.`;
+            }
+
             return {
                 id: m.id.toString(),
                 name: formatPersonName(rawName),
                 phone: m.phone_number || '',
                 email: m.email || '',
                 target_exam: 'Enrolled Course',
-                stage: 'paid_member',
-                lead_score: 90,
+                stage,
+                lead_score: leadScore,
                 created_at: m.created_at?.toISOString() || new Date().toISOString(),
                 last_active: new Date().toISOString(),
-                owned_products: Array.from(links.products),
-                cart_item: null,
+                owned_products: Array.from(owned),
+                cart_item: cartItem,
                 last_test_score: null,
                 linked_via: linkedVia,
-                notes: `Enrolled via: ${linkedVia.slice(0, 2).join(' | ')}`
+                notes
             };
         });
 
