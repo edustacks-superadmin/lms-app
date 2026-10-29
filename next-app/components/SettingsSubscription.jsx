@@ -28,6 +28,18 @@ const SettingsSubscription = () => {
         expires_on: ''
     });
 
+    // Multi-Select & Searchable Form State for "Create Subscription"
+    const [allBatches, setAllBatches] = useState([]);
+    const [selectedUser, setSelectedUser] = useState(null);
+    const [selectedBatchIds, setSelectedBatchIds] = useState([]);
+    const [expiryDate, setExpiryDate] = useState('');
+    const [userSearchTerm, setUserSearchTerm] = useState('');
+    const [userSearchResults, setUserSearchResults] = useState([]);
+    const [searchingUsers, setSearchingUsers] = useState(false);
+    const [userDropdownOpen, setUserDropdownOpen] = useState(false);
+    const [submitting, setSubmitting] = useState(false);
+    const userSearchRef = useRef(null);
+
     // Extend Expiry State
     const [extendModalOpen, setExtendModalOpen] = useState(false);
     const [selectedSubscription, setSelectedSubscription] = useState(null);
