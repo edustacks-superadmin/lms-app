@@ -55,13 +55,15 @@ const LayoutWrapper = ({ children }) => {
         pathname === '/contact-us' ||
         pathname === '/student/tnpsc-ae-analysis' ||
         pathname === '/student/tnpsc_diploma_iti_analysis' ||
-        pathname === '/cart';
+        pathname === '/cart' ||
+        pathname.startsWith('/open');
 
     const isStudentRoute = pathname.startsWith('/student');
     const isPrintPage = pathname?.endsWith('/print');
+    const isOpenBridge = pathname?.startsWith('/open');
 
-    // Print Page: No header or footer
-    if (isPrintPage) {
+    // Standalone Pages: No header, footer, or auth interception
+    if (isPrintPage || isOpenBridge) {
         return <>{children}</>;
     }
 
