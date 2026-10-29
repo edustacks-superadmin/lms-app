@@ -48,13 +48,21 @@ export default function SmartAppBanner({ type = 'product', id, title, autoOpen =
 
     // Android Chrome Intent syntax
     // Will launch app package com.maheshiesacademy.mobile with scheme maheshiesacademy://<type>/<id>
-    // If not installed, falls back to web fallbackUrl or Play Store
-    const intentUrl = `intent://${type}/${id}#Intent;scheme=maheshiesacademy;package=com.maheshiesacademy.mobile;S.browser_fallback_url=${encodeURIComponent(fallbackUrl)};end`;
+    // If not installed, Chrome automatically redirects to Google Play Store
+    const intentUrl = `intent://${type}/${id}#Intent;scheme=maheshiesacademy;package=com.maheshiesacademy.mobile;end`;
     const directSchemeUrl = `maheshiesacademy://${type}/${id}`;
 
     const triggerAppOpen = () => {
-        // Try intent first for Chrome on Android
-        window.location.href = intentUrl;
+        const ua = navigator.userAgent || '';
+        const isChrome = /Chrome/i.test(ua) && !/Firefox|OPR/i.test(ua);
+        if (isChrome) {
+            window.location.href = intentUrl;
+        } else {
+            window.location.href = directSchemeUrl;
+            setTimeout(() => {
+                window.location.href = intentUrl;
+            }, 400);
+        }
     };
 
     const handleDismiss = () => {
@@ -85,6 +93,7 @@ export default function SmartAppBanner({ type = 'product', id, title, autoOpen =
                 <div className="flex items-center gap-1.5 shrink-0">
                     <a
                         href={intentUrl}
+                        onClick={triggerAppOpen}
                         className="bg-blue-600 hover:bg-blue-500 active:bg-blue-700 text-white text-xs font-bold px-3.5 py-1.5 rounded-lg shadow-sm transition-all flex items-center gap-1 cursor-pointer"
                     >
                         <span>Open in App</span>
