@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, MoreVertical, Calendar, User, Layers, ChevronLeft, ChevronRight, X, Clock, ArrowLeft, ChevronDown } from 'lucide-react';
+import { Plus, Search, MoreVertical, Calendar, User, Layers, ChevronLeft, ChevronRight, X, Clock, ArrowLeft, ChevronDown, Check, Loader2 } from 'lucide-react';
+import MultiSelect from './MultiSelect';
+import { useRef } from 'react';
 import { useUsers } from '../context/UserContext';
 import { useBatches } from '../context/BatchContext';
 import { supabase } from '../supabaseClient';
@@ -38,6 +40,79 @@ const SettingsSubscription = () => {
     useEffect(() => {
         fetchSubscriptions();
     }, [institute?.id]);
+
+    // Load all batches for multi-select
+    useEffect(() => {
+        async function fetchAllBatches() {
+            try {
+                const { data, error } = await supabase
+                    .from('batches')
+                    .select('id, name')
+                    .order('name');
+                if (!error && data) {
+                    setAllBatches(data);
+                }
+            } catch (err) {
+                console.error('Error fetching batches:', err);
+            }
+        }
+        fetchAllBatches();
+    }, []);
+
+    // Close user dropdown on outside click
+    useEffect(() => {
+        const handleClickOutsideUser = (event) => {
+            if (userSearchRef.current && !userSearchRef.current.contains(event.target)) {
+                setUserDropdownOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutsideUser);
+        return () => document.removeEventListener('mousedown', handleClickOutsideUser);
+    }, []);
+
+    // Debounced user search
+    useEffect(() => {
+        if (!userSearchTerm || userSearchTerm.trim().length < 2) {
+            setUserSearchResults((users || []).slice(0, 15));
+            return;
+        }
+
+        const term = userSearchTerm.trim();
+        const localMatches = (users || []).filter(u => {
+            const name = (u.name || u.display_name || '').toLowerCase();
+            const email = (u.email || '').toLowerCase();
+            const phone = (u.phone_number || u.phone || '').toLowerCase();
+            const q = term.toLowerCase();
+            return name.includes(q) || email.includes(q) || phone.includes(q);
+        });
+
+        if (localMatches.length > 0) {
+            setUserSearchResults(localMatches.slice(0, 20));
+        }
+
+        const timer = setTimeout(async () => {
+            setSearchingUsers(true);
+            try {
+                const { data, error } = await supabase
+                    .from('members')
+                    .select('id, display_name, first_name, last_name, email, phone_number, photo_url')
+                    .or(`display_name.ilike.%${term}%,first_name.ilike.%${term}%,email.ilike.%${term}%,phone_number.ilike.%${term}%`)
+                    .limit(20);
+
+                if (!error && data) {
+                    const existingIds = new Set(localMatches.map(m => m.id));
+                    const combined = [...localMatches, ...data.filter(d => !existingIds.has(d.id))];
+                    setUserSearchResults(combined.slice(0, 20));
+                }
+            } catch (err) {
+                console.error('Error searching members:', err);
+            } finally {
+                setSearchingUsers(false);
+            }
+        }, 300);
+
+        return () => clearTimeout(timer);
+    }, [userSearchTerm, users]);
 
     // Close dropdown on outside click
     useEffect(() => {
@@ -259,6 +334,11 @@ const SettingsSubscription = () => {
 
 
     if (view === 'create') {
+        const batchOptions = (allBatches.length > 0 ? allBatches : batches).map(b => ({
+            value: b.id,
+            label: b.name
+        }));
+
         return (
             <div className="flex-1 p-8 max-w-5xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-5 duration-300">
                 <div className="flex items-center gap-4">
@@ -270,77 +350,188 @@ const SettingsSubscription = () => {
                     </button>
                     <div>
                         <h2 className="text-2xl font-bold text-slate-800 tracking-tight">Create Subscription</h2>
-                        <p className="text-slate-500 text-sm mt-1">Assign a batch to a user with an expiry date</p>
+                        <p className="text-slate-500 text-sm mt-1">Assign batches to a user with optional expiry date (or Lifetime)</p>
                     </div>
                 </div>
 
-                <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden max-w-2xl">
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-visible max-w-2xl">
                     <form onSubmit={handleSubmit} className="p-8 space-y-6">
-                        <div className="space-y-1.5">
-                            <label className="text-sm font-semibold text-slate-700">User</label>
-                            <div className="relative">
-                                <User size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                                <select
-                                    name="member_id"
-                                    value={formData.member_id}
-                                    onChange={handleInputChange}
-                                    required
-                                    className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-sm text-slate-900 appearance-none cursor-pointer"
-                                >
-                                    <option value="">Select User</option>
-                                    {users.map(user => (
-                                        <option key={user.id} value={user.id}>{user.name || user.display_name || user.email} ({user.email})</option>
-                                    ))}
-                                </select>
-                                <ChevronDown size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                            </div>
+                        
+                        {/* 1. Searchable User Selector */}
+                        <div className="space-y-1.5" ref={userSearchRef}>
+                            <label className="text-sm font-semibold text-slate-700 flex items-center justify-between">
+                                <span>Select Student</span>
+                                {selectedUser && (
+                                    <span className="text-xs text-emerald-600 font-bold flex items-center gap-1">
+                                        <Check size={13} /> Selected
+                                    </span>
+                                )}
+                            </label>
+
+                            {selectedUser ? (
+                                <div className="p-3 bg-blue-50/70 border border-blue-200 rounded-xl flex items-center justify-between gap-3 animate-in fade-in">
+                                    <div className="flex items-center gap-3 min-w-0">
+                                        <div className="w-10 h-10 rounded-full bg-blue-600 text-white font-bold flex items-center justify-center text-sm shrink-0">
+                                            {(selectedUser.display_name || selectedUser.name || selectedUser.email || '?').charAt(0).toUpperCase()}
+                                        </div>
+                                        <div className="min-w-0">
+                                            <div className="text-sm font-bold text-slate-900 truncate">
+                                                {selectedUser.display_name || selectedUser.name || 'Student'}
+                                                {selectedUser.first_name && selectedUser.last_name && (
+                                                    <span className="text-xs text-slate-500 font-normal ml-1">
+                                                        ({selectedUser.first_name} {selectedUser.last_name})
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="text-xs text-slate-500 truncate flex items-center gap-2">
+                                                <span>{selectedUser.email}</span>
+                                                {selectedUser.phone_number && <span>• {selectedUser.phone_number}</span>}
+                                                <span className="bg-blue-100 text-blue-800 font-semibold px-1.5 py-0.2 rounded text-[10px]">ID: #{selectedUser.id}</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setSelectedUser(null);
+                                            setUserSearchTerm('');
+                                        }}
+                                        className="text-xs font-semibold text-rose-600 hover:text-rose-700 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg border border-rose-200 transition-colors shrink-0"
+                                    >
+                                        Change
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="relative">
+                                    <div className="relative">
+                                        <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                                        <input
+                                            type="text"
+                                            placeholder="Search student by name, email, or phone... (e.g. varun, 6369262267)"
+                                            value={userSearchTerm}
+                                            onChange={(e) => {
+                                                setUserSearchTerm(e.target.value);
+                                                setUserDropdownOpen(true);
+                                            }}
+                                            onFocus={() => setUserDropdownOpen(true)}
+                                            className="w-full pl-10 pr-9 py-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-sm text-slate-900"
+                                        />
+                                        {searchingUsers && (
+                                            <Loader2 size={16} className="absolute right-3.5 top-1/2 -translate-y-1/2 text-blue-600 animate-spin" />
+                                        )}
+                                    </div>
+
+                                    {/* Dropdown search results */}
+                                    {userDropdownOpen && (
+                                        <div className="absolute z-50 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl max-h-60 overflow-y-auto divide-y divide-slate-100 animate-in fade-in zoom-in-95 duration-100">
+                                            {userSearchResults.length > 0 ? (
+                                                userSearchResults.map(user => {
+                                                    const rawName = user.display_name || user.name || `${user.first_name || ''} ${user.last_name || ''}`.trim() || 'Student';
+                                                    return (
+                                                        <div
+                                                            key={user.id}
+                                                            onClick={() => {
+                                                                setSelectedUser(user);
+                                                                setUserDropdownOpen(false);
+                                                            }}
+                                                            className="p-3 hover:bg-blue-50/70 cursor-pointer transition-colors flex items-center justify-between gap-3 text-left"
+                                                        >
+                                                            <div className="min-w-0">
+                                                                <div className="text-sm font-bold text-slate-900 truncate">
+                                                                    {rawName}
+                                                                </div>
+                                                                <div className="text-xs text-slate-500 truncate flex items-center gap-2 mt-0.5">
+                                                                    <span>{user.email}</span>
+                                                                    {user.phone_number && <span>• {user.phone_number}</span>}
+                                                                </div>
+                                                            </div>
+                                                            <span className="text-[11px] font-mono text-slate-400 bg-slate-100 px-2 py-0.5 rounded shrink-0">
+                                                                #{user.id}
+                                                            </span>
+                                                        </div>
+                                                    );
+                                                })
+                                            ) : (
+                                                <div className="p-4 text-center text-xs text-slate-500">
+                                                    {userSearchTerm.length < 2 ? 'Type at least 2 characters to search students...' : 'No matching students found'}
+                                                </div>
+                                            )}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
                         </div>
 
+                        {/* 2. Searchable Multi-Select Batches */}
                         <div className="space-y-1.5">
-                            <label className="text-sm font-semibold text-slate-700">Batches</label>
-                            <div className="relative">
-                                <Layers size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                                <select
-                                    name="batch_id"
-                                    value={formData.batch_id}
-                                    onChange={handleInputChange}
-                                    required
-                                    className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-sm text-slate-900 appearance-none cursor-pointer"
-                                >
-                                    <option value="">Select Batch</option>
-                                    {batches.map(batch => (
-                                        <option key={batch.id} value={batch.id}>{batch.name}</option>
-                                    ))}
-                                </select>
-                                <ChevronDown size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                            <div className="flex items-center justify-between">
+                                <label className="text-sm font-semibold text-slate-700">Batches (Search & Multi-Select)</label>
+                                {selectedBatchIds.length > 0 && (
+                                    <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
+                                        ✓ {selectedBatchIds.length} batch{selectedBatchIds.length > 1 ? 'es' : ''} selected
+                                    </span>
+                                )}
                             </div>
+                            <MultiSelect
+                                options={batchOptions}
+                                value={selectedBatchIds}
+                                onChange={setSelectedBatchIds}
+                                placeholder="Search & select one or more batches..."
+                                searchable={true}
+                            />
+                            <p className="text-[11px] text-slate-400">
+                                Tip: You can select multiple batches at once (e.g. Test Series + ENotes + Revision Chart).
+                            </p>
                         </div>
 
+                        {/* 3. Expiry Date (Optional / Lifetime) */}
                         <div className="space-y-1.5">
-                            <label className="text-sm font-semibold text-slate-700">Expires on</label>
+                            <div className="flex items-center justify-between">
+                                <label className="text-sm font-semibold text-slate-700">Expires on</label>
+                                <span className="text-xs text-slate-400 font-medium">Leave blank for Lifetime Access</span>
+                            </div>
                             <div className="relative">
-                                <Calendar size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                                <Calendar size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                                 <input
                                     type="date"
-                                    name="expires_on"
-                                    value={formData.expires_on}
-                                    onChange={handleInputChange}
-                                    className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-sm text-slate-900"
+                                    value={expiryDate}
+                                    onChange={(e) => setExpiryDate(e.target.value)}
+                                    className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-sm text-slate-900"
                                 />
                             </div>
                         </div>
 
+                        {/* 4. Submit Button */}
                         <div className="pt-2">
                             <button
                                 type="submit"
-                                className="w-full bg-blue-600 text-white font-medium py-2.5 rounded-lg hover:bg-blue-700 focus:ring-4 focus:ring-blue-500/20 transition-all shadow-sm"
+                                disabled={submitting || !selectedUser || selectedBatchIds.length === 0}
+                                className={`w-full font-bold py-3 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-sm ${
+                                    submitting || !selectedUser || selectedBatchIds.length === 0
+                                        ? 'bg-slate-200 text-slate-400 cursor-not-allowed'
+                                        : 'bg-blue-600 hover:bg-blue-700 text-white shadow-md'
+                                }`}
                             >
-                                Create Subscription
+                                {submitting ? (
+                                    <>
+                                        <Loader2 size={16} className="animate-spin" />
+                                        <span>Assigning ${selectedBatchIds.length} Batch(es)...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Plus size={16} />
+                                        <span>
+                                            {selectedBatchIds.length > 1
+                                                ? `Create Subscriptions (${selectedBatchIds.length} Batches)`
+                                                : 'Create Subscription'}
+                                        </span>
+                                    </>
+                                )}
                             </button>
                         </div>
                     </form>
-                </div >
-            </div >
+                </div>
+            </div>
         );
     }
 
