@@ -406,8 +406,14 @@ export default function AdminCrmPage() {
         const origin = typeof window !== 'undefined' ? window.location.origin : 'https://maheshiesacademy.com';
         const missingList = lead.missing_courses && lead.missing_courses.length > 0 ? lead.missing_courses : [];
         const missingNames = missingList.length > 0 ? missingList.map(c => c.title).join(', ') : (lead.cart_item || 'the complete preparation course');
-        const firstMissingId = missingList[0]?.id;
-        const targetLink = firstMissingId ? `${origin}/open?course=${firstMissingId}` : `${origin}/open`;
+        const firstMissing = missingList[0];
+        const primaryProductId = firstMissing?.productId;
+        // To purchase, Product ID is needed (opens product buy screen). Fallback to course ID if no product.
+        const targetLink = primaryProductId
+            ? `${origin}/open?product=${primaryProductId}`
+            : firstMissing?.id
+            ? `${origin}/open?course=${firstMissing.id}`
+            : `${origin}/open`;
         const ownedCount = lead.owned_courses?.length || lead.owned_products?.length || 0;
 
         switch (templateKey) {

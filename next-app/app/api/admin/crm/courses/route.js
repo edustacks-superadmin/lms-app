@@ -365,10 +365,15 @@ export async function POST(request) {
                 const hasBatch = Array.from(batches).some(bId => memberBatchIdSet.has(bId));
                 const hasProduct = Array.from(products).some(pId => memberPurchasedProductSet.has(pId));
 
+                // Get direct single product id for purchasing (excluding combos if single product exists)
+                const singleProductId = Array.isArray(c.allowed_products) && c.allowed_products.length > 0
+                    ? c.allowed_products[0]
+                    : null;
+
                 if (hasEnroll || hasBatch || hasProduct) {
-                    ownedCourseList.push({ id: c.id, title: c.title });
+                    ownedCourseList.push({ id: c.id, title: c.title, productId: singleProductId });
                 } else {
-                    missingCourseList.push({ id: c.id, title: c.title });
+                    missingCourseList.push({ id: c.id, title: c.title, productId: singleProductId });
                 }
             });
 
