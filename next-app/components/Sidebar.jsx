@@ -82,6 +82,19 @@ const Sidebar = ({ selectedTags = [], onTagsChange, sortBy = '', onSortChange, a
                             </button>
 
                             <button
+                                className={`w-full flex items-center justify-between px-3 py-2 text-sm font-medium rounded-lg transition-colors ${pathname === '/admin/crm'
+                                    ? 'bg-emerald-50 text-emerald-700 font-bold'
+                                    : 'text-slate-600 hover:bg-slate-50'
+                                    }`}
+                                onClick={() => router.push('/admin/crm')}
+                            >
+                                <div className="flex items-center gap-3">
+                                    <Users size={18} className="text-emerald-600" />
+                                    <span>Sales CRM</span>
+                                </div>
+                            </button>
+
+                            <button
                                 className="w-full flex items-center justify-between px-3 py-2 text-sm font-medium rounded-lg text-slate-600 hover:bg-slate-50 transition-colors"
                                 onClick={() => router.push('/admin/posts')}
                             >

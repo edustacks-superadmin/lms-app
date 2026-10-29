@@ -132,6 +132,7 @@ export default function AdminDashboard() {
         {
             category: "Marketing & System",
             items: [
+                { title: "Sales & Leads CRM", desc: "Pipeline, abandoned checkouts & WhatsApp nudges", icon: Users, href: "/admin/crm", color: "bg-emerald-600" },
                 { title: "Marketing", desc: "Promotions and campaigns", icon: Megaphone, href: "/admin/marketing/influencers", color: "bg-yellow-600" },
                 { title: "Help", desc: "Support and documentation", icon: Globe, href: "/admin/help", color: "bg-blue-500" },
             ]
