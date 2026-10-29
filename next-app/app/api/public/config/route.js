@@ -6,18 +6,74 @@ export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
 export async function GET(request) {
+    let platform = 'web';
     try {
         const { searchParams } = new URL(request.url);
-        const platform = searchParams.get('platform') || 'android';
+        platform = searchParams.get('platform') || 'web';
+        const instituteIdParam = searchParams.get('instituteId');
 
-        // Get institute from subdomain dynamically
-        const settings = await getInstituteFromRequest(request);
+        let settings = null;
 
-        if (!settings) {
-            return NextResponse.json({ error: 'Settings not found' }, { status: 404 });
+        // Try direct lookup by instituteId if provided
+        if (instituteIdParam) {
+            try {
+                settings = await prisma.institute_settings.findUnique({
+                    where: { id: BigInt(instituteIdParam) }
+                });
+            } catch (err) {
+                console.warn('Config: Direct instituteId lookup failed:', err.message);
+            }
         }
 
-        // Get platform-specific config
+        // Fallback to request host / subdomain resolution
+        if (!settings) {
+            settings = await getInstituteFromRequest(request);
+        }
+
+        // If settings still unavailable (e.g. database connection blip), use reliable defaults
+        if (!settings) {
+            return NextResponse.json({
+                appName: 'Mahesh IES Academy',
+                logoUrl: null,
+                platform: platform,
+                primaryColor: '#10b981',
+                secondaryColor: '#3b82f6',
+                tertiaryColor: '#f59e0b',
+                maintenance: { enabled: false, title: '', message: '', estimatedTime: '' },
+                version: { current: '1.0.0', minimum: '1.0.0', forceUpdate: false, updateMessage: '', storeUrl: '' },
+                mobileFeatures: {
+                    darkMode: false,
+                    offlineMode: false,
+                    biometricLogin: false,
+                    pushNotifications: true,
+                    preventExamScreenshots: true,
+                    preventPdfScreenshots: true,
+                    preventAllScreenshots: false
+                },
+                security: {
+                    preventExamScreenshots: true,
+                    preventPdfScreenshots: true,
+                    preventAllScreenshots: false
+                },
+                features: {
+                    aiChat: true,
+                    leaderboard: true,
+                    hideLeaderboardNames: false,
+                    examMode: true,
+                    bookmarks: true,
+                    studentAnalytics: true,
+                    posts: true,
+                    courseReviews: true,
+                    discussionForum: false,
+                    liveClasses: true,
+                    dailyStreaks: false,
+                    achievementBadges: false,
+                    referralProgram: false
+                },
+                social: {}
+            });
+        }
+
         // Get platform-specific config
         const androidConfig = settings.android_app_config || {};
         const iosConfig = settings.ios_app_config || {};
@@ -128,8 +184,25 @@ export async function GET(request) {
     } catch (error) {
         console.error('Error fetching public config:', error);
         return NextResponse.json({
-            error: 'Internal Server Error',
-            message: process.env.NODE_ENV === 'development' ? error.message : undefined
-        }, { status: 500 });
+            appName: 'Mahesh IES Academy',
+            platform: platform,
+            primaryColor: '#10b981',
+            secondaryColor: '#3b82f6',
+            tertiaryColor: '#f59e0b',
+            maintenance: { enabled: false },
+            version: { current: '1.0.0', minimum: '1.0.0', forceUpdate: false },
+            features: {
+                aiChat: true,
+                leaderboard: true,
+                hideLeaderboardNames: false,
+                examMode: true,
+                bookmarks: true,
+                studentAnalytics: true,
+                posts: true,
+                courseReviews: true,
+                discussionForum: false,
+                liveClasses: true
+            }
+        });
     }
 }

@@ -7,7 +7,7 @@ import { useCourses } from '../context/CourseContext';
 import { useExams } from '../context/ExamContext';
 import { useInstitute } from '../context/InstituteContext';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
-import { Plus, Edit2, Trash2, Video, FileText, FileQuestion, Move, Save, X, ArrowLeft, ExternalLink, ArrowRight, BarChart3, GripVertical, Folder, Eye, Search, File, Bell } from 'lucide-react';
+import { Plus, Edit2, Trash2, Video, FileText, FileQuestion, Move, Save, X, ArrowLeft, ExternalLink, ArrowRight, BarChart3, GripVertical, Folder, Eye, Search, File, Bell, BookOpen } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import DeleteConfirmationModal from './DeleteConfirmationModal';
 import SendNotificationModal from './SendNotificationModal';
@@ -16,6 +16,7 @@ import dynamic from 'next/dynamic';
 
 
 const PDFViewer = dynamic(() => import('./PDFViewerComponent'), { ssr: false });
+const PYQEbookletViewer = dynamic(() => import('./PYQEbookletViewer'), { ssr: false });
 
 
 const ChapterContents = () => {
@@ -34,8 +35,17 @@ const ChapterContents = () => {
 
     // Content Modal State
     const [contentModal, setContentModal] = useState({ isOpen: false, type: null, isEditing: false, contentId: null });
-    const [contentFormData, setContentFormData] = useState({ title: '', description: '', url: '', file: null, exam_ids: [] });
+    const [contentFormData, setContentFormData] = useState({ title: '', description: '', url: '', file: null, exam_ids: [], folder_ids: [], subject_id: '', topic: '' });
     const [examSearchQuery, setExamSearchQuery] = useState('');
+
+    // E-Booklet State
+    const [previewEbooklet, setPreviewEbooklet] = useState(null);
+    const [availableFolders, setAvailableFolders] = useState([]);
+    const [loadingFolders, setLoadingFolders] = useState(false);
+    const [folderSearchQuery, setFolderSearchQuery] = useState('');
+    const [availableSubjects, setAvailableSubjects] = useState([]);
+    const [ebookletPreviewCount, setEbookletPreviewCount] = useState(null);
+    const [loadingEbookletPreview, setLoadingEbookletPreview] = useState(false);
 
     // Sub-Chapter Modal State
     const [subChapterModal, setSubChapterModal] = useState({ isOpen: false, isEditing: false, chapterId: null });
@@ -59,6 +69,63 @@ const ChapterContents = () => {
     useEffect(() => {
         loadData();
     }, [courseId, chapterId, courses]);
+
+    // Fetch question folders for E-Booklet modal
+    useEffect(() => {
+        if (contentModal.isOpen && contentModal.type === 'ebooklet') {
+            const fetchFolders = async () => {
+                setLoadingFolders(true);
+                try {
+                    const instId = institute?.id || 10;
+                    const res = await fetch(`/api/admin/question-folders?instituteId=${instId}&limit=100&search=${encodeURIComponent(folderSearchQuery)}`);
+                    const data = await res.json();
+                    if (data && Array.isArray(data.data)) {
+                        setAvailableFolders(data.data);
+                    }
+                } catch (e) {
+                    console.error('Failed to fetch folders:', e);
+                } finally {
+                    setLoadingFolders(false);
+                }
+            };
+            const debounceTimer = setTimeout(fetchFolders, 300);
+            return () => clearTimeout(debounceTimer);
+        }
+    }, [contentModal.isOpen, contentModal.type, folderSearchQuery, institute?.id]);
+
+    // Live preview matching question count and subject options
+    useEffect(() => {
+        if (contentModal.isOpen && contentModal.type === 'ebooklet' && contentFormData.folder_ids?.length > 0) {
+            const fetchPreview = async () => {
+                setLoadingEbookletPreview(true);
+                try {
+                    const foldersStr = contentFormData.folder_ids.join(',');
+                    let url = `/api/student/ebooklet?folders=${foldersStr}`;
+                    if (contentFormData.subject_id) url += `&subjectId=${contentFormData.subject_id}`;
+                    if (contentFormData.topic) url += `&topic=${encodeURIComponent(contentFormData.topic)}`;
+                    const res = await fetch(url);
+                    const data = await res.json();
+                    if (data && !data.error) {
+                        setEbookletPreviewCount(data.totalQuestions ?? data.total ?? data.count ?? 0);
+                        if (data.subjects && Array.isArray(data.subjects)) {
+                            setAvailableSubjects(data.subjects);
+                        }
+                    } else {
+                        setEbookletPreviewCount(0);
+                    }
+                } catch (e) {
+                    console.error('Preview error:', e);
+                } finally {
+                    setLoadingEbookletPreview(false);
+                }
+            };
+            const previewTimer = setTimeout(fetchPreview, 400);
+            return () => clearTimeout(previewTimer);
+        } else if (contentModal.type === 'ebooklet') {
+            setEbookletPreviewCount(null);
+            setAvailableSubjects([]);
+        }
+    }, [contentModal.isOpen, contentModal.type, contentFormData.folder_ids?.join(','), contentFormData.subject_id, contentFormData.topic]);
 
     useEffect(() => {
         console.log('🔄 ChapterContents mounted. Institute:', institute);
@@ -226,9 +293,11 @@ const ChapterContents = () => {
 
     const handleOpenContentModal = (type) => {
         setContentModal({ isOpen: true, type, isEditing: false, contentId: null });
-        setContentFormData({ title: '', description: '', url: '', file: null, exam_ids: [] });
+        setContentFormData({ title: '', description: '', url: '', file: null, exam_ids: [], folder_ids: [], subject_id: '', topic: '' });
         setVideoTab('url');
         setShowAddDropdown(false);
+        setFolderSearchQuery('');
+        setEbookletPreviewCount(null);
     };
 
     const handleEditContent = (content) => {
@@ -238,13 +307,35 @@ const ChapterContents = () => {
             return;
         }
 
+        let parsedEbooklet = { folder_ids: [], subject_id: '', topic: '' };
+        if (content.type === 'ebooklet') {
+            try {
+                if (content.url?.startsWith('{')) {
+                    const cfg = JSON.parse(content.url);
+                    parsedEbooklet = {
+                        folder_ids: cfg.folder_ids || (cfg.folder_id ? [cfg.folder_id] : []),
+                        subject_id: cfg.subject_id || '',
+                        topic: cfg.topic || ''
+                    };
+                } else if (content.url?.includes('folders=')) {
+                    const params = new URLSearchParams(content.url.replace(/^[a-zA-Z0-9]+:\/\//, ''));
+                    parsedEbooklet = {
+                        folder_ids: params.get('folders')?.split(',').map(Number).filter(Boolean) || [],
+                        subject_id: params.get('subject') || '',
+                        topic: params.get('topic') || ''
+                    };
+                }
+            } catch (e) {}
+        }
+
         setContentModal({ isOpen: true, type: content.type, isEditing: true, contentId: content.id });
         setContentFormData({
             title: content.title,
             description: content.description || '',
             url: content.url || '',
             file: null,
-            exam_ids: content.exams ? [content.exams.id] : []
+            exam_ids: content.exams ? [content.exams.id] : [],
+            ...parsedEbooklet
         });
         setVideoTab('url');
         setShowAddDropdown(false);
@@ -252,12 +343,55 @@ const ChapterContents = () => {
 
     const handleCloseContentModal = () => {
         setContentModal({ isOpen: false, type: null, isEditing: false, contentId: null });
-        setContentFormData({ title: '', description: '', url: '', file: null, exam_ids: [] });
+        setContentFormData({ title: '', description: '', url: '', file: null, exam_ids: [], folder_ids: [], subject_id: '', topic: '' });
         setExamSearchQuery('');
+        setFolderSearchQuery('');
+        setEbookletPreviewCount(null);
     };
 
     const handleContentSubmit = async (e) => {
         e.preventDefault();
+
+        // For ebooklet type
+        if (contentModal.type === 'ebooklet') {
+            if (!contentFormData.title?.trim()) {
+                alert('Please enter a title for the PYQ E-Booklet');
+                return;
+            }
+            if (!contentFormData.folder_ids || contentFormData.folder_ids.length === 0) {
+                alert('Please select at least one question folder');
+                return;
+            }
+
+            const bookletConfig = {
+                folder_ids: contentFormData.folder_ids.map(Number),
+                subject_id: contentFormData.subject_id ? Number(contentFormData.subject_id) : null,
+                topic: contentFormData.topic?.trim() || null
+            };
+
+            const contentData = {
+                chapter_id: chapterId,
+                type: 'ebooklet',
+                title: contentFormData.title.trim(),
+                url: JSON.stringify(bookletConfig),
+                content_url: JSON.stringify(bookletConfig)
+            };
+
+            let result;
+            if (contentModal.isEditing) {
+                result = await updateContent(contentModal.contentId, chapterId, contentData);
+            } else {
+                result = await addContent(contentData);
+            }
+
+            if (result.success) {
+                handleCloseContentModal();
+                loadData();
+            } else {
+                alert('Failed to save PYQ E-Booklet: ' + result.error);
+            }
+            return;
+        }
 
         // For exam type, handle multiple exams
         if (contentModal.type === 'exam' && contentFormData.exam_ids && contentFormData.exam_ids.length > 0) {
@@ -439,6 +573,9 @@ const ChapterContents = () => {
                                                 <button onClick={() => handleOpenContentModal('exam')} className="w-full py-3 px-4 bg-transparent border-none text-left cursor-pointer text-sm text-gray-700 flex items-center gap-3 hover:bg-gray-50 transition-colors">
                                                     <FileText size={16} /> Add Exam
                                                 </button>
+                                                <button onClick={() => handleOpenContentModal('ebooklet')} className="w-full py-3 px-4 bg-transparent border-none text-left cursor-pointer text-sm text-purple-700 flex items-center gap-3 hover:bg-purple-50 transition-colors font-medium">
+                                                    <BookOpen size={16} className="text-purple-600" /> Add PYQ E-Booklet
+                                                </button>
                                             </>
                                         )}
                                     </div>
@@ -603,11 +740,12 @@ const ChapterContents = () => {
                                                                 </div>
 
                                                                 {/* Content Icon */}
-                                                                <div className={`w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 ${content.type === 'exam' ? 'bg-blue-50 text-blue-600' : content.type === 'video' ? 'bg-pink-50 text-pink-600' : 'bg-gray-100 text-gray-600'}`}>
+                                                                <div className={`w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 ${content.type === 'exam' ? 'bg-blue-50 text-blue-600' : content.type === 'video' ? 'bg-pink-50 text-pink-600' : content.type === 'ebooklet' ? 'bg-purple-50 text-purple-600' : 'bg-gray-100 text-gray-600'}`}>
                                                                     {content.type === 'pdf' && <FileText size={24} />}
                                                                     {content.type === 'video' && <Video size={24} />}
                                                                     {content.type === 'file' && <File size={24} />}
                                                                     {content.type === 'exam' && <FileText size={24} />}
+                                                                    {content.type === 'ebooklet' && <BookOpen size={24} />}
                                                                 </div>
 
                                                                 {/* Content Info */}
@@ -617,6 +755,7 @@ const ChapterContents = () => {
                                                                             <h4 className="text-base font-medium text-gray-900 m-0 mb-1">
                                                                                 {content.type === 'exam' && content.exams ? content.exams.title : content.title}
                                                                                 {content.type === 'exam' && <span className="ml-2 text-[11px] text-blue-600 font-bold bg-blue-50 py-0.5 px-2 rounded">EXAM</span>}
+                                                                                {content.type === 'ebooklet' && <span className="ml-2 text-[11px] text-purple-600 font-bold bg-purple-50 py-0.5 px-2 rounded">PYQ E-BOOKLET</span>}
                                                                             </h4>
                                                                             {content.description && <p className="text-sm text-gray-600 m-0">{content.description}</p>}
                                                                         </div>
@@ -633,7 +772,7 @@ const ChapterContents = () => {
                                                                         </span>
                                                                         <span>•</span>
 
-                                                                        {(content.url || content.type === 'exam') && (
+                                                                        {(content.url || content.type === 'exam' || content.type === 'ebooklet') && (
                                                                             <>
                                                                                 <span
                                                                                     className="cursor-pointer underline inline-flex items-center gap-1 hover:opacity-80"
@@ -644,13 +783,15 @@ const ChapterContents = () => {
                                                                                             setVideoViewerUrl(content.url);
                                                                                         } else if (content.type === 'exam') {
                                                                                             navigate(`/student/exam/${content.exam_id || content.url}/take`);
+                                                                                        } else if (content.type === 'ebooklet') {
+                                                                                            setPreviewEbooklet(content);
                                                                                         } else {
                                                                                             window.open(content.url, '_blank');
                                                                                         }
                                                                                     }}
                                                                                 >
-                                                                                    {content.type === 'pdf' ? <Eye size={14} /> : content.type === 'exam' ? <ArrowRight size={14} /> : <ExternalLink size={14} />}
-                                                                                    {content.type === 'exam' ? 'Take Exam' : 'View'}
+                                                                                    {content.type === 'pdf' ? <Eye size={14} /> : content.type === 'exam' ? <ArrowRight size={14} /> : content.type === 'ebooklet' ? <BookOpen size={14} /> : <ExternalLink size={14} />}
+                                                                                    {content.type === 'exam' ? 'Take Exam' : content.type === 'ebooklet' ? 'Preview E-Booklet' : 'View'}
                                                                                 </span>
                                                                                 <span>•</span>
                                                                             </>
@@ -718,7 +859,135 @@ const ChapterContents = () => {
                                     </button>
                                 </div>
                                 <form onSubmit={handleContentSubmit} className="p-6">
-                                    {contentModal.type === 'exam' ? (
+                                    {contentModal.type === 'ebooklet' ? (
+                                        <div className="space-y-4 mb-6">
+                                            <div>
+                                                <label className="block mb-1.5 font-medium text-sm text-gray-700">E-Booklet Title *</label>
+                                                <input
+                                                    type="text"
+                                                    value={contentFormData.title}
+                                                    onChange={(e) => setContentFormData({ ...contentFormData, title: e.target.value })}
+                                                    placeholder="e.g. Trade Engineering Drawing — PYQ E-Booklet"
+                                                    className="w-full p-2.5 border border-gray-200 rounded-md text-sm outline-none focus:border-purple-500 transition-colors"
+                                                    required
+                                                />
+                                            </div>
+
+                                            <div>
+                                                <div className="flex justify-between items-center mb-1.5">
+                                                    <label className="font-medium text-sm text-gray-700">Select Question Bank Folders *</label>
+                                                    <span className="text-xs text-purple-600 font-semibold">
+                                                        {contentFormData.folder_ids.length} selected
+                                                    </span>
+                                                </div>
+
+                                                <div className="relative mb-2">
+                                                    <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+                                                    <input
+                                                        type="text"
+                                                        placeholder="Search folders (e.g. 551, Drawing, 3816)..."
+                                                        value={folderSearchQuery}
+                                                        onChange={(e) => setFolderSearchQuery(e.target.value)}
+                                                        className="w-full p-2 pl-9 border border-gray-200 rounded-md text-xs outline-none focus:border-purple-500"
+                                                    />
+                                                </div>
+
+                                                <div className="max-h-48 overflow-y-auto border border-gray-200 rounded-lg p-2 bg-gray-50 space-y-1">
+                                                    {loadingFolders ? (
+                                                        <div className="p-4 text-center text-xs text-gray-400">Loading folders...</div>
+                                                    ) : availableFolders.length === 0 ? (
+                                                        <div className="p-4 text-center text-xs text-gray-400">No folders found</div>
+                                                    ) : (
+                                                        availableFolders.map((f) => {
+                                                            const isSelected = contentFormData.folder_ids.includes(f.id);
+                                                            return (
+                                                                <label
+                                                                    key={f.id}
+                                                                    className={`flex items-center justify-between p-2 rounded-md cursor-pointer text-xs transition-colors ${
+                                                                        isSelected ? 'bg-purple-50 border border-purple-300' : 'hover:bg-gray-100 border border-transparent'
+                                                                    }`}
+                                                                >
+                                                                    <div className="flex items-center gap-2">
+                                                                        <input
+                                                                            type="checkbox"
+                                                                            checked={isSelected}
+                                                                            onChange={(e) => {
+                                                                                const updated = e.target.checked
+                                                                                    ? [...contentFormData.folder_ids, f.id]
+                                                                                    : contentFormData.folder_ids.filter((id) => id !== f.id);
+                                                                                setContentFormData({ ...contentFormData, folder_ids: updated });
+                                                                            }}
+                                                                            className="accent-purple-600"
+                                                                        />
+                                                                        <span className={`font-medium ${isSelected ? 'text-purple-900' : 'text-gray-800'}`}>
+                                                                            [{f.id}] {f.name}
+                                                                        </span>
+                                                                    </div>
+                                                                    <span className="text-[11px] bg-white px-2 py-0.5 rounded border border-gray-200 text-gray-500 font-mono">
+                                                                        {f.questionCount ?? 0} Qs
+                                                                    </span>
+                                                                </label>
+                                                            );
+                                                        })
+                                                    )}
+                                                </div>
+                                            </div>
+
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                                <div>
+                                                    <label className="block mb-1.5 font-medium text-xs text-gray-700">Subject Filter (Optional)</label>
+                                                    <select
+                                                        value={contentFormData.subject_id || ''}
+                                                        onChange={(e) => setContentFormData({ ...contentFormData, subject_id: e.target.value })}
+                                                        className="w-full p-2 border border-gray-200 rounded-md text-xs outline-none focus:border-purple-500 bg-white"
+                                                    >
+                                                        <option value="">
+                                                            {loadingEbookletPreview 
+                                                                ? 'Loading subjects...' 
+                                                                : availableSubjects.length > 0 
+                                                                ? 'All Subjects in selected folders' 
+                                                                : 'All Subjects'}
+                                                        </option>
+                                                        {availableSubjects.map((s) => (
+                                                            <option key={s.id} value={s.id}>
+                                                                {s.name} ({s.count} Qs)
+                                                            </option>
+                                                        ))}
+                                                    </select>
+                                                </div>
+
+                                                <div>
+                                                    <label className="block mb-1.5 font-medium text-xs text-gray-700">Topic Filter (Optional)</label>
+                                                    <input
+                                                        type="text"
+                                                        value={contentFormData.topic || ''}
+                                                        onChange={(e) => setContentFormData({ ...contentFormData, topic: e.target.value })}
+                                                        placeholder="e.g. CAD, Friction, Scales"
+                                                        className="w-full p-2 border border-gray-200 rounded-md text-xs outline-none focus:border-purple-500"
+                                                    />
+                                                </div>
+                                            </div>
+
+                                            {/* Live Matching Question Stats Banner */}
+                                            <div className="bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-200 rounded-lg p-3 flex items-center justify-between text-xs">
+                                                <div className="flex items-center gap-2 text-purple-900 font-medium">
+                                                    <BookOpen size={16} className="text-purple-600" />
+                                                    <span>
+                                                        {loadingEbookletPreview
+                                                            ? 'Calculating matching questions...'
+                                                            : ebookletPreviewCount !== null
+                                                            ? `✨ ${ebookletPreviewCount} MCQs matched for this booklet`
+                                                            : 'Select at least one folder above'}
+                                                    </span>
+                                                </div>
+                                                {contentFormData.folder_ids.length > 0 && (
+                                                    <span className="text-[11px] text-purple-700 bg-purple-100/60 px-2 py-0.5 rounded font-mono">
+                                                        {contentFormData.folder_ids.length} folder(s) selected
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ) : contentModal.type === 'exam' ? (
                                         <div className="mb-6">
                                             <label className="block mb-2 font-medium text-sm text-gray-700">Select Exams</label>
                                             <div className="mb-3 relative">
@@ -901,7 +1170,7 @@ const ChapterContents = () => {
                                         <button type="button" onClick={handleCloseContentModal} className="bg-gray-100 text-gray-600 border-none py-2.5 px-5 rounded-lg font-medium cursor-pointer hover:bg-gray-200 transition-all">Cancel</button>
                                         <button type="submit" className="bg-teal-500 text-white border-none py-2.5 px-5 rounded-lg font-medium cursor-pointer flex items-center gap-2 hover:bg-teal-600 transition-all">
                                             {contentModal.isEditing ? <Save size={18} /> : <Plus size={18} />}
-                                            {contentModal.isEditing ? 'Save Changes' : `Add ${contentModal.type === 'exam' ? 'Exams' : 'Content'}`}
+                                            {contentModal.isEditing ? 'Save Changes' : `Add ${contentModal.type === 'exam' ? 'Exams' : contentModal.type === 'ebooklet' ? 'PYQ E-Booklet' : 'Content'}`}
                                         </button>
                                     </div>
                                 </form>
@@ -910,7 +1179,18 @@ const ChapterContents = () => {
                     )
                 }
 
-                {pdfViewerUrl && (<PDFViewer url={pdfViewerUrl} onClose={() => setPdfViewerUrl(null)} />)}
+                {pdfViewerUrl && <PDFViewer url={pdfViewerUrl} onClose={() => setPdfViewerUrl(null)} />}
+
+                {/* PYQ E-Booklet Preview Modal */}
+                {previewEbooklet && (
+                    <div className="fixed inset-0 z-[99999] bg-white overflow-y-auto">
+                        <PYQEbookletViewer
+                            content={previewEbooklet}
+                            contentId={previewEbooklet?.id}
+                            onClose={() => setPreviewEbooklet(null)}
+                        />
+                    </div>
+                )}
 
                 {
                     videoViewerUrl && (

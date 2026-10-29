@@ -26,6 +26,9 @@ dist-ssr
 *.sln
 *.sw?
 _recycle_bin/
+Temporary files/
+step_30420_code.py
+/scripts/
 
 .vercel
 .testpress_token*

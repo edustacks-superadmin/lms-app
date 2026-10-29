@@ -447,7 +447,7 @@ export const ChapterProvider = ({ children }) => {
 
                 // 🗑️ Delete old file from storage if it exists
                 // 🗑️ Delete old file (R2 first, then Supabase fallback)
-                if (currentContent?.url && currentContent.type !== 'exam') {
+                if (currentContent?.url && currentContent.type !== 'exam' && currentContent.type !== 'ebooklet') {
                     try {
                         const { deleteImage } = await import('../app/actions/images');
                         const result = await deleteImage(currentContent.url);

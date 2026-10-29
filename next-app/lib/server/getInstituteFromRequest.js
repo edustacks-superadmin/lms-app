@@ -1,7 +1,4 @@
-import { headers } from "next/headers";
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import prisma from '@/lib/prisma';
 
 /**
  * Gets institute settings from the request headers (subdomain).
@@ -13,8 +10,18 @@ const prisma = new PrismaClient();
 export async function getInstituteFromRequest(request) {
     try {
         // Get host from request URL or headers
-        const url = new URL(request.url);
-        const host = url.host || '';
+        let host = '';
+        if (request?.headers) {
+            host = request.headers.get('x-forwarded-host') || request.headers.get('host') || '';
+        }
+        if (!host && request?.url) {
+            try {
+                const url = new URL(request.url);
+                host = url.host || '';
+            } catch (e) {
+                // Ignore url parse error
+            }
+        }
 
         // Remove port if present
         const hostname = host.split(':')[0];
@@ -38,14 +45,24 @@ export async function getInstituteFromRequest(request) {
             }
         }
 
-        let settings = await prisma.institute_settings.findFirst({
-            where: { slug: currentSlug }
-        });
+        let settings = null;
+        if (currentSlug && currentSlug !== "demo") {
+            settings = await prisma.institute_settings.findFirst({
+                where: { slug: currentSlug }
+            });
+        }
 
         // Fallback to institute ID 10 if slug not found (for local development)
         if (!settings) {
             settings = await prisma.institute_settings.findFirst({
                 where: { id: 10 }
+            });
+        }
+
+        // Fallback to first available institute in DB
+        if (!settings) {
+            settings = await prisma.institute_settings.findFirst({
+                orderBy: { id: 'asc' }
             });
         }
 

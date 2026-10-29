@@ -23,8 +23,24 @@ export const FeatureFlagsProvider = ({ children }) => {
 
     const fetchFeatureFlags = async () => {
         try {
-            const response = await fetch('/api/public/config?platform=web');
-            if (!response.ok) throw new Error('Failed to fetch config');
+            const instParam = institute?.id ? `&instituteId=${institute.id}` : '';
+            const response = await fetch(`/api/public/config?platform=web${instParam}`);
+            if (!response.ok) {
+                console.warn(`Config fetch returned status ${response.status}, using default feature flags.`);
+                setFeatureFlags({
+                    aiChat: true,
+                    leaderboard: true,
+                    hideLeaderboardNames: false,
+                    examMode: true,
+                    bookmarks: true,
+                    studentAnalytics: true,
+                    posts: true,
+                    courseReviews: true,
+                    discussionForum: false,
+                    liveClasses: true
+                });
+                return;
+            }
 
             const data = await response.json();
 
@@ -33,7 +49,7 @@ export const FeatureFlagsProvider = ({ children }) => {
             setMaintenance(data.maintenance || null);
             setVersion(data.version || null);
         } catch (error) {
-            console.error('Error fetching feature flags:', error);
+            console.warn('Feature flags fallback activated:', error.message);
             // Default to all features enabled on error
             setFeatureFlags({
                 aiChat: true,

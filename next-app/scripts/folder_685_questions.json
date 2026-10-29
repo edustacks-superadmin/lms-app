@@ -1,0 +1,2402 @@
+[
+  {
+    "position": 0,
+    "question_id": 68096,
+    "question_text": "Considering the acoustings of buildings, the ratio of length to width may be kept as",
+    "options": [
+      "a: 1.80 to 1.50",
+      "b: 1.20 to 1.00",
+      "c: 1.50 to 1.30",
+      "d: 1.40 to 1.30",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68097,
+    "question_text": "Sabine’s formula for Reverberation time T = Reverberation time in seconds V = Volume of room in m 3 A = Total absorbing power of surface in the room",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68098,
+    "question_text": "Floor Area Ratio means",
+    "options": [
+      "a: The floor area of building/Land area",
+      "b: The floor area of building × Land area",
+      "c: The floor area of building + Land area",
+      "d: Land area/The floor area of building",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68099,
+    "question_text": "In the context of Town Planning the bye law must be revised in every",
+    "options": [
+      "a: 5 – 10 years",
+      "b: 10 – 15 years",
+      "c: 15 – 20 years",
+      "d: 20 – 25 years",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68100,
+    "question_text": "The apex line of a sloping roof is called",
+    "options": [
+      "a: hip",
+      "b: ridge",
+      "c: valley",
+      "d: eaves",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68101,
+    "question_text": "Providing alternating courses of (a) all headers and (b) all stretchers in the construction of brick masonry is designated as",
+    "options": [
+      "a: English bond",
+      "b: Single Flemish bond",
+      "c: Double Flemish bond",
+      "d: Zig-zag bond",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68102,
+    "question_text": "Choose the correct statements from the following: An ideal damp proofing material (I) should remain in its position without any movements (II) be pervious and durable (III) should be capable of resisting both dead and superimposed loads",
+    "options": [
+      "a: only (I) is correct",
+      "b: (I) and (II) are correct",
+      "c: (I) and (III) are correct",
+      "d: (II) and (III) are correct",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68103,
+    "question_text": "When two walls meet each other at angle other than right angle, —————— is formed.",
+    "options": [
+      "a: Squint junction",
+      "b: Obtuse angle quoins",
+      "c: Cross junction",
+      "d: Acute angle quoins",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68104,
+    "question_text": "The length of the original brick is cut at its mid, the portion obtained is termed as",
+    "options": [
+      "a: Bat",
+      "b: Bevelled bat",
+      "c: Half bat",
+      "d: Bevelled half bat",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68105,
+    "question_text": "Effects of cold weather in concrete depends on,",
+    "options": [
+      "a: Freezing and thawing",
+      "b: Rapid rate of hydration",
+      "c: Reduced relative humidity",
+      "d: Greater plastic shrinkage",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68106,
+    "question_text": "Separation of water on the fresh concrete is called",
+    "options": [
+      "a: curing",
+      "b: hydration",
+      "c: segregation",
+      "d: bleeding",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68107,
+    "question_text": "To find workability of concrete, the test used is",
+    "options": [
+      "a: Slump test",
+      "b: Specific gravity test",
+      "c: Gradation test",
+      "d: Soundness test",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68108,
+    "question_text": "When brick work is set with a fine joint, it is usual to fill the interior joints with a thin liquid mortar. This process is called",
+    "options": [
+      "a: Grouting",
+      "b: Layering",
+      "c: Brick laying",
+      "d: Trap bond work",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68109,
+    "question_text": "For stones, Mohs scale is used to determine",
+    "options": [
+      "a: Hardness",
+      "b: Flakiness index",
+      "c: Durability",
+      "d: Toughness index",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68110,
+    "question_text": "Total percentage of water by weight of cement required for completing the chemical reaction in concrete",
+    "options": [
+      "a: 21%",
+      "b: 23%",
+      "c: 38%",
+      "d: 40%",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68111,
+    "question_text": "The fineness moduli of fine and coarse aggregates used in a concrete mix are respectively 3.05 and 6.93. If the desired fineness modules of combined aggregate is 5.3, find the proportion of fine aggregate to the combined aggregate, by weight",
+    "options": [
+      "a: 73.02%",
+      "b: 72.50%",
+      "c: 72.23%",
+      "d: 53.44%",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68112,
+    "question_text": "The percentage of carbon in steel is",
+    "options": [
+      "a: 0.01% to 1%",
+      "b: 0.1% to 0.2%",
+      "c: 1% to 3%",
+      "d: 2% to 4.5%",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68113,
+    "question_text": "Match the List I (Equipment) with List II (Purpose) and select the correct answer: List I List II (a) Agitating truck 1. Quarrying (b) Hoe 2. Compacting (c) Derric pole 3. Hoisting (d) Sheep foot roller 4. Transporting",
+    "options": [
+      "a: A-4 B-3 C-1 D-2",
+      "b: A-2 B-1 C-3 D-4",
+      "c: A-4 B-1 C-3 D-2",
+      "d: A-2 B-3 C-1 D-4",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68114,
+    "question_text": "Which of the following property of Bitumen is determined using Ring and Ball Apparatus?",
+    "options": [
+      "a: Penetration",
+      "b: Viscosity",
+      "c: Softening point",
+      "d: Ductility",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68115,
+    "question_text": "Mixture of crushed stone and clay with water is",
+    "options": [
+      "a: Slurry",
+      "b: Paste",
+      "c: Slag",
+      "d: Soil mixture",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68116,
+    "question_text": "In a consolidation test on Clayey sample, the void ratio decreased from 1.20 to 1.10, when applied pressure was increased from 0.25 to 0.50 kg/cm 2 . The coefficient of compressibility of the clay (in cm 2 /kg) is",
+    "options": [
+      "a: 0.4",
+      "b: 2.5",
+      "c: 0.1",
+      "d: 0.25",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68117,
+    "question_text": "Match the items in List I with List II and select the correct answer using the codes given below the list: List I (Mineral compounds in Portland Cement) List II (Characteristics) A. Alite 1. Initial set, high heat of hydration B. Belite 2. Flash set, generate less heat C. Celite 3. Increases resistance to freezing and thawing D. Felite 4. Decreases resistance to freezing and thawing",
+    "options": [
+      "a: A-4 B-2 C-1 D-3",
+      "b: A-3 B-4 C-1 D-2",
+      "c: A-3 B-1 C-4 D-2",
+      "d: A-4 B-1 C-2 D-3",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68118,
+    "question_text": "The collapse load of a simply supported beam of span L and fully plastic moment Mp subjected to central concentrated load is given by",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68119,
+    "question_text": "Number of plastic hinges necessary for collapse of the structure if the degree of indeterminacy of the structure ‘n’ is",
+    "options": [
+      "a: n",
+      "b: n + 3",
+      "c: n + 2",
+      "d: n + 1",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68120,
+    "question_text": "The unit load method used in structural analysis is",
+    "options": [
+      "a: Applicable only to statically indeterminate structures",
+      "b: Derived from Castigliano’s theorem",
+      "c: Derived from the principle of virtual work",
+      "d: An extension of Maxwell’s reciprocal theorem",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68121,
+    "question_text": "The maximum value for influence line for horizontal thrust of a two hinged parabolic arch of span ‘l’ and rise ‘h’ will be,",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68122,
+    "question_text": "Elements of the flexibility matrix are",
+    "options": [
+      "a: Displacement",
+      "b: Force",
+      "c: Load",
+      "d: Moment",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68123,
+    "question_text": "Assertion [A]: Influence Line Diagram (ILD) for SF at the fixed end of a cantilever and SFD due to unit load at the free end are same. Reason [R]: ILD for BM at the fixed end of a cantilever and BMD due to unit load of the free end are same. According to the coding system given above",
+    "options": [
+      "a: Both [A] and [R] are true and [R] is the correct explanation of [A]",
+      "b: Both [A] and [R] are true but [R] is not the correct explanation of [A]",
+      "c: [A] is true but [R] is false",
+      "d: [A] is false but [R] is true",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68124,
+    "question_text": "A three hinged arch is",
+    "options": [
+      "a: Determinate",
+      "b: Indeterminate",
+      "c: Unstable",
+      "d: Stable",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68125,
+    "question_text": "A two hinged semicircular arch of radius R carries a concentrated load ‘W’ at the crown. The horizontal thrust",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68126,
+    "question_text": "A fixed arch is a statically indeterminate structure to",
+    "options": [
+      "a: First degree",
+      "b: Second degree",
+      "c: Third degree",
+      "d: Fourth degree",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68127,
+    "question_text": "Parabolic two-hinged arch having supports at same level having span ‘l’ and rise ‘h’ every section is subjected to only",
+    "options": [
+      "a: Bending Moment",
+      "b: Normal Thrust",
+      "c: Shear force",
+      "d: Torsion",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68128,
+    "question_text": "Match List I with List II in question and select the correct answer by using codes given below: List I (Euler load formulae for different restraints) List II (Conditions of end restraints) A. 1. Pin ended at both ends B. 2. Fixed at one end and pinned at the other end C. 3. Fixed at both ends D. 4. Fixed at one end and free at the other end",
+    "options": [
+      "a: A-4 B-3 C-2 D-1",
+      "b: A-3 B-4 C-2 D-1",
+      "c: A-3 B-4 C-1 D-2",
+      "d: A-4 B-3 C-1 D-2",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68129,
+    "question_text": "The moment required to rotate the near end of a prismatic beam through unit angle without translation, when the far end is fixed, is",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68130,
+    "question_text": "A fixed beam, with span ‘‘L’’, is subjected to clockwise moment ‘M o ’ at L/4 from left end and anticlockwise moment ‘‘M o ’’ at L/4 from right end. The fixed moments will be",
+    "options": [
+      "a: Zero",
+      "b: M o",
+      "c: M o /2",
+      "d: 2M o",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68131,
+    "question_text": "Distribution factor for an overhanging beam for cantilever portion is",
+    "options": [
+      "a: 0.5",
+      "b: 1.0",
+      "c: 0.0",
+      "d: 2.0",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68132,
+    "question_text": "A parabolic arch will not have bending moment due to uniformly distributed load since it is subjected to",
+    "options": [
+      "a: pure compression",
+      "b: partly compression and partly tension",
+      "c: pure tension",
+      "d: pure shear",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68133,
+    "question_text": "The number of independent elastic constants for a linear elastic isotropic and homogeneous material is",
+    "options": [
+      "a: 4",
+      "b: 3",
+      "c: 2",
+      "d: 1",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68134,
+    "question_text": "Which of the following methods of structural analysis is force method?",
+    "options": [
+      "a: slope deflection",
+      "b: column analogy",
+      "c: moment distribution",
+      "d: conjugate beam",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68135,
+    "question_text": "Central dip of suspension cable will be –————— of Horizontal span.",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68136,
+    "question_text": "The acceptable noise level for residential and business urban areas is",
+    "options": [
+      "a: 25 dB to 35 dB",
+      "b: 35 dB to 45 dB",
+      "c: 60 dB to 70 dB",
+      "d: 40 dB to 50 dB",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68137,
+    "question_text": "Select the correct statements about carbon monoxide.",
+    "options": [
+      "a: Respiration leads to laziness, reduced vision and death",
+      "b: Causes chlorosis, plasmolysis, damage to mucous membrane and metabolic inhibition",
+      "c: Causes hyper tension and death",
+      "d: Heart attack and Stroke",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68138,
+    "question_text": "What is noise?",
+    "options": [
+      "a: Desirable sound",
+      "b: Desirable and unwanted sound",
+      "c: Undesirable and unwanted sound",
+      "d: Undesirable and wanted sound",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68139,
+    "question_text": "A wastewater sample diluted to 100 times with aeration water had initial DO of 7.0 mg/L and after 5 days of incubation at 20°C, the DO was zero. The BOD of wastewater is",
+    "options": [
+      "a: 700 mg/L",
+      "b: 100 mg/L",
+      "c: 7 mg/L",
+      "d: Cannot be determined",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68140,
+    "question_text": "Electro Static Precipitators (ESP) are used as a pollution control device for the separation of",
+    "options": [
+      "a: SO 2",
+      "b: NO x",
+      "c: Hydrocarbons",
+      "d: Particulate matter",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68141,
+    "question_text": "The F/M (Food/Micro organism) ratio is controlled in the activated sludge process by adjusting the",
+    "options": [
+      "a: Flow rate",
+      "b: Volume of aeration tank",
+      "c: Amount of sludge wasting",
+      "d: BOD",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68142,
+    "question_text": "The permissible maximum annual average concentration of SO 2 for residential area as equal to",
+    "options": [
+      "a: 50 μg /m 3",
+      "b: 60 μg /m 3",
+      "c: 70 μg /m 3",
+      "d: 80 μg /m 3",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68143,
+    "question_text": "By aerobic decomposition of sewage which set of the compounds are released/generated",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68144,
+    "question_text": "A Manhole is classified as shallow if its depth is between",
+    "options": [
+      "a: 0.4 to 0.5 m",
+      "b: 0.5 to 0.7 m",
+      "c: 0.7 to 0.9 m",
+      "d: 0.9 to 1.20 m",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68145,
+    "question_text": "Entry of biodegradable organics into wastewater is due to",
+    "options": [
+      "a: Domestic waste",
+      "b: Industrial waste",
+      "c: Both [A] and [B]",
+      "d: Infiltration from surrounding wells",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68146,
+    "question_text": "Dissolved oxygen concentration may fall to zero, causing anaerobic condition in a river reach called",
+    "options": [
+      "a: Zone of degradation",
+      "b: Zone of active decomposition",
+      "c: Zone of recovery",
+      "d: Zone of zero DO",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68147,
+    "question_text": "The uniformity co-efficient for the filter media in slow sand filter is",
+    "options": [
+      "a: 1.3",
+      "b: 1.75",
+      "c: 3",
+      "d: 5",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68148,
+    "question_text": "Settling velocity of a particle in a sedimentation tank does not depend on",
+    "options": [
+      "a: Depth of tank",
+      "b: Size of particle",
+      "c: Temperature of the liquid",
+      "d: Specific gravity of the particle",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68149,
+    "question_text": "Intermittent system of distribution of water is desirable because it may leads to",
+    "options": [
+      "a: Low operation and maintenance cost",
+      "b: Lower consumption of water",
+      "c: Maintenance of good water quality",
+      "d: People feel more comfortable with this system",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68150,
+    "question_text": "Which type of filter is most effective in the removal of micro-organisms from water?",
+    "options": [
+      "a: Rapid sand filters",
+      "b: Pressure sand filters",
+      "c: Slow sand filters",
+      "d: Upflow filters",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68151,
+    "question_text": "The recommended maximum total dissolved solids level of drinking water",
+    "options": [
+      "a: 1000 mg/L",
+      "b: 100 mg/L",
+      "c: 500 mg/L",
+      "d: 200 mg/L",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68152,
+    "question_text": "The equation governing ground water flow through sand filter is",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68153,
+    "question_text": "The formula of hydraulic gradient for transmission is",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68154,
+    "question_text": "In an artesian aquifer, the draw downs in two observation wells, located at distances of 100 m and 300 m, were found to be same after one hour and 'x' hours respectively. The value of 'x' in such case is",
+    "options": [
+      "a: 27 hrs",
+      "b: 9 hrs",
+      "c: 3 hrs",
+      "d: 1/9 hrs",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68155,
+    "question_text": "The water is available as runoff from a catchment area during rainfall is called",
+    "options": [
+      "a: Rain water",
+      "b: Ground water",
+      "c: Surface water",
+      "d: Reclamation",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68156,
+    "question_text": "Lining of irrigation channels",
+    "options": [
+      "a: Increases the water logging area",
+      "b: Decreases the water logging area",
+      "c: Does not change the water logging area",
+      "d: Mild change in water logging area",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68157,
+    "question_text": "The cross-drainage work where the bed level of the stream and the canal are more or less at the same level is called",
+    "options": [
+      "a: Aqueduct",
+      "b: Syphon-Aqueduct",
+      "c: Level crossing",
+      "d: Super passage",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68158,
+    "question_text": "The canal which is not supposed to do any irrigation is called",
+    "options": [
+      "a: Main canal",
+      "b: Water course",
+      "c: Minor distributary",
+      "d: Major distributary",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68159,
+    "question_text": "Fish ladder is provided on the side of",
+    "options": [
+      "a: divide wall",
+      "b: diaphragm wall",
+      "c: core wall",
+      "d: wing wall",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68160,
+    "question_text": "A stream of 125 litre/s was diverted from a canal having culturable command area of 300 ha and 100 litre/s was delivered to the field. Find the water conveyance efficiency.",
+    "options": [
+      "a: 40%",
+      "b: 37.5%",
+      "c: 80%",
+      "d: 60%",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68161,
+    "question_text": "The water having the value of (SAR) Sodium Absorption Ratio is helpful for all crops lies between",
+    "options": [
+      "a: 0 to 10",
+      "b: 10 to 18",
+      "c: 18 to 26",
+      "d: 26 to 34",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68162,
+    "question_text": "As per Lacey’s theory, the silt factor is",
+    "options": [
+      "a: Directly proportional to average particle size",
+      "b: Inversely proportional to average particle size",
+      "c: Directly proportional to square root of average particle size",
+      "d: Not related to average particle size",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68163,
+    "question_text": "The population of a city is 8,00,000 and it to be supplied with water from a reservoir 6.4 km away. Water is to be supplied at the rate of 140 litres/head /day and half the supply is to be delivered in 8 hours. Calculate the discharge of water.",
+    "options": [
+      "a: 1.05 m 3 /s",
+      "b: 1.53 m 3 /s",
+      "c: 1.75 m 3 /s",
+      "d: 1.94 m 3 /s",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68164,
+    "question_text": "The peak discharge of the Snyder’s synthetic unit hydrograph is given by where Q p – Peak discharge A – drainage area C p – Storage co-efficient t – basin lag",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68165,
+    "question_text": "Dicken’s formula for estimating flood discharge is given by the expression",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68166,
+    "question_text": "The Muskingum method of flood routing is a",
+    "options": [
+      "a: Form of hydraulic routing of a flood",
+      "b: Form of reservoir routing",
+      "c: Complete numerical solution of St. Venant equations",
+      "d: Hydrological channel routing method",
+      "e: Answer not known."
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68167,
+    "question_text": "In a flowing river, a body is immersed at a depth of 3.5 m and the pressure on the upstream face of the body is found to be 35.30 kN/m 2 . Find the stagnation pressure head.",
+    "options": [
+      "a: 3.500 m",
+      "b: 3.598 m",
+      "c: 3.698 m",
+      "d: 3.498 m",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68168,
+    "question_text": "Select the correct statement.",
+    "options": [
+      "a: Weber’s Number is the ratio of static force to elastic force",
+      "b: Weber’s Number is the ratio of gravity force to surface tension force",
+      "c: Weber’s Number is the ratio of viscous force to pressure force",
+      "d: Weber’s Number is the ratio of inertia force to surface tension force",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68169,
+    "question_text": "Darcy’s law states that the velocity is",
+    "options": [
+      "a: Proportional to hydraulic gradient",
+      "b: Proportional to square of hydraulic gradient",
+      "c: Inversely proportional to hydraulic gradient",
+      "d: inversely proportional to square of hydraulic gradient",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68170,
+    "question_text": "25 cm diameter pipe (Area = 0.049 m 2 ) carries oil of specific gravity 0.9 at a velocity of 3 m/s. and another section the diameter is 20 cm (Area = 0.0314 m 2 ). Find the velocity at this section.",
+    "options": [
+      "a: 1.92 m/s",
+      "b: 1.7 m/s",
+      "c: 4.68 m/s",
+      "d: 4.24 m/s",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68171,
+    "question_text": "Which of following relations for the rectangular channel is correct?",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68172,
+    "question_text": "The sequent depths during the hydraulic jump occuring in a rectangular channel are 0.25 m and 1.25 m. The energy loss in the Jump is",
+    "options": [
+      "a: 0.8 m",
+      "b: 1.8 m",
+      "c: 2.8 m",
+      "d: 3.8 m",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68173,
+    "question_text": "Differential manometer is the device used for measuring the difference of pressure between",
+    "options": [
+      "a: Different points",
+      "b: Single end point",
+      "c: Same pipe line",
+      "d: Two points in a pipe line",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68174,
+    "question_text": "For a right-angled V-notch, if C d = 0.6, the formula for the discharge measurement is",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68175,
+    "question_text": "The flow through pipe is laminar if Reynold’s number is less than",
+    "options": [
+      "a: 5000",
+      "b: 4000",
+      "c: 3000",
+      "d: 2000",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68176,
+    "question_text": "The value of a property recorded in the register of a municipality in order to determine the amount of municipal taxes to be collected from the owner of the property is known as",
+    "options": [
+      "a: Assessed value",
+      "b: Book value",
+      "c: Market value",
+      "d: Salvage value",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68177,
+    "question_text": "Only a selected number of contractors are invited to quote their rates for the supply of articles is known as",
+    "options": [
+      "a: Open tenders",
+      "b: Limited tenders",
+      "c: Single tenders",
+      "d: Rate contract",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68178,
+    "question_text": "The method used for valuation of land and building combined together is",
+    "options": [
+      "a: Development method",
+      "b: Belting method",
+      "c: Rental method",
+      "d: Project based valuation",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68179,
+    "question_text": "The contractor puts up higher rates for certain items and lower rates for other items so that the total amount of the tender remains practically unaffected is known as",
+    "options": [
+      "a: Scrutiny of tender",
+      "b: Balanced tender",
+      "c: Unbalanced tender",
+      "d: Revocation of tender",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68180,
+    "question_text": "Pick up the correct statement from the following: (i) Painting is measured in sq.m (ii) Excavation is measured in sq.m (iii) Construction joint is measured in sq.m (iv) Plastering is measured in sq.m",
+    "options": [
+      "a: (ii) only",
+      "b: (ii) and (iii) only",
+      "c: (i) and (iv) only",
+      "d: (i), (iii) and (iv) only",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68181,
+    "question_text": "Time-cost ratio is the ratio of",
+    "options": [
+      "a: Increase in cost by increase in time",
+      "b: Increase in cost by decrease in time",
+      "c: Decrease in cost by increase in time",
+      "d: Decrease in cost by decrease in time",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68182,
+    "question_text": "According to ISI method of measurement, the order of the sequence is",
+    "options": [
+      "a: Length, Breadth, Height",
+      "b: Breadth, Length, Height",
+      "c: Height, Length, Breadth",
+      "d: Breadth, Height, Length",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68183,
+    "question_text": "The date wise showing the number and trade categories of workers required for manpower planning and mobilisation.",
+    "options": [
+      "a: Direct material forecast",
+      "b: Direct labour forecast",
+      "c: Machinery forecast",
+      "d: Production cost forecast",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68184,
+    "question_text": "Identify the correct sequence of the process in tendering: (I) Notice inviting tenders (II) Submission of bids (III) Analysis of submitted tenders (IV) Acceptance of tender (V) Work order (VI) Letter of intent",
+    "options": [
+      "a: (I), (II), (IV), (III), (V), (VI)",
+      "b: (I), (II), (III), (IV), (VI), (V)",
+      "c: (I), (II), (III), (IV), (V), (VI)",
+      "d: (I), (II), (VI), (IV), (III), (V)",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68185,
+    "question_text": "At the end of the utility period of the property the book value will be",
+    "options": [
+      "a: Market value",
+      "b: Capital cost",
+      "c: Annuity",
+      "d: Scrap value",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68186,
+    "question_text": "The expected out turn of cement concrete 1 : 2 : 4 per mason per day is",
+    "options": [
+      "a: 2.0 m 3",
+      "b: 3.0 m 3",
+      "c: 4.0 m 3",
+      "d: 5.0 m 3",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68187,
+    "question_text": "The volume of cutting of an embankment shown in figure is",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68188,
+    "question_text": "The name of probability distribution taken to represent the completion time in PERT analysis is",
+    "options": [
+      "a: Gamma distribution",
+      "b: Normal distribution",
+      "c: Beta distribution",
+      "d: Log-normal distribution",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68189,
+    "question_text": "The optimistic time of an activity is 4 days, its most likely time is 6 days and pessimistic time is 8 days. Its expected time shall be",
+    "options": [
+      "a: 4 days",
+      "b: 6 days",
+      "c: 8 days",
+      "d: 10 days",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68190,
+    "question_text": "The time which results in the least possible construction cost of an activity is known as",
+    "options": [
+      "a: Normal time",
+      "b: Slow time",
+      "c: Crash time",
+      "d: Standard time",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68191,
+    "question_text": "Consider the following statements: (1) PERT is activity oriented and adopts deterministic approach (2) CPM is event-oriented and adopts probabilistic approach (3) PERT is event oriented and adopts probabilistic approach Which of these statements is/are correct?",
+    "options": [
+      "a: (1) only",
+      "b: (1) and (2)",
+      "c: (2) and (3)",
+      "d: (3) only",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68192,
+    "question_text": "Which rule is used for numbering the events in a network?",
+    "options": [
+      "a: Watson’s rule",
+      "b: Stevenson’s rule",
+      "c: Jackson’s rule",
+      "d: Fulkerson’s rule",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68193,
+    "question_text": "Inflation results in an increase in the price of good and services and thus gradually.",
+    "options": [
+      "a: Decreases the purchasing power of money",
+      "b: Increases the purchasing power of money",
+      "c: Increases the cost of borrowing",
+      "d: Increases unemployment",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68194,
+    "question_text": "The project completion time for the given network is",
+    "options": [
+      "a: 11",
+      "b: 12",
+      "c: 13",
+      "d: 14",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68195,
+    "question_text": "The behaviour of fresh concrete in the Freezing temperature",
+    "options": [
+      "a: Sets freely",
+      "b: Sets slowly",
+      "c: Sets rapidly",
+      "d: Does not set",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68196,
+    "question_text": "Electronic distance measurement instruments use",
+    "options": [
+      "a: X-rays",
+      "b: Sound waves",
+      "c: Light waves",
+      "d: Magnetic flux",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68197,
+    "question_text": "A satellite station is a station",
+    "options": [
+      "a: Also known as a resected point",
+      "b: Also known as an intersected point",
+      "c: Which falls on the circumference of the circle passing through three main triangulation stations",
+      "d: Close to the main triangulation station that cannot be occupied for making observations",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68198,
+    "question_text": "Which Electronic Distance Measurement Instruments comes under the long rang instruments enable to measurement upto 100 km?",
+    "options": [
+      "a: Infrared ray instrument",
+      "b: Microwave ray instrument",
+      "c: Ultraviolet ray instrument",
+      "d: Visible light instrument",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68199,
+    "question_text": "A traverse deflection angle is",
+    "options": [
+      "a: Less than 90°",
+      "b: More than 90° but less than 180°",
+      "c: The difference between the included angle and 180°",
+      "d: The difference between 360° and the include angle",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68200,
+    "question_text": "The values of tacheometric constants depend on",
+    "options": [
+      "a: Focal length of object glass interval between stadia hairs, horizontal distance from optical centre to the vertical axis of the tacheometry",
+      "b: Focal length of eye piece, interval between stadia hairs, horizontal distance from optical centre to the vertical axis of the tacheometry",
+      "c: Focal length of object glass, interval between stadia hairs, vertical distance from optical centre to the horizontal axis of the tacheometry",
+      "d: Focal length of eye piece, interval between stadia hairs, vertical distance from optical centre to the vertical axis of the tacheometry",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68201,
+    "question_text": "Principle of reversion is related with",
+    "options": [
+      "a: Levelling instrument",
+      "b: Chain",
+      "c: Plane table",
+      "d: Box sextant",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68202,
+    "question_text": "The speedy and quick operation of levelling from any BM to the starting point of any project is known as",
+    "options": [
+      "a: Longitudinal levelling",
+      "b: Fly levelling",
+      "c: Check levelling",
+      "d: Simple levelling",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68203,
+    "question_text": "One of the characteristics of a tacheometer is",
+    "options": [
+      "a: Additive constant is 0.5",
+      "b: Additive constant is 100",
+      "c: Multiplying constant is 10",
+      "d: Multiplying constant is 100",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68204,
+    "question_text": "The angle of intersection of a Contour and a ridge line is",
+    "options": [
+      "a: 30°",
+      "b: 45°",
+      "c: 60°",
+      "d: 90°",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68205,
+    "question_text": "Contour interval is",
+    "options": [
+      "a: The vertical distance between two consecutive contours",
+      "b: The horizontal distance between two consecutive contours",
+      "c: The vertical distance between two points on same contour",
+      "d: The horizontal distance between two points on same contour",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68206,
+    "question_text": "Any line drawn on a level surface, connecting any two points on it is",
+    "options": [
+      "a: Plumb line",
+      "b: Level line",
+      "c: Horizontal line",
+      "d: Vertical line",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68207,
+    "question_text": "The downhill end of the 50 m tape is held 1m too low. The horizontal length is",
+    "options": [
+      "a: 49.99 m",
+      "b: 49.01 m",
+      "c: 49.11 m",
+      "d: 49.10 m",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68208,
+    "question_text": "The objective of running a tie line is",
+    "options": [
+      "a: To take off set for detailed surveying",
+      "b: To check accuracy of work",
+      "c: To take details of nearby objects",
+      "d: All of the above",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68209,
+    "question_text": "In a well-conditioned triangle, no angle should be greater than",
+    "options": [
+      "a: 120°",
+      "b: 110°",
+      "c: 30°",
+      "d: 45°",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68210,
+    "question_text": "The order of temporary adjustments of a prismatic compass are",
+    "options": [
+      "a: (I) centering (II) levelling and (III) focussing the prism",
+      "b: (I) levelling (II) centering and (III) focussing the prism",
+      "c: (I) focusing the prism (II) levelling (III) centering",
+      "d: (I) focussing the prism (II) centering (III) levelling",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68211,
+    "question_text": "Refraction Error is",
+    "options": [
+      "a: 1/5 of curvature error",
+      "b: 1/3 of curvature error",
+      "c: 1/7 of curvature error",
+      "d: 1/4 of curvature error",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68212,
+    "question_text": "Convert the given reduced bearing to whole circle bearing S28°14'E",
+    "options": [
+      "a: 208°14'",
+      "b: 151°46'",
+      "c: 28°14'",
+      "d: 298°14'",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68213,
+    "question_text": "In the prismatic compass",
+    "options": [
+      "a: The magnetic needle moves with the box",
+      "b: The line of the sight does not move with the box",
+      "c: The magnetic needle and graduated circle do not move with the box",
+      "d: The graduated circle is fixed to the box and the magnetic needle always remains in the N-S directions",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68214,
+    "question_text": "In an old map, a line AB was drawn to a magnetic bearing of 5°30' the magnetic declination at the time being 1° East. To what magnetic bearing should the line be set now if the present magnetic declination is 8°30' East.",
+    "options": [
+      "a: 358°",
+      "b: 250°",
+      "c: 125°",
+      "d: 100°",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68215,
+    "question_text": "The sum of measured interior angle should be equal to, N = Number of sides of the traverse",
+    "options": [
+      "a: (2N – 4)× 90",
+      "b: (2N + 4) × 90",
+      "c: (4N – 2) × 90",
+      "d: (4N + 2) × 90",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68216,
+    "question_text": "The maximum principal stress theory should be used for",
+    "options": [
+      "a: Gold",
+      "b: Cast iron",
+      "c: Aluminium",
+      "d: Steel",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68217,
+    "question_text": "Max shear stress in a solid shaft of diameter D and length L, twisted through an angle of θ is s τ . A hollow shaft of same material and length having outside and inside diameter of D and 2 D / respectively is also Twisted through the same angle of twist θ. The value of max shear stress ( h τ ) in the hollow shaft will be",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68218,
+    "question_text": "What is the angle between principal Strain axis and maximum shear strain axis?",
+    "options": [
+      "a: 0°",
+      "b: 30°",
+      "c: 45°",
+      "d: 90°",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68219,
+    "question_text": "A simply supported beam of span 6 m is subjected to uniformly distributed load over the entire span. If the deflection of the centre of the beam is not to exceed 4 mm, find the value of the load. Take and",
+    "options": [
+      "a: 0.142 kN/m",
+      "b: 1.42 kN/m",
+      "c: 14.2 kN/m",
+      "d: 142 kN/m",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68220,
+    "question_text": "Total strain energy in the hollow shaft due to torsion is —————— where τ = shear stress C = shear modulus D and d= outer and inner diameter of shaft",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68221,
+    "question_text": "Assertion (A): Beam of circular cross section is stronger than rectangular cross section. Reason (R): Maximum shear stress developed in the circular section is less than that in the rectangular cross section",
+    "options": [
+      "a: (A) is true but (R) is false",
+      "b: (A) is false but (R) is true",
+      "c: Both (A) and (R) are true and (R) is not a correct explanation of (A)",
+      "d: Both (A) and (R) are true and (R) is the correct explanation of (A)",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68222,
+    "question_text": "What is the torsional rigidity of the shaft having diameter 4 cm and rigidity modulus ? The max. shear stress is limited to",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68223,
+    "question_text": "A cantilever beam AB , 2 m long carries a uniformly distributed load of 1.5 kN/m over a length of 1.6 m from the free end 'B', What is the shear force at support 'A'?",
+    "options": [
+      "a: 1.6 kN",
+      "b: 2.4 kN",
+      "c: 2.88 kN",
+      "d: 2.80 kN",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68224,
+    "question_text": "Shear Span is defined as the zone where,",
+    "options": [
+      "a: bending moment is zero",
+      "b: shear force is zero",
+      "c: shear force is constant",
+      "d: bending moment is constant",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68225,
+    "question_text": "The equivalent bending moment under combined action of bending moment M and torque T is",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68226,
+    "question_text": "In a simply supported beam of length ' L ' carrying a concentrated load (W) at mid span, the maximum Bending moment is equal to",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68227,
+    "question_text": "If hinged end of a propped cantilever of span L and flexural rigidity EI undergoes a rotation 'θ’, then shear in the beam will be",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68228,
+    "question_text": "The strain energy in a member is proportional to",
+    "options": [
+      "a: Total strain multiplied by the volume of the member",
+      "b: Product of stress and the corresponding strain",
+      "c: Product of strain and young’s modulus of the material",
+      "d: The maximum strain multiplied by the length of the member",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68229,
+    "question_text": "If the values of modulus of elasticity and Poisson’s ratio for an material is 150 GPa and 0.25 respectively. What is the value of bulk modulus?",
+    "options": [
+      "a: 25 GPa",
+      "b: 75 GPa",
+      "c: 100 GPa",
+      "d: 150 GPa",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68230,
+    "question_text": "A cantilever beam is loaded as shown in figure. What is the maximum bending moment is the beam?",
+    "options": [
+      "a: 60 kNm",
+      "b: 80 kNm",
+      "c: 120 kNm",
+      "d: 160 kNm",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68231,
+    "question_text": "The ratio of bulk modulus to modulus of elasticity for a Poisson’s ratio of 0.25 would be",
+    "options": [
+      "a: 2/3",
+      "b: 1/3",
+      "c: 4/3",
+      "d: 1.0",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68232,
+    "question_text": "A steel rod 1 m long 20 mm × 20 mm in cross section is subjected to a tensile force of KN 40 . Determine the elongation of Rod if modulus of Elasticity for rod material is 200 GPa.",
+    "options": [
+      "a: 0.5 mm",
+      "b: 5 mm",
+      "c: 0.05 mm",
+      "d: 0.005 mm",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68233,
+    "question_text": "Centre of gravity of a solid hemisphere of radius ‘r’ will be at a distance of",
+    "options": [
+      "a: from the plane base",
+      "b: from the plane base",
+      "c: from the plane base",
+      "d: from the plane base",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68234,
+    "question_text": "The equilibrium equation about x axis for a ladder resting against a vertical wall where the coefficient of friction between the wall and ladder is 1/2, ——————— (‘ A’ and 'B' are the points of contact between floor with ladder and wall with ladder)",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68235,
+    "question_text": "A cantilever beam of length '' l is carrying distributed load whose intensity varies uniformly from Zero at fixed end to 'w' per unit run at the free end. The deflection at the free end is",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68236,
+    "question_text": "Distortion settlement in saturated soils is primarily due to the",
+    "options": [
+      "a: Gradual expulsion of water from the voids",
+      "b: Elastic compressions",
+      "c: Complete dissipation of excess pure water pressure",
+      "d: Vertical soil compression",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68237,
+    "question_text": "In the engineering news formula for determining the safe load carrying capacity of soil, the factor of safety used is",
+    "options": [
+      "a: 2.5",
+      "b: 3.0",
+      "c: 6",
+      "d: 4",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68238,
+    "question_text": "The load carrying capacity of bored pile in sand is ––––––––––– times that of driven pile.",
+    "options": [
+      "a: 1/2 to 2/3",
+      "b: 2/3 to 3/4",
+      "c: 3/4 to 5/4",
+      "d: more than 5/4",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68239,
+    "question_text": "Select the incorrect statement: The negative skin friction of the pile is caused by",
+    "options": [
+      "a: The movement of the surrounding compressible soil",
+      "b: The downward drag occurs on the pile",
+      "c: The resultant of consolidation settlement of soil",
+      "d: Rising of water table",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68240,
+    "question_text": "Match list I with list II and select the correct answer using the codes given below lists. A. Friction Pile 1. Stiff clay B. Batter Pile 2. Loose granular soil C. Tension Pile 3. Lateral Load D. Compaction Pile 4. Uplift Load",
+    "options": [
+      "a: A-3 B-1 C-2 D-4",
+      "b: A-1 B-3 C-4 D-2",
+      "c: A-3 B-1 C-4 D-2",
+      "d: A-1 B-2 C-3 D-4",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68241,
+    "question_text": "Trapezoidal footing is required when",
+    "options": [
+      "a: The interior column is heavier",
+      "b: The exterior column is heavier",
+      "c: The space outside the exterior column is limited and exterior column is heavier",
+      "d: The two column carry equalised",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68242,
+    "question_text": "If the gross bearing capacity of a strip footing 1.5 m wide located at a depth of 1m in clay is 400 kN/m 2 , its net bearing capacity for γ = 20 kN/m 3 is",
+    "options": [
+      "a: 390 kN/m 2",
+      "b: 370 kN/m 2",
+      "c: 360 kN/m 2",
+      "d: 380 kN/m 2",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68243,
+    "question_text": "Gross bearing capacity of a footing is 400 kN/m 2 . If a footing is 3m wide at a depth of 2m in clayey soil with unit weight 20kN/m 3 , then net bearing capacity will be,",
+    "options": [
+      "a: 350 kN/m 2",
+      "b: 360 kN/m 2",
+      "c: 340 kN/m 2",
+      "d: 460 kN/m 2",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68244,
+    "question_text": "The type of shear failure that can be expected for a cohesionless soil whose angle of internal friction is less than",
+    "options": [
+      "a: General shear failure",
+      "b: Local shear failure",
+      "c: Punching shear failure",
+      "d: Slope failure",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68245,
+    "question_text": "A saturated soil stratum 6 metres thick lies above an impervious stratum and below a pervious stratum. It has a compression index of 0.28. Change in void ratio 0.0409 and void ratio at a stress of 150 kN/m 2 is 1.95. What is the settlement of the soil stratum due to 210 kN/m 2 increase in stress",
+    "options": [
+      "a: 6.32 cm",
+      "b: 6.32 m",
+      "c: 8.32 cm",
+      "d: 8.32 m",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68246,
+    "question_text": "Which of the following statements are correct? (i) The failure plane does not carry maximum shear stress (ii) The failure plane always carry maximum shear stress (iii) The plane which has the maximum shear stress is not the failure plane. (iv) The plane which has the maximum shear stress is the failure plane",
+    "options": [
+      "a: (i) and (iv) only",
+      "b: (i) and (iii) only",
+      "c: (ii) and (iv) only",
+      "d: (ii) and (iii) only",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68247,
+    "question_text": "The ultimate consolidation settlement of a soil is",
+    "options": [
+      "a: directly proportional to the void ratio",
+      "b: directly proportional to the compression Index",
+      "c: inversely proportional to the compression index",
+      "d: inversely proportional to the depth of clay layer",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68248,
+    "question_text": "Co-efficient of Permeability is obtained by the equation",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68249,
+    "question_text": "In a constant head permeameter with cross section of 8 cm 2 , when the flow was taking place under a hydraulic gradient of 0.5, the amount of water collected in 60 seconds is 300 cc. the permeability of the soil is ––––––––––– cm/s",
+    "options": [
+      "a: 0.0125",
+      "b: 0.125",
+      "c: 1.25",
+      "d: 12.5",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68250,
+    "question_text": "A constant head permeability test was run on a sand sample 16 cm in length and 60 cm in cross sectional area. Under a constant head of 30 cm, the discharge was found to be 45 cm 3 in 18 seconds. Calculate the co–efficient of permeability.",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68251,
+    "question_text": "If ‘h’ is the head of water stored, N f is the number of flow line and N D is the number of equipotential drops in a flow net then the seepage flow rate is given by",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68252,
+    "question_text": "Relative density of cohesionless soil and its classification is given in the table, but not in order. Arrange them in order Classification Relative density A. Very dense 1. 15 B. Loose 2. 15-35 C. Dense 3. 35-65 D. Very loose 4. 65-85 E. Medium 5. 85",
+    "options": [
+      "a: A-1 B-2 C-3 D-4 E-5",
+      "b: A-4 B-2 C-5 D-3 E-1",
+      "c: A-1 B-4 C-2 D-3 E-5",
+      "d: A-1 B-2 C-4 D-5 E-3",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68253,
+    "question_text": "The symbol of ‘SM’ in soil classification indicates",
+    "options": [
+      "a: Sandy silt",
+      "b: Medium silt",
+      "c: Silty sand",
+      "d: Medium sand",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68254,
+    "question_text": "The following index properties were determined for four soils marked as A, B, C and D A B C D Liquid limit 50% 48% 43% 41% Plastic limit 20% 17% 21% 28% Which of these soils contains more clay particles?",
+    "options": [
+      "a: Soil A",
+      "b: Soil B",
+      "c: Soil C",
+      "d: Soil D",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68255,
+    "question_text": "The toughness index is defined as the ratio of",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68256,
+    "question_text": "Using Approximate methods of Analysis, for tanks such as swimming pools, where Length (L) and breadth (B) are both large, the walls are designed as",
+    "options": [
+      "a: Cantilevers independently for both walls",
+      "b: Cantilevers for wall with length (L) fixed at the base and other wall fixed with long wall (L)",
+      "c: Continuous beams",
+      "d: Either continuous or cantilever beams",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68257,
+    "question_text": "In the design of a structure, prevention of overturning, sliding or buckling of the structure under the action of loads are covered under ———— aspect of structural design.",
+    "options": [
+      "a: Strength",
+      "b: Stability",
+      "c: Serviceability",
+      "d: Durability",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68258,
+    "question_text": "The connection of vertical stiffener to the web of plate girder are designed for",
+    "options": [
+      "a: shear force",
+      "b: shear force",
+      "c: moment",
+      "d: moment",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68259,
+    "question_text": "The internal pressure coefficient in the wind load analysis of roof truss for medium permeability is",
+    "options": [
+      "a: 0",
+      "b: ± 0.2",
+      "c: ± 0.5",
+      "d: ± 0.7",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68260,
+    "question_text": "The member of a roof truss which is parallel to the span of the truss and primarily under tension is called as",
+    "options": [
+      "a: principal rafter",
+      "b: principal tie",
+      "c: sag tie",
+      "d: main strut",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68261,
+    "question_text": "The interaction equation for checking the bolts for combined shear and tension is",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68262,
+    "question_text": "A welded steel plate girder consisting of two flange plates of 350 mm × 16 mm and a web plate of 1000 mm × 8 mm requires",
+    "options": [
+      "a: no stiffeners",
+      "b: bearing stiffeners",
+      "c: vertical stiffeners",
+      "d: vertical and horizontal stiffeners",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68263,
+    "question_text": "In steel structures, under which environment, punched hole is not allowed",
+    "options": [
+      "a: Mild",
+      "b: Extreme",
+      "c: Fatigue",
+      "d: Severe",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68264,
+    "question_text": "For design of structural steel, the modulus of rigidity ‘G’",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68265,
+    "question_text": "In a prestressed beam with bonded tendons, the value of tensile stress in steel at failure stage of beam is influenced by",
+    "options": [
+      "a: compressive stress in concrete",
+      "b: effective reinforcement ratio",
+      "c: neutral axis depth",
+      "d: density of concrete",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68266,
+    "question_text": "The actual length of a fillet weld should not be less than",
+    "options": [
+      "a: weld size",
+      "b: two times the weld size",
+      "c: four times the weld size",
+      "d: six times the weld size",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68267,
+    "question_text": "In the case of columns of minimum dimension of 200 mm (or) under, whose reinforcing bars do not exceed 12mm, a nominal cover may be provided",
+    "options": [
+      "a: 20mm",
+      "b: 25mm",
+      "c: 40mm",
+      "d: 50mm",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68268,
+    "question_text": "Reinforced cement concrete columns with slenderness ratio less than 12 will fail",
+    "options": [
+      "a: in buckling undergoing large lateral deformation",
+      "b: in crushing of concrete without undergoing any lateral deformation",
+      "c: in bending mode",
+      "d: in shear mode",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68269,
+    "question_text": "In mild exposure condition, the nominal cover may be reduced by 5 mm for main reinforcement of diameter upto",
+    "options": [
+      "a: 16 mm",
+      "b: 12 mm",
+      "c: 10 mm",
+      "d: 8 mm",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68270,
+    "question_text": "In case of deep beam or in thin webbed Reinforced concrete members, the first crack formed is,",
+    "options": [
+      "a: diagonal crack due to compression",
+      "b: flexural crack",
+      "c: diagonal crack due to tension",
+      "d: shear crack",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68271,
+    "question_text": "In a RCC Beam, the section curvature at cracking (ϕ cr ) can be calculated from",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68272,
+    "question_text": "Modular Ratio for M30 grade concrete as per IS456:2000 is",
+    "options": [
+      "a: 13.33",
+      "b: 10.98",
+      "c: 9.33",
+      "d: 18.67",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68273,
+    "question_text": "The ratio of depth of parabolic and rectangular portion of stress block of singly reinforced section is",
+    "options": [
+      "a: 3:4",
+      "b: 4:3",
+      "c: 4:5",
+      "d: 5:4",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68274,
+    "question_text": "The maximum area of tension reinforcement shall not exceed _____ where ‘b’ breadth of beam, ‘D’ is depth of the beam.",
+    "options": [
+      "a: 0.4 bD",
+      "b: 0.04 bD",
+      "c: 0.004 bD",
+      "d: 4 bD",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68275,
+    "question_text": "What is the ratio of flexural strength (f cr ) to the characteristic compressive strength of concrete (f ck ) for M25 grade concrete?",
+    "options": [
+      "a: 0.08",
+      "b: 0.11",
+      "c: 0.14",
+      "d: 0.17",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68276,
+    "question_text": "These are built out from the shore to reduce silting and dredging to permit the free flow of tidal currents",
+    "options": [
+      "a: Jetties",
+      "b: Wharves",
+      "c: Quays",
+      "d: Docks",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68277,
+    "question_text": "Out of the various imaginary zone and surfaces in and around the airport, which is the zone or imaginary surface having the highest elevation.",
+    "options": [
+      "a: Approach zone",
+      "b: Outer horizontal surface",
+      "c: Inner horizontal surface",
+      "d: Turning zone",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68278,
+    "question_text": "A ship is berthed in a chamber and lifted by principles of buoyancy, such a chamber is called",
+    "options": [
+      "a: Dry dock",
+      "b: Wet dock",
+      "c: Floating dock",
+      "d: Refuge dock",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68279,
+    "question_text": "At an airport, the turning radius of taxiway is given by",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68280,
+    "question_text": "A runway intended for operation of aircrafts using visual approach procedures",
+    "options": [
+      "a: Near parallel runways",
+      "b: Non instrument runway",
+      "c: Runway strip",
+      "d: Primary runway",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68281,
+    "question_text": "In Airport, the terminal building is called",
+    "options": [
+      "a: Apron",
+      "b: Hanger",
+      "c: Aircraft control area",
+      "d: Taxiway",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68282,
+    "question_text": "Staggered rail joints are generally provided",
+    "options": [
+      "a: On bridges",
+      "b: On curves",
+      "c: On tangents",
+      "d: On tunnels",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68283,
+    "question_text": "This is the distance between the gauge faces of the stock rail and the tongue rail at the heel of the switch",
+    "options": [
+      "a: Heel divergence",
+      "b: Throw of the switch",
+      "c: Switch angle",
+      "d: Flangeway clearance",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68284,
+    "question_text": "Which element transfers its load directly to the ballast?",
+    "options": [
+      "a: Sleepers",
+      "b: Wheels",
+      "c: Locomotive",
+      "d: Formation",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68285,
+    "question_text": "On permanent track, points and crossings are provided to change,",
+    "options": [
+      "a: Gauge",
+      "b: Direction",
+      "c: Gradient",
+      "d: Space",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68286,
+    "question_text": "For congested area the width of set-back varies from",
+    "options": [
+      "a: 0.5 m to 0.8 m",
+      "b: 0.6 m to 1.0 m",
+      "c: 2.0 m to 2.5m",
+      "d: 1.0 m to 1.5 m",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68287,
+    "question_text": "The first step signal is a MACLS Std III R station is _________ signal.",
+    "options": [
+      "a: Home",
+      "b: Outer",
+      "c: Starter",
+      "d: Warner",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68288,
+    "question_text": "The depth of ballast section in straight tracks may be calculated as (where S is sleeper spacing, B is width of sleepers)",
+    "options": [
+      "a: ",
+      "b: ",
+      "c: ",
+      "d: ",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68289,
+    "question_text": "Aggregate impact value indicates which of the following property of aggregates?",
+    "options": [
+      "a: Strength",
+      "b: Hardness",
+      "c: Durability",
+      "d: Toughness",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68290,
+    "question_text": "Shift of the transition curve of radius 300 m and length 48 m is",
+    "options": [
+      "a: 0.32 m",
+      "b: 0.42 m",
+      "c: 0.52 m",
+      "d: 0.62 m",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68291,
+    "question_text": "Epoxy resin is an additive material and example for the following type of modified binder material",
+    "options": [
+      "a: Synthetic",
+      "b: Elastomers",
+      "c: Thermosets",
+      "d: Thermoplastics",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68292,
+    "question_text": "The special feature of transition zone is",
+    "options": [
+      "a: Conservation of environment",
+      "b: Conservation of forests",
+      "c: Accommodating change from one zone to other",
+      "d: Not accommodating change from one zone to other",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68293,
+    "question_text": "Urbanisation and occupation of river banks and flood plains lead to",
+    "options": [
+      "a: Increased soil erosion",
+      "b: High runoff",
+      "c: Greater flow velocity",
+      "d: Periodic exposure to inundation",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68294,
+    "question_text": "IRC recommendation for the ruling gradient in plains is",
+    "options": [
+      "a: 1 in 24",
+      "b: 1 in 30",
+      "c: 1 in 48",
+      "d: 1 in 20",
+      "e: Answer not known"
+    ]
+  },
+  {
+    "position": 0,
+    "question_id": 68295,
+    "question_text": "Urban planning integrates",
+    "options": [
+      "a: Land use planning",
+      "b: Transportation planning",
+      "c: Land fill",
+      "d: Land use planning and transportation planning",
+      "e: Answer not known"
+    ]
+  }
+]

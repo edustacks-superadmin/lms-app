@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '../supabaseClient';
-import { FileText, Video, File, ArrowLeft, PlayCircle, Eye, ExternalLink, X, Plus, Minus, RotateCw, Maximize, Minimize, CheckCircle, ChevronRight, Folder } from 'lucide-react';
+import { FileText, Video, File, ArrowLeft, PlayCircle, Eye, ExternalLink, X, Plus, Minus, RotateCw, Maximize, Minimize, CheckCircle, ChevronRight, Folder, BookOpen } from 'lucide-react';
+import PYQEbookletViewer from './PYQEbookletViewer';
 import { pdfjs, Document, Page } from 'react-pdf';
 import { useAuth } from '../context/AuthContext';
 
@@ -21,6 +22,8 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const [chapter, setChapter] = useState(null);
     const [videoViewerUrl, setVideoViewerUrl] = useState(null);
     const [pdfViewerContent, setPdfViewerContent] = useState(null);
+    const [activeEbookletContent, setActiveEbookletContent] = useState(null);
+    const [memberId, setMemberId] = useState(null);
     const [numPages, setNumPages] = useState(null);
 
     // Viewer State
@@ -114,6 +117,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
             try {
                 const { data: member } = await supabase.from('members').select('id').eq('email', user.email).maybeSingle();
                 if (!member) return;
+                setMemberId(member.id);
 
                 const { data: attempts, error: attError } = await supabase
                     .from('exam_attempts')
@@ -150,6 +154,8 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const handleContentClick = (content) => {
         if (content.type === 'video') {
             setVideoViewerUrl(content.url);
+        } else if (content.type === 'ebooklet') {
+            setActiveEbookletContent(content);
         } else if (content.type === 'pdf' || (content.type === 'file' && content.url && content.url.toLowerCase().endsWith('.pdf'))) {
             setPdfViewerContent(content);
             setNumPages(null);
@@ -186,6 +192,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
 
     const getIcon = (type) => {
         switch (type) {
+            case 'ebooklet': return <BookOpen size={20} className="text-purple-600" />;
             case 'video': return <Video size={20} className="text-indigo-500" />;
             case 'pdf': return <FileText size={20} className="text-red-500" />;
             case 'exam': return <FileText size={20} className="text-amber-500" />;
@@ -195,6 +202,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
 
     const getTypeLabel = (type) => {
         switch (type) {
+            case 'ebooklet': return 'Topicwise PYQ E-Booklet';
             case 'video': return 'Video';
             case 'pdf': return 'PDF Document';
             case 'exam': return 'Quiz / Exam';
@@ -527,6 +535,19 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                 </div>
                             </div>
                         </div>
+                    </div>
+                )}
+
+                {/* Topicwise PYQ E-Booklet Viewer */}
+                {activeEbookletContent && (
+                    <div className="fixed inset-0 z-50 bg-white overflow-y-auto">
+                        <PYQEbookletViewer
+                            contentId={activeEbookletContent.id}
+                            memberId={memberId}
+                            courseTitle={chapter?.courses?.title}
+                            chapterTitle={chapter?.name}
+                            onClose={() => setActiveEbookletContent(null)}
+                        />
                     </div>
                 )}
             </div>
