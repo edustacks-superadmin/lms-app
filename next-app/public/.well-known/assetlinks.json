@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.maheshiesacademy.mobile",
+      "sha256_cert_fingerprints": [
+        "9B:77:5B:FB:3F:F6:C1:C1:1D:5F:03:C7:81:AB:3D:BD:73:4B:51:B8:17:AD:C8:73:C8:79:82:62:1D:63:C3:C7"
+      ]
+    }
+  }
+]

@@ -407,7 +407,7 @@ export default function AdminCrmPage() {
         const missingList = lead.missing_courses && lead.missing_courses.length > 0 ? lead.missing_courses : [];
         const missingNames = missingList.length > 0 ? missingList.map(c => c.title).join(', ') : (lead.cart_item || 'the complete preparation course');
         const firstMissingId = missingList[0]?.id;
-        const targetLink = firstMissingId ? `${origin}/courses/${firstMissingId}` : `${origin}/store`;
+        const targetLink = firstMissingId ? `${origin}/open?course=${firstMissingId}` : `${origin}/open`;
         const ownedCount = lead.owned_courses?.length || lead.owned_products?.length || 0;
 
         switch (templateKey) {
