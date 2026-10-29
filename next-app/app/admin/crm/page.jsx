@@ -208,19 +208,19 @@ export default function AdminCrmPage() {
             try {
                 const { data: members, error } = await supabase
                     .from('members')
-                    .select('id, name, first_name, last_name, phone_number, email, birth_date, gender, created_at, is_active')
+                    .select('id, display_name, first_name, last_name, phone_number, email, birth_date, gender, created_at, is_active')
                     .order('created_at', { ascending: false })
                     .limit(50);
 
                 if (error) {
-                    console.error('Error fetching members for CRM:', error);
+                    console.error('Error fetching members for CRM:', error.message || error);
                     setLoading(false);
                     return;
                 }
 
                 if (members && members.length > 0) {
                     const enriched = members.map((m, idx) => {
-                        const fullName = m.name || `${m.first_name || ''} ${m.last_name || ''}`.trim() || 'Student Aspirant';
+                        const fullName = m.display_name || `${m.first_name || ''} ${m.last_name || ''}`.trim() || 'Student Aspirant';
                         const phone = m.phone_number || '';
                         const email = m.email || '';
 
