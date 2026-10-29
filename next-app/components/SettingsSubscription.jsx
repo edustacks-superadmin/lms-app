@@ -162,24 +162,43 @@ const SettingsSubscription = () => {
             const { data, error } = await query;
             if (error) throw error;
 
-            // Auto-expire subscriptions that have passed their expiry date
+            // Auto-expire / reactivate subscriptions based on expiry date
             const today = new Date().toISOString().split('T')[0];
             const expiredSubs = (data || []).filter(sub =>
                 sub.expires_on && sub.expires_on < today && sub.status === 'Active'
             );
 
-            // Update expired subscriptions
             if (expiredSubs.length > 0) {
                 const expiredIds = expiredSubs.map(sub => sub.id);
                 await supabase
                     .from('subscriptions')
                     .update({ status: 'Expired' })
                     .in('id', expiredIds);
-
-                setSubscriptions((data || []).map(s => expiredIds.includes(s.id) ? { ...s, status: 'Expired' } : s));
-            } else {
-                setSubscriptions(data || []);
             }
+
+            const reactivatedSubs = (data || []).filter(sub =>
+                (!sub.expires_on || sub.expires_on >= today) && sub.status === 'Expired'
+            );
+
+            if (reactivatedSubs.length > 0) {
+                const reactivateIds = reactivatedSubs.map(sub => sub.id);
+                await supabase
+                    .from('subscriptions')
+                    .update({ status: 'Active' })
+                    .in('id', reactivateIds);
+            }
+
+            const updatedData = (data || []).map(s => {
+                if (s.expires_on && s.expires_on < today) {
+                    return { ...s, status: 'Expired' };
+                } else if (!s.expires_on || s.expires_on >= today) {
+                    if (s.status === 'Expired') {
+                        return { ...s, status: 'Active' };
+                    }
+                }
+                return s;
+            });
+            setSubscriptions(updatedData);
         } catch (error) {
             console.error('Error fetching subscriptions:', error);
         } finally {
@@ -301,9 +320,14 @@ const SettingsSubscription = () => {
         }
 
         try {
+            const today = new Date().toISOString().split('T')[0];
+            const newStatus = (!newExpiryDate || newExpiryDate >= today) ? 'Active' : 'Expired';
             const { error } = await supabase
                 .from('subscriptions')
-                .update({ expires_on: newExpiryDate })
+                .update({ 
+                    expires_on: newExpiryDate,
+                    status: newStatus 
+                })
                 .eq('id', selectedSubscription.id);
 
             if (error) throw error;
@@ -689,13 +713,20 @@ const SettingsSubscription = () => {
                                             )}
                                         </td>
                                         <td className="px-6 py-4">
-                                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${sub.status === 'Active'
-                                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
-                                                    : 'bg-slate-100 text-slate-600 border-slate-200'
-                                                }`}>
-                                                {sub.status === 'Active' ? <div className="w-1.5 h-1.5 rounded-full bg-emerald-500"></div> : <Clock size={12} />}
-                                                {sub.status}
-                                            </span>
+                                            {(() => {
+                                                const todayStr = new Date().toISOString().split('T')[0];
+                                                const isEffectivelyActive = sub.status === 'Active' || ((!sub.expires_on || sub.expires_on >= todayStr) && sub.status !== 'Inactive');
+                                                const displayStatus = isEffectivelyActive ? 'Active' : (sub.status || 'Expired');
+                                                return (
+                                                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${isEffectivelyActive
+                                                            ? 'bg-emerald-50 text-emerald-700 border-emerald-100'
+                                                            : 'bg-slate-100 text-slate-600 border-slate-200'
+                                                        }`}>
+                                                        {isEffectivelyActive ? <div className="w-1.5 h-1.5 rounded-full bg-emerald-500"></div> : <Clock size={12} />}
+                                                        {displayStatus}
+                                                    </span>
+                                                );
+                                            })()}
                                         </td>
                                         <td className="px-6 py-4 text-right relative dropdown-container">
                                             <button

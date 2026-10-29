@@ -396,9 +396,14 @@ const MemberDetails = ({ params }) => {
         }
 
         try {
+            const today = new Date().toISOString().split('T')[0];
+            const newStatus = (!newExpiryDate || newExpiryDate >= today) ? 'Active' : 'Expired';
             const { error } = await supabase
                 .from('subscriptions')
-                .update({ expires_on: newExpiryDate })
+                .update({ 
+                    expires_on: newExpiryDate,
+                    status: newStatus 
+                })
                 .eq('id', selectedSubscription.id);
 
             if (error) throw error;
@@ -414,7 +419,7 @@ const MemberDetails = ({ params }) => {
             // Refresh subscriptions
             setSubscriptions(prev => prev.map(s =>
                 s.id === selectedSubscription.id
-                    ? { ...s, expires_on: newExpiryDate }
+                    ? { ...s, expires_on: newExpiryDate, status: newStatus }
                     : s
             ));
 
