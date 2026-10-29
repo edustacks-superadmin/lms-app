@@ -219,7 +219,14 @@ export async function cloneBatch(id) {
 export async function addMembersToBatch(batchId, memberIds, expiryDate = null, instituteId = null) {
     try {
         const parsedBatchId = parseInt(batchId);
-        const parsedMemberIds = memberIds.map(id => parseInt(id));
+        const parsedMemberIds = (Array.isArray(memberIds) ? memberIds : [memberIds])
+            .map(id => parseInt(id))
+            .filter(id => !isNaN(id));
+
+        if (isNaN(parsedBatchId) || parsedMemberIds.length === 0) {
+            return { success: false, error: 'Invalid batch ID or member ID provided' };
+        }
+
         const parsedInstituteId = instituteId ? parseInt(instituteId) : 10;
 
         // 1. Fetch info for members to get auth_user_id

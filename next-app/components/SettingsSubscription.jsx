@@ -194,28 +194,61 @@ const SettingsSubscription = () => {
     const handleSubmit = async (e) => {
         e.preventDefault();
 
-        // Expiry date is optional (blank means Lifetime access)
+        // 1. Resolve student ID
+        const memberId = selectedUser?.id || formData.member_id;
+        if (!memberId || isNaN(parseInt(memberId))) {
+            alert('Please search and select a student first');
+            return;
+        }
 
+        // 2. Resolve batch IDs
+        const batchIds = (selectedBatchIds && selectedBatchIds.length > 0)
+            ? selectedBatchIds
+            : (formData.batch_id ? [formData.batch_id] : []);
+
+        const validBatchIds = batchIds.map(id => parseInt(id)).filter(id => !isNaN(id));
+        if (validBatchIds.length === 0) {
+            alert('Please select at least one batch from the Multi-Select list');
+            return;
+        }
+
+        const expDate = expiryDate || formData.expires_on || null;
+        const targetInstituteId = institute?.id ? parseInt(institute.id) : 10;
+
+        setSubmitting(true);
         try {
-            // Use server action to ensure both batch membership and subscription are created
-            const result = await addMembersToBatch(
-                formData.batch_id,
-                [formData.member_id],
-                formData.expires_on || null,
-                institute?.id
+            // Assign user to all selected batches in parallel
+            const results = await Promise.all(
+                validBatchIds.map(bId =>
+                    addMembersToBatch(
+                        bId,
+                        [parseInt(memberId)],
+                        expDate,
+                        targetInstituteId
+                    )
+                )
             );
 
-            if (!result.success) {
-                throw new Error(result.error);
+            const failures = results.filter(r => !r.success);
+            if (failures.length > 0) {
+                console.error('Some batch assignments failed:', failures);
+                alert(`Assigned ${results.length - failures.length} batch(es), but ${failures.length} failed: ${failures[0]?.error || ''}`);
+            } else {
+                alert(`Successfully assigned ${validBatchIds.length} batch(es) to ${selectedUser?.display_name || selectedUser?.name || selectedUser?.email || 'Student'}!`);
             }
 
             await fetchSubscriptions();
             setView('list');
+            setSelectedUser(null);
+            setSelectedBatchIds([]);
+            setExpiryDate('');
+            setUserSearchTerm('');
             setFormData({ member_id: '', batch_id: '', expires_on: '' });
-            alert('Subscription created successfully!');
         } catch (error) {
-            console.error('Error creating subscription:', error);
+            console.error('Error creating subscriptions:', error);
             alert('Error creating subscription: ' + error.message);
+        } finally {
+            setSubmitting(false);
         }
     };
 
