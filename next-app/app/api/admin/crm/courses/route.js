@@ -112,7 +112,20 @@ export async function POST(request) {
         });
         allProductIds = [...new Set(allProductIds)];
 
-        // 3. Find batch_members
+        // 3. Find direct enrollments for the selected courses
+        const directEnrollments = await prisma.enrollments.findMany({
+            where: {
+                course_id: { in: courseIds },
+                status: { in: ['active', 'completed'] }
+            },
+            select: {
+                member_id: true,
+                course_id: true,
+                courses: { select: { id: true, title: true } }
+            }
+        });
+
+        // 4. Find batch_members
         const batchMembers = await prisma.batch_members.findMany({
             where: { batch_id: { in: allBatchIds } },
             select: {
@@ -122,7 +135,26 @@ export async function POST(request) {
             }
         });
 
-        // 4. Find orders
+        // 5. Find active subscriptions for linked batches
+        const todayStr = new Date();
+        todayStr.setHours(0, 0, 0, 0);
+        const subscriptions = await prisma.subscriptions.findMany({
+            where: {
+                batch_id: { in: allBatchIds },
+                status: { not: 'Inactive' },
+                OR: [
+                    { expires_on: null },
+                    { expires_on: { gte: todayStr } }
+                ]
+            },
+            select: {
+                member_id: true,
+                batch_id: true,
+                batches: { select: { id: true, name: true } }
+            }
+        });
+
+        // 6. Find orders
         const orders = await prisma.orders.findMany({
             where: { product_id: { in: allProductIds } },
             select: {
@@ -132,26 +164,40 @@ export async function POST(request) {
             }
         });
 
-        // Map member linkages
+        // Map member linkages across direct enrollments, batches, subscriptions, and orders
         const memberLinkMap = new Map();
+        const getOrCreateMemberLink = (memberId) => {
+            if (!memberLinkMap.has(memberId)) {
+                memberLinkMap.set(memberId, {
+                    courses: new Set(),
+                    batches: new Set(),
+                    products: new Set()
+                });
+            }
+            return memberLinkMap.get(memberId);
+        };
+
+        directEnrollments.forEach(e => {
+            if (e.member_id && e.courses?.title) {
+                getOrCreateMemberLink(e.member_id).courses.add(e.courses.title);
+            }
+        });
 
         batchMembers.forEach(bm => {
-            if (!memberLinkMap.has(bm.member_id)) {
-                memberLinkMap.set(bm.member_id, { batches: new Set(), products: new Set() });
+            if (bm.member_id && bm.batches?.name) {
+                getOrCreateMemberLink(bm.member_id).batches.add(bm.batches.name);
             }
-            if (bm.batches?.name) {
-                memberLinkMap.get(bm.member_id).batches.add(bm.batches.name);
+        });
+
+        subscriptions.forEach(s => {
+            if (s.member_id && s.batches?.name) {
+                getOrCreateMemberLink(s.member_id).batches.add(s.batches.name);
             }
         });
 
         orders.forEach(o => {
-            if (o.member_id) {
-                if (!memberLinkMap.has(o.member_id)) {
-                    memberLinkMap.set(o.member_id, { batches: new Set(), products: new Set() });
-                }
-                if (o.products?.title) {
-                    memberLinkMap.get(o.member_id).products.add(o.products.title);
-                }
+            if (o.member_id && o.products?.title) {
+                getOrCreateMemberLink(o.member_id).products.add(o.products.title);
             }
         });
 
@@ -224,8 +270,9 @@ export async function POST(request) {
 
         const formattedMembers = membersData.map(m => {
             const rawName = m.display_name || `${m.first_name || ''} ${m.last_name || ''}`.trim() || 'Student Aspirant';
-            const links = memberLinkMap.get(m.id) || { batches: new Set(), products: new Set() };
+            const links = memberLinkMap.get(m.id) || { courses: new Set(), batches: new Set(), products: new Set() };
             const linkedVia = [
+                ...Array.from(links.courses).map(c => `Course: ${c}`),
                 ...Array.from(links.batches).map(b => `Batch: ${b}`),
                 ...Array.from(links.products).map(p => `Product: ${p}`)
             ];
@@ -233,9 +280,10 @@ export async function POST(request) {
             const memberOrders = memberOrdersMap.get(m.id) || [];
             const memberSubs = memberSubsMap.get(m.id) || [];
 
-            // Detect tool ownership across batches, subscriptions, and completed orders
+            // Detect tool ownership across courses, batches, subscriptions, and completed orders
             const owned = new Set();
             const allItems = [
+                ...Array.from(links.courses),
                 ...Array.from(links.batches),
                 ...Array.from(links.products),
                 ...memberSubs,
