@@ -1,3 +1,5 @@
+'use client';
+
 function formatPersonName(name) {
     if (!name || typeof name !== 'string') return name;
     if (name.includes('@')) return name;
@@ -24,7 +26,6 @@ function formatPersonName(name) {
         .join(' ');
 }
 
-'use client';
 
 import React, { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';

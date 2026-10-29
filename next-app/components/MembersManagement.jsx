@@ -1,3 +1,5 @@
+'use client';
+
 function formatPersonName(name) {
     if (!name || typeof name !== 'string') return name;
     if (name.includes('@')) return name; // Don't format email addresses
@@ -28,7 +30,6 @@ function formatPersonName(name) {
         .join(' ');
 }
 
-'use client';
 
 import React, { useState, useEffect } from 'react';
 import { useUsers } from '../context/UserContext';
