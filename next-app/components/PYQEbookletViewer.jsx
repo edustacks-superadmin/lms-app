@@ -8,7 +8,6 @@ import {
   BookOpen,
   Filter,
   ArrowLeft,
-  Printer,
   AlertCircle,
   Layers,
   Compass,
@@ -374,14 +373,6 @@ export default function PYQEbookletViewer({
               <span className="text-xs font-semibold px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full border border-slate-200">
                 {filteredQuestions.length} / {data?.total || 0} Qs
               </span>
-
-              <button
-                onClick={() => window.print()}
-                className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors cursor-pointer"
-                title="Print Booklet"
-              >
-                <Printer size={13} /> Print
-              </button>
             </div>
           </div>
 
