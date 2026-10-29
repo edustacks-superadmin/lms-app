@@ -36,9 +36,7 @@ const SettingsSubscription = () => {
     const [itemsPerPage, setItemsPerPage] = useState(10);
 
     useEffect(() => {
-        if (institute?.id) {
-            fetchSubscriptions();
-        }
+        fetchSubscriptions();
     }, [institute?.id]);
 
     // Close dropdown on outside click
@@ -55,22 +53,25 @@ const SettingsSubscription = () => {
         };
     }, [activeDropdown]);
 
-    const fetchSubscriptions = async () => {
+        const fetchSubscriptions = async () => {
         setLoading(true);
         try {
-            // Fetch subscriptions with related user and batch data
-            // ONLY show subscriptions with actual expiry dates (not NULL/lifetime from batch management)
-            const { data, error } = await supabase
+            // Fetch subscriptions with related member and batch data
+            let query = supabase
                 .from('subscriptions')
                 .select(`
                     *,
                     batch:batches(name),
-                    member:members(display_name, email, photo_url)
+                    member:members(display_name, email, photo_url, first_name, last_name)
                 `)
-                .eq('institute_id', institute?.id)
-                .not('expires_on', 'is', null) // Exclude NULL expiry (batch-only memberships)
                 .order('created_at', { ascending: false });
 
+            const targetInstituteId = institute?.id || 10;
+            if (targetInstituteId) {
+                query = query.eq('institute_id', targetInstituteId);
+            }
+
+            const { data, error } = await query;
             if (error) throw error;
 
             // Auto-expire subscriptions that have passed their expiry date
@@ -87,19 +88,7 @@ const SettingsSubscription = () => {
                     .update({ status: 'Expired' })
                     .in('id', expiredIds);
 
-                // Re-fetch to get updated data
-                const { data: updatedData } = await supabase
-                    .from('subscriptions')
-                    .select(`
-                        *,
-                        batch:batches(name),
-                        member:members(display_name, email, photo_url)
-                    `)
-                    .eq('institute_id', institute?.id)
-                    .not('expires_on', 'is', null)
-                    .order('created_at', { ascending: false });
-
-                setSubscriptions(updatedData || []);
+                setSubscriptions((data || []).map(s => expiredIds.includes(s.id) ? { ...s, status: 'Expired' } : s));
             } else {
                 setSubscriptions(data || []);
             }
@@ -118,18 +107,14 @@ const SettingsSubscription = () => {
     const handleSubmit = async (e) => {
         e.preventDefault();
 
-        // Validation: Expiry date is required
-        if (!formData.expires_on) {
-            alert('Please select an expiry date');
-            return;
-        }
+        // Expiry date is optional (blank means Lifetime access)
 
         try {
             // Use server action to ensure both batch membership and subscription are created
             const result = await addMembersToBatch(
                 formData.batch_id,
                 [formData.member_id],
-                formData.expires_on,
+                formData.expires_on || null,
                 institute?.id
             );
 
@@ -334,7 +319,6 @@ const SettingsSubscription = () => {
                                     name="expires_on"
                                     value={formData.expires_on}
                                     onChange={handleInputChange}
-                                    required
                                     className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-sm text-slate-900"
                                 />
                             </div>
@@ -429,10 +413,16 @@ const SettingsSubscription = () => {
                                             </span>
                                         </td>
                                         <td className="px-6 py-4 text-sm text-slate-600">
-                                            <div className="flex items-center gap-2">
-                                                <Calendar size={14} className="text-slate-400" />
-                                                {new Date(sub.expires_on).toLocaleDateString()}
-                                            </div>
+                                            {!sub.expires_on ? (
+                                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                    Lifetime
+                                                </span>
+                                            ) : (
+                                                <div className="flex items-center gap-2">
+                                                    <Calendar size={14} className="text-slate-400" />
+                                                    {new Date(sub.expires_on).toLocaleDateString()}
+                                                </div>
+                                            )}
                                         </td>
                                         <td className="px-6 py-4">
                                             <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border ${sub.status === 'Active'
