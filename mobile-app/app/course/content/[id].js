@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { supabase } from '../../../lib/supabase';
 import CustomVideoPlayer from '../../../components/CustomVideoPlayer';
 import PdfViewer from '../../../components/PdfViewer';
+import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FeedbackModal from '../../../components/FeedbackModal';
@@ -835,6 +836,24 @@ export default function ContentPlayer() {
                             </View>
                         )}
                     </ScrollView>
+                ) : content.type === 'ebooklet' ? (
+                    <View className="flex-1 bg-white">
+                        <WebView
+                            source={{ uri: `${getApiUrl(`/ebooklet/${content.id}?mobile=true`)}` }}
+                            startInLoadingState={true}
+                            renderLoading={() => (
+                                <View className="flex-1 bg-slate-900 justify-center items-center">
+                                    <ActivityIndicator size="large" color="#3b82f6" />
+                                    <Text className="text-slate-400 text-xs mt-3 font-medium">Loading E-Booklet...</Text>
+                                </View>
+                            )}
+                            javaScriptEnabled={true}
+                            domStorageEnabled={true}
+                            allowsInlineMediaPlayback={true}
+                            scalesPageToFit={true}
+                            bounces={false}
+                        />
+                    </View>
                 ) : (
                     <View className="flex-1 justify-center items-center">
                         <Text className="text-slate-400">Unsupported content type</Text>

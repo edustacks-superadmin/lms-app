@@ -84,6 +84,9 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                             } else if (content.type === 'exam') {
                                 iconName = 'clipboard-outline';
                                 iconColor = '#f59e0b';
+                            } else if (content.type === 'ebooklet') {
+                                iconName = 'book-outline';
+                                iconColor = '#9333ea';
                             }
 
                             return (
@@ -100,6 +103,11 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                                     {content.type === 'video' && (
                                         <Text className="text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
                                             Video
+                                        </Text>
+                                    )}
+                                    {content.type === 'ebooklet' && (
+                                        <Text className="text-[10px] text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded font-medium">
+                                            E-Booklet
                                         </Text>
                                     )}
                                 </TouchableOpacity>
