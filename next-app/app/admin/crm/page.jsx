@@ -616,23 +616,60 @@ export default function AdminCrmPage() {
 
                             {/* Active Course Filter Notification Banner */}
                             {selectedCourseIds.length > 0 && (
-                                <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs animate-in fade-in">
-                                    <div className="flex items-center gap-2">
-                                        <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
-                                        <span className="font-bold text-blue-900">
-                                            Filtered by {selectedCourseIds.length} Course(s):
-                                        </span>
-                                        <span className="text-blue-700 font-medium truncate max-w-xl">
-                                            {selectedCourseNames.join(', ')}
-                                        </span>
+                                <div
+                                    className="bg-blue-50 border border-blue-200 rounded-xl p-3.5 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs animate-in fade-in"
+                                    title={`Active Course Filters:\n${selectedCourseNames.map(c => `• ${c}`).join('\n')}`}
+                                >
+                                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-1 min-w-0">
+                                        <div
+                                            className="flex items-center gap-1.5 shrink-0 cursor-help"
+                                            title={`Filtered by ${selectedCourseIds.length} course(s):\n${selectedCourseNames.map(c => `• ${c}`).join('\n')}`}
+                                        >
+                                            <span className="w-2 h-2 rounded-full bg-blue-600 animate-pulse" />
+                                            <span className="font-bold text-blue-900">
+                                                Filtered by {selectedCourseIds.length} Course{selectedCourseIds.length > 1 ? 's' : ''}:
+                                            </span>
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                            {courseOptions
+                                                .filter(c => selectedCourseIds.includes(c.value))
+                                                .map(course => (
+                                                    <span
+                                                        key={course.value}
+                                                        title={`Course Title:\n${course.label}\n\n(Click × to remove this course filter)`}
+                                                        className="inline-flex items-center gap-1.5 bg-white border border-blue-200 text-blue-900 px-2.5 py-1 rounded-lg text-xs font-semibold shadow-xs hover:border-blue-400 hover:bg-blue-100/60 transition-all cursor-help"
+                                                    >
+                                                        <span
+                                                            className="max-w-[200px] sm:max-w-[280px] lg:max-w-[360px] truncate"
+                                                            title={`Course Title:\n${course.label}`}
+                                                        >
+                                                            {course.label}
+                                                        </span>
+                                                        <button
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                setSelectedCourseIds(prev => prev.filter(id => id !== course.value));
+                                                            }}
+                                                            className="text-blue-400 hover:text-rose-600 rounded p-0.5 transition-colors focus:outline-none"
+                                                            title={`Remove "${course.label}"`}
+                                                        >
+                                                            <X size={12} />
+                                                        </button>
+                                                    </span>
+                                                ))}
+                                        </div>
                                     </div>
-                                    <div className="flex items-center gap-2 shrink-0">
-                                        <span className="bg-blue-200/80 text-blue-900 font-extrabold px-2 py-0.5 rounded-full text-[11px]">
+                                    <div className="flex items-center gap-2 shrink-0 self-end md:self-center">
+                                        <span
+                                            className="bg-blue-200/80 text-blue-900 font-extrabold px-2.5 py-1 rounded-full text-[11px] cursor-help"
+                                            title="Total students linked to these courses via batches or purchased products"
+                                        >
                                             {filteredLeads.length} Members Linked (Batches & Products)
                                         </span>
                                         <button
                                             onClick={() => setSelectedCourseIds([])}
                                             className="text-blue-700 hover:text-rose-600 font-bold underline text-xs ml-1"
+                                            title="Clear all course filters"
                                         >
                                             Reset Filter
                                         </button>
@@ -755,25 +792,28 @@ export default function AdminCrmPage() {
                                                         </td>
 
                                                         {/* Linked Course / Batches / Products */}
-                                                        <td className="py-3.5 px-4 max-w-[220px]">
+                                                        <td className="py-3.5 px-4 max-w-[240px]">
                                                             {lead.linked_via && lead.linked_via.length > 0 ? (
                                                                 <div className="space-y-1">
                                                                     {lead.linked_via.slice(0, 2).map((link, i) => (
                                                                         <div
                                                                             key={i}
-                                                                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg truncate ${
+                                                                            className={`text-[11px] font-semibold px-2 py-0.5 rounded-lg truncate cursor-help ${
                                                                                 link.startsWith('Batch')
-                                                                                    ? 'bg-blue-50 text-blue-800 border border-blue-100'
-                                                                                    : 'bg-emerald-50 text-emerald-800 border border-emerald-100'
+                                                                                    ? 'bg-blue-50 text-blue-800 border border-blue-100 hover:border-blue-300'
+                                                                                    : 'bg-emerald-50 text-emerald-800 border border-emerald-100 hover:border-emerald-300'
                                                                             }`}
-                                                                            title={link}
+                                                                            title={`Linked Course / Channel:\n${link}`}
                                                                         >
                                                                             {link}
                                                                         </div>
                                                                     ))}
                                                                     {lead.linked_via.length > 2 && (
-                                                                        <span className="text-[10px] text-slate-400 font-medium">
-                                                                            +{lead.linked_via.length - 2} more links
+                                                                        <span
+                                                                            className="text-[10px] text-slate-400 font-medium cursor-help hover:text-slate-700 underline block"
+                                                                            title={`All Linked Channels & Courses:\n${lead.linked_via.map(l => `• ${l}`).join('\n')}`}
+                                                                        >
+                                                                            +{lead.linked_via.length - 2} more links (hover to view)
                                                                         </span>
                                                                     )}
                                                                 </div>

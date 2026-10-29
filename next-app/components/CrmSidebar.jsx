@@ -118,8 +118,12 @@ export default function CrmSidebar({
                         searchable={true}
                     />
                     {selectedCourseIds.length > 0 && (
-                        <div className="mt-2 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg">
-                            ✓ Filtering by {selectedCourseIds.length} course(s)
+                        <div
+                            className="mt-2 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-1 rounded-lg cursor-help flex items-center justify-between"
+                            title={`Filtered Courses:\n${courseOptions.filter(c => selectedCourseIds.includes(c.value)).map(c => `• ${c.label}`).join('\n')}`}
+                        >
+                            <span>✓ Filtering by {selectedCourseIds.length} course(s)</span>
+                            <span className="text-[9px] text-emerald-600 font-semibold underline">Hover for list</span>
                         </div>
                     )}
                 </div>

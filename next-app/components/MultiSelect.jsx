@@ -65,6 +65,7 @@ const MultiSelect = ({
                     w-full min-h-[38px] px-3 py-2 bg-white border rounded-lg cursor-pointer flex items-center justify-between gap-2
                     ${isOpen ? 'border-blue-500 ring-1 ring-blue-500' : 'border-slate-200 hover:border-slate-300'}
                 `}
+                title={value.length > 0 ? `Selected Courses:\n${value.map(val => `• ${getLabel(val)}`).join('\n')}` : undefined}
             >
                 <div className="flex flex-wrap gap-1.5 flex-1 overflow-hidden">
                     {value.length === 0 ? (
@@ -73,12 +74,14 @@ const MultiSelect = ({
                         value.map(val => (
                             <span
                                 key={val}
-                                className="inline-flex items-center px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-medium border border-blue-100 max-w-full"
+                                title={getLabel(val)}
+                                className="inline-flex items-center px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-xs font-medium border border-blue-100 max-w-full hover:bg-blue-100 hover:border-blue-300 transition-colors cursor-help"
                             >
-                                <span className="truncate max-w-[100px]">{getLabel(val)}</span>
+                                <span className="truncate max-w-[120px] sm:max-w-[170px]" title={getLabel(val)}>{getLabel(val)}</span>
                                 <button
                                     onClick={(e) => removeValue(e, val)}
-                                    className="ml-1 hover:text-blue-900 focus:outline-none"
+                                    className="ml-1 text-blue-400 hover:text-rose-600 focus:outline-none"
+                                    title={`Remove "${getLabel(val)}"`}
                                 >
                                     <X size={12} />
                                 </button>
@@ -101,7 +104,7 @@ const MultiSelect = ({
                                 <input
                                     type="text"
                                     className="w-full pl-8 pr-3 py-1.5 text-sm border border-slate-200 rounded-md focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
-                                    placeholder="Search..."
+                                    placeholder="Search courses..."
                                     value={searchTerm}
                                     onChange={(e) => setSearchTerm(e.target.value)}
                                     autoFocus
@@ -119,6 +122,7 @@ const MultiSelect = ({
                                     <div
                                         key={option.value}
                                         onClick={() => toggleOption(option.value)}
+                                        title={option.label}
                                         className={`
                                             flex items-center justify-between px-3 py-2 rounded-md cursor-pointer text-sm transition-colors
                                             ${isSelected
@@ -126,7 +130,7 @@ const MultiSelect = ({
                                                 : 'text-slate-700 hover:bg-slate-50'}
                                         `}
                                     >
-                                        <span className="truncate mr-2">{option.label}</span>
+                                        <span className="truncate mr-2" title={option.label}>{option.label}</span>
                                         {isSelected && (
                                             <Check size={14} className="text-blue-600 shrink-0" />
                                         )}
