@@ -33,7 +33,7 @@ import {
     Edit3
 } from 'lucide-react';
 import AdminLayout from '../../../components/AdminLayout';
-import Sidebar from '../../../components/Sidebar';
+import CrmSidebar from '../../../components/CrmSidebar';
 import { supabase } from '../../../supabaseClient';
 import * as XLSX from 'xlsx';
 
@@ -378,7 +378,14 @@ export default function AdminCrmPage() {
     return (
         <AdminLayout>
             <div className="flex min-h-screen bg-slate-50">
-                <Sidebar />
+                <CrmSidebar
+                    selectedTab={selectedTab}
+                    onSelectTab={setSelectedTab}
+                    examFilter={examFilter}
+                    onSelectExam={setExamFilter}
+                    metrics={metrics}
+                    onExportExcel={handleExportExcel}
+                />
                 <main className="flex-1 lg:ml-64 p-4 sm:p-8">
                     <div className="max-w-[96%] mx-auto space-y-8">
                         {/* Header */}
