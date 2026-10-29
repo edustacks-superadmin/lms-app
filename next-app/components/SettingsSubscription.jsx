@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, MoreVertical, Calendar, User, Layers, ChevronLeft, ChevronRight, X, Clock, ArrowLeft, ChevronDown, Check, Loader2 } from 'lucide-react';
+import Link from 'next/link';
+import { Plus, Search, MoreVertical, Calendar, User, Layers, ChevronLeft, ChevronRight, X, Clock, ArrowLeft, ChevronDown, Check, Loader2, ExternalLink } from 'lucide-react';
 import MultiSelect from './MultiSelect';
 import { useRef } from 'react';
 import { useUsers } from '../context/UserContext';
@@ -148,7 +149,7 @@ const SettingsSubscription = () => {
                 .from('subscriptions')
                 .select(`
                     *,
-                    batch:batches(name),
+                    batch:batches(id, name),
                     member:members(display_name, email, photo_url, first_name, last_name)
                 `)
                 .order('created_at', { ascending: false });
@@ -642,17 +643,38 @@ const SettingsSubscription = () => {
                                 currentItems.map(sub => (
                                     <tr key={sub.id} className="hover:bg-slate-50/80 transition-colors group">
                                         <td className="px-6 py-4">
-                                            <div className="font-medium text-slate-900">
-                                                {sub.member?.display_name || (`${sub.member?.first_name || ''} ${sub.member?.last_name || ''}`).trim() || (sub.member_id ? String(getUserName(sub.member_id)) : 'Unknown User')}
-                                            </div>
+                                            {sub.member_id ? (
+                                                <Link
+                                                    href={`/members/${sub.member_id}`}
+                                                    className="font-semibold text-slate-900 hover:text-blue-600 transition-colors inline-flex items-center gap-1 group/user"
+                                                    title="View member details"
+                                                >
+                                                    <span>{sub.member?.display_name || (`${sub.member?.first_name || ''} ${sub.member?.last_name || ''}`).trim() || (sub.member_id ? String(getUserName(sub.member_id)) : 'Unknown User')}</span>
+                                                </Link>
+                                            ) : (
+                                                <div className="font-semibold text-slate-900">
+                                                    {sub.member?.display_name || (`${sub.member?.first_name || ''} ${sub.member?.last_name || ''}`).trim() || (sub.member_id ? String(getUserName(sub.member_id)) : 'Unknown User')}
+                                                </div>
+                                            )}
                                             <div className="text-xs text-slate-500 mt-0.5">
                                                 {sub.member?.email || ''}
                                             </div>
                                         </td>
                                         <td className="px-6 py-4 text-sm text-slate-600">
-                                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-100">
-                                                {sub.batch?.name || 'Unknown Batch'}
-                                            </span>
+                                            {sub.batch_id || sub.batch?.id ? (
+                                                <Link
+                                                    href={`/batches/${sub.batch_id || sub.batch?.id}`}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 hover:text-blue-900 hover:border-blue-300 transition-all cursor-pointer group/batch shadow-2xs"
+                                                    title={`View batch: ${sub.batch?.name || 'Batch details'}`}
+                                                >
+                                                    <span>{sub.batch?.name || 'Unknown Batch'}</span>
+                                                    <ExternalLink size={12} className="opacity-60 group-hover/batch:opacity-100 transition-opacity" />
+                                                </Link>
+                                            ) : (
+                                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-50 text-blue-700 border border-blue-100">
+                                                    {sub.batch?.name || 'Unknown Batch'}
+                                                </span>
+                                            )}
                                         </td>
                                         <td className="px-6 py-4 text-sm text-slate-600">
                                             {!sub.expires_on ? (
