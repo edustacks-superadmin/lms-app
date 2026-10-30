@@ -1,6 +1,7 @@
 import { headers } from "next/headers";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
+import "katex/dist/katex.min.css";
 import { Providers } from "./Providers";
 import LayoutWrapper from "../components/LayoutWrapper";
 import { supabaseAdmin } from "../lib/supabase";

@@ -75,7 +75,7 @@ Unlike traditional eminent domain land acquisition which leads to protracted lit
 - **Reconstitution Model**:
   - For every acre of dry land pooled: Farmer receives $1,000\\text{ sq yards}$ of developed residential plot and $200\\text{ sq yards}$ of commercial plot.
   - For every acre of irrigated (*Jari*) wetland pooled: Farmer receives $1,000\\text{ sq yards}$ of residential and $450\\text{ sq yards}$ of commercial plot.
-  - An annuity pension of $\\text{\\rupee}30,000 - \\text{\\rupee}50,000$ per acre per year with a $10\\%$ annual increment for 10 years was guaranteed.
+  - An annuity pension of $₹30,000 - ₹50,000$ per acre per year with a $10\\%$ annual increment for 10 years was guaranteed.
 
 ### 2.3 The 9 Theme Cities Concept
 The master plan organizes the capital into 9 specialized economic growth poles:
@@ -120,7 +120,7 @@ With a coastline of **$974\\text{ km}$** (the second-longest mainland coastline 
   - Combines $3,000\\text{ MW}$ Solar, $550\\text{ MW}$ Wind, and $1,680\\text{ MW}$ Pumped Hydro Storage ($10.8\\text{ GWh}$ daily storage).
 - **Kurnool Ultra Mega Solar Park**: Capacity of $1,000\\text{ MW}$, one of the earliest large-scale solar parks in India.
 - **Green Hydrogen Hub at Visakhapatnam (Pudimadaka)**:
-  - Developed by NTPC Green Energy Limited (NGEL) with an outlay of $\\approx \\text{\\rupee}85,000\\text{ Crore}$.
+  - Developed by NTPC Green Energy Limited (NGEL) with an outlay of $\\approx ₹85,000\\text{ Crore}$.
   - Target production of $1,200\\text{ tonnes per day (TPD)}$ of green hydrogen and derivatives (green methanol and green ammonia).
 
 ---
@@ -153,15 +153,15 @@ Launched on **13 February 2024**, this scheme marks India's most aggressive dece
 
 ### 1.1 Core Architecture & Objectives
 - **Target Beneficiaries**: $1\\text{ crore}$ residential households across India.
-- **Total Financial Outlay**: $\\text{\\rupee}75,021\\text{ Crore}$.
+- **Total Financial Outlay**: $₹75,021\\text{ Crore}$.
 - **Primary Benefit**: Free electricity up to **$300\\text{ units per month}$** for enrolled households, with surplus power sold back to State Distribution Companies (DISCOMs) via net-metering.
 
 ### 1.2 Central Financial Assistance (CFA) Subsidy Slab
 | System Capacity | Central Subsidy Amount | Suitable Household Consumption |
 |---|---|---|
-| **$1\\text{ kW System}$** | $\\text{\\rupee}30,000$ | $0 - 150\\text{ units/month}$ |
-| **$2\\text{ kW System}$** | $\\text{\\rupee}60,000$ | $150 - 300\\text{ units/month}$ |
-| **$3\\text{ kW and Above}$** | $\\text{\\rupee}78,000$ (Cap) | $>300\\text{ units/month}$ |
+| **$1\\text{ kW System}$** | $₹30,000$ | $0 - 150\\text{ units/month}$ |
+| **$2\\text{ kW System}$** | $₹60,000$ | $150 - 300\\text{ units/month}$ |
+| **$3\\text{ kW and Above}$** | $₹78,000$ (Cap) | $>300\\text{ units/month}$ |
 
 ### 1.3 Environmental & Economic Dividend
 - **Capacity Addition**: Adds $30\\text{ GW}$ of decentralised solar rooftop capacity.
@@ -172,26 +172,26 @@ Launched on **13 February 2024**, this scheme marks India's most aggressive dece
 
 ## 2. National Green Hydrogen Mission
 
-Approved by the Union Cabinet in **January 2023** with an initial outlay of **$\\text{\\rupee}19,744\\text{ Crore}$**, managed by the **Ministry of New and Renewable Energy (MNRE)**.
+Approved by the Union Cabinet in **January 2023** with an initial outlay of **$₹19,744\\text{ Crore}$**, managed by the **Ministry of New and Renewable Energy (MNRE)**.
 
 ### 2.1 Mission Targets by 2030
 1. **Green Hydrogen Production**: Reach at least $5\\text{ MMT}$ (Million Metric Tonnes) per annum.
 2. **Renewable Energy Integration**: Addition of $\\approx 125\\text{ GW}$ of renewable generation capacity exclusively for hydrogen electrolysis.
-3. **Total Investment**: Over $\\text{\\rupee}8\\text{ lakh crore}$ in total domestic and foreign direct investments.
-4. **Fossil Fuel Import Reduction**: Cumulative reduction in fossil fuel imports exceeding $\\text{\\rupee}1\\text{ lakh crore}$ by 2030.
+3. **Total Investment**: Over $₹8\\text{ lakh crore}$ in total domestic and foreign direct investments.
+4. **Fossil Fuel Import Reduction**: Cumulative reduction in fossil fuel imports exceeding $₹1\\text{ lakh crore}$ by 2030.
 5. **Decarbonisation**: Abatement of nearly $50\\text{ million metric tonnes}$ of annual greenhouse gas emissions.
 
 ### 2.2 SIGHT Programme (Strategic Interventions for Green Hydrogen Transition)
 SIGHT is the primary financial incentive mechanism under the mission, structured into two distinct funding buckets:
-- **Component I (Electrolyser Manufacturing)**: Outlay of $\\text{\\rupee}4,440\\text{ Crore}$ providing direct production-linked incentives for domestic manufacturing of advanced electrolysers (PEM, Alkaline, Solid Oxide).
-- **Component II (Green Hydrogen Production)**: Outlay of $\\text{\\rupee}13,050\\text{ Crore}$ subsidising green hydrogen production over a 3-year phased ramp-down schedule ($\\text{\\rupee}50/\\text{kg}$ in Year 1, $\\text{\\rupee}40/\\text{kg}$ in Year 2, $\\text{\\rupee}30/\\text{kg}$ in Year 3).
+- **Component I (Electrolyser Manufacturing)**: Outlay of $₹4,440\\text{ Crore}$ providing direct production-linked incentives for domestic manufacturing of advanced electrolysers (PEM, Alkaline, Solid Oxide).
+- **Component II (Green Hydrogen Production)**: Outlay of $₹13,050\\text{ Crore}$ subsidising green hydrogen production over a 3-year phased ramp-down schedule ($₹50/\\text{kg}$ in Year 1, $₹40/\\text{kg}$ in Year 2, $₹30/\\text{kg}$ in Year 3).
 
 ---
 
 ## 3. PM GatiShakti National Master Plan & Logistics Policy
 
 ### 3.1 The Infrastructure Paradigm
-Launched in October 2021 with an economic footprint of $\\text{\\rupee}100\\text{ lakh crore}$:
+Launched in October 2021 with an economic footprint of $₹100\\text{ lakh crore}$:
 - **Unified GIS Platform**: Integrates spatial data layers of **16 infrastructure ministries** (Railways, Roadways, Ports, Aviation, Telecom, Petroleum, Power, Shipping).
 - **Six Pillars of PM GatiShakti**:
   1. *Comprehensiveness*: Centralized single digital portal for visibility of existing and planned initiatives.
@@ -235,11 +235,11 @@ The concept of **Digital Public Infrastructure (DPI)** emerged as India's premie
 ## 5. High-Yield Comparative Synthesis
 | Scheme / Mission | Nodal Ministry | Outlay / Cap | Core Objective |
 |---|---|---|---|
-| **PM Surya Ghar** | MNRE | $\\text{\\rupee}75,021\\text{ Cr}$ | 1 crore homes with 300 units free solar power |
-| **National Green H2** | MNRE | $\\text{\\rupee}19,744\\text{ Cr}$ | 5 MMT green hydrogen by 2030 via SIGHT |
-| **PM-MITRA** | Ministry of Textiles | $\\text{\\rupee}4,445\\text{ Cr}$ | 7 mega integrated textile parks (5F formula) |
-| **PLI Schemes** | Various Ministries | $\\text{\\rupee}1.97\\text{ Lakh Cr}$ | Domestic manufacturing boost across 14 key sectors |
-| **PM Vishwakarma** | Ministry of MSME | $\\text{\\rupee}13,000\\text{ Cr}$ | End-to-end support to traditional artisans in 18 trades |`
+| **PM Surya Ghar** | MNRE | $₹75,021\\text{ Cr}$ | 1 crore homes with 300 units free solar power |
+| **National Green H2** | MNRE | $₹19,744\\text{ Cr}$ | 5 MMT green hydrogen by 2030 via SIGHT |
+| **PM-MITRA** | Ministry of Textiles | $₹4,445\\text{ Cr}$ | 7 mega integrated textile parks (5F formula) |
+| **PLI Schemes** | Various Ministries | $₹1.97\\text{ Lakh Cr}$ | Domestic manufacturing boost across 14 key sectors |
+| **PM Vishwakarma** | Ministry of MSME | $₹13,000\\text{ Cr}$ | End-to-end support to traditional artisans in 18 trades |`
         },
         {
             id: "u1-topic-3",
@@ -504,10 +504,14 @@ async function expandSeed() {
     });
 
     console.log('Successfully updated Unit 1 eNotes with comprehensive textbook content! Count:', updated.count);
-    process.exit(0);
+    return updated;
 }
 
-expandSeed().catch(err => {
-    console.error('Seed update failed:', err);
-    process.exit(1);
-});
+module.exports = { comprehensiveUnit1, expandSeed };
+
+if (require.main === module) {
+    expandSeed().catch(err => {
+        console.error('Seed update failed:', err);
+        process.exit(1);
+    });
+}

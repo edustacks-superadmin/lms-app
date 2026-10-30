@@ -69,13 +69,22 @@ function decodeMathEntities(str) {
         .replace(/&ne;/g, '\\ne ');
 }
 
+const KATEX_MACROS = {
+    "\\rupee": "₹",
+    "\\degree": "^{\\circ}"
+};
+
 function cleanLatexString(latex) {
-    return decodeMathEntities(latex.trim());
+    if (!latex) return '';
+    let s = decodeMathEntities(latex.trim());
+    s = s.replace(/\\rupee\b/g, '₹');
+    return s;
 }
 
 // Preprocess LaTeX to preserve spaces in text
 function preprocessLatex(latex) {
     if (!latex) return '';
+    latex = latex.replace(/\\rupee\b/g, '₹');
     return latex.replace(/(?<!\\[a-zA-Z]*)\b([a-zA-Z]{2,}\s+[a-zA-Z]{2,}(?:\s+[a-zA-Z]{2,})*)\b/g, (match, words, offset, fullStr) => {
         const preceding = fullStr.slice(0, offset);
         if (/\\text\s*\{[^}]*$/.test(preceding)) {
@@ -225,7 +234,8 @@ function processHTMLWithLatex(html) {
                     katex.render(preprocessLatex(cleanLatexString(math)), span, {
                         throwOnError: false,
                         displayMode: displayMode,
-                        output: 'html'
+                        output: 'html',
+                        macros: KATEX_MACROS
                     });
                     fragment.appendChild(span);
                 } catch (e) {
@@ -262,7 +272,8 @@ function renderLatexInElement(el, latex) {
         katex.render(cleanLatex, container, {
             throwOnError: false,
             displayMode: false,
-            output: 'html'
+            output: 'html',
+            macros: KATEX_MACROS
         });
 
         el.parentNode.replaceChild(container, el);

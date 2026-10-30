@@ -761,3 +761,126 @@ div[dangerouslySetInnerHTML] ul > li,
     margin-bottom: 0.35rem !important;
     padding-left: 0.25rem !important;
 }
+
+
+/* ==========================================================================
+   KaTeX & Biomolecular / Mathematical Typography Corrections
+   ========================================================================== */
+.katex-container {
+  display: inline;
+  line-height: normal;
+  vertical-align: baseline;
+}
+
+.katex-container .katex {
+  font-size: 1.02em;
+  line-height: 1.2;
+  text-indent: 0;
+  white-space: nowrap;
+}
+
+.katex-container .katex-display {
+  display: block;
+  margin: 0.85em 0;
+  text-align: center;
+}
+
+/* Force KaTeX MathML screen-reader container to never disrupt layout */
+.katex-mathml {
+  position: absolute !important;
+  clip: rect(1px, 1px, 1px, 1px) !important;
+  padding: 0 !important;
+  border: 0 !important;
+  height: 1px !important;
+  width: 1px !important;
+  overflow: hidden !important;
+}
+
+/* Ensure strut elements do not balloon vertical line spacing */
+.katex .strut {
+  display: inline-block;
+  box-sizing: content-box;
+}
+
+/* eNotes Comprehensive Prose & Table Styles */
+.enotes-prose {
+  line-height: 1.7;
+  color: #1e293b;
+}
+
+.enotes-prose table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 1.5rem;
+  margin-bottom: 1.5rem;
+  font-size: 0.875rem;
+  background-color: #ffffff;
+  border-radius: 0.75rem;
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+}
+
+.enotes-prose th {
+  background-color: #f8fafc;
+  font-weight: 700;
+  color: #0f172a;
+  text-align: left;
+  padding: 0.75rem 1rem;
+  border: 1px solid #e2e8f0;
+  letter-spacing: 0.025em;
+}
+
+.enotes-prose td {
+  padding: 0.75rem 1rem;
+  border: 1px solid #e2e8f0;
+  vertical-align: top;
+  color: #334155;
+  line-height: 1.55;
+}
+
+.enotes-prose tr:nth-child(even) td {
+  background-color: #fafbfd;
+}
+
+.enotes-prose ul {
+  list-style-type: disc !important;
+  margin-top: 0.75rem !important;
+  margin-bottom: 0.75rem !important;
+  padding-left: 1.5rem !important;
+}
+
+.enotes-prose ol {
+  list-style-type: decimal !important;
+  margin-top: 0.75rem !important;
+  margin-bottom: 0.75rem !important;
+  padding-left: 1.5rem !important;
+}
+
+.enotes-prose li {
+  margin-top: 0.4rem !important;
+  margin-bottom: 0.4rem !important;
+  line-height: 1.65 !important;
+}
+
+.enotes-prose li > p {
+  margin: 0 !important;
+  display: inline;
+}
+
+.enotes-prose h2 {
+  font-size: 1.35rem;
+  font-weight: 800;
+  color: #0f172a;
+  margin-top: 2rem;
+  margin-bottom: 0.75rem;
+  border-bottom: 2px solid #e2e8f0;
+  padding-bottom: 0.5rem;
+}
+
+.enotes-prose h3 {
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: #1e293b;
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+}
