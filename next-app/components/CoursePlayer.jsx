@@ -3,8 +3,9 @@
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useChapters } from '../context/ChapterContext';
-import { PlayCircle, FileText, CheckCircle, Lock, ChevronDown, ChevronRight, Menu, ArrowRight, Clock, Eye, FileQuestion, Folder, Award, AlertCircle, HelpCircle } from 'lucide-react';
+import { PlayCircle, FileText, CheckCircle, Lock, ChevronDown, ChevronRight, Menu, ArrowRight, Clock, Eye, FileQuestion, Folder, Award, AlertCircle, HelpCircle, BookOpen } from 'lucide-react';
 import PDFViewer from './PDFViewer';
+import ENotesViewer from './ENotesViewer';
 
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
@@ -38,6 +39,7 @@ const ContentIcon = ({ content, isActive }) => {
 
     const getIcon = () => {
         if (content.type === 'video') return <PlayCircle size={16} />;
+        if (content.type === 'enotes') return <BookOpen size={16} />;
         if (content.type === 'exam') return <FileQuestion size={16} />;
         return <FileText size={16} />;
     };
@@ -879,6 +881,13 @@ const CoursePlayer = () => {
                                         <Eye size={20} /> View PDF
                                     </button>
                                 </div>
+                            ) : activeContent.type === 'enotes' ? (
+                                <ENotesViewer
+                                    content={activeContent}
+                                    isEmbedded={true}
+                                    courseTitle={course?.title}
+                                    chapterTitle={activeChapter?.title}
+                                />
                             ) : (
                                 <div className="py-12 text-center">
                                     <h2 className="text-2xl font-bold text-slate-800 mb-4">{activeContent.title}</h2>

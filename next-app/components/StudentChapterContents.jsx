@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '../supabaseClient';
 import { FileText, Video, File, ArrowLeft, PlayCircle, Eye, ExternalLink, X, Plus, Minus, RotateCw, Maximize, Minimize, CheckCircle, ChevronRight, Folder, BookOpen } from 'lucide-react';
 import PYQEbookletViewer from './PYQEbookletViewer';
+import ENotesViewer from './ENotesViewer';
 import { pdfjs, Document, Page } from 'react-pdf';
 import { useAuth } from '../context/AuthContext';
 
@@ -23,6 +24,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const [videoViewerUrl, setVideoViewerUrl] = useState(null);
     const [pdfViewerContent, setPdfViewerContent] = useState(null);
     const [activeEbookletContent, setActiveEbookletContent] = useState(null);
+    const [activeENotesContent, setActiveENotesContent] = useState(null);
     const [memberId, setMemberId] = useState(null);
     const [numPages, setNumPages] = useState(null);
 
@@ -154,6 +156,8 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const handleContentClick = (content) => {
         if (content.type === 'video') {
             setVideoViewerUrl(content.url);
+        } else if (content.type === 'enotes') {
+            setActiveENotesContent(content);
         } else if (content.type === 'ebooklet') {
             setActiveEbookletContent(content);
         } else if (content.type === 'pdf' || (content.type === 'file' && content.url && content.url.toLowerCase().endsWith('.pdf'))) {
@@ -192,6 +196,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
 
     const getIcon = (type) => {
         switch (type) {
+            case 'enotes': return <BookOpen size={20} className="text-indigo-600" />;
             case 'ebooklet': return <BookOpen size={20} className="text-purple-600" />;
             case 'video': return <Video size={20} className="text-indigo-500" />;
             case 'pdf': return <FileText size={20} className="text-red-500" />;
@@ -202,6 +207,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
 
     const getTypeLabel = (type) => {
         switch (type) {
+            case 'enotes': return 'Interactive eNotes';
             case 'ebooklet': return 'Topicwise PYQ E-Booklet';
             case 'video': return 'Video';
             case 'pdf': return 'PDF Document';
@@ -549,6 +555,16 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                             onClose={() => setActiveEbookletContent(null)}
                         />
                     </div>
+                )}
+
+                {/* Interactive Digital eNotes Viewer */}
+                {activeENotesContent && (
+                    <ENotesViewer
+                        content={activeENotesContent}
+                        courseTitle={chapter?.courses?.title}
+                        chapterTitle={chapter?.name}
+                        onClose={() => setActiveENotesContent(null)}
+                    />
                 )}
             </div>
         </div>

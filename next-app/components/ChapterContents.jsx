@@ -17,6 +17,7 @@ import dynamic from 'next/dynamic';
 
 const PDFViewer = dynamic(() => import('./PDFViewerComponent'), { ssr: false });
 const PYQEbookletViewer = dynamic(() => import('./PYQEbookletViewer'), { ssr: false });
+const ENotesViewer = dynamic(() => import('./ENotesViewer'), { ssr: false });
 
 
 const ChapterContents = () => {
@@ -40,6 +41,7 @@ const ChapterContents = () => {
 
     // E-Booklet State
     const [previewEbooklet, setPreviewEbooklet] = useState(null);
+    const [previewENotes, setPreviewENotes] = useState(null);
     const [availableFolders, setAvailableFolders] = useState([]);
     const [loadingFolders, setLoadingFolders] = useState(false);
     const [folderSearchQuery, setFolderSearchQuery] = useState('');
@@ -290,6 +292,43 @@ const ChapterContents = () => {
             setIsResolving(false);
         }
     }, [videoViewerUrl]);
+
+    const handleLoadSampleENotesTemplate = () => {
+        const sample = {
+            title: contentFormData.title || "Unit 1: Core Concepts & Principles",
+            subject: "General Studies",
+            headings: [
+                {
+                    id: "topic-1",
+                    heading: "1. Key Definition & Fundamental Overview",
+                    tag: "High Yield",
+                    readTime: "4 mins",
+                    keyTakeaways: [
+                        "Fundamental definition and statutory/constitutional basis.",
+                        "Annual targets and milestone dates to remember for the exam.",
+                        "Lead agency or nodal ministry responsible for execution."
+                    ],
+                    content: "### 1. Conceptual Framework\nDigital eNotes allow students to study cleanly without heavy PDF downloads.\n\n### 2. High-Yield Data Points\n- **Objective**: Rapid conceptual clarity and quick revision.\n- **Applicability**: All state and national competitive examinations.\n\n### 3. Comparison Table\n| Parameter | Details | Exam Significance |\n|---|---|---|\n| Modality | Digital Interactive | Fast Mobile Friendly |\n| Math Support | KaTeX Inline & Block | Formula Intensive Subjects |\n| Navigation | Top Dropdown + Next/Prev | Structured Progression |"
+                },
+                {
+                    id: "topic-2",
+                    heading: "2. Strategic Implementation & Mechanisms",
+                    tag: "Important",
+                    readTime: "5 mins",
+                    keyTakeaways: [
+                        "Key implementation phases and institutional structures.",
+                        "Common pitfalls and previous year exam questions."
+                    ],
+                    content: "### Institutional Architecture\nKey bodies and their assigned roles.\n\n- **Executive Authority**: Regulatory and financial oversight.\n- **Advisory Body**: Periodic policy and performance evaluations."
+                }
+            ]
+        };
+        setContentFormData(prev => ({
+            ...prev,
+            url: JSON.stringify(sample, null, 2),
+            title: prev.title || sample.title
+        }));
+    };
 
     const handleOpenContentModal = (type) => {
         setContentModal({ isOpen: true, type, isEditing: false, contentId: null });
@@ -756,6 +795,7 @@ const ChapterContents = () => {
                                                                                 {content.type === 'exam' && content.exams ? content.exams.title : content.title}
                                                                                 {content.type === 'exam' && <span className="ml-2 text-[11px] text-blue-600 font-bold bg-blue-50 py-0.5 px-2 rounded">EXAM</span>}
                                                                                 {content.type === 'ebooklet' && <span className="ml-2 text-[11px] text-purple-600 font-bold bg-purple-50 py-0.5 px-2 rounded">PYQ E-BOOKLET</span>}
+                                                                                {content.type === 'enotes' && <span className="ml-2 text-[11px] text-indigo-600 font-bold bg-indigo-50 py-0.5 px-2 rounded">ENOTES</span>}
                                                                             </h4>
                                                                             {content.description && <p className="text-sm text-gray-600 m-0">{content.description}</p>}
                                                                         </div>
@@ -791,7 +831,7 @@ const ChapterContents = () => {
                                                                                     }}
                                                                                 >
                                                                                     {content.type === 'pdf' ? <Eye size={14} /> : content.type === 'exam' ? <ArrowRight size={14} /> : content.type === 'ebooklet' ? <BookOpen size={14} /> : <ExternalLink size={14} />}
-                                                                                    {content.type === 'exam' ? 'Take Exam' : content.type === 'ebooklet' ? 'Preview E-Booklet' : 'View'}
+                                                                                    {content.type === 'exam' ? 'Take Exam' : content.type === 'ebooklet' ? 'Preview E-Booklet' : content.type === 'enotes' ? 'Preview eNotes' : 'View'}
                                                                                 </span>
                                                                                 <span>•</span>
                                                                             </>
@@ -852,14 +892,72 @@ const ChapterContents = () => {
                             <div className={`bg-white rounded-xl shadow-xl overflow-auto max-h-[90vh] ${contentModal.type === 'exam' ? 'w-[600px]' : 'w-[500px]'}`}>
                                 <div className="flex justify-between items-center p-6 border-b border-gray-200">
                                     <h3 className="m-0 text-[22px] font-bold text-gray-900">
-                                        {contentModal.isEditing ? 'Edit' : 'Add'} {contentModal.type === 'pdf' ? 'PDF' : contentModal.type === 'video' ? 'Video' : contentModal.type === 'exam' ? 'Exams' : 'File'}
+                                        {contentModal.isEditing ? 'Edit' : 'Add'} {contentModal.type === 'enotes' ? 'eNotes' : contentModal.type === 'pdf' ? 'PDF' : contentModal.type === 'video' ? 'Video' : contentModal.type === 'exam' ? 'Exams' : 'File'}
                                     </h3>
                                     <button onClick={handleCloseContentModal} className="bg-transparent border-none cursor-pointer p-1 flex items-center justify-center text-gray-600 hover:text-gray-900 transition-colors">
                                         <X size={24} />
                                     </button>
                                 </div>
                                 <form onSubmit={handleContentSubmit} className="p-6">
-                                    {contentModal.type === 'ebooklet' ? (
+                                    {contentModal.type === 'enotes' ? (
+                                        <div className="space-y-4 mb-6">
+                                            <div>
+                                                <label className="block mb-1.5 font-medium text-sm text-gray-700">eNotes Title *</label>
+                                                <input
+                                                    type="text"
+                                                    value={contentFormData.title}
+                                                    onChange={(e) => setContentFormData({ ...contentFormData, title: e.target.value })}
+                                                    placeholder="e.g. Unit 1: Current Events of National & International Importance"
+                                                    className="w-full p-2.5 border border-gray-200 rounded-md text-sm outline-none focus:border-indigo-500 transition-colors"
+                                                    required
+                                                />
+                                            </div>
+
+                                            <div>
+                                                <div className="flex items-center justify-between mb-1.5">
+                                                    <label className="font-medium text-sm text-gray-700">
+                                                        eNotes Content (Structured JSON with Headings & Notes) *
+                                                    </label>
+                                                    <div className="flex items-center gap-2">
+                                                        <button
+                                                            type="button"
+                                                            onClick={handleLoadSampleENotesTemplate}
+                                                            className="text-xs text-indigo-600 hover:text-indigo-800 font-semibold underline cursor-pointer"
+                                                        >
+                                                            Load Sample Template
+                                                        </button>
+                                                        {contentFormData.url && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    try {
+                                                                        const parsed = JSON.parse(contentFormData.url);
+                                                                        setPreviewENotes({ title: contentFormData.title, url: contentFormData.url });
+                                                                    } catch (e) {
+                                                                        alert('Please fix JSON syntax before previewing: ' + e.message);
+                                                                    }
+                                                                }}
+                                                                className="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded text-xs font-semibold cursor-pointer"
+                                                            >
+                                                                Live Preview
+                                                            </button>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <textarea
+                                                    value={contentFormData.url}
+                                                    onChange={(e) => setContentFormData({ ...contentFormData, url: e.target.value })}
+                                                    placeholder="Enter or paste structured JSON with headings, key takeaways, and notes markdown..."
+                                                    rows={12}
+                                                    className="w-full p-3 border border-gray-200 rounded-md font-mono text-xs outline-none focus:border-indigo-500 bg-slate-50 leading-relaxed"
+                                                    required
+                                                />
+                                                <p className="text-[11px] text-gray-500 mt-1">
+                                                    Each heading in this JSON appears in the student's dropdown selector. When selected, its full notes, tables, formulas, and takeaways will be displayed.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    ) : contentModal.type === 'ebooklet' ? (
                                         <div className="space-y-4 mb-6">
                                             <div>
                                                 <label className="block mb-1.5 font-medium text-sm text-gray-700">E-Booklet Title *</label>
