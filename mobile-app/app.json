@@ -3,7 +3,7 @@
     "name": "Mahesh IES Academy",
     "slug": "mobile-app",
     "scheme": "maheshiesacademy",
-    "version": "1.0.7",
+    "version": "1.0.8",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -16,11 +16,11 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.maheshiesacademy.mobile",
-      "buildNumber": "1.0.7"
+      "buildNumber": "1.0.8"
     },
     "android": {
       "package": "com.maheshiesacademy.mobile",
-      "versionCode": 30,
+      "versionCode": 32,
       "targetSdkVersion": 34,
       "navigationBar": {
         "barStyle": "dark-content",
