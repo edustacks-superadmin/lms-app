@@ -5,24 +5,62 @@ import {
     BookOpen,
     ChevronLeft,
     ChevronRight,
-    Search,
     X,
     Maximize,
     Minimize,
     Check,
     Copy,
     Bookmark,
-    Share2,
     Sparkles,
     Clock,
     Tag,
     List,
-    HelpCircle,
     ArrowLeft,
-    Layers,
     FileText
 } from 'lucide-react';
+import { marked } from 'marked';
 import MathText from './MathText';
+
+/**
+ * Converts Markdown text containing LaTeX math equations into clean HTML
+ * while strictly protecting all math blocks ($...$, $$...$$, \(...\), \[...\]).
+ */
+export function renderMarkdownNotes(text) {
+    if (!text) return '';
+    const raw = String(text);
+
+    // If it's already pure HTML and has no markdown block indicators, return as is
+    const hasMarkdown = /(^#{1,6}\s|^\s*[-*+]\s|^\s*\d+\.\s|\|.*?\||```)/m.test(raw);
+    if (!hasMarkdown && /<[a-z][\s\S]*>/i.test(raw)) {
+        return raw;
+    }
+
+    try {
+        const mathTokens = [];
+        // Protect display and inline math from markdown parser mangling
+        const protectedText = raw.replace(/(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$[^$\n]+?\$)/g, (match) => {
+            const token = `%%ENOTES_MATH_${mathTokens.length}%%`;
+            mathTokens.push(match);
+            return token;
+        });
+
+        // Parse markdown with GitHub Flavored Markdown (tables, task lists, line breaks)
+        let html = marked.parse(protectedText, {
+            gfm: true,
+            breaks: true
+        });
+
+        // Restore math tokens safely without string replace regex issues
+        mathTokens.forEach((math, idx) => {
+            html = html.split(`%%ENOTES_MATH_${idx}%%`).join(math);
+        });
+
+        return html;
+    } catch (e) {
+        console.error('Error rendering markdown notes:', e);
+        return raw;
+    }
+}
 
 /**
  * Standardizes raw eNotes data from string, JSON, or URL into a structured format
@@ -86,12 +124,10 @@ export default function ENotesViewer({
     const [error, setError] = useState(null);
 
     const [activeHeadingIndex, setActiveHeadingIndex] = useState(0);
-    const [searchQuery, setSearchQuery] = useState('');
     const [fontSize, setFontSize] = useState('base'); // 'sm' | 'base' | 'lg'
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [copied, setCopied] = useState(false);
     const [bookmarkedHeadings, setBookmarkedHeadings] = useState(new Set());
-    const [showSearchModal, setShowSearchModal] = useState(false);
 
     const contentScrollRef = useRef(null);
     const containerRef = useRef(null);
@@ -135,16 +171,11 @@ export default function ENotesViewer({
 
     const activeHeading = headings[activeHeadingIndex] || headings[0] || null;
 
-    // Filtered headings for search dropdown
-    const filteredHeadings = useMemo(() => {
-        if (!searchQuery.trim()) return headings;
-        const q = searchQuery.toLowerCase().trim();
-        return headings.filter(h =>
-            h.heading?.toLowerCase().includes(q) ||
-            h.content?.toLowerCase().includes(q) ||
-            (h.keyTakeaways || []).some(t => t.toLowerCase().includes(q))
-        );
-    }, [headings, searchQuery]);
+    // Convert active content to rendered HTML
+    const renderedContent = useMemo(() => {
+        if (!activeHeading?.content) return '';
+        return renderMarkdownNotes(activeHeading.content);
+    }, [activeHeading?.content]);
 
     // Keyboard navigation
     useEffect(() => {
@@ -165,7 +196,7 @@ export default function ENotesViewer({
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [activeHeadingIndex, headings.length, onClose, isEmbedded]);
 
-    // Scroll to top of content when changing heading
+    // Scroll reading area to top on heading change
     useEffect(() => {
         if (contentScrollRef.current) {
             contentScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
@@ -246,21 +277,21 @@ export default function ENotesViewer({
     return (
         <div
             ref={containerRef}
-            className={`flex flex-col bg-slate-50 text-slate-900 overflow-hidden font-sans ${
+            className={`flex flex-col bg-slate-50 text-slate-900 font-sans ${
                 isEmbedded
                     ? 'w-full rounded-2xl border border-slate-200 shadow-sm min-h-[680px]'
-                    : 'fixed inset-0 z-[1200] bg-white'
+                    : 'fixed inset-0 z-[99999] bg-white h-screen w-screen overflow-hidden'
             }`}
         >
-            {/* Top Toolbar */}
-            <header className="bg-white border-b border-slate-200 shadow-sm shrink-0 px-4 py-2.5 sm:px-6">
+            {/* Top Toolbar (Pinned at Top) */}
+            <header className="bg-white border-b border-slate-200 shadow-xs shrink-0 px-4 py-3 sm:px-6 z-20">
                 <div className="flex items-center justify-between gap-3">
                     {/* Left: Close/Back & Title */}
                     <div className="flex items-center gap-3 min-w-0">
                         {onClose && !isEmbedded && (
                             <button
                                 onClick={onClose}
-                                className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors"
+                                className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                                 title="Close eNotes (Esc)"
                             >
                                 <ArrowLeft size={18} />
@@ -286,27 +317,27 @@ export default function ENotesViewer({
                         </div>
                     </div>
 
-                    {/* Right: Controls (Font size, Fullscreen, Search) */}
+                    {/* Right: Controls (Font size, Fullscreen, Close) */}
                     <div className="flex items-center gap-1.5 shrink-0">
                         {/* Font size control */}
                         <div className="hidden sm:flex items-center border border-slate-200 rounded-lg bg-slate-50 p-0.5 text-xs font-semibold">
                             <button
                                 onClick={() => setFontSize('sm')}
-                                className={`px-2 py-1 rounded transition-colors ${fontSize === 'sm' ? 'bg-white shadow-xs text-indigo-600 font-bold' : 'text-slate-600 hover:text-slate-900'}`}
+                                className={`px-2 py-1 rounded transition-colors cursor-pointer ${fontSize === 'sm' ? 'bg-white shadow-xs text-indigo-600 font-bold' : 'text-slate-600 hover:text-slate-900'}`}
                                 title="Small font"
                             >
                                 A-
                             </button>
                             <button
                                 onClick={() => setFontSize('base')}
-                                className={`px-2 py-1 rounded transition-colors ${fontSize === 'base' ? 'bg-white shadow-xs text-indigo-600 font-bold' : 'text-slate-600 hover:text-slate-900'}`}
+                                className={`px-2 py-1 rounded transition-colors cursor-pointer ${fontSize === 'base' ? 'bg-white shadow-xs text-indigo-600 font-bold' : 'text-slate-600 hover:text-slate-900'}`}
                                 title="Default font"
                             >
                                 A
                             </button>
                             <button
                                 onClick={() => setFontSize('lg')}
-                                className={`px-2 py-1 rounded transition-colors ${fontSize === 'lg' ? 'bg-white shadow-xs text-indigo-600 font-bold' : 'text-slate-600 hover:text-slate-900'}`}
+                                className={`px-2 py-1 rounded transition-colors cursor-pointer ${fontSize === 'lg' ? 'bg-white shadow-xs text-indigo-600 font-bold' : 'text-slate-600 hover:text-slate-900'}`}
                                 title="Large font"
                             >
                                 A+
@@ -316,7 +347,7 @@ export default function ENotesViewer({
                         {!isEmbedded && (
                             <button
                                 onClick={toggleFullscreen}
-                                className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors hidden sm:inline-flex"
+                                className="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors hidden sm:inline-flex cursor-pointer"
                                 title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
                             >
                                 {isFullscreen ? <Minimize size={18} /> : <Maximize size={18} />}
@@ -326,7 +357,7 @@ export default function ENotesViewer({
                         {onClose && !isEmbedded && (
                             <button
                                 onClick={onClose}
-                                className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"
+                                className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                                 title="Close"
                             >
                                 <X size={20} />
@@ -350,11 +381,17 @@ export default function ENotesViewer({
                                 onChange={(e) => setActiveHeadingIndex(Number(e.target.value))}
                                 className="w-full bg-slate-50 hover:bg-slate-100/80 border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 rounded-lg py-1.5 pl-3 pr-8 text-xs sm:text-sm font-semibold text-slate-800 cursor-pointer transition-all truncate"
                             >
-                                {headings.map((h, idx) => (
-                                    <option key={h.id || idx} value={idx}>
-                                        {idx + 1}. {h.heading} {h.tag ? `[${h.tag}]` : ''}
-                                    </option>
-                                ))}
+                                {headings.map((h, idx) => {
+                                    // Prevent duplicate numbers like "1. 1." if heading already starts with a number
+                                    const cleanHeading = /^\d+[\.\-)]\s*/.test(h.heading)
+                                        ? h.heading
+                                        : `${idx + 1}. ${h.heading}`;
+                                    return (
+                                        <option key={h.id || idx} value={idx}>
+                                            {cleanHeading} {h.tag ? `[${h.tag}]` : ''}
+                                        </option>
+                                    );
+                                })}
                             </select>
                         </div>
                     </div>
@@ -369,7 +406,7 @@ export default function ENotesViewer({
                             <button
                                 onClick={() => setActiveHeadingIndex(prev => Math.max(0, prev - 1))}
                                 disabled={isFirst}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-xs"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-xs cursor-pointer"
                                 title="Previous Topic (← Left Arrow)"
                             >
                                 <ChevronLeft size={14} />
@@ -379,7 +416,7 @@ export default function ENotesViewer({
                             <button
                                 onClick={() => setActiveHeadingIndex(prev => Math.min(totalHeadings - 1, prev + 1))}
                                 disabled={isLast}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-xs"
+                                className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-xs cursor-pointer"
                                 title="Next Topic (→ Right Arrow)"
                             >
                                 <span>Next</span>
@@ -398,12 +435,12 @@ export default function ENotesViewer({
                 </div>
             </header>
 
-            {/* Reading Content Pane */}
+            {/* Reading Content Pane (Dedicated Scroll Area) */}
             <main
                 ref={contentScrollRef}
                 className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 sm:py-8 md:px-12 lg:px-20 bg-slate-50/50"
             >
-                <div className="max-w-4xl mx-auto">
+                <div className="max-w-4xl mx-auto pb-16">
                     {/* Active Topic Header Card */}
                     <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8 shadow-xs mb-6">
                         <div className="flex items-center justify-between flex-wrap gap-2 mb-3">
@@ -425,7 +462,7 @@ export default function ENotesViewer({
                             <div className="flex items-center gap-1.5">
                                 <button
                                     onClick={() => toggleBookmark(activeHeading.id || activeHeadingIndex)}
-                                    className={`p-1.5 rounded-lg border transition-colors ${
+                                    className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
                                         bookmarkedHeadings.has(activeHeading.id || activeHeadingIndex)
                                             ? 'bg-amber-50 border-amber-200 text-amber-600'
                                             : 'border-slate-200 text-slate-400 hover:text-slate-600'
@@ -437,7 +474,7 @@ export default function ENotesViewer({
                                 {activeHeading.keyTakeaways?.length > 0 && (
                                     <button
                                         onClick={handleCopyTakeaways}
-                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors"
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
                                         title="Copy Takeaways"
                                     >
                                         {copied ? <Check size={13} className="text-emerald-600" /> : <Copy size={13} />}
@@ -469,21 +506,21 @@ export default function ENotesViewer({
                                     High-Yield Exam Takeaways
                                 </h3>
                             </div>
-                            <ul className="space-y-2">
+                            <ul className="space-y-2.5">
                                 {activeHeading.keyTakeaways.map((takeaway, tIdx) => (
                                     <li key={tIdx} className="flex items-start gap-2.5 text-xs sm:text-sm text-amber-950 leading-relaxed font-medium">
                                         <span className="w-1.5 h-1.5 rounded-full bg-amber-600 mt-2 shrink-0" />
-                                        <span><MathText>{takeaway}</MathText></span>
+                                        <div className="flex-1"><MathText>{renderMarkdownNotes(takeaway)}</MathText></div>
                                     </li>
                                 ))}
                             </ul>
                         </div>
                     )}
 
-                    {/* Main Content Area */}
+                    {/* Main Content Area (Rendered Markdown + LaTeX) */}
                     <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-10 shadow-xs mb-10">
                         <div className={`enotes-prose prose prose-slate max-w-none ${getFontSizeClass()}`}>
-                            <MathText>{activeHeading.content}</MathText>
+                            <MathText>{renderedContent}</MathText>
                         </div>
                     </div>
 
@@ -494,7 +531,7 @@ export default function ENotesViewer({
                             {!isFirst && headings[activeHeadingIndex - 1] ? (
                                 <button
                                     onClick={() => setActiveHeadingIndex(prev => prev - 1)}
-                                    className="w-full text-left p-3.5 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 transition-all group"
+                                    className="w-full text-left p-3.5 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 transition-all group cursor-pointer"
                                 >
                                     <div className="text-[11px] font-semibold text-slate-500 group-hover:text-indigo-600 flex items-center gap-1">
                                         <ChevronLeft size={12} /> Previous Topic
@@ -505,7 +542,7 @@ export default function ENotesViewer({
                                 </button>
                             ) : (
                                 <div className="text-xs text-slate-400 italic p-3 text-center sm:text-left">
-                                    Beginning of this chapter
+                                    Beginning of this module
                                 </div>
                             )}
                         </div>
@@ -515,7 +552,7 @@ export default function ENotesViewer({
                             {!isLast && headings[activeHeadingIndex + 1] ? (
                                 <button
                                     onClick={() => setActiveHeadingIndex(prev => prev + 1)}
-                                    className="w-full text-right p-3.5 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 transition-all group"
+                                    className="w-full text-right p-3.5 rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 transition-all group cursor-pointer"
                                 >
                                     <div className="text-[11px] font-semibold text-slate-500 group-hover:text-indigo-600 flex items-center justify-end gap-1">
                                         Next Topic <ChevronRight size={12} />

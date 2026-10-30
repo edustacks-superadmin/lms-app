@@ -1284,12 +1284,10 @@ const ChapterContents = () => {
 
                 {/* Interactive Digital eNotes Preview Modal */}
                 {previewENotes && (
-                    <div className="fixed inset-0 z-[99999] bg-white overflow-y-auto">
-                        <ENotesViewer
-                            content={previewENotes}
-                            onClose={() => setPreviewENotes(null)}
-                        />
-                    </div>
+                    <ENotesViewer
+                        content={previewENotes}
+                        onClose={() => setPreviewENotes(null)}
+                    />
                 )}
 
                 {/* PYQ E-Booklet Preview Modal */}

@@ -1466,12 +1466,10 @@ const CourseChapters = () => {
 
             {/* eNotes Fullscreen Preview */}
             {previewENotes && (
-                <div className="fixed inset-0 z-[99999] bg-white overflow-y-auto">
-                    <ENotesViewer
-                        content={previewENotes}
-                        onClose={() => setPreviewENotes(null)}
-                    />
-                </div>
+                <ENotesViewer
+                    content={previewENotes}
+                    onClose={() => setPreviewENotes(null)}
+                />
             )}
 
             {/* PYQ E-Booklet Fullscreen Preview */}
