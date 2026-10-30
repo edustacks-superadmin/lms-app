@@ -232,9 +232,9 @@ export default function ENotesViewer({
 
     const getFontSizeClass = () => {
         switch (fontSize) {
-            case 'sm': return 'text-sm leading-relaxed';
-            case 'lg': return 'text-lg leading-relaxed';
-            default: return 'text-base leading-relaxed';
+            case 'sm': return 'text-sm leading-snug';
+            case 'lg': return 'text-lg leading-snug';
+            default: return 'text-base leading-snug';
         }
     };
 
@@ -489,7 +489,7 @@ export default function ENotesViewer({
                         </h1>
 
                         {activeHeading.summary && (
-                            <p className="mt-2 text-sm sm:text-base text-slate-600 font-medium leading-relaxed">
+                            <p className="mt-2 text-sm sm:text-base text-slate-600 font-medium leading-normal">
                                 {activeHeading.summary}
                             </p>
                         )}
@@ -506,10 +506,10 @@ export default function ENotesViewer({
                                     High-Yield Exam Takeaways
                                 </h3>
                             </div>
-                            <ul className="space-y-2.5">
+                            <ul className="space-y-2">
                                 {activeHeading.keyTakeaways.map((takeaway, tIdx) => (
-                                    <li key={tIdx} className="flex items-start gap-2.5 text-xs sm:text-sm text-amber-950 leading-relaxed font-medium">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-600 mt-2 shrink-0" />
+                                    <li key={tIdx} className="flex items-start gap-2.5 text-xs sm:text-sm text-amber-950 leading-snug font-medium">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-600 mt-1.5 shrink-0" />
                                         <div className="flex-1"><MathText>{renderMarkdownNotes(takeaway)}</MathText></div>
                                     </li>
                                 ))}

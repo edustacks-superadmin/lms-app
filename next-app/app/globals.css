@@ -804,18 +804,32 @@ div[dangerouslySetInnerHTML] ul > li,
 
 /* eNotes Comprehensive Prose & Table Styles */
 .enotes-prose {
-  line-height: 1.7;
+  line-height: 1.42 !important;
   color: #1e293b;
+}
+
+.enotes-prose,
+.enotes-prose p,
+.enotes-prose li,
+.enotes-prose span,
+.enotes-prose strong,
+.enotes-prose em {
+  line-height: 1.42 !important;
+}
+
+.enotes-prose p {
+  margin-top: 0.35rem !important;
+  margin-bottom: 0.35rem !important;
 }
 
 .enotes-prose table {
   width: 100%;
   border-collapse: collapse;
-  margin-top: 1.5rem;
-  margin-bottom: 1.5rem;
+  margin-top: 1rem;
+  margin-bottom: 1rem;
   font-size: 0.875rem;
   background-color: #ffffff;
-  border-radius: 0.75rem;
+  border-radius: 0.5rem;
   overflow: hidden;
   border: 1px solid #e2e8f0;
 }
@@ -825,17 +839,18 @@ div[dangerouslySetInnerHTML] ul > li,
   font-weight: 700;
   color: #0f172a;
   text-align: left;
-  padding: 0.75rem 1rem;
+  padding: 0.5rem 0.75rem;
   border: 1px solid #e2e8f0;
   letter-spacing: 0.025em;
+  line-height: 1.35 !important;
 }
 
 .enotes-prose td {
-  padding: 0.75rem 1rem;
+  padding: 0.5rem 0.75rem;
   border: 1px solid #e2e8f0;
   vertical-align: top;
   color: #334155;
-  line-height: 1.55;
+  line-height: 1.4 !important;
 }
 
 .enotes-prose tr:nth-child(even) td {
@@ -844,43 +859,46 @@ div[dangerouslySetInnerHTML] ul > li,
 
 .enotes-prose ul {
   list-style-type: disc !important;
-  margin-top: 0.75rem !important;
-  margin-bottom: 0.75rem !important;
-  padding-left: 1.5rem !important;
+  margin-top: 0.35rem !important;
+  margin-bottom: 0.35rem !important;
+  padding-left: 1.35rem !important;
 }
 
 .enotes-prose ol {
   list-style-type: decimal !important;
-  margin-top: 0.75rem !important;
-  margin-bottom: 0.75rem !important;
-  padding-left: 1.5rem !important;
+  margin-top: 0.35rem !important;
+  margin-bottom: 0.35rem !important;
+  padding-left: 1.35rem !important;
 }
 
 .enotes-prose li {
-  margin-top: 0.4rem !important;
-  margin-bottom: 0.4rem !important;
-  line-height: 1.65 !important;
+  margin-top: 0.2rem !important;
+  margin-bottom: 0.2rem !important;
+  line-height: 1.42 !important;
 }
 
 .enotes-prose li > p {
   margin: 0 !important;
   display: inline;
+  line-height: 1.42 !important;
 }
 
 .enotes-prose h2 {
-  font-size: 1.35rem;
+  font-size: 1.25rem;
   font-weight: 800;
   color: #0f172a;
-  margin-top: 2rem;
-  margin-bottom: 0.75rem;
+  margin-top: 1.25rem;
+  margin-bottom: 0.4rem;
   border-bottom: 2px solid #e2e8f0;
-  padding-bottom: 0.5rem;
+  padding-bottom: 0.35rem;
+  line-height: 1.3 !important;
 }
 
 .enotes-prose h3 {
-  font-size: 1.1rem;
+  font-size: 1.05rem;
   font-weight: 700;
   color: #1e293b;
-  margin-top: 1.5rem;
-  margin-bottom: 0.5rem;
+  margin-top: 0.85rem;
+  margin-bottom: 0.35rem;
+  line-height: 1.35 !important;
 }
