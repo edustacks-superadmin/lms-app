@@ -770,19 +770,68 @@ div[dangerouslySetInnerHTML] ul > li,
   display: inline;
   line-height: normal;
   vertical-align: baseline;
+  max-width: 100%;
 }
 
-.katex-container .katex {
+/* === KaTeX Equations & Automatic Line-Wrapping === */
+.katex {
   font-size: 1.02em;
-  line-height: 1.2;
-  text-indent: 0;
-  white-space: nowrap;
+  text-rendering: auto;
+  white-space: normal !important;
+  max-width: 100% !important;
 }
 
-.katex-container .katex-display {
-  display: block;
-  margin: 0.85em 0;
-  text-align: center;
+.katex-html {
+  white-space: normal !important;
+  display: inline !important;
+  max-width: 100% !important;
+}
+
+/* Allow mathematical parts/bases (terms between =, +, -) to wrap gracefully */
+.katex-html > .base,
+.katex .base {
+  white-space: nowrap !important;
+  display: inline-block !important;
+  max-width: 100% !important;
+  box-sizing: border-box !important;
+  margin-top: 1.5px;
+  margin-bottom: 1.5px;
+}
+
+/* Display equations (block formulas): smooth horizontal scroll with visible indicator */
+.katex-display {
+  display: block !important;
+  margin: 0.75em 0 !important;
+  text-align: center !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  -webkit-overflow-scrolling: touch !important;
+  padding: 4px 2px !important;
+  touch-action: pan-x !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(37, 99, 235, 0.45) transparent;
+}
+
+.katex-display > .katex {
+  display: inline-block !important;
+  text-align: center !important;
+  white-space: nowrap !important;
+}
+
+.katex-display > .katex > .katex-html {
+  display: inline-block !important;
+  white-space: nowrap !important;
+}
+
+/* Scrollable wrapper for equations/formulas when they exceed container width */
+.katex-scroll-wrapper {
+  display: inline-block !important;
+  max-width: 100% !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  -webkit-overflow-scrolling: touch !important;
+  vertical-align: middle !important;
 }
 
 /* Force KaTeX MathML screen-reader container to never disrupt layout */
@@ -806,6 +855,8 @@ div[dangerouslySetInnerHTML] ul > li,
 .enotes-prose {
   line-height: 1.42 !important;
   color: #1e293b;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
 }
 
 .enotes-prose,
