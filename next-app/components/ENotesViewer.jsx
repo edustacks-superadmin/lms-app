@@ -9,7 +9,6 @@ import {
     Maximize,
     Minimize,
     Check,
-    Copy,
     Bookmark,
     Sparkles,
     Clock,
@@ -127,7 +126,6 @@ export default function ENotesViewer({
     const [activeHeadingIndex, setActiveHeadingIndex] = useState(0);
     const [fontSize, setFontSize] = useState('base'); // 'sm' | 'base' | 'lg'
     const [isFullscreen, setIsFullscreen] = useState(false);
-    const [copied, setCopied] = useState(false);
     const [bookmarkedHeadings, setBookmarkedHeadings] = useState(new Set());
 
     const contentScrollRef = useRef(null);
@@ -204,15 +202,6 @@ export default function ENotesViewer({
         }
     }, [activeHeadingIndex]);
 
-    const handleCopyTakeaways = () => {
-        if (!activeHeading?.keyTakeaways?.length) return;
-        const text = `Key Takeaways - ${activeHeading.heading}\n` +
-            activeHeading.keyTakeaways.map(t => `• ${t}`).join('\n');
-        navigator.clipboard.writeText(text);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
-    };
-
     const toggleBookmark = (id) => {
         setBookmarkedHeadings(prev => {
             const next = new Set(prev);
@@ -284,11 +273,11 @@ export default function ENotesViewer({
                     : 'fixed inset-0 z-[99999] bg-white h-screen w-screen overflow-hidden'
             }`}
         >
-            {/* Top Toolbar (Pinned at Top) */}
-            <header className="bg-white border-b border-slate-200 shadow-xs shrink-0 px-3 py-2 sm:px-6 sm:py-3 z-20">
-                <div className="flex items-center justify-between gap-2 sm:gap-3">
-                    {/* Left: Close/Back & Title */}
-                    <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+            {/* Ultra-Compact Top Toolbar (Single-row on mobile, 40px height) */}
+            <header className="bg-white border-b border-slate-200 shadow-xs shrink-0 px-2.5 py-1.5 sm:px-6 sm:py-2.5 z-20">
+                {/* Desktop Top Title & Controls (Hidden on Mobile) */}
+                <div className="hidden sm:flex items-center justify-between gap-3 mb-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
                         {onClose && !isEmbedded && (
                             <button
                                 onClick={onClose}
@@ -298,47 +287,46 @@ export default function ENotesViewer({
                                 <ArrowLeft size={16} />
                             </button>
                         )}
-                        <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                        <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
                             <BookOpen size={16} />
                         </div>
                         <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
-                                <span className="text-[9px] sm:text-[10px] font-bold tracking-wider text-indigo-600 uppercase bg-indigo-50 px-1.5 py-0.5 rounded">
+                                <span className="text-[10px] font-bold tracking-wider text-indigo-600 uppercase bg-indigo-50 px-1.5 py-0.5 rounded">
                                     eNotes
                                 </span>
                                 {chapterTitle && (
-                                    <span className="text-xs text-slate-400 truncate hidden md:inline">
+                                    <span className="text-xs text-slate-400 truncate">
                                         • {chapterTitle}
                                     </span>
                                 )}
                             </div>
-                            <h2 className="text-xs sm:text-base font-bold text-slate-900 truncate">
+                            <h2 className="text-sm font-bold text-slate-900 truncate">
                                 {eNotesData?.title || content?.title || 'Interactive eNotes'}
                             </h2>
                         </div>
                     </div>
 
-                    {/* Right: Controls (Font size, Fullscreen, Close) */}
-                    <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+                    <div className="flex items-center gap-1.5 shrink-0">
                         {/* Font size control */}
-                        <div className="hidden sm:flex items-center border border-slate-200 rounded-lg bg-slate-50 p-0.5 text-xs font-semibold">
+                        <div className="flex items-center border border-slate-200 rounded-lg bg-slate-50 p-0.5 text-xs font-semibold">
                             <button
                                 onClick={() => setFontSize('sm')}
-                                className={`px-2 py-1 rounded transition-colors cursor-pointer ${fontSize === 'sm' ? 'bg-white shadow-xs text-indigo-600 font-bold' : 'text-slate-600 hover:text-slate-900'}`}
+                                className={`px-2 py-0.5 rounded transition-colors cursor-pointer ${fontSize === 'sm' ? 'bg-white shadow-xs text-indigo-600 font-bold' : 'text-slate-600 hover:text-slate-900'}`}
                                 title="Small font"
                             >
                                 A-
                             </button>
                             <button
                                 onClick={() => setFontSize('base')}
-                                className={`px-2 py-1 rounded transition-colors cursor-pointer ${fontSize === 'base' ? 'bg-white shadow-xs text-indigo-600 font-bold' : 'text-slate-600 hover:text-slate-900'}`}
+                                className={`px-2 py-0.5 rounded transition-colors cursor-pointer ${fontSize === 'base' ? 'bg-white shadow-xs text-indigo-600 font-bold' : 'text-slate-600 hover:text-slate-900'}`}
                                 title="Default font"
                             >
                                 A
                             </button>
                             <button
                                 onClick={() => setFontSize('lg')}
-                                className={`px-2 py-1 rounded transition-colors cursor-pointer ${fontSize === 'lg' ? 'bg-white shadow-xs text-indigo-600 font-bold' : 'text-slate-600 hover:text-slate-900'}`}
+                                className={`px-2 py-0.5 rounded transition-colors cursor-pointer ${fontSize === 'lg' ? 'bg-white shadow-xs text-indigo-600 font-bold' : 'text-slate-600 hover:text-slate-900'}`}
                                 title="Large font"
                             >
                                 A+
@@ -348,7 +336,7 @@ export default function ENotesViewer({
                         {!isEmbedded && !isMobileView && (
                             <button
                                 onClick={toggleFullscreen}
-                                className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors hidden sm:inline-flex cursor-pointer"
+                                className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
                                 title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
                             >
                                 {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
@@ -367,20 +355,29 @@ export default function ENotesViewer({
                     </div>
                 </div>
 
-                {/* Dropdown Selector Bar */}
-                <div className="mt-1.5 pt-1.5 sm:mt-2.5 sm:pt-2 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2.5">
-                    {/* The Primary Heading Dropdown */}
-                    <div className="flex-1 min-w-0 flex items-center gap-1.5 sm:gap-2">
-                        <label htmlFor="heading-dropdown" className="text-[11px] sm:text-xs font-semibold text-slate-600 whitespace-nowrap flex items-center gap-1 shrink-0">
+                {/* Unified Toolbar Row (Single-row on Mobile) */}
+                <div className="flex items-center justify-between gap-1.5 sm:pt-1.5 sm:border-t sm:border-slate-100">
+                    {/* Left: Mobile Back Button + Dropdown Topic Selector */}
+                    <div className="flex-1 min-w-0 flex items-center gap-1 sm:gap-2">
+                        {onClose && !isEmbedded && (
+                            <button
+                                onClick={onClose}
+                                className="sm:hidden p-1 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors shrink-0 cursor-pointer"
+                                title="Close"
+                            >
+                                <ArrowLeft size={16} />
+                            </button>
+                        )}
+                        <label htmlFor="heading-dropdown" className="hidden sm:flex text-xs font-semibold text-slate-600 whitespace-nowrap items-center gap-1 shrink-0">
                             <List size={13} className="text-indigo-600" />
-                            <span className="hidden sm:inline">Select Topic:</span>
+                            <span>Topic:</span>
                         </label>
                         <div className="relative flex-1 min-w-0">
                             <select
                                 id="heading-dropdown"
                                 value={activeHeadingIndex}
                                 onChange={(e) => setActiveHeadingIndex(Number(e.target.value))}
-                                className="w-full bg-slate-50 hover:bg-slate-100/80 border border-slate-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 rounded-lg py-1 px-2.5 sm:py-1.5 sm:pl-3 sm:pr-8 text-xs sm:text-sm font-semibold text-slate-800 cursor-pointer transition-all truncate"
+                                className="w-full bg-slate-100 sm:bg-slate-50 hover:bg-slate-200/60 border border-slate-200 sm:border-slate-300 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-100 rounded-lg py-1 px-2 text-xs font-semibold text-slate-800 cursor-pointer transition-all truncate pr-6"
                             >
                                 {headings.map((h, idx) => {
                                     const cleanHeading = /^\d+[\.\-)]\s*/.test(h.heading)
@@ -388,7 +385,7 @@ export default function ENotesViewer({
                                         : `${idx + 1}. ${h.heading}`;
                                     return (
                                         <option key={h.id || idx} value={idx}>
-                                            {cleanHeading} {h.tag ? `[${h.tag}]` : ''}
+                                            ({idx + 1}/{totalHeadings}) {cleanHeading}
                                         </option>
                                     );
                                 })}
@@ -396,38 +393,48 @@ export default function ENotesViewer({
                         </div>
                     </div>
 
-                    {/* Navigation Buttons & Progress Indicator */}
-                    <div className="flex items-center justify-between sm:justify-end gap-1.5 shrink-0">
-                        <span className="text-[11px] sm:text-xs font-semibold text-slate-500 whitespace-nowrap">
-                            <strong className="text-slate-800">{activeHeadingIndex + 1}</strong> of {totalHeadings}
+                    {/* Right: Topic Navigation & Bookmark */}
+                    <div className="flex items-center gap-1 shrink-0">
+                        <button
+                            onClick={() => setActiveHeadingIndex(prev => Math.max(0, prev - 1))}
+                            disabled={isFirst}
+                            className="p-1 sm:px-2.5 sm:py-1 text-xs font-semibold rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-2xs cursor-pointer flex items-center"
+                            title="Previous Topic"
+                        >
+                            <ChevronLeft size={14} />
+                            <span className="hidden sm:inline ml-0.5">Prev</span>
+                        </button>
+
+                        <span className="text-[11px] font-bold text-slate-600 px-0.5 sm:px-1 whitespace-nowrap">
+                            {activeHeadingIndex + 1}/{totalHeadings}
                         </span>
 
-                        <div className="flex items-center gap-1">
-                            <button
-                                onClick={() => setActiveHeadingIndex(prev => Math.max(0, prev - 1))}
-                                disabled={isFirst}
-                                className="inline-flex items-center gap-0.5 px-2.5 py-1 sm:px-3 sm:py-1.5 text-xs font-semibold rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-xs cursor-pointer"
-                                title="Previous Topic (← Left Arrow)"
-                            >
-                                <ChevronLeft size={13} />
-                                <span>Prev</span>
-                            </button>
+                        <button
+                            onClick={() => setActiveHeadingIndex(prev => Math.min(totalHeadings - 1, prev + 1))}
+                            disabled={isLast}
+                            className="p-1 sm:px-2.5 sm:py-1 text-xs font-semibold rounded-md bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-2xs cursor-pointer flex items-center"
+                            title="Next Topic"
+                        >
+                            <span className="hidden sm:inline mr-0.5">Next</span>
+                            <ChevronRight size={14} />
+                        </button>
 
-                            <button
-                                onClick={() => setActiveHeadingIndex(prev => Math.min(totalHeadings - 1, prev + 1))}
-                                disabled={isLast}
-                                className="inline-flex items-center gap-0.5 px-2.5 py-1 sm:px-3 sm:py-1.5 text-xs font-semibold rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors shadow-xs cursor-pointer"
-                                title="Next Topic (→ Right Arrow)"
-                            >
-                                <span>Next</span>
-                                <ChevronRight size={13} />
-                            </button>
-                        </div>
+                        <button
+                            onClick={() => toggleBookmark(activeHeading.id || activeHeadingIndex)}
+                            className={`p-1 sm:p-1.5 rounded-md border transition-colors cursor-pointer ${
+                                bookmarkedHeadings.has(activeHeading.id || activeHeadingIndex)
+                                    ? 'bg-amber-50 border-amber-200 text-amber-600'
+                                    : 'border-slate-200 text-slate-400 hover:text-slate-600'
+                            }`}
+                            title="Bookmark topic"
+                        >
+                            <Bookmark size={14} />
+                        </button>
                     </div>
                 </div>
 
-                {/* Progress bar */}
-                <div className="w-full h-1 bg-slate-100 rounded-full mt-1.5 sm:mt-2.5 overflow-hidden">
+                {/* Micro Progress Bar */}
+                <div className="w-full h-0.5 bg-slate-100 rounded-full mt-1 sm:mt-1.5 overflow-hidden">
                     <div
                         className="h-full bg-indigo-600 transition-all duration-300 rounded-full"
                         style={{ width: `${progressPercent}%` }}
@@ -438,58 +445,28 @@ export default function ENotesViewer({
             {/* Reading Content Pane (Dedicated Scroll Area) */}
             <main
                 ref={contentScrollRef}
-                className="flex-1 overflow-y-auto px-3 py-3 sm:px-8 sm:py-8 md:px-12 lg:px-20 bg-white sm:bg-slate-50/50"
+                className="flex-1 overflow-y-auto px-3 py-2.5 sm:px-8 sm:py-8 md:px-12 lg:px-20 bg-white sm:bg-slate-50/50"
             >
                 <div className="max-w-4xl mx-auto pb-12 sm:pb-16">
-                    {/* Active Topic Header Card */}
-                    <div className="bg-transparent sm:bg-white rounded-xl sm:rounded-2xl border-0 sm:border sm:border-slate-200 p-0 sm:p-8 shadow-none sm:shadow-xs mb-3 sm:mb-6 border-b border-slate-100 sm:border-b-slate-200 pb-3 sm:pb-8">
-                        <div className="flex items-center justify-between flex-wrap gap-1.5 mb-2 sm:mb-3">
-                            <div className="flex items-center gap-1.5 flex-wrap">
-                                {activeHeading.tag && (
-                                    <span className="inline-flex items-center gap-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-indigo-700 bg-indigo-50 border border-indigo-100 px-2 py-0.5 rounded-full">
-                                        <Tag size={10} />
-                                        {activeHeading.tag}
-                                    </span>
-                                )}
-                                {activeHeading.readTime && (
-                                    <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs text-slate-500 font-medium">
-                                        <Clock size={11} />
-                                        {activeHeading.readTime}
-                                    </span>
-                                )}
-                            </div>
-
-                            <div className="flex items-center gap-1">
-                                <button
-                                    onClick={() => toggleBookmark(activeHeading.id || activeHeadingIndex)}
-                                    className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                                        bookmarkedHeadings.has(activeHeading.id || activeHeadingIndex)
-                                            ? 'bg-amber-50 border-amber-200 text-amber-600'
-                                            : 'border-slate-200 text-slate-400 hover:text-slate-600'
-                                    }`}
-                                    title="Bookmark topic"
-                                >
-                                    <Bookmark size={14} />
-                                </button>
-                                {activeHeading.keyTakeaways?.length > 0 && (
-                                    <button
-                                        onClick={handleCopyTakeaways}
-                                        className="inline-flex items-center gap-1 px-2 py-1 text-[11px] sm:text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
-                                        title="Copy Takeaways"
-                                    >
-                                        {copied ? <Check size={12} className="text-emerald-600" /> : <Copy size={12} />}
-                                        <span>{copied ? 'Copied' : 'Copy'}</span>
-                                    </button>
-                                )}
-                            </div>
+                    {/* Active Topic Header Card (Compact, No Card Overhead) */}
+                    <div className="bg-transparent sm:bg-white rounded-xl sm:rounded-2xl border-0 sm:border sm:border-slate-200 p-0 sm:p-6 shadow-none sm:shadow-xs mb-2.5 sm:mb-6 border-b border-slate-100 sm:border-b-slate-200 pb-2 sm:pb-6">
+                        <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-slate-500 font-medium mb-1">
+                            {activeHeading.tag && (
+                                <span className="font-bold uppercase tracking-wider text-indigo-700 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded">
+                                    {activeHeading.tag}
+                                </span>
+                            )}
+                            {activeHeading.readTime && (
+                                <span>• {activeHeading.readTime}</span>
+                            )}
                         </div>
 
-                        <h1 className="text-base sm:text-2xl md:text-3xl font-extrabold text-slate-900 leading-snug sm:leading-tight">
+                        <h1 className="text-base sm:text-xl md:text-2xl font-bold text-slate-900 leading-snug">
                             {activeHeading.heading}
                         </h1>
 
                         {activeHeading.summary && (
-                            <p className="mt-1 sm:mt-2 text-xs sm:text-base text-slate-600 font-medium leading-normal">
+                            <p className="mt-1 text-xs sm:text-sm text-slate-500 font-normal leading-normal">
                                 {activeHeading.summary}
                             </p>
                         )}
