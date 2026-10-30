@@ -87,6 +87,9 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                             } else if (content.type === 'ebooklet') {
                                 iconName = 'book-outline';
                                 iconColor = '#9333ea';
+                            } else if (content.type === 'enotes') {
+                                iconName = 'reader-outline';
+                                iconColor = '#4f46e5';
                             }
 
                             return (
@@ -108,6 +111,11 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                                     {content.type === 'ebooklet' && (
                                         <Text className="text-[10px] text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded font-medium">
                                             E-Booklet
+                                        </Text>
+                                    )}
+                                    {content.type === 'enotes' && (
+                                        <Text className="text-[10px] text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded font-medium">
+                                            eNotes
                                         </Text>
                                     )}
                                 </TouchableOpacity>

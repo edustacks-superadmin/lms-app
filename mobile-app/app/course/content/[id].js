@@ -854,6 +854,24 @@ export default function ContentPlayer() {
                             bounces={false}
                         />
                     </View>
+                ) : content.type === 'enotes' ? (
+                    <View className="flex-1 bg-white">
+                        <WebView
+                            source={{ uri: `${getApiUrl(`/enotes/${content.id}?mobile=true`)}` }}
+                            startInLoadingState={true}
+                            renderLoading={() => (
+                                <View className="flex-1 bg-slate-900 justify-center items-center">
+                                    <ActivityIndicator size="large" color="#4f46e5" />
+                                    <Text className="text-slate-400 text-xs mt-3 font-medium">Loading eNotes...</Text>
+                                </View>
+                            )}
+                            javaScriptEnabled={true}
+                            domStorageEnabled={true}
+                            allowsInlineMediaPlayback={true}
+                            scalesPageToFit={true}
+                            bounces={false}
+                        />
+                    </View>
                 ) : (
                     <View className="flex-1 justify-center items-center">
                         <Text className="text-slate-400">Unsupported content type</Text>

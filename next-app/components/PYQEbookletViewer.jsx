@@ -249,6 +249,12 @@ export default function PYQEbookletViewer({
     };
   }, [data, selectedFolder]);
 
+  // Child chapters available under the currently selected parent subject
+  const availableChildSubjects = useMemo(() => {
+    if (selectedParentSubject === 'All') return [];
+    return childSubjectsByParent[selectedParentSubject] || [];
+  }, [selectedParentSubject, childSubjectsByParent]);
+
   // Auto-reset child chapter and validate parent subject when folder or parent changes
   useEffect(() => {
     if (selectedFolder !== 'All') {
@@ -268,12 +274,6 @@ export default function PYQEbookletViewer({
       }
     }
   }, [selectedFolder, selectedParentSubject, parentSubjects, availableChildSubjects]);
-
-  // Child chapters available under the currently selected parent subject
-  const availableChildSubjects = useMemo(() => {
-    if (selectedParentSubject === 'All') return [];
-    return childSubjectsByParent[selectedParentSubject] || [];
-  }, [selectedParentSubject, childSubjectsByParent]);
 
   // Distinct source folders with counts
   const sourceFoldersWithCounts = useMemo(() => {
