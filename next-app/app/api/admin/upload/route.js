@@ -28,7 +28,12 @@ export async function POST(req) {
         const formData = await req.formData();
         const file = formData.get('file');
         const rawFolder = formData.get('folder') || 'uploads';
-        const folder = rawFolder.toString().replace(/[^a-zA-Z0-9_-]/g, '');
+        const sanitizedSegments = rawFolder
+            .toString()
+            .split('/')
+            .map(part => part.replace(/[^a-zA-Z0-9_-]/g, ''))
+            .filter(Boolean);
+        const folder = sanitizedSegments.length > 0 ? sanitizedSegments.join('/') : 'uploads';
 
         if (!file) {
             return NextResponse.json({ error: 'No file provided' }, { status: 400 });

@@ -12,7 +12,13 @@ export async function POST(req) {
 
         const formData = await req.formData();
         const file = formData.get('file');
-        const folder = (formData.get('folder') || 'profiles').toString().replace(/[^a-zA-Z0-9_-]/g, '');
+        const rawFolder = formData.get('folder') || 'profiles';
+        const sanitizedSegments = rawFolder
+            .toString()
+            .split('/')
+            .map(part => part.replace(/[^a-zA-Z0-9_-]/g, ''))
+            .filter(Boolean);
+        const folder = sanitizedSegments.length > 0 ? sanitizedSegments.join('/') : 'profiles';
 
         if (!file) {
             return NextResponse.json({ success: false, error: 'No file provided' }, { status: 400 });

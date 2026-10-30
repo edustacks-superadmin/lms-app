@@ -49,10 +49,26 @@ const IconPicker = ({ isOpen, onClose, onSelect, currentIcon }) => {
     };
 
     const mergedCustomIcons = useMemo(() => {
-        if (customIcons && customIcons.length > 0) {
-            return customIcons.filter(icon => !brokenUrls.has(icon.url));
-        }
-        return (PRELOADED_ICONS.Custom || []).filter(icon => !brokenUrls.has(icon.url));
+        const seen = new Set();
+        const combined = [];
+
+        // Custom icons from R2 first
+        (customIcons || []).forEach(icon => {
+            if (icon?.url && !brokenUrls.has(icon.url) && !seen.has(icon.url)) {
+                seen.add(icon.url);
+                combined.push(icon);
+            }
+        });
+
+        // Preloaded custom icons as fallback/supplement
+        (PRELOADED_ICONS.Custom || []).forEach(icon => {
+            if (icon?.url && !brokenUrls.has(icon.url) && !seen.has(icon.url)) {
+                seen.add(icon.url);
+                combined.push(icon);
+            }
+        });
+
+        return combined;
     }, [customIcons, brokenUrls]);
 
     const allCategoryIcons = useMemo(() => ({
@@ -87,24 +103,35 @@ const IconPicker = ({ isOpen, onClose, onSelect, currentIcon }) => {
             formData.append('file', file);
             formData.append('folder', 'icons/Custom');
 
-            const res = await fetch('/api/admin/upload', {
+            let res = await fetch('/api/admin/upload', {
                 method: 'POST',
                 body: formData
             });
 
+            if (!res.ok) {
+                // Fallback to /api/storage/icons endpoint
+                res = await fetch('/api/storage/icons', {
+                    method: 'POST',
+                    body: formData
+                });
+            }
+
             if (res.ok) {
                 const data = await res.json();
                 if (data.url) {
+                    const cleanName = file.name.replace(/\.[^/.]+$/, '').replace(/^[0-9]+[-_]/, '');
                     const newIcon = {
-                        name: file.name.replace(/\.[^/.]+$/, ''),
+                        name: cleanName || file.name,
                         url: data.url
                     };
-                    setCustomIcons(prev => [newIcon, ...prev]);
+                    setCustomIcons(prev => [newIcon, ...prev.filter(i => i.url !== data.url)]);
+                    setActiveCategory('Custom');
                     onSelect(data.url);
                     onClose();
                 }
             } else {
-                throw new Error('Upload failed');
+                const errData = await res.json().catch(() => ({}));
+                throw new Error(errData.error || errData.details || 'Upload failed');
             }
         } catch (err) {
             console.error('Error uploading custom icon:', err);
