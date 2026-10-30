@@ -47,9 +47,9 @@ const MathText = ({ children }) => {
 
     if (hasHTML) {
         if (!isClient) {
-            return <div dangerouslySetInnerHTML={{ __html: text }} className="inline" />;
+            return <div dangerouslySetInnerHTML={{ __html: text }} className="inline math-text-content" />;
         }
-        return <div dangerouslySetInnerHTML={{ __html: content }} className="inline" />;
+        return <div dangerouslySetInnerHTML={{ __html: content }} className="inline math-text-content" />;
     }
 
     return <PlainMathContent text={text} />;

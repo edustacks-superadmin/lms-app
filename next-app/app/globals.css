@@ -715,3 +715,49 @@ table.exam-table th {
   font-weight: 600;
   display: inline-block;
 }
+/* Global styles for MathText, Exam questions & Explanations numbered lists */
+.math-text-content ol,
+.exam-question-content ol,
+.exam-content ol,
+div[dangerouslySetInnerHTML] ol,
+.space-y-4 ol {
+    list-style-type: decimal !important;
+    margin-left: 1.75rem !important;
+    padding-left: 0.5rem !important;
+    margin-top: 0.5rem !important;
+    margin-bottom: 0.5rem !important;
+}
+
+.math-text-content ol > li,
+.exam-question-content ol > li,
+.exam-content ol > li,
+div[dangerouslySetInnerHTML] ol > li,
+.space-y-4 ol > li {
+    list-style-type: decimal !important;
+    display: list-item !important;
+    margin-bottom: 0.35rem !important;
+    padding-left: 0.25rem !important;
+}
+
+.math-text-content ul,
+.exam-question-content ul,
+.exam-content ul,
+div[dangerouslySetInnerHTML] ul,
+.space-y-4 ul {
+    list-style-type: disc !important;
+    margin-left: 1.75rem !important;
+    padding-left: 0.5rem !important;
+    margin-top: 0.5rem !important;
+    margin-bottom: 0.5rem !important;
+}
+
+.math-text-content ul > li,
+.exam-question-content ul > li,
+.exam-content ul > li,
+div[dangerouslySetInnerHTML] ul > li,
+.space-y-4 ul > li {
+    list-style-type: disc !important;
+    display: list-item !important;
+    margin-bottom: 0.35rem !important;
+    padding-left: 0.25rem !important;
+}

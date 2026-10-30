@@ -9,10 +9,10 @@ const PILOT_QUESTIONS = [
   {
     type: 'Multi-Statement',
     text: `<p><strong>Consider the following statements regarding the expansion and membership of the BRICS grouping:</strong></p>
-<ol>
-  <li>At the 15th BRICS Summit held in Johannesburg, South Africa (2023), six new nations were officially invited to join as full members.</li>
-  <li>Egypt, Ethiopia, Iran, and the United Arab Emirates officially joined BRICS as full member states on 1st January 2024.</li>
-  <li>Argentina accepted the formal invitation and officially joined the grouping under President Javier Milei.</li>
+<ol style="list-style-type: decimal; margin-left: 26px; padding-left: 6px; margin-top: 8px; margin-bottom: 8px;">
+  <li style="margin-bottom: 6px; display: list-item;">At the 15th BRICS Summit held in Johannesburg, South Africa (2023), six new nations were officially invited to join as full members.</li>
+  <li style="margin-bottom: 6px; display: list-item;">Egypt, Ethiopia, Iran, and the United Arab Emirates officially joined BRICS as full member states on 1st January 2024.</li>
+  <li style="margin-bottom: 6px; display: list-item;">Argentina accepted the formal invitation and officially joined the grouping under President Javier Milei.</li>
 </ol>
 <p>Which of the statements given above is/are <strong>correct</strong>?</p>`,
     options: [
@@ -23,10 +23,10 @@ const PILOT_QUESTIONS = [
     ],
     explanation: `<p><strong>Correct Answer: (b) 1 and 2 only</strong></p>
 <p><strong>Detailed Analysis:</strong></p>
-<ul>
-  <li><strong>Statement 1 is correct:</strong> At the 15th BRICS Summit in Johannesburg (August 2023), six nations were invited: Argentina, Egypt, Ethiopia, Iran, Saudi Arabia, and the United Arab Emirates.</li>
-  <li><strong>Statement 2 is correct:</strong> On 1st January 2024, Egypt, Ethiopia, Iran, and the UAE formally became full members of BRICS.</li>
-  <li><strong>Statement 3 is incorrect:</strong> Following the election of President Javier Milei in late 2023, Argentina formally withdrew its application and declined to join BRICS, reversing the previous administration's foreign policy decision.</li>
+<ul style="list-style-type: disc; margin-left: 24px; padding-left: 6px; margin-top: 6px;">
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Statement 1 is correct:</strong> At the 15th BRICS Summit in Johannesburg (August 2023), six nations were invited: Argentina, Egypt, Ethiopia, Iran, Saudi Arabia, and the United Arab Emirates.</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Statement 2 is correct:</strong> On 1st January 2024, Egypt, Ethiopia, Iran, and the UAE formally became full members of BRICS.</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Statement 3 is incorrect:</strong> Following the election of President Javier Milei in late 2023, Argentina formally withdrew its application and declined to join BRICS, reversing the previous administration's foreign policy decision.</li>
 </ul>`
   },
   {
@@ -67,11 +67,11 @@ const PILOT_QUESTIONS = [
     ],
     explanation: `<p><strong>Correct Answer: (a) A-2, B-1, C-4, D-3</strong></p>
 <p><strong>Key Facts & Headquarters:</strong></p>
-<ul>
-  <li><strong>IMO (International Maritime Organization):</strong> London, UK (Established 1948).</li>
-  <li><strong>IAEA (International Atomic Energy Agency):</strong> Vienna International Centre, Vienna, Austria (Established 1957, "Atoms for Peace").</li>
-  <li><strong>UN Tourism (UNWTO):</strong> Madrid, Spain (Specialized agency promoting responsible and sustainable tourism).</li>
-  <li><strong>ICAO (International Civil Aviation Organization):</strong> Montreal, Quebec, Canada (Created under the Chicago Convention of 1944).</li>
+<ul style="list-style-type: disc; margin-left: 24px; padding-left: 6px; margin-top: 6px;">
+  <li style="margin-bottom: 4px; display: list-item;"><strong>IMO (International Maritime Organization):</strong> London, UK (Established 1948).</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>IAEA (International Atomic Energy Agency):</strong> Vienna International Centre, Vienna, Austria (Established 1957, "Atoms for Peace").</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>UN Tourism (UNWTO):</strong> Madrid, Spain (Specialized agency promoting responsible and sustainable tourism).</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>ICAO (International Civil Aviation Organization):</strong> Montreal, Quebec, Canada (Created under the Chicago Convention of 1944).</li>
 </ul>`
   },
   {
@@ -88,18 +88,18 @@ const PILOT_QUESTIONS = [
     ],
     explanation: `<p><strong>Correct Answer: (c) (A) is true, but (R) is false.</strong></p>
 <p><strong>Detailed Explanation:</strong></p>
-<ul>
-  <li><strong>Assertion (A) is true:</strong> Article 27(3) of the UN Charter stipulates that decisions on all substantive (non-procedural) matters require an affirmative vote of nine members including the concurring votes of the permanent members (the "veto power").</li>
-  <li><strong>Reason (R) is false:</strong> Under continuous legal precedent dating back to the 1946–1950 period (reaffirmed by the International Court of Justice in the 1971 Namibia Advisory Opinion), a permanent member's <em>abstention or voluntary absence</em> is <strong>NOT</strong> treated as a veto. A resolution passes if it secures 9 affirmative votes and no permanent member casts an explicit negative vote.</li>
+<ul style="list-style-type: disc; margin-left: 24px; padding-left: 6px; margin-top: 6px;">
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Assertion (A) is true:</strong> Article 27(3) of the UN Charter stipulates that decisions on all substantive (non-procedural) matters require an affirmative vote of nine members including the concurring votes of the permanent members (the "veto power").</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Reason (R) is false:</strong> Under continuous legal precedent dating back to the 1946–1950 period (reaffirmed by the International Court of Justice in the 1971 Namibia Advisory Opinion), a permanent member's <em>abstention or voluntary absence</em> is <strong>NOT</strong> treated as a veto. A resolution passes if it secures 9 affirmative votes and no permanent member casts an explicit negative vote.</li>
 </ul>`
   },
   {
     type: 'Multi-Statement',
     text: `<p><strong>With reference to the 18th G20 Leaders' Summit held in New Delhi under India's Presidency in September 2023, consider the following statements:</strong></p>
-<ol>
-  <li>The African Union (AU) was admitted as a permanent member of the G20, making it the second regional bloc after the European Union.</li>
-  <li>The Global Biofuels Alliance (GBA) was officially launched on the sidelines of the summit, with India, the USA, and Brazil as founding members.</li>
-  <li>The New Delhi Leaders' Declaration failed to achieve consensus and concluded without an agreed joint communique.</li>
+<ol style="list-style-type: decimal; margin-left: 26px; padding-left: 6px; margin-top: 8px; margin-bottom: 8px;">
+  <li style="margin-bottom: 6px; display: list-item;">The African Union (AU) was admitted as a permanent member of the G20, making it the second regional bloc after the European Union.</li>
+  <li style="margin-bottom: 6px; display: list-item;">The Global Biofuels Alliance (GBA) was officially launched on the sidelines of the summit, with India, the USA, and Brazil as founding members.</li>
+  <li style="margin-bottom: 6px; display: list-item;">The New Delhi Leaders' Declaration failed to achieve consensus and concluded without an agreed joint communique.</li>
 </ol>
 <p>Which of the statements given above is/are <strong>correct</strong>?</p>`,
     options: [
@@ -110,10 +110,10 @@ const PILOT_QUESTIONS = [
     ],
     explanation: `<p><strong>Correct Answer: (b) 1 and 2 only</strong></p>
 <p><strong>Key Highlights of India's G20 Presidency:</strong></p>
-<ul>
-  <li><strong>Statement 1 is correct:</strong> Under India’s historic initiative, the 55-nation African Union was inducted as a permanent member of the G20.</li>
-  <li><strong>Statement 2 is correct:</strong> Prime Minister Narendra Modi, alongside US President Joe Biden and Brazilian President Lula da Silva, launched the Global Biofuels Alliance (GBA) to advance sustainable biofuel production.</li>
-  <li><strong>Statement 3 is incorrect:</strong> The New Delhi Summit achieved a historic <strong>100% consensus</strong> across all 83 paragraphs of the G20 New Delhi Leaders' Declaration without any dissenting footnotes or Chair summaries.</li>
+<ul style="list-style-type: disc; margin-left: 24px; padding-left: 6px; margin-top: 6px;">
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Statement 1 is correct:</strong> Under India’s historic initiative, the 55-nation African Union was inducted as a permanent member of the G20.</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Statement 2 is correct:</strong> Prime Minister Narendra Modi, alongside US President Joe Biden and Brazilian President Lula da Silva, launched the Global Biofuels Alliance (GBA) to advance sustainable biofuel production.</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Statement 3 is incorrect:</strong> The New Delhi Summit achieved a historic <strong>100% consensus</strong> across all 83 paragraphs of the G20 New Delhi Leaders' Declaration without any dissenting footnotes or Chair summaries.</li>
 </ul>`
   },
   {
@@ -154,21 +154,21 @@ const PILOT_QUESTIONS = [
     ],
     explanation: `<p><strong>Correct Answer: (a) A-2, B-1, C-4, D-3</strong></p>
 <p><strong>Institutional Sources:</strong></p>
-<ul>
-  <li><strong>Global Gender Gap Report:</strong> World Economic Forum (WEF) (measures economic participation, educational attainment, health/survival, and political empowerment).</li>
-  <li><strong>World Economic Outlook (WEO):</strong> International Monetary Fund (IMF) (published biannually analyzing global GDP growth trajectories).</li>
-  <li><strong>Human Development Report / HDI:</strong> United Nations Development Programme (UNDP) (formulated by Mahbub ul Haq and Amartya Sen).</li>
-  <li><strong>Global Hunger Index (GHI):</strong> Welthungerhilfe (Germany) and Concern Worldwide (Ireland).</li>
+<ul style="list-style-type: disc; margin-left: 24px; padding-left: 6px; margin-top: 6px;">
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Global Gender Gap Report:</strong> World Economic Forum (WEF) (measures economic participation, educational attainment, health/survival, and political empowerment).</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>World Economic Outlook (WEO):</strong> International Monetary Fund (IMF) (published biannually analyzing global GDP growth trajectories).</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Human Development Report / HDI:</strong> United Nations Development Programme (UNDP) (formulated by Mahbub ul Haq and Amartya Sen).</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Global Hunger Index (GHI):</strong> Welthungerhilfe (Germany) and Concern Worldwide (Ireland).</li>
 </ul>`
   },
   {
     type: 'Chronological Ordering',
     text: `<p><strong>Arrange the following landmark international environmental and diplomatic milestones in correct chronological order (from earliest to latest):</strong></p>
-<ol>
-  <li>Ramsar Convention on Wetlands of International Importance</li>
-  <li>United Nations Conference on the Human Environment (Stockholm Conference)</li>
-  <li>Montreal Protocol on Substances that Deplete the Ozone Layer</li>
-  <li>United Nations Conference on Environment and Development (Rio Earth Summit)</li>
+<ol style="list-style-type: decimal; margin-left: 26px; padding-left: 6px; margin-top: 8px; margin-bottom: 8px;">
+  <li style="margin-bottom: 6px; display: list-item;">Ramsar Convention on Wetlands of International Importance</li>
+  <li style="margin-bottom: 6px; display: list-item;">United Nations Conference on the Human Environment (Stockholm Conference)</li>
+  <li style="margin-bottom: 6px; display: list-item;">Montreal Protocol on Substances that Deplete the Ozone Layer</li>
+  <li style="margin-bottom: 6px; display: list-item;">United Nations Conference on Environment and Development (Rio Earth Summit)</li>
 </ol>
 <p>Select the correct code:</p>`,
     options: [
@@ -179,11 +179,11 @@ const PILOT_QUESTIONS = [
     ],
     explanation: `<p><strong>Correct Answer: (a) 1 — 2 — 3 — 4</strong></p>
 <p><strong>Chronology & Historical Milestones:</strong></p>
-<ul>
-  <li><strong>1. Ramsar Convention:</strong> Adopted on <strong>2nd February 1971</strong> in Ramsar, Iran (came into force 1975). World Wetlands Day commemorates this date.</li>
-  <li><strong>2. Stockholm Conference:</strong> Held in <strong>June 1972</strong> in Stockholm, Sweden; led directly to the creation of UNEP (United Nations Environment Programme).</li>
-  <li><strong>3. Montreal Protocol:</strong> Agreed on <strong>16th September 1987</strong> (entered into force 1989) to phase out CFCs and ozone-depleting halons.</li>
-  <li><strong>4. Rio Earth Summit:</strong> Held in <strong>June 1992</strong> in Rio de Janeiro, Brazil; produced Agenda 21, UNFCCC, CBD, and UNCCD.</li>
+<ul style="list-style-type: disc; margin-left: 24px; padding-left: 6px; margin-top: 6px;">
+  <li style="margin-bottom: 4px; display: list-item;"><strong>1. Ramsar Convention:</strong> Adopted on <strong>2nd February 1971</strong> in Ramsar, Iran (came into force 1975). World Wetlands Day commemorates this date.</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>2. Stockholm Conference:</strong> Held in <strong>June 1972</strong> in Stockholm, Sweden; led directly to the creation of UNEP (United Nations Environment Programme).</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>3. Montreal Protocol:</strong> Agreed on <strong>16th September 1987</strong> (entered into force 1989) to phase out CFCs and ozone-depleting halons.</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>4. Rio Earth Summit:</strong> Held in <strong>June 1992</strong> in Rio de Janeiro, Brazil; produced Agenda 21, UNFCCC, CBD, and UNCCD.</li>
 </ul>`
   },
   {
@@ -200,19 +200,19 @@ const PILOT_QUESTIONS = [
     ],
     explanation: `<p><strong>Correct Answer: (b) Both (A) and (R) are true, but (R) is not the correct explanation of (A).</strong></p>
 <p><strong>Legal Differentiation:</strong></p>
-<ul>
-  <li><strong>Assertion (A) is true:</strong> Under Article 34(1) of the ICJ Statute, <em>"Only states may be parties in cases before the Court."</em> The ICJ is the principal judicial organ of the UN and decides state-to-state disputes and gives advisory opinions.</li>
-  <li><strong>Reason (R) is true:</strong> The ICC is a distinct, treaty-based international criminal tribunal established by the Rome Statute (1998) to prosecute individuals with individual criminal liability.</li>
-  <li>While both statements are independently true, (R) provides the mandate of a separate court (the ICC) rather than explaining the constitutional limitation found in the ICJ Statute itself. Hence, (b) is the correct answer.</li>
+<ul style="list-style-type: disc; margin-left: 24px; padding-left: 6px; margin-top: 6px;">
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Assertion (A) is true:</strong> Under Article 34(1) of the ICJ Statute, <em>"Only states may be parties in cases before the Court."</em> The ICJ is the principal judicial organ of the UN and decides state-to-state disputes and gives advisory opinions.</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Reason (R) is true:</strong> The ICC is a distinct, treaty-based international criminal tribunal established by the Rome Statute (1998) to prosecute individuals with individual criminal liability.</li>
+  <li style="margin-bottom: 4px; display: list-item;">While both statements are independently true, (R) provides the mandate of a separate court (the ICC) rather than explaining the constitutional limitation found in the ICJ Statute itself. Hence, (b) is the correct answer.</li>
 </ul>`
   },
   {
     type: 'Multi-Statement',
     text: `<p><strong>Consider the following statements regarding the Shanghai Cooperation Organisation (SCO):</strong></p>
-<ol>
-  <li>India and Pakistan were admitted as full members of the SCO simultaneously at the Astana Summit in 2017.</li>
-  <li>The Regional Anti-Terrorist Structure (RATS) is a permanent organ of the SCO headquartered in Tashkent, Uzbekistan.</li>
-  <li>Belarus became the 10th full member of the SCO at the Astana Summit in July 2024.</li>
+<ol style="list-style-type: decimal; margin-left: 26px; padding-left: 6px; margin-top: 8px; margin-bottom: 8px;">
+  <li style="margin-bottom: 6px; display: list-item;">India and Pakistan were admitted as full members of the SCO simultaneously at the Astana Summit in 2017.</li>
+  <li style="margin-bottom: 6px; display: list-item;">The Regional Anti-Terrorist Structure (RATS) is a permanent organ of the SCO headquartered in Tashkent, Uzbekistan.</li>
+  <li style="margin-bottom: 6px; display: list-item;">Belarus became the 10th full member of the SCO at the Astana Summit in July 2024.</li>
 </ol>
 <p>Which of the statements given above are <strong>correct</strong>?</p>`,
     options: [
@@ -223,10 +223,10 @@ const PILOT_QUESTIONS = [
     ],
     explanation: `<p><strong>Correct Answer: (d) 1, 2 and 3</strong></p>
 <p><strong>SCO Strategic Facts:</strong></p>
-<ul>
-  <li><strong>Statement 1 is correct:</strong> India and Pakistan officially transitioned from observer status to full members at the Astana Summit in June 2017.</li>
-  <li><strong>Statement 2 is correct:</strong> RATS (Regional Anti-Terrorist Structure) operates continuously out of Tashkent, Uzbekistan, coordinating intelligence sharing on terrorism, separatism, and extremism.</li>
-  <li><strong>Statement 3 is correct:</strong> Following Iran's induction in 2023, Belarus was formally inducted as the 10th full member state at the SCO Summit in Astana in July 2024.</li>
+<ul style="list-style-type: disc; margin-left: 24px; padding-left: 6px; margin-top: 6px;">
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Statement 1 is correct:</strong> India and Pakistan officially transitioned from observer status to full members at the Astana Summit in June 2017.</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Statement 2 is correct:</strong> RATS (Regional Anti-Terrorist Structure) operates continuously out of Tashkent, Uzbekistan, coordinating intelligence sharing on terrorism, separatism, and extremism.</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Statement 3 is correct:</strong> Following Iran's induction in 2023, Belarus was formally inducted as the 10th full member state at the SCO Summit in Astana in July 2024.</li>
 </ul>`
   },
   {
@@ -267,20 +267,20 @@ const PILOT_QUESTIONS = [
     ],
     explanation: `<p><strong>Correct Answer: (a) A-2, B-1, C-4, D-3</strong></p>
 <p><strong>Strategic Importance:</strong></p>
-<ul>
-  <li><strong>Strait of Hormuz:</strong> Lies between Oman/UAE and Iran; channels approximately 20-25% of global petroleum transit from the Persian Gulf to the Gulf of Oman / Arabian Sea.</li>
-  <li><strong>Bab-el-Mandeb ("Gate of Tears"):</strong> Situated between Djibouti/Eritrea (Horn of Africa) and Yemen (Arabian Peninsula); critical southern entrance to the Red Sea leading to the Suez Canal.</li>
-  <li><strong>Strait of Malacca:</strong> Between the Malay Peninsula and the Indonesian island of Sumatra; connects the Indian Ocean with the Pacific (South China Sea).</li>
-  <li><strong>Bosporus Strait:</strong> Located in Istanbul, Turkey; unites the Black Sea with the Sea of Marmara.</li>
+<ul style="list-style-type: disc; margin-left: 24px; padding-left: 6px; margin-top: 6px;">
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Strait of Hormuz:</strong> Lies between Oman/UAE and Iran; channels approximately 20-25% of global petroleum transit from the Persian Gulf to the Gulf of Oman / Arabian Sea.</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Bab-el-Mandeb ("Gate of Tears"):</strong> Situated between Djibouti/Eritrea (Horn of Africa) and Yemen (Arabian Peninsula); critical southern entrance to the Red Sea leading to the Suez Canal.</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Strait of Malacca:</strong> Between the Malay Peninsula and the Indonesian island of Sumatra; connects the Indian Ocean with the Pacific (South China Sea).</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Bosporus Strait:</strong> Located in Istanbul, Turkey; unites the Black Sea with the Sea of Marmara.</li>
 </ul>`
   },
   {
     type: 'Multi-Statement',
     text: `<p><strong>With reference to modern minilateral groupings in which India is a core partner, consider the following statements:</strong></p>
-<ol>
-  <li>The Quad (Quadrilateral Security Dialogue) comprises India, the United States, Japan, and Australia.</li>
-  <li>The I2U2 initiative is comprised of India, Israel, the United Arab Emirates, and the United States, focusing on joint investments in water, energy, transportation, space, health, and food security.</li>
-  <li>The Quad was originally established as a military alliance with a mutual defence pact similar to NATO Article 5.</li>
+<ol style="list-style-type: decimal; margin-left: 26px; padding-left: 6px; margin-top: 8px; margin-bottom: 8px;">
+  <li style="margin-bottom: 6px; display: list-item;">The Quad (Quadrilateral Security Dialogue) comprises India, the United States, Japan, and Australia.</li>
+  <li style="margin-bottom: 6px; display: list-item;">The I2U2 initiative is comprised of India, Israel, the United Arab Emirates, and the United States, focusing on joint investments in water, energy, transportation, space, health, and food security.</li>
+  <li style="margin-bottom: 6px; display: list-item;">The Quad was originally established as a military alliance with a mutual defence pact similar to NATO Article 5.</li>
 </ol>
 <p>Which of the statements given above is/are <strong>correct</strong>?</p>`,
     options: [
@@ -291,81 +291,38 @@ const PILOT_QUESTIONS = [
     ],
     explanation: `<p><strong>Correct Answer: (b) 1 and 2 only</strong></p>
 <p><strong>Analysis of Minilateral Formats:</strong></p>
-<ul>
-  <li><strong>Statement 1 is correct:</strong> The Quad consists of India, Japan, Australia, and the USA. It focuses on a free, open, and inclusive Indo-Pacific.</li>
-  <li><strong>Statement 2 is correct:</strong> The I2U2 group ("West Asian Quad") brings together India, Israel, UAE, and USA, targeting collaborative investments across six key pillars (water, energy, transport, space, health, food security).</li>
-  <li><strong>Statement 3 is incorrect:</strong> The Quad is <strong>NOT</strong> a military alliance and possesses no mutual defence treaties. It is a diplomatic consultative forum collaborating on maritime domain awareness, HADR (humanitarian assistance/disaster relief), critical technologies, vaccine initiatives, and green shipping corridors.</li>
+<ul style="list-style-type: disc; margin-left: 24px; padding-left: 6px; margin-top: 6px;">
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Statement 1 is correct:</strong> The Quad consists of India, Japan, Australia, and the USA. It focuses on a free, open, and inclusive Indo-Pacific.</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Statement 2 is correct:</strong> The I2U2 group ("West Asian Quad") brings together India, Israel, UAE, and USA, targeting collaborative investments across six key pillars (water, energy, transport, space, health, food security).</li>
+  <li style="margin-bottom: 4px; display: list-item;"><strong>Statement 3 is incorrect:</strong> The Quad is <strong>NOT</strong> a military alliance and possesses no mutual defence treaties. It is a diplomatic consultative forum collaborating on maritime domain awareness, HADR (humanitarian assistance/disaster relief), critical technologies, vaccine initiatives, and green shipping corridors.</li>
 </ul>`
   }
 ];
 
 async function main() {
-  console.log(`=== Seeding 10 Pilot MCQs into Exam ${TARGET_EXAM_ID} ===`);
+  console.log(`=== Re-seeding 10 Pilot MCQs into Exam ${TARGET_EXAM_ID} with Explicit List Styling ===`);
 
-  // Clear any existing questions in this exam to ensure clean test
-  await prisma.exam_questions.deleteMany({
-    where: { exam_id: TARGET_EXAM_ID }
+  const currentExamQuestions = await prisma.exam_questions.findMany({
+    where: { exam_id: TARGET_EXAM_ID },
+    orderBy: { order: 'asc' }
   });
-  console.log('Cleared previous exam_questions associations.');
 
-  let insertedCount = 0;
-
-  for (let i = 0; i < PILOT_QUESTIONS.length; i++) {
+  for (let i = 0; i < currentExamQuestions.length; i++) {
+    const eq = currentExamQuestions[i];
     const qData = PILOT_QUESTIONS[i];
-
-    // 1. Create Question
-    const question = await prisma.questions.create({
-      data: {
-        question_text: qData.text,
-        explanation: qData.explanation,
-        question_type: 'single_choice',
-        difficulty_level: 'Medium',
-        institute_id: INSTITUTE_ID
-      }
-    });
-
-    // 2. Create Options
-    for (let optIdx = 0; optIdx < qData.options.length; optIdx++) {
-      const opt = qData.options[optIdx];
-      await prisma.question_options.create({
+    if (qData) {
+      await prisma.questions.update({
+        where: { id: eq.question_id },
         data: {
-          question_id: question.id,
-          option_label: opt.label,
-          option_text: opt.text,
-          is_correct: opt.isCorrect,
-          option_order: optIdx + 1,
-          institute_id: INSTITUTE_ID
+          question_text: qData.text,
+          explanation: qData.explanation
         }
       });
+      console.log(`Updated Question ID ${eq.question_id} with explicit decimal list styles`);
     }
-
-    // 3. Link Question to Exam
-    await prisma.exam_questions.create({
-      data: {
-        exam_id: TARGET_EXAM_ID,
-        question_id: question.id,
-        order: i + 1,
-        marks: 1,
-        institute_id: INSTITUTE_ID
-      }
-    });
-
-    insertedCount++;
-    console.log(`[Q${i + 1}] (${qData.type}) Created ID: ${question.id}`);
   }
 
-  // Update Exam stats
-  await prisma.exams.update({
-    where: { id: TARGET_EXAM_ID },
-    data: {
-      number_of_questions: insertedCount,
-      total_marks: insertedCount,
-      duration_minutes: 15,
-      passing_marks: 4
-    }
-  });
-
-  console.log(`\n=== Successfully seeded ${insertedCount} pilot MCQs into Exam ${TARGET_EXAM_ID} ===`);
+  console.log('=== All pilot questions successfully updated! ===');
 }
 
 main()
