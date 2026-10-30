@@ -13,6 +13,7 @@ import IconPicker from './IconPicker';
 import TransferModal from './TransferModal';
 import dynamic from 'next/dynamic';
 const PYQEbookletViewer = dynamic(() => import('./PYQEbookletViewer'), { ssr: false });
+const ENotesViewer = dynamic(() => import('./ENotesViewer'), { ssr: false });
 import { Copy, ArrowRightCircle } from 'lucide-react';
 
 const CourseChapters = () => {
@@ -131,6 +132,7 @@ const CourseChapters = () => {
 
     // E-Booklet State
     const [previewEbooklet, setPreviewEbooklet] = useState(null);
+    const [previewENotes, setPreviewENotes] = useState(null);
     const [availableFolders, setAvailableFolders] = useState([]);
     const [loadingFolders, setLoadingFolders] = useState(false);
     const [folderSearchQuery, setFolderSearchQuery] = useState('');
@@ -556,6 +558,8 @@ const CourseChapters = () => {
     const handleViewContent = (content) => {
         if (content.type === 'exam' && content.exam_id) {
             router.push(`/admin/exams/${content.exam_id}`);
+        } else if (content.type === 'enotes') {
+            setPreviewENotes(content);
         } else if (content.type === 'ebooklet') {
             setPreviewEbooklet(content);
         } else if (content.type === 'video' && content.url) {
@@ -574,6 +578,7 @@ const CourseChapters = () => {
             case 'video': return <Video size={16} className="text-blue-500" />;
             case 'pdf': return <FileText size={16} className="text-red-500" />;
             case 'exam': return <CheckCircle size={16} className="text-emerald-500" />;
+            case 'enotes': return <BookOpen size={16} className="text-indigo-600" />;
             case 'ebooklet': return <BookOpen size={16} className="text-purple-600" />;
             case 'file': return <File size={16} className="text-slate-500" />;
             default: return <File size={16} className="text-slate-400" />;
@@ -652,6 +657,7 @@ const CourseChapters = () => {
                                     <button onClick={() => handleOpenContentModal('pdf', chapter.id)} className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-2"><FileText size={16} className="text-red-500" /> PDF Material</button>
                                     <button onClick={() => handleOpenContentModal('exam', chapter.id)} className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-2"><CheckCircle size={16} className="text-emerald-500" /> Quiz / Exam</button>
                                     <button onClick={() => handleOpenContentModal('ebooklet', chapter.id)} className="w-full text-left px-3 py-2 text-sm text-purple-700 hover:bg-purple-50 rounded-lg flex items-center gap-2 font-medium"><BookOpen size={16} className="text-purple-600" /> PYQ E-Booklet</button>
+                                    <button onClick={() => handleOpenContentModal('enotes', chapter.id)} className="w-full text-left px-3 py-2 text-sm text-indigo-700 hover:bg-indigo-50 rounded-lg flex items-center gap-2 font-medium"><BookOpen size={16} className="text-indigo-600" /> eNotes (Digital Notes)</button>
                                 </div>
                             )}
                         </div>
@@ -943,6 +949,7 @@ const CourseChapters = () => {
                                                     <button onClick={() => handleOpenContentModal('pdf', selectedChapter.id)} className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 text-red-700 rounded-lg text-xs font-medium hover:bg-red-100 transition-colors"><FileText size={14} /> Add PDF</button>
                                                     <button onClick={() => handleOpenContentModal('exam', selectedChapter.id)} className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-medium hover:bg-emerald-100 transition-colors"><CheckCircle size={14} /> Add Exam</button>
                                                     <button onClick={() => handleOpenContentModal('ebooklet', selectedChapter.id)} className="flex items-center gap-1.5 px-3 py-1.5 bg-purple-50 text-purple-700 rounded-lg text-xs font-medium hover:bg-purple-100 transition-colors"><BookOpen size={14} /> Add PYQ E-Booklet</button>
+                                                    <button onClick={() => handleOpenContentModal('enotes', selectedChapter.id)} className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-medium hover:bg-indigo-100 transition-colors"><BookOpen size={14} /> Add eNotes</button>
                                                 </div>
                                             </div>
 
@@ -1085,11 +1092,59 @@ const CourseChapters = () => {
                             <div className={`p-3 rounded-xl ${contentModal.type === 'ebooklet' ? 'bg-purple-50' : 'bg-blue-50'}`}>
                                 {getIconForType(contentModal.type)}
                             </div>
-                            <h2 className="text-xl font-bold text-slate-900">{editingContent ? 'Edit' : 'Add'} {contentModal.type === 'pdf' ? 'PDF' : contentModal.type === 'exam' ? 'Exam' : contentModal.type === 'ebooklet' ? 'Topicwise PYQ E-Booklet' : 'Video'} Content</h2>
+                            <h2 className="text-xl font-bold text-slate-900">{editingContent ? 'Edit' : 'Add'} {contentModal.type === 'enotes' ? 'eNotes' : contentModal.type === 'pdf' ? 'PDF' : contentModal.type === 'exam' ? 'Exam' : contentModal.type === 'ebooklet' ? 'Topicwise PYQ E-Booklet' : 'Video'} Content</h2>
                         </div>
 
                         <form onSubmit={handleContentSubmit} className="space-y-4">
-                            {contentModal.type === 'ebooklet' ? (
+                            {contentModal.type === 'enotes' ? (
+                                <div className="space-y-4">
+                                    <div>
+                                        <label className="block text-sm font-medium text-slate-700 mb-1.5">eNotes Title *</label>
+                                        <input
+                                            type="text"
+                                            value={contentFormData.title}
+                                            onChange={e => setContentFormData({ ...contentFormData, title: e.target.value })}
+                                            placeholder="e.g. Unit 1: Current Events of National & International Importance"
+                                            className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none transition-all"
+                                            required
+                                            autoFocus
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <div className="flex justify-between items-center mb-1.5">
+                                            <label className="block text-sm font-medium text-slate-700">eNotes Content (Structured JSON with Headings & Notes) *</label>
+                                            {contentFormData.url && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        try {
+                                                            JSON.parse(contentFormData.url);
+                                                            setPreviewENotes({ title: contentFormData.title, url: contentFormData.url });
+                                                        } catch (e) {
+                                                            alert('Please fix JSON syntax before previewing: ' + e.message);
+                                                        }
+                                                    }}
+                                                    className="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded text-xs font-semibold cursor-pointer"
+                                                >
+                                                    Live Preview
+                                                </button>
+                                            )}
+                                        </div>
+                                        <textarea
+                                            value={contentFormData.url}
+                                            onChange={e => setContentFormData({ ...contentFormData, url: e.target.value })}
+                                            placeholder="Enter or paste structured JSON with headings, key takeaways, and notes markdown..."
+                                            rows={10}
+                                            className="w-full p-3 border border-slate-200 rounded-xl font-mono text-xs outline-none focus:border-indigo-500 bg-slate-50 leading-relaxed"
+                                            required
+                                        />
+                                        <p className="text-[11px] text-slate-500 mt-1">
+                                            Each heading in this JSON appears in the student's dropdown selector. When selected, its full notes, tables, and takeaways are displayed.
+                                        </p>
+                                    </div>
+                                </div>
+                            ) : contentModal.type === 'ebooklet' ? (
                                 <div className="space-y-4">
                                     <div>
                                         <label className="block text-sm font-medium text-slate-700 mb-1.5">E-Booklet Title *</label>
@@ -1406,6 +1461,16 @@ const CourseChapters = () => {
                             </div>
                         </form>
                     </div>
+                </div>
+            )}
+
+            {/* eNotes Fullscreen Preview */}
+            {previewENotes && (
+                <div className="fixed inset-0 z-[99999] bg-white overflow-y-auto">
+                    <ENotesViewer
+                        content={previewENotes}
+                        onClose={() => setPreviewENotes(null)}
+                    />
                 </div>
             )}
 
