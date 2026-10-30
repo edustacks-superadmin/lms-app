@@ -161,7 +161,12 @@ const SubjectList = () => {
 
     // Close menu when clicking outside
     useEffect(() => {
-        const handleClickOutside = () => setOpenMenuId(null);
+        const handleClickOutside = (e) => {
+            if (e && e.target && e.target.closest && e.target.closest('[data-subject-menu]')) {
+                return;
+            }
+            setOpenMenuId(null);
+        };
         document.addEventListener('click', handleClickOutside);
         return () => document.removeEventListener('click', handleClickOutside);
     }, []);
@@ -266,30 +271,52 @@ const SubjectList = () => {
                                                     {subject.questionCount || 0} questions
                                                 </span>
 
-                                                <div className="relative">
+                                                {/* Direct Quick Edit Button */}
+                                                <button
+                                                    type="button"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        handleEdit(subject);
+                                                    }}
+                                                    className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
+                                                    title="Edit / Rename Subject"
+                                                >
+                                                    <Edit size={17} />
+                                                </button>
+
+                                                <div className="relative" data-subject-menu>
                                                     <button
+                                                        type="button"
                                                         onClick={(e) => {
                                                             e.stopPropagation();
                                                             setOpenMenuId(openMenuId === subject.id ? null : subject.id);
                                                         }}
-                                                        className={`p-2 rounded-lg transition-colors ${openMenuId === subject.id ? 'bg-slate-200 text-slate-900' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100'}`}
+                                                        className={`p-2 rounded-lg transition-colors cursor-pointer ${openMenuId === subject.id ? 'bg-slate-200 text-slate-900 ring-2 ring-blue-500/20' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-100'}`}
+                                                        title="More options"
                                                     >
                                                         <MoreVertical size={18} />
                                                     </button>
 
                                                     {openMenuId === subject.id && (
-                                                        <div className="absolute right-0 top-full mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-xl z-20 animate-in zoom-in-95 duration-100 py-1 overflow-hidden">
+                                                        <div
+                                                            className="absolute right-0 top-full mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-2xl z-50 animate-in zoom-in-95 duration-100 py-1"
+                                                            onClick={(e) => e.stopPropagation()}
+                                                        >
                                                             <button
+                                                                type="button"
                                                                 onClick={() => handleEdit(subject)}
-                                                                className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2 transition-colors border-l-2 border-transparent hover:border-blue-500"
+                                                                className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2 transition-colors border-l-2 border-transparent hover:border-blue-500 cursor-pointer"
                                                             >
-                                                                <Edit size={16} className="text-slate-500" /> Edit Details
+                                                                <Edit size={16} className="text-blue-600" />
+                                                                <span>Edit Details</span>
                                                             </button>
                                                             <button
+                                                                type="button"
                                                                 onClick={() => handleDelete(subject.id)}
-                                                                className="w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2 transition-colors border-l-2 border-transparent hover:border-red-500"
+                                                                className="w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2 transition-colors border-l-2 border-transparent hover:border-red-500 cursor-pointer"
                                                             >
-                                                                <Trash2 size={16} /> Delete Subject
+                                                                <Trash2 size={16} className="text-red-500" />
+                                                                <span>Delete Subject</span>
                                                             </button>
                                                         </div>
                                                     )}
