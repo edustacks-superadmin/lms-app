@@ -494,8 +494,6 @@ body {
 .prose ul,
 .prose ol,
 .prose li,
-.prose div,
-.prose span,
 .prose a {
   line-height: 1.8 !important;
   margin-bottom: 1.35em !important;
@@ -787,8 +785,12 @@ div[dangerouslySetInnerHTML] ul > li,
 
 /* Ensure fractions, overlines, and vertical stacks maintain exact mathematical layout */
 .katex,
-.katex * {
+.katex *,
+.katex-display,
+.katex-display * {
   border-color: currentColor;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
 }
 
 .katex .vlist-t,
@@ -798,6 +800,22 @@ div[dangerouslySetInnerHTML] ul > li,
 .katex .overline,
 .katex .sqrt {
   line-height: 0 !important;
+}
+
+.katex .vlist > span {
+  display: block;
+  height: 0;
+  position: relative;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+.katex .pstrut {
+  overflow: hidden;
+  width: 0;
+  display: inline-block;
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
 }
 
 .katex .strut {

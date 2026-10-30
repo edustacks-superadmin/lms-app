@@ -496,7 +496,7 @@ export default function ENotesViewer({
 
                     {/* Main Content Area (Rendered Markdown + LaTeX) */}
                     <div className="bg-white rounded-xl sm:rounded-2xl border-0 sm:border sm:border-slate-200 p-0 sm:p-10 shadow-none sm:shadow-xs mb-5 sm:mb-10">
-                        <div className={`enotes-prose prose prose-slate max-w-none ${getFontSizeClass()}`}>
+                        <div className={`enotes-prose max-w-none ${getFontSizeClass()}`}>
                             <MathText>{renderedContent}</MathText>
                         </div>
                     </div>

@@ -136,7 +136,7 @@ function sanitizeLatexInHTML(html) {
                 .replace(/<sup>(.*?)<\/sup>/gi, '^{$1}')
                 .replace(/<[^>]+>/g, '');
         }
-        return `$${clean}$`;
+        return `$$${clean}$$`;
     });
 
     // Strip redundant .math-tex wrapper around explicit delimiters
