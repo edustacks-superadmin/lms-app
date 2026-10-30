@@ -64,11 +64,12 @@ function ENotesView() {
   }
 
   return (
-    <div className="min-h-screen w-full bg-slate-50">
+    <div className="min-h-screen w-full bg-white sm:bg-slate-50">
       <ENotesViewer
         content={content}
         chapterTitle={content.chapterTitle}
         courseTitle={content.courseTitle}
+        isMobileView={isMobile}
       />
     </div>
   );

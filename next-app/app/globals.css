@@ -902,3 +902,23 @@ div[dangerouslySetInnerHTML] ul > li,
   margin-bottom: 0.35rem;
   line-height: 1.35 !important;
 }
+
+@media (max-width: 640px) {
+  .enotes-prose table {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    font-size: 0.8rem;
+    -webkit-overflow-scrolling: touch;
+    margin-top: 0.75rem;
+    margin-bottom: 0.75rem;
+  }
+  .enotes-prose th,
+  .enotes-prose td {
+    padding: 0.4rem 0.55rem;
+  }
+  .enotes-prose ul,
+  .enotes-prose ol {
+    padding-left: 1.1rem !important;
+  }
+}
