@@ -779,12 +779,13 @@ const ChapterContents = () => {
                                                                 </div>
 
                                                                 {/* Content Icon */}
-                                                                <div className={`w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 ${content.type === 'exam' ? 'bg-blue-50 text-blue-600' : content.type === 'video' ? 'bg-pink-50 text-pink-600' : content.type === 'ebooklet' ? 'bg-purple-50 text-purple-600' : 'bg-gray-100 text-gray-600'}`}>
+                                                                <div className={`w-12 h-12 rounded-lg flex items-center justify-center flex-shrink-0 ${content.type === 'exam' ? 'bg-blue-50 text-blue-600' : content.type === 'video' ? 'bg-pink-50 text-pink-600' : content.type === 'ebooklet' ? 'bg-purple-50 text-purple-600' : content.type === 'enotes' ? 'bg-indigo-50 text-indigo-600' : 'bg-gray-100 text-gray-600'}`}>
                                                                     {content.type === 'pdf' && <FileText size={24} />}
                                                                     {content.type === 'video' && <Video size={24} />}
                                                                     {content.type === 'file' && <File size={24} />}
                                                                     {content.type === 'exam' && <FileText size={24} />}
                                                                     {content.type === 'ebooklet' && <BookOpen size={24} />}
+                                                                    {content.type === 'enotes' && <BookOpen size={24} />}
                                                                 </div>
 
                                                                 {/* Content Info */}
@@ -812,7 +813,7 @@ const ChapterContents = () => {
                                                                         </span>
                                                                         <span>•</span>
 
-                                                                        {(content.url || content.type === 'exam' || content.type === 'ebooklet') && (
+                                                                        {(content.url || content.type === 'exam' || content.type === 'ebooklet' || content.type === 'enotes') && (
                                                                             <>
                                                                                 <span
                                                                                     className="cursor-pointer underline inline-flex items-center gap-1 hover:opacity-80"
@@ -823,14 +824,16 @@ const ChapterContents = () => {
                                                                                             setVideoViewerUrl(content.url);
                                                                                         } else if (content.type === 'exam') {
                                                                                             navigate(`/student/exam/${content.exam_id || content.url}/take`);
-                                                                                        } else if (content.type === 'ebooklet') {
+                                                                                        } else if (content.type === 'enotes') {
+                                                                                             setPreviewENotes(content);
+                                                                                         } else if (content.type === 'ebooklet') {
                                                                                             setPreviewEbooklet(content);
                                                                                         } else {
                                                                                             window.open(content.url, '_blank');
                                                                                         }
                                                                                     }}
                                                                                 >
-                                                                                    {content.type === 'pdf' ? <Eye size={14} /> : content.type === 'exam' ? <ArrowRight size={14} /> : content.type === 'ebooklet' ? <BookOpen size={14} /> : <ExternalLink size={14} />}
+                                                                                    {content.type === 'pdf' ? <Eye size={14} /> : content.type === 'exam' ? <ArrowRight size={14} /> : (content.type === 'ebooklet' || content.type === 'enotes') ? <BookOpen size={14} /> : <ExternalLink size={14} />}
                                                                                     {content.type === 'exam' ? 'Take Exam' : content.type === 'ebooklet' ? 'Preview E-Booklet' : content.type === 'enotes' ? 'Preview eNotes' : 'View'}
                                                                                 </span>
                                                                                 <span>•</span>
@@ -1278,6 +1281,16 @@ const ChapterContents = () => {
                 }
 
                 {pdfViewerUrl && <PDFViewer url={pdfViewerUrl} onClose={() => setPdfViewerUrl(null)} />}
+
+                {/* Interactive Digital eNotes Preview Modal */}
+                {previewENotes && (
+                    <div className="fixed inset-0 z-[99999] bg-white overflow-y-auto">
+                        <ENotesViewer
+                            content={previewENotes}
+                            onClose={() => setPreviewENotes(null)}
+                        />
+                    </div>
+                )}
 
                 {/* PYQ E-Booklet Preview Modal */}
                 {previewEbooklet && (
