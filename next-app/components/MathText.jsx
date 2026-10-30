@@ -192,7 +192,7 @@ function processHTMLWithLatex(html) {
     let node;
     while ((node = walker.nextNode())) {
         if (node.parentElement && !node.parentElement.closest('.katex, .katex-container, script, style')) {
-            if (/(\\\[|\\\(|\$\$|\$[^$<>\n]+\$|\\text\{)/.test(node.nodeValue)) {
+            if (/(\\\[|\\\(|\$\$|(?<!\\)\$[^$\n]+\$|\\text\{)/.test(node.nodeValue)) {
                 textNodes.push(node);
             }
         }
