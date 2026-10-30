@@ -220,7 +220,7 @@ function processHTMLWithLatex(html) {
                 }
 
                 const span = document.createElement('span');
-                span.className = 'katex-container';
+                span.className = displayMode ? 'katex-display-container' : 'katex-container';
                 try {
                     katex.render(preprocessLatex(cleanLatexString(math)), span, {
                         throwOnError: false,

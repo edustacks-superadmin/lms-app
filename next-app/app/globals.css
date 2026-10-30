@@ -764,76 +764,28 @@ div[dangerouslySetInnerHTML] ul > li,
 /* ==========================================================================
    KaTeX & Mathematical Typography Corrections
    ========================================================================== */
-.katex-container {
-  display: inline;
-  vertical-align: baseline;
-  max-width: 100%;
+
+/* Display equations (block formulas): full-width with isolated internal horizontal scrolling */
+.katex-display-container,
+.katex-container:has(.katex-display) {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0.75em 0 !important;
+  clear: both;
 }
 
-/* KaTeX equations must keep their terms together without broken fractions or overlines */
-.katex {
-  font-size: 1.05em;
-  text-indent: 0;
-  text-rendering: auto;
-  white-space: nowrap !important;
-  max-width: 100%;
-}
-
-.katex-html {
-  white-space: nowrap !important;
-}
-
-/* Ensure fractions, overlines, and vertical stacks maintain exact mathematical layout */
-.katex,
-.katex *,
-.katex-display,
-.katex-display * {
-  border-color: currentColor;
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
-}
-
-.katex .vlist-t,
-.katex .vlist-r,
-.katex .vlist,
-.katex .mfrac,
-.katex .overline,
-.katex .sqrt {
-  line-height: 0 !important;
-}
-
-.katex .vlist > span {
-  display: block;
-  height: 0;
-  position: relative;
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
-}
-
-.katex .pstrut {
-  overflow: hidden;
-  width: 0;
-  display: inline-block;
-  margin-top: 0 !important;
-  margin-bottom: 0 !important;
-}
-
-.katex .strut {
-  display: inline-block;
-  box-sizing: content-box;
-}
-
-/* Display equations (block formulas): centered with horizontal scrolling on mobile */
 .katex-display {
   display: block !important;
-  margin: 0.65em 0 !important;
+  margin: 0 !important;
   text-align: center !important;
   max-width: 100% !important;
   overflow-x: auto !important;
   overflow-y: hidden !important;
   -webkit-overflow-scrolling: touch !important;
-  padding: 4px 0 !important;
+  padding: 8px 4px !important;
   scrollbar-width: thin;
+  scrollbar-color: rgba(99, 102, 241, 0.45) transparent;
 }
 
 .katex-display > .katex {
@@ -845,6 +797,52 @@ div[dangerouslySetInnerHTML] ul > li,
 .katex-display > .katex > .katex-html {
   display: inline-block !important;
   white-space: nowrap !important;
+}
+
+/* Inline equations: flows naturally inline; scrolls internally if exceeding width */
+.katex-container {
+  display: inline-block;
+  vertical-align: middle;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(99, 102, 241, 0.45) transparent;
+  padding: 1px 2px;
+}
+
+.katex {
+  font-size: 1.08em;
+  text-indent: 0;
+  text-rendering: auto;
+  white-space: nowrap !important;
+}
+
+.katex-html {
+  white-space: nowrap !important;
+}
+
+/* Subtle, sleek scrollbars for equations on both mobile & desktop */
+.katex-display::-webkit-scrollbar,
+.katex-container::-webkit-scrollbar {
+  height: 4px;
+}
+
+.katex-display::-webkit-scrollbar-track,
+.katex-container::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.katex-display::-webkit-scrollbar-thumb,
+.katex-container::-webkit-scrollbar-thumb {
+  background-color: rgba(99, 102, 241, 0.35);
+  border-radius: 4px;
+}
+
+.katex-display::-webkit-scrollbar-thumb:hover,
+.katex-container::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(99, 102, 241, 0.65);
 }
 
 /* Force KaTeX MathML screen-reader container to never disrupt layout */
@@ -860,28 +858,42 @@ div[dangerouslySetInnerHTML] ul > li,
 
 /* eNotes Comprehensive Prose & Table Styles */
 .enotes-prose {
-  line-height: 1.45;
+  line-height: 1.6;
   color: #1e293b;
   overflow-wrap: break-word;
   word-wrap: break-word;
 }
 
-/* ONLY style paragraph and list item text, NEVER global spans which break KaTeX! */
 .enotes-prose p {
-  margin-top: 0.35rem !important;
-  margin-bottom: 0.35rem !important;
-  line-height: 1.45 !important;
+  margin-top: 0.45rem !important;
+  margin-bottom: 0.45rem !important;
+  line-height: 1.6 !important;
+}
+
+.enotes-prose ul {
+  list-style-type: disc !important;
+  margin-top: 0.4rem !important;
+  margin-bottom: 0.4rem !important;
+  padding-left: 1.35rem !important;
+}
+
+.enotes-prose ol {
+  list-style-type: decimal !important;
+  margin-top: 0.4rem !important;
+  margin-bottom: 0.4rem !important;
+  padding-left: 1.35rem !important;
 }
 
 .enotes-prose li {
-  margin-top: 0.2rem !important;
-  margin-bottom: 0.2rem !important;
-  line-height: 1.45 !important;
+  margin-top: 0.25rem !important;
+  margin-bottom: 0.25rem !important;
+  line-height: 1.55 !important;
 }
 
 .enotes-prose li > p {
-  margin: 0 !important;
-  display: inline;
+  margin: 0.15rem 0 !important;
+  display: block;
+  line-height: 1.55 !important;
 }
 
 .enotes-prose strong,
@@ -892,22 +904,6 @@ div[dangerouslySetInnerHTML] ul > li,
 .enotes-prose em,
 .enotes-prose i {
   font-style: italic;
-}
-
-/* Ensure KaTeX inside prose is 100% immune from prose line-height rules */
-.enotes-prose .katex,
-.enotes-prose .katex * {
-  line-height: normal;
-  white-space: nowrap !important;
-}
-
-.enotes-prose .katex .vlist-t,
-.enotes-prose .katex .vlist-r,
-.enotes-prose .katex .vlist,
-.enotes-prose .katex .mfrac,
-.enotes-prose .katex .overline,
-.enotes-prose .katex .sqrt {
-  line-height: 0 !important;
 }
 
 .enotes-prose table {
@@ -943,32 +939,6 @@ div[dangerouslySetInnerHTML] ul > li,
 
 .enotes-prose tr:nth-child(even) td {
   background-color: #fafbfd;
-}
-
-.enotes-prose ul {
-  list-style-type: disc !important;
-  margin-top: 0.35rem !important;
-  margin-bottom: 0.35rem !important;
-  padding-left: 1.35rem !important;
-}
-
-.enotes-prose ol {
-  list-style-type: decimal !important;
-  margin-top: 0.35rem !important;
-  margin-bottom: 0.35rem !important;
-  padding-left: 1.35rem !important;
-}
-
-.enotes-prose li {
-  margin-top: 0.2rem !important;
-  margin-bottom: 0.2rem !important;
-  line-height: 1.42 !important;
-}
-
-.enotes-prose li > p {
-  margin: 0 !important;
-  display: inline;
-  line-height: 1.42 !important;
 }
 
 .enotes-prose h2 {

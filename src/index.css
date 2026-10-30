@@ -2769,27 +2769,45 @@ textarea.form-input {
   margin-bottom: 2px;
 }
 
+.katex-display-container,
+.katex-container:has(.katex-display) {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0.75em 0 !important;
+  clear: both;
+}
+
 .katex-display {
   display: block !important;
   max-width: 100% !important;
-  text-align: left !important;
-  margin: 0.8em 0 !important;
-  padding: 4px 0 !important;
-  overflow: visible !important;
+  text-align: center !important;
+  margin: 0 !important;
+  padding: 8px 4px !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  -webkit-overflow-scrolling: touch !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(99, 102, 241, 0.45) transparent;
 }
 
 .katex-display > .katex {
   display: inline-block !important;
-  white-space: normal !important;
-  text-align: left !important;
-  max-width: 100% !important;
+  white-space: nowrap !important;
+  text-align: center !important;
 }
 
 .katex-container {
-  display: inline !important;
+  display: inline-block !important;
   max-width: 100% !important;
-  white-space: normal !important;
+  white-space: nowrap !important;
   vertical-align: middle !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  -webkit-overflow-scrolling: touch !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(99, 102, 241, 0.45) transparent;
+  padding: 1px 2px;
 }
 
 .math-text-content {

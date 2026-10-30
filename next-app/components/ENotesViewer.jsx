@@ -445,7 +445,7 @@ export default function ENotesViewer({
             {/* Reading Content Pane (Dedicated Scroll Area) */}
             <main
                 ref={contentScrollRef}
-                className="flex-1 overflow-y-auto px-3 py-2.5 sm:px-8 sm:py-8 md:px-12 lg:px-20 bg-white sm:bg-slate-50/50"
+                className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-2.5 sm:px-8 sm:py-8 md:px-12 lg:px-20 bg-white sm:bg-slate-50/50"
             >
                 <div className="max-w-4xl mx-auto pb-12 sm:pb-16">
                     {/* Active Topic Header Card (Compact, No Card Overhead) */}
