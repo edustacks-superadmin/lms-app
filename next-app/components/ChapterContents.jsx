@@ -18,6 +18,7 @@ import dynamic from 'next/dynamic';
 const PDFViewer = dynamic(() => import('./PDFViewerComponent'), { ssr: false });
 const PYQEbookletViewer = dynamic(() => import('./PYQEbookletViewer'), { ssr: false });
 const ENotesViewer = dynamic(() => import('./ENotesViewer'), { ssr: false });
+const ENotesEditor = dynamic(() => import('./ENotesEditor'), { ssr: false });
 
 
 const ChapterContents = () => {
@@ -892,7 +893,7 @@ const ChapterContents = () => {
                 {
                     contentModal.isOpen && contentModal.type && (
                         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999]">
-                            <div className={`bg-white rounded-xl shadow-xl overflow-auto max-h-[90vh] ${contentModal.type === 'exam' ? 'w-[600px]' : 'w-[500px]'}`}>
+                            <div className={`bg-white rounded-xl shadow-xl overflow-auto max-h-[90vh] ${contentModal.type === 'exam' ? 'w-[600px]' : contentModal.type === 'enotes' ? 'w-[900px] max-w-[95vw]' : 'w-[500px]'}`}>
                                 <div className="flex justify-between items-center p-6 border-b border-gray-200">
                                     <h3 className="m-0 text-[22px] font-bold text-gray-900">
                                         {contentModal.isEditing ? 'Edit' : 'Add'} {contentModal.type === 'enotes' ? 'eNotes' : contentModal.type === 'pdf' ? 'PDF' : contentModal.type === 'video' ? 'Video' : contentModal.type === 'exam' ? 'Exams' : 'File'}
@@ -919,9 +920,9 @@ const ChapterContents = () => {
                                             <div>
                                                 <div className="flex items-center justify-between mb-1.5">
                                                     <label className="font-medium text-sm text-gray-700">
-                                                        eNotes Content (Structured JSON with Headings & Notes) *
+                                                        eNotes Content
                                                     </label>
-                                                    <div className="flex items-center gap-2">
+                                                    {!contentFormData.url && (
                                                         <button
                                                             type="button"
                                                             onClick={handleLoadSampleENotesTemplate}
@@ -929,35 +930,14 @@ const ChapterContents = () => {
                                                         >
                                                             Load Sample Template
                                                         </button>
-                                                        {contentFormData.url && (
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => {
-                                                                    try {
-                                                                        const parsed = JSON.parse(contentFormData.url);
-                                                                        setPreviewENotes({ title: contentFormData.title, url: contentFormData.url });
-                                                                    } catch (e) {
-                                                                        alert('Please fix JSON syntax before previewing: ' + e.message);
-                                                                    }
-                                                                }}
-                                                                className="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded text-xs font-semibold cursor-pointer"
-                                                            >
-                                                                Live Preview
-                                                            </button>
-                                                        )}
-                                                    </div>
+                                                    )}
                                                 </div>
-                                                <textarea
+                                                <ENotesEditor
                                                     value={contentFormData.url}
-                                                    onChange={(e) => setContentFormData({ ...contentFormData, url: e.target.value })}
-                                                    placeholder="Enter or paste structured JSON with headings, key takeaways, and notes markdown..."
-                                                    rows={12}
-                                                    className="w-full p-3 border border-gray-200 rounded-md font-mono text-xs outline-none focus:border-indigo-500 bg-slate-50 leading-relaxed"
-                                                    required
+                                                    onChange={(val) => setContentFormData({ ...contentFormData, url: val })}
+                                                    title={contentFormData.title}
+                                                    onTitleChange={(t) => setContentFormData({ ...contentFormData, title: t })}
                                                 />
-                                                <p className="text-[11px] text-gray-500 mt-1">
-                                                    Each heading in this JSON appears in the student's dropdown selector. When selected, its full notes, tables, formulas, and takeaways will be displayed.
-                                                </p>
                                             </div>
                                         </div>
                                     ) : contentModal.type === 'ebooklet' ? (

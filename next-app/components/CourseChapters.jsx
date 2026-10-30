@@ -14,6 +14,7 @@ import TransferModal from './TransferModal';
 import dynamic from 'next/dynamic';
 const PYQEbookletViewer = dynamic(() => import('./PYQEbookletViewer'), { ssr: false });
 const ENotesViewer = dynamic(() => import('./ENotesViewer'), { ssr: false });
+const ENotesEditor = dynamic(() => import('./ENotesEditor'), { ssr: false });
 import { Copy, ArrowRightCircle } from 'lucide-react';
 
 const CourseChapters = () => {
@@ -1087,7 +1088,7 @@ const CourseChapters = () => {
             {/* Content Modal (Simplified) */}
             {contentModal.isOpen && (
                 <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-                    <div className={`bg-white rounded-2xl shadow-2xl w-full ${contentModal.type === 'ebooklet' ? 'max-w-xl' : 'max-w-lg'} p-6 animate-in zoom-in-95 duration-200`}>
+                    <div className={`bg-white rounded-2xl shadow-2xl w-full ${contentModal.type === 'enotes' ? 'max-w-4xl max-h-[92vh] overflow-y-auto' : contentModal.type === 'ebooklet' ? 'max-w-xl' : 'max-w-lg'} p-6 animate-in zoom-in-95 duration-200`}>
                         <div className="flex items-center gap-3 mb-6">
                             <div className={`p-3 rounded-xl ${contentModal.type === 'ebooklet' ? 'bg-purple-50' : 'bg-blue-50'}`}>
                                 {getIconForType(contentModal.type)}
@@ -1112,36 +1113,12 @@ const CourseChapters = () => {
                                     </div>
 
                                     <div>
-                                        <div className="flex justify-between items-center mb-1.5">
-                                            <label className="block text-sm font-medium text-slate-700">eNotes Content (Structured JSON with Headings & Notes) *</label>
-                                            {contentFormData.url && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => {
-                                                        try {
-                                                            JSON.parse(contentFormData.url);
-                                                            setPreviewENotes({ title: contentFormData.title, url: contentFormData.url });
-                                                        } catch (e) {
-                                                            alert('Please fix JSON syntax before previewing: ' + e.message);
-                                                        }
-                                                    }}
-                                                    className="px-2.5 py-1 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 rounded text-xs font-semibold cursor-pointer"
-                                                >
-                                                    Live Preview
-                                                </button>
-                                            )}
-                                        </div>
-                                        <textarea
+                                        <ENotesEditor
                                             value={contentFormData.url}
-                                            onChange={e => setContentFormData({ ...contentFormData, url: e.target.value })}
-                                            placeholder="Enter or paste structured JSON with headings, key takeaways, and notes markdown..."
-                                            rows={10}
-                                            className="w-full p-3 border border-slate-200 rounded-xl font-mono text-xs outline-none focus:border-indigo-500 bg-slate-50 leading-relaxed"
-                                            required
+                                            onChange={(val) => setContentFormData({ ...contentFormData, url: val })}
+                                            title={contentFormData.title}
+                                            onTitleChange={(t) => setContentFormData({ ...contentFormData, title: t })}
                                         />
-                                        <p className="text-[11px] text-slate-500 mt-1">
-                                            Each heading in this JSON appears in the student's dropdown selector. When selected, its full notes, tables, and takeaways are displayed.
-                                        </p>
                                     </div>
                                 </div>
                             ) : contentModal.type === 'ebooklet' ? (
