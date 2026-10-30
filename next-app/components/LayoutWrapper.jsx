@@ -62,9 +62,10 @@ const LayoutWrapper = ({ children }) => {
     const isPrintPage = pathname?.endsWith('/print');
     const isOpenBridge = pathname?.startsWith('/open');
     const isEbookletPage = pathname?.startsWith('/ebooklet');
+    const isEnotesPage = pathname?.startsWith('/enotes');
 
     // Standalone Pages: No header, footer, or auth interception
-    if (isPrintPage || isOpenBridge || isEbookletPage) {
+    if (isPrintPage || isOpenBridge || isEbookletPage || isEnotesPage) {
         return <>{children}</>;
     }
 
