@@ -417,16 +417,16 @@ export const CourseProvider = ({ children }) => {
 
     const goToPage = (newPage) => {
         if (newPage >= 1 && newPage <= totalPages) {
-            fetchCourses(newPage, searchQuery, limit, selectedTags);
+            fetchCourses(newPage, searchQuery, limit, selectedTags, showArchived, accessFilter);
         }
     };
 
     const searchCourses = (query) => {
-        fetchCourses(1, query, limit, selectedTags); // Reset to page 1 on search
+        fetchCourses(1, query, limit, selectedTags, showArchived, accessFilter); // Reset to page 1 on search
     };
 
     const changeItemsPerPage = (newLimit) => {
-        fetchCourses(1, searchQuery, newLimit, selectedTags); // Reset to page 1 when changing page size
+        fetchCourses(1, searchQuery, newLimit, selectedTags, showArchived, accessFilter); // Reset to page 1 when changing page size
     };
 
     const filterByTags = (tags) => {

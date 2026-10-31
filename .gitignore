@@ -29,6 +29,11 @@ _recycle_bin/
 Temporary files/
 step_30420_code.py
 /scripts/
+next-app/scripts/
+next-app/public/uploads/
+extracted_*.json
 
 .vercel
 .testpress_token*
+appsc_gsma_pyqs/
+

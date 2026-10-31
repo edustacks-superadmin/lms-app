@@ -5,8 +5,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { 
     Tag, GripVertical, Package, Search, Edit2, Eye, 
     Trash2, Check, X, ChevronRight, FileText, Plus, 
-    Clock, Table, LayoutGrid, ExternalLink 
+    Clock, Table, LayoutGrid, ExternalLink, FileDown 
 } from 'lucide-react';
+import * as XLSX from 'xlsx';
 import { useProducts } from '../context/ProductContext';
 import ProductStats from './ProductStats';
 
@@ -329,6 +330,50 @@ const ProductList = () => {
         }
     };
 
+    const handleExportExcel = () => {
+        const origin = typeof window !== 'undefined' && window.location.origin
+            ? window.location.origin
+            : 'https://maheshiesacademy.edustacks.co.in';
+
+        const itemsToExport = selectedIds.length > 0
+            ? filteredProducts.filter(p => selectedIds.includes(p.id))
+            : filteredProducts;
+
+        if (!itemsToExport || itemsToExport.length === 0) {
+            alert('No products available to export.');
+            return;
+        }
+
+        const dataToExport = itemsToExport.map(p => ({
+            id: p.id,
+            title: p.title || '',
+            price: p.price !== undefined && p.price !== null ? (Number(p.price) || p.price) : 0,
+            link: `${origin}/store/product/${p.id}`,
+            image_url: p.image || p.image_url || ''
+        }));
+
+        const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+
+        // Auto column widths
+        worksheet['!cols'] = [
+            { wch: 10 }, // id
+            { wch: 50 }, // title
+            { wch: 14 }, // price
+            { wch: 65 }, // link
+            { wch: 70 }  // image_url
+        ];
+
+        const workbook = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(workbook, worksheet, 'Products');
+
+        const today = new Date().toISOString().split('T')[0];
+        const filename = selectedIds.length > 0
+            ? `Products_Selected_Export_${today}.xlsx`
+            : `Products_Export_${today}.xlsx`;
+
+        XLSX.writeFile(workbook, filename);
+    };
+
     const getStatusLabel = () => {
         const statusLabels = {
             draft: 'Drafts',
@@ -444,6 +489,16 @@ const ProductList = () => {
                         </button>
 
                         <button
+                            type="button"
+                            onClick={handleExportExcel}
+                            className="flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-200 text-slate-700 text-sm font-bold rounded-xl hover:bg-slate-50 hover:border-slate-300 transition-all shadow-sm"
+                            title={selectedIds.length > 0 ? `Export ${selectedIds.length} Selected to Excel` : "Export to Excel (.xlsx)"}
+                        >
+                            <FileDown size={18} className="text-emerald-600" />
+                            <span>Export{selectedIds.length > 0 ? ` (${selectedIds.length})` : ''}</span>
+                        </button>
+
+                        <button
                             onClick={() => router.push('/admin/store/create')}
                             className="flex items-center gap-2 px-6 py-2.5 bg-slate-900 text-white text-sm font-bold rounded-xl hover:bg-slate-800 transition-all shadow-lg shadow-slate-200"
                         >
@@ -465,6 +520,15 @@ const ProductList = () => {
                     </div>
 
                     <div className="flex items-center gap-4">
+                        <button
+                            type="button"
+                            onClick={handleExportExcel}
+                            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-500 rounded-xl text-xs font-bold transition-colors shadow-sm"
+                            title="Export selected products to Excel"
+                        >
+                            <FileDown size={14} /> Export Selected ({selectedIds.length})
+                        </button>
+
                         {statusFilter !== 'approved' && (
                             <button
                                 onClick={() => handleBulkStatusChange('approved')}
@@ -641,9 +705,9 @@ const ProductList = () => {
                                                         <span>Edit</span>
                                                     </button>
                                                     <button
-                                                        onClick={() => window.open(`/student/store/product/${product.id}`, '_blank')}
+                                                        onClick={() => window.open(`/store/product/${product.id}`, '_blank')}
                                                         className="p-1.5 bg-slate-50 hover:bg-slate-100 text-slate-500 hover:text-slate-800 border border-slate-200 rounded-lg text-xs transition-colors"
-                                                        title="Open in Student Store"
+                                                        title="Open Store Product"
                                                     >
                                                         <ExternalLink size={14} />
                                                     </button>

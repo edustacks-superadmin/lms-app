@@ -222,6 +222,15 @@ const QuestionList = () => {
                                     <span className="text-sm font-bold text-slate-900 bg-slate-100 px-2.5 py-0.5 rounded-md min-w-[36px] text-center border border-slate-200">
                                         {index + 1 + (currentPage - 1) * perPage}
                                     </span>
+                                    <a
+                                        href={`/questions/edit/${question.id}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-mono font-bold bg-slate-100 text-slate-700 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-colors"
+                                        title="Click to edit Question"
+                                    >
+                                        ID: #{question.id}
+                                    </a>
                                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100 uppercase tracking-wide">
                                         {question.question_type?.split(',')[0]}
                                     </span>

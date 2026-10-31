@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { Search, Plus, MoreVertical, Book, Copy, RefreshCw, Layers, Edit, Trash2, Users, Clock, Lock, Menu, Eye, GripVertical, LayoutGrid, BookOpen } from 'lucide-react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import Link from 'next/link';
@@ -34,28 +34,101 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
     const [courseToClone, setCourseToClone] = useState(null);
     const [cloneName, setCloneName] = useState('');
     const [cloning, setCloning] = useState(false);
-    const [searchInput, setSearchInput] = useState(searchParams.get('search') || '');
+    const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
+    const [searchInput, setSearchInput] = useState(urlSearch);
+    const lastCommittedSearch = useRef(urlSearch);
+    const lastFetchedKey = useRef('');
     const [activeMenuId, setActiveMenuId] = useState(null);
 
-    React.useEffect(() => {
-        const pageParam = parseInt(searchParams.get('page')) || 1;
-        const searchParam = searchParams.get('search') || '';
+    const commitSearch = useCallback((query) => {
+        const trimmed = (query ?? '').trim();
+        lastCommittedSearch.current = trimmed;
+
+        // Synchronize browser URL
+        const params = new URLSearchParams(searchParams.toString());
+        if (trimmed) {
+            params.set('search', trimmed);
+            params.delete('q');
+        } else {
+            params.delete('search');
+            params.delete('q');
+        }
+        params.delete('page'); // Reset to page 1 on new search
+
+        const queryString = params.toString();
+        const newUrl = `${pathname}${queryString ? `?${queryString}` : ''}`;
+        router.replace(newUrl, { scroll: false });
+
         const tagsParam = searchParams.get('tags');
         const tags = tagsParam ? tagsParam.split(',').map(Number).filter(Boolean) : [];
         const accessParam = searchParams.get('access') || accessFilter || 'all';
 
-        fetchCourses(pageParam, searchParam, limit, tags, false, accessParam);
+        lastFetchedKey.current = `1|${trimmed}|${tagsParam || ''}|${accessParam}`;
+        fetchCourses(1, trimmed, limit, tags, false, accessParam);
+    }, [searchParams, pathname, router, accessFilter, limit, fetchCourses]);
 
+    // Keep searchInput in sync if the URL changes externally (e.g. Browser Back / Forward)
+    useEffect(() => {
+        const currentUrlSearch = searchParams.get('search') || searchParams.get('q') || '';
+        if (currentUrlSearch !== lastCommittedSearch.current) {
+            setSearchInput(currentUrlSearch);
+            lastCommittedSearch.current = currentUrlSearch;
+        }
+    }, [searchParams]);
+
+    // Debounced search typing (350ms)
+    useEffect(() => {
+        const currentUrlSearch = searchParams.get('search') || searchParams.get('q') || '';
+        if (searchInput.trim() === currentUrlSearch.trim()) {
+            return;
+        }
+
+        const timer = setTimeout(() => {
+            commitSearch(searchInput);
+        }, 350);
+
+        return () => clearTimeout(timer);
+    }, [searchInput, searchParams, commitSearch]);
+
+    // Data fetching on mount and whenever searchParams or filters change (e.g. Back/Forward, tags, access, page)
+    useEffect(() => {
+        const pageParam = parseInt(searchParams.get('page')) || 1;
+        const searchParam = searchParams.get('search') || searchParams.get('q') || '';
+        const tagsParam = searchParams.get('tags') || '';
+        const accessParam = searchParams.get('access') || accessFilter || 'all';
+        const currentFetchKey = `${pageParam}|${searchParam}|${tagsParam}|${accessParam}`;
+
+        if (lastFetchedKey.current !== currentFetchKey) {
+            lastFetchedKey.current = currentFetchKey;
+            const tags = tagsParam ? tagsParam.split(',').map(Number).filter(Boolean) : [];
+            fetchCourses(pageParam, searchParam, limit, tags, false, accessParam);
+        }
+    }, [searchParams, accessFilter, limit, fetchCourses]);
+
+    useEffect(() => {
         const handleClickOutside = () => setActiveMenuId(null);
         document.addEventListener('click', handleClickOutside);
         return () => document.removeEventListener('click', handleClickOutside);
     }, []);
 
+    const handleClearSearch = () => {
+        setSearchInput('');
+        commitSearch('');
+    };
+
+    const handleRefresh = () => {
+        const pageParam = parseInt(searchParams.get('page')) || 1;
+        const searchParam = searchParams.get('search') || searchParams.get('q') || '';
+        const tagsParam = searchParams.get('tags');
+        const tags = tagsParam ? tagsParam.split(',').map(Number).filter(Boolean) : [];
+        const accessParam = searchParams.get('access') || accessFilter || 'all';
+        fetchCourses(pageParam, searchParam, limit, tags, false, accessParam);
+    };
+
     const handlePageChange = (newPage) => {
         const params = new URLSearchParams(searchParams.toString());
         params.set('page', newPage.toString());
         router.push(`${pathname}?${params.toString()}`);
-        goToPage(newPage);
     };
 
     const sortBy = propSortBy;
@@ -261,16 +334,19 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                     placeholder="Search courses..."
                                     value={searchInput}
                                     onChange={(e) => setSearchInput(e.target.value)}
-                                    onKeyDown={(e) => e.key === 'Enter' && searchCourses(searchInput)}
+                                    onKeyDown={(e) => {
+                                        if (e.key === 'Enter') {
+                                            e.preventDefault();
+                                            commitSearch(searchInput);
+                                        }
+                                    }}
                                     className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition-all text-sm placeholder:text-slate-400"
                                 />
                             </div>
                             {searchInput && (
                                 <button
-                                    onClick={() => {
-                                        setSearchInput('');
-                                        searchCourses('');
-                                    }}
+                                    type="button"
+                                    onClick={handleClearSearch}
                                     className="text-[10px] font-bold text-slate-400 hover:text-blue-500 uppercase tracking-widest px-2 whitespace-nowrap"
                                 >
                                     Clear
@@ -279,7 +355,8 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                         </div>
 
                         <button
-                            onClick={fetchCourses}
+                            type="button"
+                            onClick={handleRefresh}
                             className="p-2 text-slate-500 hover:text-blue-600 hover:bg-slate-50 rounded-lg transition-colors"
                             title="Refresh List"
                         >

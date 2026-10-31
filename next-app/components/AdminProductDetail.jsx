@@ -71,7 +71,7 @@ const AdminProductDetail = ({ productId }) => {
     }, [id]);
 
     const handleCopyStoreLink = () => {
-        const url = `${window.location.origin}/student/store/product/${id}`;
+        const url = `${window.location.origin}/store/product/${id}`;
         navigator.clipboard.writeText(url);
         setCopied(true);
         setTimeout(() => setCopied(false), 2000);
@@ -128,7 +128,7 @@ const AdminProductDetail = ({ productId }) => {
                 {/* Primary Action Buttons */}
                 <div className="flex flex-wrap items-center gap-2.5">
                     <button
-                        onClick={() => window.open(`/student/store/product/${id}`, '_blank')}
+                        onClick={() => window.open(`/store/product/${id}`, '_blank')}
                         className="flex items-center gap-1.5 px-3.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200 rounded-lg text-sm font-medium transition-all shadow-sm"
                         title="Preview how students see this in the store"
                     >

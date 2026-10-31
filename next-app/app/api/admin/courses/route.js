@@ -8,7 +8,7 @@ export async function GET(request) {
         const { searchParams } = new URL(request.url);
         const page = parseInt(searchParams.get('page') || '1');
         const limit = parseInt(searchParams.get('limit') || '10');
-        const search = searchParams.get('search') || '';
+        const search = searchParams.get('search') || searchParams.get('q') || '';
         const instituteId = searchParams.get('institute_id');
         const tagsParam = searchParams.get('tags'); // comma-separated tag IDs
         const archivedParam = searchParams.get('archived'); // 'true', 'false', or 'all'

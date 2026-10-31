@@ -60,10 +60,15 @@ export const BatchProvider = ({ children }) => {
 
     useEffect(() => {
         if (user && institute?.id) {
-            // Only fetch if we haven't fetched for this institute yet OR key changes
-            // Actually simpler: just fetch when institute.id changes
-            console.log('BatchContext: Institute/Auth active, fetching batches for institute:', institute.id);
-            fetchBatches({ instituteId: institute.id });
+            // Only auto-fetch if on a route that uses batches to prevent background Server Actions from disrupting unrelated routes (like /questions/edit)
+            const isBatchRoute = typeof window !== 'undefined' && (
+                window.location.pathname.startsWith('/batches') ||
+                window.location.pathname.startsWith('/admin/batches')
+            );
+            if (isBatchRoute) {
+                console.log('BatchContext: Institute/Auth active, fetching batches for institute:', institute.id);
+                fetchBatches({ instituteId: institute.id });
+            }
         }
     }, [user, institute?.id]);
 

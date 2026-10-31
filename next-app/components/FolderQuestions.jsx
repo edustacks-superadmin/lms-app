@@ -286,6 +286,15 @@ const FolderQuestions = () => {
                                             </div>
 
                                             <div className="flex flex-wrap gap-2">
+                                                <a
+                                                    href={`/questions/edit/${item.question_id}`}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-mono font-bold bg-slate-100 text-slate-700 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-colors"
+                                                    title="Click to edit Question"
+                                                >
+                                                    ID: #{item.question_id}
+                                                </a>
                                                 <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100 uppercase tracking-wide">
                                                     {question?.question_type?.split(',')[0] || 'MCQ'}
                                                 </span>

@@ -1,17 +1,15 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useSearchParams, useRouter, usePathname } from 'next/navigation';
 import Sidebar from '../../components/Sidebar';
 import CourseList from '../../components/CourseList';
-import { useCourses } from '../../context/CourseContext';
 
 const CoursesPage = () => {
     const searchParams = useSearchParams();
     const router = useRouter();
     const pathname = usePathname();
     const [sortBy, setSortBy] = useState('');
-    const { fetchCourses } = useCourses();
 
     const paramsTags = searchParams.get('tags');
     const selectedTags = useMemo(() => {
@@ -19,18 +17,6 @@ const CoursesPage = () => {
     }, [paramsTags]);
 
     const accessFilter = searchParams.get('access') || 'all';
-
-    // Track initial mount to prevent double fetching (CourseList handles init)
-    const isFirstRun = React.useRef(true);
-
-    // Trigger server-side filter when tags or access change (via URL)
-    useEffect(() => {
-        if (isFirstRun.current) {
-            isFirstRun.current = false;
-            return;
-        }
-        fetchCourses(1, undefined, undefined, selectedTags, false, accessFilter);
-    }, [selectedTags, accessFilter]);
 
     const handleTagsChange = (newTags) => {
         const params = new URLSearchParams(searchParams.toString());
