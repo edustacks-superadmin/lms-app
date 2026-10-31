@@ -9,7 +9,7 @@ const supabaseAdmin = createClient(
 );
 
 /**
- * Send notifications to enrolled students about new content
+ * Send notifications to enrolled/public students about new content
  * POST /api/notifications/send
  */
 export async function POST(req) {
@@ -56,65 +56,101 @@ export async function POST(req) {
 
         const resolvedContentPath = content_path || [course_name, chapter_name, content_name].filter(Boolean).join(' > ');
 
-        // Collect all eligible member IDs from:
-        // 1. Direct enrollments
-        // 2. Product orders (for bundle courses)
-        // 3. Batches
-        const eligibleMemberIds = new Set();
-
-        // 1. Direct enrollments
-        const { data: enrollments, error: enrollError } = await supabaseAdmin
-            .from('enrollments')
-            .select('member_id, status')
-            .eq('course_id', courseId);
-
-        if (!enrollError && enrollments) {
-            enrollments.forEach(e => {
-                if (e.member_id && (!e.status || e.status === 'active' || e.status === 'completed')) {
-                    eligibleMemberIds.add(e.member_id);
-                }
-            });
-        }
-
-        // 2. Product orders (bundle courses)
+        // Check course access control (Public vs Private)
         const { data: courseData } = await supabaseAdmin
             .from('courses')
-            .select('id, allowed_products')
+            .select('id, title, is_public, allowed_products, institute_id')
             .eq('id', courseId)
             .maybeSingle();
 
-        if (courseData?.allowed_products && Array.isArray(courseData.allowed_products) && courseData.allowed_products.length > 0) {
-            const productIds = courseData.allowed_products.map(Number).filter(Boolean);
-            if (productIds.length > 0) {
-                const { data: productOrders } = await supabaseAdmin
-                    .from('orders')
-                    .select('member_id')
-                    .in('product_id', productIds)
-                    .in('status', ['COMPLETED', 'completed', 'PAID', 'paid']);
+        const isPublicCourse = Boolean(courseData?.is_public);
+        const eligibleMemberIds = new Set();
 
-                (productOrders || []).forEach(o => {
-                    if (o.member_id) eligibleMemberIds.add(o.member_id);
+        if (isPublicCourse) {
+            // PUBLIC COURSE: Accessible by all members
+            // 1. Mobile Push Notifications: include all active mobile push tokens
+            const { data: allPushTokens } = await supabaseAdmin
+                .from('push_tokens')
+                .select('member_id')
+                .eq('is_active', true);
+
+            (allPushTokens || []).forEach(pt => {
+                if (pt.member_id) eligibleMemberIds.add(pt.member_id);
+            });
+
+            // 2. Direct enrollments (if any)
+            const { data: directEnrollments } = await supabaseAdmin
+                .from('enrollments')
+                .select('member_id')
+                .eq('course_id', courseId);
+
+            (directEnrollments || []).forEach(e => {
+                if (e.member_id) eligibleMemberIds.add(e.member_id);
+            });
+
+            // 3. If email notification is selected for public course, include institute members
+            if (send_email) {
+                const { data: instituteMembers } = await supabaseAdmin
+                    .from('members')
+                    .select('id')
+                    .eq('institute_id', courseData?.institute_id || 10)
+                    .not('email', 'is', null)
+                    .limit(1000);
+
+                (instituteMembers || []).forEach(m => {
+                    if (m.id) eligibleMemberIds.add(m.id);
                 });
             }
-        }
+        } else {
+            // PRIVATE COURSE: Accessible only by enrolled/purchased/batch members
+            // 1. Direct enrollments
+            const { data: enrollments, error: enrollError } = await supabaseAdmin
+                .from('enrollments')
+                .select('member_id, status')
+                .eq('course_id', courseId);
 
-        // 3. Batch members
-        const { data: batchCourses } = await supabaseAdmin
-            .from('batch_courses')
-            .select('batch_id')
-            .eq('course_id', courseId);
-
-        if (batchCourses && batchCourses.length > 0) {
-            const batchIds = batchCourses.map(b => b.batch_id).filter(Boolean);
-            if (batchIds.length > 0) {
-                const { data: batchMembers } = await supabaseAdmin
-                    .from('batch_members')
-                    .select('member_id')
-                    .in('batch_id', batchIds);
-
-                (batchMembers || []).forEach(b => {
-                    if (b.member_id) eligibleMemberIds.add(b.member_id);
+            if (!enrollError && enrollments) {
+                enrollments.forEach(e => {
+                    if (e.member_id && (!e.status || e.status === 'active' || e.status === 'completed')) {
+                        eligibleMemberIds.add(e.member_id);
+                    }
                 });
+            }
+
+            // 2. Product orders (bundle courses)
+            if (courseData?.allowed_products && Array.isArray(courseData.allowed_products) && courseData.allowed_products.length > 0) {
+                const productIds = courseData.allowed_products.map(Number).filter(Boolean);
+                if (productIds.length > 0) {
+                    const { data: productOrders } = await supabaseAdmin
+                        .from('orders')
+                        .select('member_id')
+                        .in('product_id', productIds)
+                        .in('status', ['COMPLETED', 'completed', 'PAID', 'paid']);
+
+                    (productOrders || []).forEach(o => {
+                        if (o.member_id) eligibleMemberIds.add(o.member_id);
+                    });
+                }
+            }
+
+            // 3. Batch members
+            const { data: batchCourses } = await supabaseAdmin
+                .from('batch_courses')
+                .select('batch_id')
+                .eq('course_id', courseId);
+
+            if (batchCourses && batchCourses.length > 0) {
+                const batchIds = batchCourses.map(b => b.batch_id).filter(Boolean);
+                if (batchIds.length > 0) {
+                    const { data: batchMembers } = await supabaseAdmin
+                        .from('batch_members')
+                        .select('member_id')
+                        .in('batch_id', batchIds);
+
+                    (batchMembers || []).forEach(b => {
+                        if (b.member_id) eligibleMemberIds.add(b.member_id);
+                    });
+                }
             }
         }
 
@@ -123,7 +159,7 @@ export async function POST(req) {
         if (studentIds.length === 0) {
             return NextResponse.json({
                 success: true,
-                message: 'No enrolled students found for this course.',
+                message: 'No eligible recipients found for this course.',
                 email_sent: 0,
                 push_sent: 0,
                 total_recipients: 0
@@ -170,7 +206,7 @@ export async function POST(req) {
         if (studentIds.length === 0) {
             return NextResponse.json({
                 success: true,
-                message: 'All enrolled students have already accessed this content.',
+                message: 'All students with access have already accessed this content.',
                 email_sent: 0,
                 push_sent: 0,
                 total_recipients: 0
