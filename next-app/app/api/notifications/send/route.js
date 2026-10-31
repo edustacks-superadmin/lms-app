@@ -318,24 +318,63 @@ export async function POST(req) {
                     };
                 });
 
-                // Send to Expo Push API in chunks of 100
+                // Helper to send a single chunk to Expo API
+                const sendChunk = async (chunk) => {
+                    const response = await fetch('https://exp.host/--/api/v2/push/send', {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Accept-Encoding': 'gzip, deflate',
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify(chunk)
+                    });
+                    const resJson = await response.json();
+                    return { status: response.status, data: resJson };
+                };
+
+                const msgMap = new Map();
+                messages.forEach(m => msgMap.set(m.to, m));
+
                 const CHUNK_SIZE = 100;
                 for (let i = 0; i < messages.length; i += CHUNK_SIZE) {
                     const chunk = messages.slice(i, i + CHUNK_SIZE);
                     try {
-                        const response = await fetch('https://exp.host/--/api/v2/push/send', {
-                            method: 'POST',
-                            headers: {
-                                'Accept': 'application/json',
-                                'Accept-Encoding': 'gzip, deflate',
-                                'Content-Type': 'application/json',
-                            },
-                            body: JSON.stringify(chunk)
-                        });
+                        const { status, data } = await sendChunk(chunk);
 
-                        const result = await response.json();
-                        if (result.data) {
-                            pushSentCount += result.data.filter(r => r.status === 'ok').length;
+                        if (status === 200 && data.data) {
+                            pushSentCount += data.data.filter(r => r.status === 'ok').length;
+                            
+                            // Check for invalid credentials in ticket responses
+                            const credErrors = data.data.filter(r => r.details?.error === 'InvalidCredentials');
+                            if (credErrors.length > 0) {
+                                errors.push(`${credErrors.length} tokens failed: FCM credentials missing in Expo project. Please set up FCM V1 server key in EAS.`);
+                            }
+                        } else if (data.errors?.[0]?.code === 'PUSH_TOO_MANY_EXPERIENCE_IDS') {
+                            // Multiple Expo projects detected in the same batch -> Partition by experienceId
+                            const details = data.errors[0].details || {};
+                            for (const [expId, tokens] of Object.entries(details)) {
+                                const subMessages = tokens.map(t => msgMap.get(t)).filter(Boolean);
+                                for (let j = 0; j < subMessages.length; j += CHUNK_SIZE) {
+                                    const subChunk = subMessages.slice(j, j + CHUNK_SIZE);
+                                    try {
+                                        const subRes = await sendChunk(subChunk);
+                                        if (subRes.status === 200 && subRes.data.data) {
+                                            pushSentCount += subRes.data.data.filter(r => r.status === 'ok').length;
+                                            const credErrors = subRes.data.data.filter(r => r.details?.error === 'InvalidCredentials');
+                                            if (credErrors.length > 0) {
+                                                errors.push(`${expId}: FCM server key not uploaded to EAS for this project.`);
+                                            }
+                                        } else {
+                                            errors.push(`${expId}: ${subRes.data.message || 'Push delivery failed'}`);
+                                        }
+                                    } catch (subErr) {
+                                        errors.push(`${expId}: ${subErr.message}`);
+                                    }
+                                }
+                            }
+                        } else {
+                            errors.push(`Expo Push: ${data.message || 'Unknown error'}`);
                         }
                     } catch (err) {
                         console.error('Push notification error chunk:', err);
@@ -366,7 +405,7 @@ export async function POST(req) {
 
         return NextResponse.json({
             success: true,
-            message: 'Notifications processed successfully',
+            message: `Processed: ${pushSentCount} push delivered, ${emailSentCount} emails sent`,
             email_sent: emailSentCount,
             push_sent: pushSentCount,
             total_recipients: members?.length || 0,
