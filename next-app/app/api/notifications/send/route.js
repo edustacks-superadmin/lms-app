@@ -31,8 +31,9 @@ export async function POST(req) {
             sent_by
         } = await req.json();
 
-        if (!course_id) {
-            return NextResponse.json({ success: false, error: 'Course ID is required' }, { status: 400 });
+        const courseId = parseInt(course_id);
+        if (!courseId || isNaN(courseId)) {
+            return NextResponse.json({ success: false, error: 'Valid Course ID is required' }, { status: 400 });
         }
 
         // Get institute settings
@@ -48,39 +49,88 @@ export async function POST(req) {
         // Universal web and mobile link
         const contentUrl = content_id 
             ? `${baseUrl}/course/content/${content_id}`
-            : `${baseUrl}/student/course/${course_id}`;
+            : `${baseUrl}/student/course/${courseId}`;
         const mobileContentUrl = content_id 
             ? `maheshiesacademy://course/content/${content_id}`
-            : `maheshiesacademy://course/${course_id}`;
+            : `maheshiesacademy://course/${courseId}`;
 
         const resolvedContentPath = content_path || [course_name, chapter_name, content_name].filter(Boolean).join(' > ');
 
-        // Step 1: Get active enrollments for this course
+        // Collect all eligible member IDs from:
+        // 1. Direct enrollments
+        // 2. Product orders (for bundle courses)
+        // 3. Batches
+        const eligibleMemberIds = new Set();
+
+        // 1. Direct enrollments
         const { data: enrollments, error: enrollError } = await supabaseAdmin
             .from('enrollments')
-            .select('student_id, status')
-            .eq('course_id', course_id)
-            .in('status', ['active', 'completed']);
+            .select('member_id, status')
+            .eq('course_id', courseId);
 
-        if (enrollError) {
-            console.error('Error fetching enrollments:', enrollError);
-            return NextResponse.json({ success: false, error: 'Failed to fetch enrolled students: ' + enrollError.message }, { status: 500 });
+        if (!enrollError && enrollments) {
+            enrollments.forEach(e => {
+                if (e.member_id && (!e.status || e.status === 'active' || e.status === 'completed')) {
+                    eligibleMemberIds.add(e.member_id);
+                }
+            });
         }
 
-        if (!enrollments || enrollments.length === 0) {
+        // 2. Product orders (bundle courses)
+        const { data: courseData } = await supabaseAdmin
+            .from('courses')
+            .select('id, allowed_products')
+            .eq('id', courseId)
+            .maybeSingle();
+
+        if (courseData?.allowed_products && Array.isArray(courseData.allowed_products) && courseData.allowed_products.length > 0) {
+            const productIds = courseData.allowed_products.map(Number).filter(Boolean);
+            if (productIds.length > 0) {
+                const { data: productOrders } = await supabaseAdmin
+                    .from('orders')
+                    .select('member_id')
+                    .in('product_id', productIds)
+                    .in('status', ['COMPLETED', 'completed', 'PAID', 'paid']);
+
+                (productOrders || []).forEach(o => {
+                    if (o.member_id) eligibleMemberIds.add(o.member_id);
+                });
+            }
+        }
+
+        // 3. Batch members
+        const { data: batchCourses } = await supabaseAdmin
+            .from('batch_courses')
+            .select('batch_id')
+            .eq('course_id', courseId);
+
+        if (batchCourses && batchCourses.length > 0) {
+            const batchIds = batchCourses.map(b => b.batch_id).filter(Boolean);
+            if (batchIds.length > 0) {
+                const { data: batchMembers } = await supabaseAdmin
+                    .from('batch_members')
+                    .select('member_id')
+                    .in('batch_id', batchIds);
+
+                (batchMembers || []).forEach(b => {
+                    if (b.member_id) eligibleMemberIds.add(b.member_id);
+                });
+            }
+        }
+
+        let studentIds = Array.from(eligibleMemberIds);
+
+        if (studentIds.length === 0) {
             return NextResponse.json({
                 success: true,
-                message: 'No enrolled students found',
+                message: 'No enrolled students found for this course.',
                 email_sent: 0,
                 push_sent: 0,
                 total_recipients: 0
             });
         }
 
-        // Step 2: Get member details
-        let studentIds = enrollments.map(e => e.student_id);
-
-        // Step 3: Filter out students who have ALREADY accessed this content
+        // Filter out students who have ALREADY accessed this content
         if (content_id) {
             const accessedStudentIds = new Set();
 
@@ -90,7 +140,9 @@ export async function POST(req) {
                 .select('member_id')
                 .eq('content_id', content_id);
 
-            (progressRecords || []).forEach(p => accessedStudentIds.add(p.member_id));
+            (progressRecords || []).forEach(p => {
+                if (p.member_id) accessedStudentIds.add(p.member_id);
+            });
 
             // If this content is an exam, also check exam_attempts
             const { data: contentData } = await supabaseAdmin
@@ -105,7 +157,9 @@ export async function POST(req) {
                     .select('member_id')
                     .eq('exam_id', contentData.exam_id);
 
-                (attemptRecords || []).forEach(a => accessedStudentIds.add(a.member_id));
+                (attemptRecords || []).forEach(a => {
+                    if (a.member_id) accessedStudentIds.add(a.member_id);
+                });
             }
 
             if (accessedStudentIds.size > 0) {
@@ -138,7 +192,7 @@ export async function POST(req) {
         const errors = [];
 
         // Send email notifications
-        if (send_email && email_subject && email_body) {
+        if (send_email && email_subject && email_body && members && members.length > 0) {
             for (const member of members) {
                 if (!member?.email) continue;
 
@@ -163,7 +217,6 @@ export async function POST(req) {
                 const personalizedSubject = replacePlaceholders(email_subject, vars);
                 const personalizedBody = replacePlaceholders(email_body, vars);
 
-                // Convert simple newlines to HTML paragraphs/breaks if plain text
                 const formattedBody = personalizedBody.includes('<p>') 
                     ? personalizedBody 
                     : personalizedBody.split('\n\n').map(p => `<p>${p.replace(/\n/g, '<br/>')}</p>`).join('');
@@ -188,7 +241,7 @@ export async function POST(req) {
         }
 
         // Send push notifications (Mobile App)
-        if (send_push && push_title) {
+        if (send_push && push_title && members && members.length > 0) {
             const memberIds = members.map(m => m.id);
 
             const { data: pushTokens, error: tokenError } = await supabaseAdmin
@@ -198,8 +251,7 @@ export async function POST(req) {
                 .eq('is_active', true);
 
             if (!tokenError && pushTokens && pushTokens.length > 0) {
-                // Deep link destination in the mobile app:
-                const deepLinkUrl = content_id ? `/course/content/${content_id}` : `/course/${course_id}`;
+                const deepLinkUrl = content_id ? `/course/content/${content_id}` : `/course/${courseId}`;
 
                 const messages = pushTokens.map(token => {
                     const member = members.find(m => m.id === token.member_id);
@@ -223,7 +275,7 @@ export async function POST(req) {
                         body: replacePlaceholders(push_summary || resolvedContentPath, vars),
                         data: {
                             content_id,
-                            course_id,
+                            course_id: courseId,
                             chapter_id,
                             url: deepLinkUrl
                         }
@@ -263,12 +315,12 @@ export async function POST(req) {
                 .from('notification_logs')
                 .insert({
                     content_id: content_id || null,
-                    course_id,
+                    course_id: courseId,
                     sent_by: sent_by || null,
                     notification_type: send_email && send_push ? 'both' : (send_email ? 'email' : 'push'),
                     subject: email_subject || push_title,
                     body: email_body || push_summary,
-                    recipients_count: members.length,
+                    recipients_count: members?.length || 0,
                     email_sent_count: emailSentCount,
                     push_sent_count: pushSentCount
                 });
@@ -278,10 +330,10 @@ export async function POST(req) {
 
         return NextResponse.json({
             success: true,
-            message: 'Notifications sent successfully',
+            message: 'Notifications processed successfully',
             email_sent: emailSentCount,
             push_sent: pushSentCount,
-            total_recipients: members.length,
+            total_recipients: members?.length || 0,
             errors: errors.length > 0 ? errors : undefined
         });
 
@@ -299,7 +351,6 @@ function replacePlaceholders(text, variables) {
 
     let result = text;
     for (const [key, value] of Object.entries(variables)) {
-        // Handle both {{key}} and {{ key }}
         const placeholder = new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'gi');
         result = result.replace(placeholder, value !== undefined && value !== null ? String(value) : '');
     }
