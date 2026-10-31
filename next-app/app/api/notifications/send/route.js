@@ -21,6 +21,7 @@ export async function POST(req) {
             content_name,
             chapter_name,
             course_name,
+            content_path,
             send_email,
             send_push,
             email_subject,
@@ -40,15 +41,21 @@ export async function POST(req) {
             .select('name, logo_url')
             .single();
 
-        const instituteName = settings?.name || 'LMS Platform';
+        const instituteName = settings?.name || 'Mahesh IES Academy';
         const logoUrl = settings?.logo_url || '';
-        const loginLink = process.env.NEXT_PUBLIC_BASE_URL || 'https://maheshiesacademy.edustacks.co.in';
-        const contentUrl = `${loginLink}/student/course/${course_id}`;
-        // Mobile app deep link - opens content directly in the app
-        const mobileContentUrl = `maheshiesacademy://course/${course_id}`;
+        const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://maheshiesacademy.edustacks.co.in';
+        
+        // Universal web and mobile link
+        const contentUrl = content_id 
+            ? `${baseUrl}/course/content/${content_id}`
+            : `${baseUrl}/student/course/${course_id}`;
+        const mobileContentUrl = content_id 
+            ? `maheshiesacademy://course/content/${content_id}`
+            : `maheshiesacademy://course/${course_id}`;
 
-        // Get enrolled students for this course - two step approach
-        // Step 1: Get enrollments
+        const resolvedContentPath = content_path || [course_name, chapter_name, content_name].filter(Boolean).join(' > ');
+
+        // Step 1: Get active enrollments for this course
         const { data: enrollments, error: enrollError } = await supabaseAdmin
             .from('enrollments')
             .select('student_id, status')
@@ -65,12 +72,57 @@ export async function POST(req) {
                 success: true,
                 message: 'No enrolled students found',
                 email_sent: 0,
-                push_sent: 0
+                push_sent: 0,
+                total_recipients: 0
             });
         }
 
         // Step 2: Get member details
-        const studentIds = enrollments.map(e => e.student_id);
+        let studentIds = enrollments.map(e => e.student_id);
+
+        // Step 3: Filter out students who have ALREADY accessed this content
+        if (content_id) {
+            const accessedStudentIds = new Set();
+
+            // Check content progress
+            const { data: progressRecords } = await supabaseAdmin
+                .from('content_progress')
+                .select('member_id')
+                .eq('content_id', content_id);
+
+            (progressRecords || []).forEach(p => accessedStudentIds.add(p.member_id));
+
+            // If this content is an exam, also check exam_attempts
+            const { data: contentData } = await supabaseAdmin
+                .from('chapter_contents')
+                .select('type, exam_id')
+                .eq('id', content_id)
+                .maybeSingle();
+
+            if (contentData?.exam_id) {
+                const { data: attemptRecords } = await supabaseAdmin
+                    .from('exam_attempts')
+                    .select('member_id')
+                    .eq('exam_id', contentData.exam_id);
+
+                (attemptRecords || []).forEach(a => accessedStudentIds.add(a.member_id));
+            }
+
+            if (accessedStudentIds.size > 0) {
+                studentIds = studentIds.filter(id => !accessedStudentIds.has(id));
+            }
+        }
+
+        if (studentIds.length === 0) {
+            return NextResponse.json({
+                success: true,
+                message: 'All enrolled students have already accessed this content.',
+                email_sent: 0,
+                push_sent: 0,
+                total_recipients: 0
+            });
+        }
+
         const { data: members, error: memberError } = await supabaseAdmin
             .from('members')
             .select('id, email, display_name, first_name, last_name')
@@ -94,8 +146,8 @@ export async function POST(req) {
                     `${member.first_name || ''} ${member.last_name || ''}`.trim() ||
                     'Student';
 
-                // Replace placeholders
-                const personalizedSubject = replacePlaceholders(email_subject, {
+                const vars = {
+                    user_name: studentName,
                     student_name: studentName,
                     content_name: content_name || 'New Content',
                     chapter_name: chapter_name || '',
@@ -104,29 +156,24 @@ export async function POST(req) {
                     logo_url: logoUrl,
                     content_url: contentUrl,
                     mobile_content_url: mobileContentUrl,
-                    login_link: loginLink,
+                    login_link: baseUrl,
                     username: member.email
-                });
+                };
 
-                const personalizedBody = replacePlaceholders(email_body, {
-                    student_name: studentName,
-                    content_name: content_name || 'New Content',
-                    chapter_name: chapter_name || '',
-                    course_name: course_name || 'Course',
-                    institute_name: instituteName,
-                    logo_url: logoUrl,
-                    content_url: contentUrl,
-                    mobile_content_url: mobileContentUrl,
-                    login_link: loginLink,
-                    username: member.email
-                });
+                const personalizedSubject = replacePlaceholders(email_subject, vars);
+                const personalizedBody = replacePlaceholders(email_body, vars);
+
+                // Convert simple newlines to HTML paragraphs/breaks if plain text
+                const formattedBody = personalizedBody.includes('<p>') 
+                    ? personalizedBody 
+                    : personalizedBody.split('\n\n').map(p => `<p>${p.replace(/\n/g, '<br/>')}</p>`).join('');
 
                 try {
                     const result = await sendEmail({
                         to: member.email,
                         instituteId: 10,
                         subject: personalizedSubject,
-                        html: personalizedBody
+                        html: formattedBody
                     });
 
                     if (result.success) {
@@ -140,9 +187,8 @@ export async function POST(req) {
             }
         }
 
-        // Send push notifications
+        // Send push notifications (Mobile App)
         if (send_push && push_title) {
-            // Get push tokens for enrolled students
             const memberIds = members.map(m => m.id);
 
             const { data: pushTokens, error: tokenError } = await supabaseAdmin
@@ -152,56 +198,61 @@ export async function POST(req) {
                 .eq('is_active', true);
 
             if (!tokenError && pushTokens && pushTokens.length > 0) {
-                // Prepare messages for Expo Push API
+                // Deep link destination in the mobile app:
+                const deepLinkUrl = content_id ? `/course/content/${content_id}` : `/course/${course_id}`;
+
                 const messages = pushTokens.map(token => {
                     const member = members.find(m => m.id === token.member_id);
                     const studentName = member?.display_name ||
                         `${member?.first_name || ''} ${member?.last_name || ''}`.trim() ||
                         'Student';
 
+                    const vars = {
+                        user_name: studentName,
+                        student_name: studentName,
+                        content_name: content_name || 'New Content',
+                        course_name: course_name || 'Course',
+                        chapter_name: chapter_name || '',
+                        content_path: resolvedContentPath
+                    };
+
                     return {
                         to: token.expo_push_token,
                         sound: 'default',
-                        title: replacePlaceholders(push_title, {
-                            student_name: studentName,
-                            content_name: content_name || 'New Content',
-                            course_name: course_name || 'Course'
-                        }),
-                        body: replacePlaceholders(push_summary || '', {
-                            student_name: studentName,
-                            content_name: content_name || 'New Content',
-                            course_name: course_name || 'Course',
-                            chapter_name: chapter_name || ''
-                        }),
+                        title: replacePlaceholders(push_title, vars),
+                        body: replacePlaceholders(push_summary || resolvedContentPath, vars),
                         data: {
                             content_id,
                             course_id,
-                            url: `/course/${course_id}`
+                            chapter_id,
+                            url: deepLinkUrl
                         }
                     };
                 });
 
-                // Send to Expo Push API
-                try {
-                    const response = await fetch('https://exp.host/--/api/v2/push/send', {
-                        method: 'POST',
-                        headers: {
-                            'Accept': 'application/json',
-                            'Accept-Encoding': 'gzip, deflate',
-                            'Content-Type': 'application/json',
-                        },
-                        body: JSON.stringify(messages)
-                    });
+                // Send to Expo Push API in chunks of 100
+                const CHUNK_SIZE = 100;
+                for (let i = 0; i < messages.length; i += CHUNK_SIZE) {
+                    const chunk = messages.slice(i, i + CHUNK_SIZE);
+                    try {
+                        const response = await fetch('https://exp.host/--/api/v2/push/send', {
+                            method: 'POST',
+                            headers: {
+                                'Accept': 'application/json',
+                                'Accept-Encoding': 'gzip, deflate',
+                                'Content-Type': 'application/json',
+                            },
+                            body: JSON.stringify(chunk)
+                        });
 
-                    const result = await response.json();
-                    console.log('Expo Push API response:', result);
-
-                    if (result.data) {
-                        pushSentCount = result.data.filter(r => r.status === 'ok').length;
+                        const result = await response.json();
+                        if (result.data) {
+                            pushSentCount += result.data.filter(r => r.status === 'ok').length;
+                        }
+                    } catch (err) {
+                        console.error('Push notification error chunk:', err);
+                        errors.push(`Push notifications: ${err.message}`);
                     }
-                } catch (err) {
-                    console.error('Push notification error:', err);
-                    errors.push(`Push notifications: ${err.message}`);
                 }
             }
         }
@@ -248,8 +299,9 @@ function replacePlaceholders(text, variables) {
 
     let result = text;
     for (const [key, value] of Object.entries(variables)) {
-        const placeholder = new RegExp(`\\{\\{${key}\\}\\}`, 'gi');
-        result = result.replace(placeholder, value || '');
+        // Handle both {{key}} and {{ key }}
+        const placeholder = new RegExp(`\\{\\{\\s*${key}\\s*\\}\\}`, 'gi');
+        result = result.replace(placeholder, value !== undefined && value !== null ? String(value) : '');
     }
     return result;
 }

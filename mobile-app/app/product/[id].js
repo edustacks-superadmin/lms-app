@@ -4,6 +4,7 @@ import { View, Text, ScrollView, Image, TouchableOpacity, ActivityIndicator, Ale
 import RenderHtml from 'react-native-render-html';
 import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
 import { supabase } from '../../lib/supabase';
+import { getApiUrl } from '../../config/organization';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -85,20 +86,67 @@ export default function ProductDetails() {
         }
     };
 
+    const organizeChapters = (chapters) => {
+        if (!chapters || chapters.length === 0) return [];
+        const chMap = {};
+        const roots = [];
+
+        const sorted = [...chapters].sort((a, b) => (a.order || 0) - (b.order || 0));
+        sorted.forEach(ch => {
+            chMap[ch.id] = {
+                ...ch,
+                subChapters: [],
+                chapter_contents: (ch.chapter_contents || []).sort((a, b) => (a.order || 0) - (b.order || 0))
+            };
+        });
+
+        sorted.forEach(ch => {
+            if (ch.parent_id && chMap[ch.parent_id]) {
+                chMap[ch.parent_id].subChapters.push(chMap[ch.id]);
+            } else {
+                roots.push(chMap[ch.id]);
+            }
+        });
+
+        return roots;
+    };
+
     const fetchCourseContent = async (productId) => {
         try {
+            // 1. Try public curriculum API first (bypasses RLS and returns complete syllabus)
+            try {
+                const apiRes = await fetch(getApiUrl(`/api/store/products/${productId}/curriculum`));
+                if (apiRes.ok) {
+                    const apiData = await apiRes.json();
+                    if (Array.isArray(apiData) && apiData.length > 0) {
+                        const parsedCourses = apiData.map(course => ({
+                            ...course,
+                            chapters: organizeChapters(course.chapters)
+                        }));
+                        setCourseContent(parsedCourses);
+                        if (parsedCourses[0]?.chapters?.[0]) {
+                            setExpandedChapters({ [parsedCourses[0].chapters[0].id]: true });
+                        }
+                        return;
+                    }
+                }
+            } catch (apiErr) {
+                console.log('Curriculum API error, using Supabase fallback:', apiErr);
+            }
+
+            // 2. Supabase query fallback
             const { data, error } = await supabase
                 .from('courses')
                 .select(`
                     id, title,
                     chapters (
-                        id, name, order,
+                        id, name, order, parent_id,
                         chapter_contents (
                             id, title, type, free_preview, order
                         )
                     )
                 `)
-                .contains('allowed_products', [productId]);
+                .contains('allowed_products', [parseInt(productId) || productId]);
 
             if (error) {
                 console.error('Error fetching course content:', error);
@@ -106,19 +154,14 @@ export default function ProductDetails() {
             }
 
             if (data && data.length > 0) {
-                const sortedCourses = data.map(course => ({
+                const parsedCourses = data.map(course => ({
                     ...course,
-                    chapters: course.chapters
-                        ?.sort((a, b) => (a.order || 0) - (b.order || 0))
-                        .map(chapter => ({
-                            ...chapter,
-                            chapter_contents: chapter.chapter_contents?.sort((a, b) => (a.order || 0) - (b.order || 0))
-                        }))
+                    chapters: organizeChapters(course.chapters)
                 }));
-                setCourseContent(sortedCourses);
+                setCourseContent(parsedCourses);
 
-                if (sortedCourses[0]?.chapters?.[0]) {
-                    setExpandedChapters({ [sortedCourses[0].chapters[0].id]: true });
+                if (parsedCourses[0]?.chapters?.[0]) {
+                    setExpandedChapters({ [parsedCourses[0].chapters[0].id]: true });
                 }
             }
         } catch (err) {
@@ -288,82 +331,145 @@ export default function ProductDetails() {
                                             <Text className="text-base font-bold text-slate-700 mb-2">{course.title}</Text>
                                         )}
 
-                                        {course.chapters?.map(chapter => (
-                                            <View key={chapter.id} className="mb-3 border border-gray-200 rounded-xl overflow-hidden bg-white">
-                                                <TouchableOpacity
-                                                    onPress={() => toggleChapter(chapter.id)}
-                                                    className="flex-row items-center justify-between p-4 bg-gray-50"
-                                                    activeOpacity={0.7}
-                                                >
-                                                    <View className="flex-row items-center flex-1">
-                                                        <View className="w-9 h-9 bg-white rounded-lg items-center justify-center mr-3 shadow-sm">
-                                                            <Ionicons name="document-text" size={18} color="#64748b" />
-                                                        </View>
-                                                        <View className="flex-1">
-                                                            <Text className="font-bold text-slate-700 text-sm mb-0.5" numberOfLines={1}>
-                                                                {chapter.name}
-                                                            </Text>
-                                                            <Text className="text-xs text-slate-500 font-medium">
-                                                                {chapter.chapter_contents?.length || 0} Lessons
-                                                            </Text>
-                                                        </View>
-                                                    </View>
-                                                    <Ionicons
-                                                        name={expandedChapters[chapter.id] ? "chevron-up" : "chevron-down"}
-                                                        size={20}
-                                                        color="#94a3b8"
-                                                    />
-                                                </TouchableOpacity>
+                                        {course.chapters?.map(chapter => {
+                                            const directCount = chapter.chapter_contents?.length || 0;
+                                            const subChapters = chapter.subChapters || [];
+                                            const subCount = subChapters.length;
+                                            const totalLessons = directCount + subChapters.reduce((acc, sub) => acc + (sub.chapter_contents?.length || 0), 0);
 
-                                                {expandedChapters[chapter.id] && (
-                                                    <View className="border-t border-gray-100">
-                                                        {chapter.chapter_contents?.length > 0 ? (
-                                                            chapter.chapter_contents.map((content, index) => (
-                                                                <TouchableOpacity
-                                                                    key={content.id}
-                                                                    className={`flex-row items-center justify-between px-4 py-3 ${index < chapter.chapter_contents.length - 1 ? 'border-b border-gray-50' : ''
-                                                                        }`}
-                                                                    onPress={() => handlePreview(content)}
-                                                                    activeOpacity={content.free_preview ? 0.7 : 1}
-                                                                    disabled={!content.free_preview}
-                                                                >
-                                                                    <View className="flex-row items-center flex-1 mr-3">
-                                                                        <View className={`w-7 h-7 rounded-full items-center justify-center mr-2.5 ${content.type === 'video' ? 'bg-blue-100' : 'bg-orange-100'
-                                                                            }`}>
-                                                                            <Ionicons
-                                                                                name={content.type === 'video' ? 'play' : 'document-text'}
-                                                                                size={14}
-                                                                                color={content.type === 'video' ? '#2563eb' : '#ea580c'}
-                                                                            />
-                                                                        </View>
-                                                                        <Text className="text-sm text-slate-700 font-medium flex-1" numberOfLines={2}>
-                                                                            {content.title}
-                                                                        </Text>
-                                                                    </View>
-
-                                                                    {content.free_preview ? (
-                                                                        <View className="bg-emerald-50 px-3 py-1.5 rounded-lg">
-                                                                            <Text className="text-emerald-600 font-bold text-xs">Free</Text>
-                                                                        </View>
-                                                                    ) : (
-                                                                        <View className="bg-amber-50 px-3 py-1.5 rounded-lg flex-row items-center">
-                                                                            <Ionicons name="diamond" size={11} color="#d97706" />
-                                                                            <Text className="text-amber-600 font-bold text-xs ml-1.5">Premium</Text>
-                                                                        </View>
-                                                                    )}
-                                                                </TouchableOpacity>
-                                                            ))
-                                                        ) : (
-                                                            <View className="p-4">
-                                                                <Text className="text-center text-slate-400 text-sm italic">
-                                                                    No content in this chapter yet.
+                                            return (
+                                                <View key={chapter.id} className="mb-3 border border-gray-200 rounded-xl overflow-hidden bg-white">
+                                                    <TouchableOpacity
+                                                        onPress={() => toggleChapter(chapter.id)}
+                                                        className="flex-row items-center justify-between p-4 bg-gray-50"
+                                                        activeOpacity={0.7}
+                                                    >
+                                                        <View className="flex-row items-center flex-1">
+                                                            <View className="w-9 h-9 bg-white rounded-lg items-center justify-center mr-3 shadow-sm">
+                                                                <Ionicons name="document-text" size={18} color="#64748b" />
+                                                            </View>
+                                                            <View className="flex-1">
+                                                                <Text className="font-bold text-slate-700 text-sm mb-0.5" numberOfLines={1}>
+                                                                    {chapter.name}
+                                                                </Text>
+                                                                <Text className="text-xs text-slate-500 font-medium">
+                                                                    {subCount > 0 && directCount === 0
+                                                                        ? `${subCount} ${subCount === 1 ? 'Topic' : 'Topics'} • ${totalLessons} ${totalLessons === 1 ? 'Lesson' : 'Lessons'}`
+                                                                        : `${totalLessons} ${totalLessons === 1 ? 'Lesson' : 'Lessons'}`}
                                                                 </Text>
                                                             </View>
-                                                        )}
-                                                    </View>
-                                                )}
-                                            </View>
-                                        ))}
+                                                        </View>
+                                                        <Ionicons
+                                                            name={expandedChapters[chapter.id] ? "chevron-up" : "chevron-down"}
+                                                            size={20}
+                                                            color="#94a3b8"
+                                                        />
+                                                    </TouchableOpacity>
+
+                                                    {expandedChapters[chapter.id] && (
+                                                        <View className="border-t border-gray-100">
+                                                            {/* Sub-chapters if present */}
+                                                            {subChapters.length > 0 && (
+                                                                <View>
+                                                                    {subChapters.map(sub => (
+                                                                        <View key={sub.id} className="border-b border-gray-100 bg-slate-50/70 p-3 pl-6">
+                                                                            <View className="flex-row items-center mb-2">
+                                                                                <Ionicons name="folder-outline" size={16} color="#3b82f6" />
+                                                                                <Text className="font-semibold text-slate-800 text-xs ml-2 flex-1">
+                                                                                    {sub.name}
+                                                                                </Text>
+                                                                                {sub.chapter_contents?.length > 0 && (
+                                                                                    <Text className="text-[11px] text-slate-500">
+                                                                                        {sub.chapter_contents.length} {sub.chapter_contents.length === 1 ? 'Item' : 'Items'}
+                                                                                    </Text>
+                                                                                )}
+                                                                            </View>
+                                                                            {sub.chapter_contents?.map((content, idx) => (
+                                                                                <TouchableOpacity
+                                                                                    key={content.id}
+                                                                                    className={`flex-row items-center justify-between py-2 pl-4 ${idx < sub.chapter_contents.length - 1 ? 'border-b border-gray-100/60' : ''}`}
+                                                                                    onPress={() => handlePreview(content)}
+                                                                                    activeOpacity={content.free_preview ? 0.7 : 1}
+                                                                                    disabled={!content.free_preview}
+                                                                                >
+                                                                                    <View className="flex-row items-center flex-1 mr-3">
+                                                                                        <View className={`w-6 h-6 rounded-full items-center justify-center mr-2 ${content.type === 'video' ? 'bg-blue-100' : content.type === 'exam' ? 'bg-purple-100' : 'bg-orange-100'}`}>
+                                                                                            <Ionicons
+                                                                                                name={content.type === 'video' ? 'play' : content.type === 'exam' ? 'clipboard-outline' : 'document-text'}
+                                                                                                size={12}
+                                                                                                color={content.type === 'video' ? '#2563eb' : content.type === 'exam' ? '#7c3aed' : '#ea580c'}
+                                                                                            />
+                                                                                        </View>
+                                                                                        <Text className="text-xs text-slate-700 font-medium flex-1" numberOfLines={2}>
+                                                                                            {content.title}
+                                                                                        </Text>
+                                                                                    </View>
+                                                                                    {content.free_preview ? (
+                                                                                        <View className="bg-emerald-50 px-2 py-0.5 rounded">
+                                                                                            <Text className="text-emerald-600 font-bold text-[10px]">Free</Text>
+                                                                                        </View>
+                                                                                    ) : (
+                                                                                        <View className="bg-amber-50 px-2 py-0.5 rounded flex-row items-center">
+                                                                                            <Ionicons name="diamond" size={10} color="#d97706" />
+                                                                                            <Text className="text-amber-600 font-bold text-[10px] ml-1">Premium</Text>
+                                                                                        </View>
+                                                                                    )}
+                                                                                </TouchableOpacity>
+                                                                            ))}
+                                                                        </View>
+                                                                    ))}
+                                                                </View>
+                                                            )}
+
+                                                            {/* Direct Contents */}
+                                                            {chapter.chapter_contents?.length > 0 && (
+                                                                chapter.chapter_contents.map((content, index) => (
+                                                                    <TouchableOpacity
+                                                                        key={content.id}
+                                                                        className={`flex-row items-center justify-between px-4 py-3 ${index < chapter.chapter_contents.length - 1 ? 'border-b border-gray-50' : ''}`}
+                                                                        onPress={() => handlePreview(content)}
+                                                                        activeOpacity={content.free_preview ? 0.7 : 1}
+                                                                        disabled={!content.free_preview}
+                                                                    >
+                                                                        <View className="flex-row items-center flex-1 mr-3">
+                                                                            <View className={`w-7 h-7 rounded-full items-center justify-center mr-2.5 ${content.type === 'video' ? 'bg-blue-100' : content.type === 'exam' ? 'bg-purple-100' : 'bg-orange-100'}`}>
+                                                                                <Ionicons
+                                                                                    name={content.type === 'video' ? 'play' : content.type === 'exam' ? 'clipboard-outline' : 'document-text'}
+                                                                                    size={14}
+                                                                                    color={content.type === 'video' ? '#2563eb' : content.type === 'exam' ? '#7c3aed' : '#ea580c'}
+                                                                                />
+                                                                            </View>
+                                                                            <Text className="text-sm text-slate-700 font-medium flex-1" numberOfLines={2}>
+                                                                                {content.title}
+                                                                            </Text>
+                                                                        </View>
+
+                                                                        {content.free_preview ? (
+                                                                            <View className="bg-emerald-50 px-3 py-1.5 rounded-lg">
+                                                                                <Text className="text-emerald-600 font-bold text-xs">Free</Text>
+                                                                            </View>
+                                                                        ) : (
+                                                                            <View className="bg-amber-50 px-3 py-1.5 rounded-lg flex-row items-center">
+                                                                                <Ionicons name="diamond" size={11} color="#d97706" />
+                                                                                <Text className="text-amber-600 font-bold text-xs ml-1.5">Premium</Text>
+                                                                            </View>
+                                                                        )}
+                                                                    </TouchableOpacity>
+                                                                ))
+                                                            )}
+
+                                                            {totalLessons === 0 && (
+                                                                <View className="p-4">
+                                                                    <Text className="text-center text-slate-400 text-sm italic">
+                                                                        No content in this chapter yet.
+                                                                    </Text>
+                                                                </View>
+                                                            )}
+                                                        </View>
+                                                    )}
+                                                </View>
+                                            );
+                                        })}
                                     </View>
                                 ))}
                             </View>

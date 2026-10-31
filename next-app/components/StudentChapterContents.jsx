@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../supabaseClient';
 import { FileText, Video, File, ArrowLeft, PlayCircle, Eye, ExternalLink, X, Plus, Minus, RotateCw, Maximize, Minimize, CheckCircle, ChevronRight, Folder, BookOpen } from 'lucide-react';
 import PYQEbookletViewer from './PYQEbookletViewer';
@@ -14,6 +14,8 @@ pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@4.8.69/build/pdf.w
 
 const StudentChapterContents = ({ courseId, chapterId }) => {
     const router = useRouter();
+    const searchParams = useSearchParams();
+    const targetContentId = searchParams?.get('contentId');
     const { user } = useAuth();
     const [contents, setContents] = useState([]);
     const [subChapters, setSubChapters] = useState([]);
@@ -101,6 +103,12 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
 
                 if (error) throw error;
                 setContents(contentsData || []);
+                if (targetContentId && contentsData?.length > 0) {
+                    const matched = contentsData.find(c => String(c.id) === String(targetContentId));
+                    if (matched) {
+                        setTimeout(() => handleContentClick(matched), 150);
+                    }
+                }
             } catch (err) {
                 console.error('Error fetching chapter details and contents:', err);
             } finally {

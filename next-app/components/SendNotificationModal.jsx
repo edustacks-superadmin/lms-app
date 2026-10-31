@@ -1,45 +1,34 @@
 'use client';
 
-import React, { useState } from 'react';
-import { X, Mail, Bell, Send, Copy, Check, Loader2, Info } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+    X, Check, Loader2, Bold, Italic, Strikethrough, Link as LinkIcon, 
+    Heading1, Quote, Code, List, ListOrdered, AlignLeft, Undo, Redo 
+} from 'lucide-react';
 
-const AVAILABLE_VARIABLES = [
-    { variable: '{{student_name}}', description: 'Name of the student' },
-    { variable: '{{content_name}}', description: 'Name of the content/lesson' },
-    { variable: '{{chapter_name}}', description: 'Name of the chapter' },
-    { variable: '{{course_name}}', description: 'Name of the course' },
-    { variable: '{{institute_name}}', description: 'Name of your institute' },
-    { variable: '{{logo_url}}', description: 'Institute logo image URL' },
-    { variable: '{{content_url}}', description: 'Web link to the content' },
-    { variable: '{{mobile_content_url}}', description: 'Direct link for mobile app' },
-    { variable: '{{login_link}}', description: 'Link to the login page' },
-    { variable: '{{username}}', description: 'Email address of the student' },
-];
+const DEFAULT_EMAIL_SUBJECT = '[{{institute_name}}] {{ content_name }} has been added to the course {{course_name}}';
 
-const DEFAULT_EMAIL_SUBJECT = '[{{institute_name}}] {{content_name}} has been added to {{course_name}}';
-const DEFAULT_EMAIL_BODY = `<div style="text-align: center; margin-bottom: 20px;">
-<img src="{{logo_url}}" alt="{{institute_name}}" style="max-width: 150px; height: auto;" />
-</div>
-<p>Hello {{student_name}},</p>
-<p>A new content <strong>{{content_name}}</strong> has been added to the course <strong>{{course_name}}</strong>.</p>
-<p><a href="{{content_url}}">Click here</a> to access the content.</p>
-<br/>
-<p>Cheers,</p>
-<p>{{institute_name}}</p>`;
+const DEFAULT_EMAIL_BODY = `Hello {{user_name}},
+A new content {{content_name}} has been added to the course {{course_name}}.
+Click here to take the content.
+
+Cheers
+{{institute_name}}`;
 
 const DEFAULT_PUSH_TITLE = '{{content_name}} available';
-const DEFAULT_PUSH_SUMMARY = 'New content added to {{course_name}}';
+const DEFAULT_PUSH_SUMMARY = '{{content_path}}';
 
 export default function SendNotificationModal({
-    isOpen,
+    isOpen = true,
     onClose,
     contentId,
-    contentName,
-    chapterName,
+    contentName = '',
+    chapterName = '',
     chapterId,
     courseId,
-    courseName,
-    onSuccess
+    courseName = '',
+    onSuccess,
+    isPage = false
 }) {
     const [sendEmail, setSendEmail] = useState(true);
     const [sendPush, setSendPush] = useState(true);
@@ -49,24 +38,51 @@ export default function SendNotificationModal({
     const [pushSummary, setPushSummary] = useState(DEFAULT_PUSH_SUMMARY);
     const [sending, setSending] = useState(false);
     const [result, setResult] = useState(null);
-    const [copiedVar, setCopiedVar] = useState(null);
 
-    if (!isOpen) return null;
+    const bodyTextareaRef = useRef(null);
 
-    const copyVariable = (variable) => {
-        navigator.clipboard.writeText(variable);
-        setCopiedVar(variable);
-        setTimeout(() => setCopiedVar(null), 2000);
+    useEffect(() => {
+        if (isOpen) {
+            setEmailSubject(DEFAULT_EMAIL_SUBJECT);
+            setEmailBody(DEFAULT_EMAIL_BODY);
+            setPushTitle(DEFAULT_PUSH_TITLE);
+            setPushSummary(DEFAULT_PUSH_SUMMARY);
+            setResult(null);
+        }
+    }, [isOpen, contentId]);
+
+    if (!isOpen && !isPage) return null;
+
+    // Formatting toolbar helper for textarea
+    const insertFormatting = (prefix, suffix = '') => {
+        const textarea = bodyTextareaRef.current;
+        if (!textarea) return;
+
+        const start = textarea.selectionStart;
+        const end = textarea.selectionEnd;
+        const previousValue = emailBody;
+        const selectedText = previousValue.substring(start, end);
+        const replacement = prefix + (selectedText || 'text') + suffix;
+
+        const newValue = previousValue.substring(0, start) + replacement + previousValue.substring(end);
+        setEmailBody(newValue);
+
+        setTimeout(() => {
+            textarea.focus();
+            textarea.setSelectionRange(start + prefix.length, start + prefix.length + (selectedText ? selectedText.length : 4));
+        }, 50);
     };
 
     const handleSend = async () => {
         if (!sendEmail && !sendPush) {
-            alert('Please select at least one notification method');
+            alert('Please select at least one notification method (Email or Push Notification).');
             return;
         }
 
         setSending(true);
         setResult(null);
+
+        const contentPath = [courseName, chapterName, contentName].filter(Boolean).join(' > ');
 
         try {
             const response = await fetch('/api/notifications/send', {
@@ -79,6 +95,7 @@ export default function SendNotificationModal({
                     content_name: contentName,
                     chapter_name: chapterName,
                     course_name: courseName,
+                    content_path: contentPath,
                     send_email: sendEmail,
                     send_push: sendPush,
                     email_subject: emailSubject,
@@ -93,9 +110,12 @@ export default function SendNotificationModal({
             if (data.success) {
                 setResult({
                     type: 'success',
-                    message: `Notifications sent! Email: ${data.email_sent}, Push: ${data.push_sent} of ${data.total_recipients} recipients`
+                    message: `Notifications sent successfully! Email: ${data.email_sent || 0}, Push: ${data.push_sent || 0} of ${data.total_recipients || 0} eligible students`
                 });
                 if (onSuccess) onSuccess(data);
+                setTimeout(() => {
+                    if (onClose) onClose();
+                }, 2000);
             } else {
                 setResult({
                     type: 'error',
@@ -105,386 +125,197 @@ export default function SendNotificationModal({
         } catch (error) {
             setResult({
                 type: 'error',
-                message: error.message || 'An error occurred'
+                message: error.message || 'An unexpected error occurred'
             });
         } finally {
             setSending(false);
         }
     };
 
-    return (
-        <div style={{
-            position: 'fixed',
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
-            backgroundColor: 'rgba(0, 0, 0, 0.5)',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 1000,
-            padding: '20px'
-        }}>
-            <div style={{
-                backgroundColor: 'white',
-                borderRadius: '12px',
-                maxWidth: '800px',
-                width: '100%',
-                maxHeight: '90vh',
-                overflow: 'hidden',
-                display: 'flex',
-                flexDirection: 'column',
-                boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)'
-            }}>
-                {/* Header */}
-                <div style={{
-                    padding: '20px 24px',
-                    borderBottom: '1px solid #e5e7eb',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center'
-                }}>
-                    <div>
-                        <h2 style={{ margin: 0, fontSize: '18px', fontWeight: '600', color: '#111827' }}>
-                            Send Notification
-                        </h2>
-                        <p style={{ margin: '4px 0 0', fontSize: '14px', color: '#6b7280' }}>
-                            {contentName}
-                        </p>
-                    </div>
-                    <button
-                        onClick={onClose}
-                        style={{
-                            background: 'none',
-                            border: 'none',
-                            cursor: 'pointer',
-                            padding: '8px',
-                            borderRadius: '8px',
-                            display: 'flex'
-                        }}
-                    >
-                        <X size={20} color="#6b7280" />
-                    </button>
+    const contentForm = (
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col max-w-4xl w-full">
+            {/* Header info */}
+            <div className="p-6 md:p-8 flex flex-col md:flex-row md:items-start justify-between gap-4 border-b border-slate-100">
+                <div className="md:w-1/3 pr-4">
+                    <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+                        Notify Students
+                    </h2>
+                    <p className="text-sm text-slate-500 mt-2 leading-relaxed">
+                        When enabled, all students who have access to this content will receive a notification, except those who have already accessed the content.
+                    </p>
+                    {contentName && (
+                        <div className="mt-3 inline-block px-3 py-1 bg-slate-100 text-slate-700 text-xs font-semibold rounded-md border border-slate-200">
+                            Target: {contentName}
+                        </div>
+                    )}
                 </div>
 
-                {/* Body */}
-                <div style={{
-                    padding: '24px',
-                    overflowY: 'auto',
-                    display: 'flex',
-                    gap: '24px'
-                }}>
-                    {/* Left Column - Form */}
-                    <div style={{ flex: 1 }}>
-                        {/* Info Box */}
-                        <div style={{
-                            backgroundColor: '#eff6ff',
-                            border: '1px solid #bfdbfe',
-                            borderRadius: '8px',
-                            padding: '12px 16px',
-                            marginBottom: '20px',
-                            display: 'flex',
-                            gap: '12px',
-                            alignItems: 'flex-start'
-                        }}>
-                            <Info size={18} color="#2563eb" style={{ marginTop: '2px', flexShrink: 0 }} />
-                            <p style={{ margin: 0, fontSize: '13px', color: '#1e40af' }}>
-                                When enabled, all students who have access to this course will receive a notification,
-                                except those who have already accessed the content.
-                            </p>
-                        </div>
+                <div className="md:w-2/3 flex flex-col gap-6">
+                    {/* By Email Section */}
+                    <div>
+                        <label className="flex items-center gap-2.5 cursor-pointer select-none mb-3">
+                            <input
+                                type="checkbox"
+                                checked={sendEmail}
+                                onChange={(e) => setSendEmail(e.target.checked)}
+                                className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 accent-emerald-600 cursor-pointer"
+                            />
+                            <span className="text-sm font-semibold text-slate-900">By Email</span>
+                        </label>
 
-                        {/* Email Section */}
-                        <div style={{ marginBottom: '24px' }}>
-                            <label style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '8px',
-                                marginBottom: '16px',
-                                cursor: 'pointer'
-                            }}>
-                                <input
-                                    type="checkbox"
-                                    checked={sendEmail}
-                                    onChange={(e) => setSendEmail(e.target.checked)}
-                                    style={{ width: '18px', height: '18px', accentColor: '#2563eb' }}
-                                />
-                                <Mail size={18} color="#2563eb" />
-                                <span style={{ fontWeight: '600', color: '#111827' }}>By Email</span>
-                            </label>
+                        {sendEmail && (
+                            <div className="pl-6 space-y-4">
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                                        Subject
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={emailSubject}
+                                        onChange={(e) => setEmailSubject(e.target.value)}
+                                        className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm transition-all"
+                                    />
+                                </div>
 
-                            {sendEmail && (
-                                <div style={{ marginLeft: '32px' }}>
-                                    <div style={{ marginBottom: '12px' }}>
-                                        <label style={{
-                                            display: 'block',
-                                            fontSize: '13px',
-                                            fontWeight: '500',
-                                            color: '#374151',
-                                            marginBottom: '6px'
-                                        }}>
-                                            Subject
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={emailSubject}
-                                            onChange={(e) => setEmailSubject(e.target.value)}
-                                            style={{
-                                                width: '100%',
-                                                padding: '10px 12px',
-                                                border: '1px solid #d1d5db',
-                                                borderRadius: '8px',
-                                                fontSize: '14px',
-                                                outline: 'none'
-                                            }}
-                                        />
-                                    </div>
-                                    <div>
-                                        <label style={{
-                                            display: 'block',
-                                            fontSize: '13px',
-                                            fontWeight: '500',
-                                            color: '#374151',
-                                            marginBottom: '6px'
-                                        }}>
-                                            Body
-                                        </label>
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                                        Body
+                                    </label>
+
+                                    {/* Rich Text Toolbar */}
+                                    <div className="border border-slate-200 rounded-lg overflow-hidden shadow-sm focus-within:border-emerald-500 focus-within:ring-2 focus-within:ring-emerald-500/20 transition-all">
+                                        <div className="flex items-center flex-wrap gap-1 p-1.5 bg-slate-50 border-b border-slate-200 text-slate-600">
+                                            <button type="button" onClick={() => insertFormatting('**', '**')} className="p-1 hover:bg-slate-200 rounded text-slate-700" title="Bold"><Bold size={14} /></button>
+                                            <button type="button" onClick={() => insertFormatting('*', '*')} className="p-1 hover:bg-slate-200 rounded text-slate-700" title="Italic"><Italic size={14} /></button>
+                                            <button type="button" onClick={() => insertFormatting('~~', '~~')} className="p-1 hover:bg-slate-200 rounded text-slate-700" title="Strikethrough"><Strikethrough size={14} /></button>
+                                            <div className="w-px h-4 bg-slate-300 mx-0.5" />
+                                            <button type="button" onClick={() => insertFormatting('[', '](https://)')} className="p-1 hover:bg-slate-200 rounded text-slate-700" title="Link"><LinkIcon size={14} /></button>
+                                            <button type="button" onClick={() => insertFormatting('# ', '')} className="p-1 hover:bg-slate-200 rounded text-slate-700" title="Heading"><Heading1 size={14} /></button>
+                                            <button type="button" onClick={() => insertFormatting('> ', '')} className="p-1 hover:bg-slate-200 rounded text-slate-700" title="Quote"><Quote size={14} /></button>
+                                            <button type="button" onClick={() => insertFormatting('`', '`')} className="p-1 hover:bg-slate-200 rounded text-slate-700" title="Code"><Code size={14} /></button>
+                                            <div className="w-px h-4 bg-slate-300 mx-0.5" />
+                                            <button type="button" onClick={() => insertFormatting('- ', '')} className="p-1 hover:bg-slate-200 rounded text-slate-700" title="Bullet List"><List size={14} /></button>
+                                            <button type="button" onClick={() => insertFormatting('1. ', '')} className="p-1 hover:bg-slate-200 rounded text-slate-700" title="Numbered List"><ListOrdered size={14} /></button>
+                                            <button type="button" onClick={() => insertFormatting('', '')} className="p-1 hover:bg-slate-200 rounded text-slate-700" title="Align"><AlignLeft size={14} /></button>
+                                            <div className="w-px h-4 bg-slate-300 mx-0.5" />
+                                            <button type="button" onClick={() => document.execCommand('undo')} className="p-1 hover:bg-slate-200 rounded text-slate-700" title="Undo"><Undo size={14} /></button>
+                                            <button type="button" onClick={() => document.execCommand('redo')} className="p-1 hover:bg-slate-200 rounded text-slate-700" title="Redo"><Redo size={14} /></button>
+                                        </div>
+
                                         <textarea
+                                            ref={bodyTextareaRef}
                                             value={emailBody}
                                             onChange={(e) => setEmailBody(e.target.value)}
                                             rows={6}
-                                            style={{
-                                                width: '100%',
-                                                padding: '10px 12px',
-                                                border: '1px solid #d1d5db',
-                                                borderRadius: '8px',
-                                                fontSize: '14px',
-                                                resize: 'vertical',
-                                                fontFamily: 'monospace',
-                                                outline: 'none'
-                                            }}
+                                            className="w-full p-3 text-sm text-slate-800 outline-none resize-y font-sans leading-relaxed"
                                         />
                                     </div>
+                                    <p className="text-xs text-slate-400 mt-1.5">
+                                        Email can use the following placeholders: <span className="font-mono text-slate-600">user_name, institute_name, content_name, course_name, content_url</span>
+                                    </p>
                                 </div>
-                            )}
-                        </div>
-
-                        {/* Push Section */}
-                        <div>
-                            <label style={{
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '8px',
-                                marginBottom: '16px',
-                                cursor: 'pointer'
-                            }}>
-                                <input
-                                    type="checkbox"
-                                    checked={sendPush}
-                                    onChange={(e) => setSendPush(e.target.checked)}
-                                    style={{ width: '18px', height: '18px', accentColor: '#2563eb' }}
-                                />
-                                <Bell size={18} color="#2563eb" />
-                                <span style={{ fontWeight: '600', color: '#111827' }}>By Push Notification</span>
-                            </label>
-
-                            {sendPush && (
-                                <div style={{ marginLeft: '32px' }}>
-                                    <div style={{ marginBottom: '12px' }}>
-                                        <label style={{
-                                            display: 'block',
-                                            fontSize: '13px',
-                                            fontWeight: '500',
-                                            color: '#374151',
-                                            marginBottom: '6px'
-                                        }}>
-                                            Title
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={pushTitle}
-                                            onChange={(e) => setPushTitle(e.target.value)}
-                                            style={{
-                                                width: '100%',
-                                                padding: '10px 12px',
-                                                border: '1px solid #d1d5db',
-                                                borderRadius: '8px',
-                                                fontSize: '14px',
-                                                outline: 'none'
-                                            }}
-                                        />
-                                    </div>
-                                    <div>
-                                        <label style={{
-                                            display: 'block',
-                                            fontSize: '13px',
-                                            fontWeight: '500',
-                                            color: '#374151',
-                                            marginBottom: '6px'
-                                        }}>
-                                            Summary
-                                        </label>
-                                        <textarea
-                                            value={pushSummary}
-                                            onChange={(e) => setPushSummary(e.target.value)}
-                                            rows={3}
-                                            style={{
-                                                width: '100%',
-                                                padding: '10px 12px',
-                                                border: '1px solid #d1d5db',
-                                                borderRadius: '8px',
-                                                fontSize: '14px',
-                                                resize: 'vertical',
-                                                outline: 'none'
-                                            }}
-                                        />
-                                    </div>
-                                </div>
-                            )}
-                        </div>
+                            </div>
+                        )}
                     </div>
 
-                    {/* Right Column - Variables */}
-                    <div style={{
-                        width: '240px',
-                        flexShrink: 0,
-                        backgroundColor: '#f9fafb',
-                        borderRadius: '8px',
-                        padding: '16px'
-                    }}>
-                        <h4 style={{
-                            margin: '0 0 12px',
-                            fontSize: '13px',
-                            fontWeight: '600',
-                            color: '#374151',
-                            display: 'flex',
-                            alignItems: 'center',
-                            gap: '6px'
-                        }}>
-                            <Info size={14} />
-                            Available Variables
-                        </h4>
-                        <p style={{
-                            margin: '0 0 12px',
-                            fontSize: '12px',
-                            color: '#6b7280'
-                        }}>
-                            Click to copy to clipboard
-                        </p>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                            {AVAILABLE_VARIABLES.map(({ variable, description }) => (
-                                <button
-                                    key={variable}
-                                    onClick={() => copyVariable(variable)}
-                                    style={{
-                                        padding: '8px 10px',
-                                        backgroundColor: 'white',
-                                        border: '1px solid #e5e7eb',
-                                        borderRadius: '6px',
-                                        cursor: 'pointer',
-                                        textAlign: 'left',
-                                        transition: 'all 0.15s'
-                                    }}
-                                >
-                                    <div style={{
-                                        display: 'flex',
-                                        alignItems: 'center',
-                                        justifyContent: 'space-between',
-                                        gap: '8px'
-                                    }}>
-                                        <code style={{
-                                            fontSize: '12px',
-                                            color: '#dc2626',
-                                            fontWeight: '500'
-                                        }}>
-                                            {variable}
-                                        </code>
-                                        {copiedVar === variable ? (
-                                            <Check size={14} color="#16a34a" />
-                                        ) : (
-                                            <Copy size={14} color="#9ca3af" />
-                                        )}
-                                    </div>
-                                    <p style={{
-                                        margin: '4px 0 0',
-                                        fontSize: '11px',
-                                        color: '#6b7280'
-                                    }}>
-                                        {description}
+                    <div className="border-t border-slate-200 my-1" />
+
+                    {/* By Push Notification Section */}
+                    <div>
+                        <label className="flex items-center gap-2.5 cursor-pointer select-none mb-3">
+                            <input
+                                type="checkbox"
+                                checked={sendPush}
+                                onChange={(e) => setSendPush(e.target.checked)}
+                                className="w-4 h-4 text-emerald-600 rounded border-slate-300 focus:ring-emerald-500 accent-emerald-600 cursor-pointer"
+                            />
+                            <span className="text-sm font-semibold text-slate-900">By Push Notification</span>
+                        </label>
+
+                        {sendPush && (
+                            <div className="pl-6 space-y-4">
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                                        Title
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={pushTitle}
+                                        onChange={(e) => setPushTitle(e.target.value)}
+                                        className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm transition-all"
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                                        Summary
+                                    </label>
+                                    <textarea
+                                        value={pushSummary}
+                                        onChange={(e) => setPushSummary(e.target.value)}
+                                        rows={3}
+                                        className="w-full px-3.5 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 shadow-sm transition-all resize-y font-sans"
+                                    />
+                                    <p className="text-xs text-slate-400 mt-1.5">
+                                        Push notification can use the following placeholders: <span className="font-mono text-slate-600">content_name, course_name, content_path</span>
                                     </p>
-                                </button>
-                            ))}
-                        </div>
+                                </div>
+                            </div>
+                        )}
                     </div>
                 </div>
+            </div>
 
-                {/* Footer */}
-                <div style={{
-                    padding: '16px 24px',
-                    borderTop: '1px solid #e5e7eb',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center'
-                }}>
-                    {result && (
-                        <div style={{
-                            padding: '8px 12px',
-                            borderRadius: '6px',
-                            backgroundColor: result.type === 'success' ? '#ecfdf5' : '#fef2f2',
-                            color: result.type === 'success' ? '#047857' : '#dc2626',
-                            fontSize: '13px'
-                        }}>
-                            {result.message}
-                        </div>
-                    )}
-                    <div style={{ marginLeft: 'auto', display: 'flex', gap: '12px' }}>
+            {/* Bottom Actions */}
+            <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
+                {result ? (
+                    <div className={`text-xs font-medium px-3 py-1.5 rounded-md ${result.type === 'success' ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'}`}>
+                        {result.message}
+                    </div>
+                ) : <div />}
+
+                <div className="flex items-center gap-3">
+                    {onClose && (
                         <button
+                            type="button"
                             onClick={onClose}
-                            style={{
-                                padding: '10px 20px',
-                                backgroundColor: 'white',
-                                border: '1px solid #d1d5db',
-                                borderRadius: '8px',
-                                fontSize: '14px',
-                                fontWeight: '500',
-                                cursor: 'pointer',
-                                color: '#374151'
-                            }}
+                            className="px-5 py-2 text-sm font-semibold text-slate-700 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg shadow-sm transition-colors"
                         >
                             Cancel
                         </button>
-                        <button
-                            onClick={handleSend}
-                            disabled={sending || (!sendEmail && !sendPush)}
-                            style={{
-                                padding: '10px 20px',
-                                backgroundColor: sending ? '#93c5fd' : '#2563eb',
-                                color: 'white',
-                                border: 'none',
-                                borderRadius: '8px',
-                                fontSize: '14px',
-                                fontWeight: '500',
-                                cursor: sending ? 'not-allowed' : 'pointer',
-                                display: 'flex',
-                                alignItems: 'center',
-                                gap: '8px'
-                            }}
-                        >
-                            {sending ? (
-                                <>
-                                    <Loader2 size={16} className="animate-spin" />
-                                    Sending...
-                                </>
-                            ) : (
-                                <>
-                                    <Send size={16} />
-                                    Send
-                                </>
-                            )}
-                        </button>
-                    </div>
+                    )}
+                    <button
+                        type="button"
+                        onClick={handleSend}
+                        disabled={sending || (!sendEmail && !sendPush)}
+                        className="px-6 py-2 text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 rounded-lg shadow-sm transition-all flex items-center gap-2"
+                    >
+                        {sending ? (
+                            <>
+                                <Loader2 size={16} className="animate-spin" />
+                                Sending...
+                            </>
+                        ) : (
+                            'Send'
+                        )}
+                    </button>
                 </div>
+            </div>
+        </div>
+    );
+
+    if (isPage) {
+        return (
+            <div className="min-h-screen bg-slate-50/50 p-6 md:p-10 flex justify-center items-start">
+                {contentForm}
+            </div>
+        );
+    }
+
+    return (
+        <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4 overflow-y-auto">
+            <div className="relative w-full max-w-4xl my-8">
+                {contentForm}
             </div>
         </div>
     );

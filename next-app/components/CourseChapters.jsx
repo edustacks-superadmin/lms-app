@@ -15,7 +15,8 @@ import dynamic from 'next/dynamic';
 const PYQEbookletViewer = dynamic(() => import('./PYQEbookletViewer'), { ssr: false });
 const ENotesViewer = dynamic(() => import('./ENotesViewer'), { ssr: false });
 const ENotesEditor = dynamic(() => import('./ENotesEditor'), { ssr: false });
-import { Copy, ArrowRightCircle } from 'lucide-react';
+import { Copy, ArrowRightCircle, Link2, Bell, Check } from 'lucide-react';
+import SendNotificationModal from './SendNotificationModal';
 
 const CourseChapters = () => {
     const { id } = useParams();
@@ -63,6 +64,26 @@ const CourseChapters = () => {
     const [editingChapter, setEditingChapter] = useState(null);
     const [targetParentId, setTargetParentId] = useState(null);
     const [formData, setFormData] = useState({ title: '', description: '', image: '' });
+
+    // Notification and Copy Link State
+    const [notificationModal, setNotificationModal] = useState({ isOpen: false, content: null, chapter: null });
+    const [copiedContentId, setCopiedContentId] = useState(null);
+
+    const handleCopyStudentLink = (content, chapterObj) => {
+        const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'https://maheshiesacademy.edustacks.co.in';
+        const studentUrl = `${baseUrl}/course/content/${content.id}`;
+        navigator.clipboard.writeText(studentUrl);
+        setCopiedContentId(content.id);
+        setTimeout(() => setCopiedContentId(null), 2500);
+    };
+
+    const handleOpenNotification = (content, chapterObj) => {
+        setNotificationModal({
+            isOpen: true,
+            content: content,
+            chapter: chapterObj
+        });
+    };
 
 
     // Transfer Modal State
@@ -707,6 +728,12 @@ const CourseChapters = () => {
                                                         <button onClick={() => handleTogglePreview(content, chapter.id)} className={`p-1.5 rounded-md transition-colors ${content.free_preview ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`} title={content.free_preview ? "Disable Free Preview" : "Enable Free Preview"}>
                                                             {content.free_preview ? <Unlock size={14} /> : <Lock size={14} />}
                                                         </button>
+                                                        <button onClick={() => handleCopyStudentLink(content, chapter)} className={`p-1.5 rounded-md transition-colors ${copiedContentId === content.id ? 'text-emerald-600 bg-emerald-50' : 'text-slate-400 hover:text-blue-600 hover:bg-blue-50'}`} title={copiedContentId === content.id ? "Copied!" : "Copy Student Link"}>
+                                                            {copiedContentId === content.id ? <Check size={14} /> : <Link2 size={14} />}
+                                                        </button>
+                                                        <button onClick={() => handleOpenNotification(content, chapter)} className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors" title="Send Notification">
+                                                            <Bell size={14} />
+                                                        </button>
                                                         <button onClick={() => handleViewContent(content)} className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors" title="View Content"><Eye size={14} /></button>
                                                         <button onClick={() => handleOpenTransferModal('COPY', content, 'CONTENT')} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors" title="Copy Content"><Copy size={14} /></button>
                                                         <button onClick={() => handleOpenTransferModal('MOVE', content, 'CONTENT')} className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-md transition-colors" title="Move Content"><ArrowRightCircle size={14} /></button>
@@ -989,6 +1016,12 @@ const CourseChapters = () => {
                                                                             <div className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity gap-1">
                                                                                 <button onClick={() => handleTogglePreview(content, selectedChapter.id)} className={`p-1.5 rounded-md transition-colors ${content.free_preview ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`} title={content.free_preview ? "Disable Free Preview" : "Enable Free Preview"}>
                                                                                     {content.free_preview ? <Unlock size={14} /> : <Lock size={14} />}
+                                                                                </button>
+                                                                                <button onClick={() => handleCopyStudentLink(content, selectedChapter)} className={`p-1.5 rounded-md transition-colors ${copiedContentId === content.id ? 'text-emerald-600 bg-emerald-50' : 'text-slate-400 hover:text-blue-600 hover:bg-blue-50'}`} title={copiedContentId === content.id ? "Copied!" : "Copy Student Link"}>
+                                                                                    {copiedContentId === content.id ? <Check size={14} /> : <Link2 size={14} />}
+                                                                                </button>
+                                                                                <button onClick={() => handleOpenNotification(content, selectedChapter)} className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors" title="Send Notification">
+                                                                                    <Bell size={14} />
                                                                                 </button>
                                                                                 <button onClick={() => handleViewContent(content)} className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors" title="View Content"><Eye size={14} /></button>
                                                                                 <button onClick={() => handleOpenTransferModal('COPY', content, 'CONTENT')} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors" title="Copy Content"><Copy size={14} /></button>
@@ -1522,6 +1555,20 @@ const CourseChapters = () => {
                 item={transferConfig.item}
                 itemType={transferConfig.itemType}
                 currentCourseId={chapters.length > 0 ? chapters[0].course_id : null}
+            />
+
+            <SendNotificationModal
+                isOpen={notificationModal.isOpen}
+                onClose={() => setNotificationModal({ isOpen: false, content: null, chapter: null })}
+                contentId={notificationModal.content?.id}
+                contentName={notificationModal.content?.title || ''}
+                chapterName={notificationModal.chapter?.name || ''}
+                chapterId={notificationModal.chapter?.id}
+                courseId={id}
+                courseName={course?.title || ''}
+                onSuccess={(data) => {
+                    console.log('Notification dispatched:', data);
+                }}
             />
         </div>
     );

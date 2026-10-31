@@ -7,7 +7,7 @@ import { useCourses } from '../context/CourseContext';
 import { useExams } from '../context/ExamContext';
 import { useInstitute } from '../context/InstituteContext';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
-import { Plus, Edit2, Trash2, Video, FileText, FileQuestion, Move, Save, X, ArrowLeft, ExternalLink, ArrowRight, BarChart3, GripVertical, Folder, Eye, Search, File, Bell, BookOpen } from 'lucide-react';
+import { Plus, Edit2, Trash2, Video, FileText, FileQuestion, Move, Save, X, ArrowLeft, ExternalLink, ArrowRight, BarChart3, GripVertical, Folder, Eye, Search, File, Bell, BookOpen, Link2 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import DeleteConfirmationModal from './DeleteConfirmationModal';
 import SendNotificationModal from './SendNotificationModal';
@@ -858,6 +858,18 @@ const ChapterContents = () => {
                                                                                 <span>•</span>
                                                                             </>
                                                                         )}
+                                                                        <span
+                                                                            className="cursor-pointer underline inline-flex items-center gap-1 text-slate-600 hover:text-slate-800"
+                                                                            onClick={() => {
+                                                                                const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'https://maheshiesacademy.edustacks.co.in';
+                                                                                navigator.clipboard.writeText(`${baseUrl}/course/content/${content.id}`);
+                                                                                alert('Student link copied to clipboard!');
+                                                                            }}
+                                                                        >
+                                                                            <Link2 size={14} />
+                                                                            Copy Student Link
+                                                                        </span>
+                                                                        <span>•</span>
                                                                         <span
                                                                             className="cursor-pointer underline inline-flex items-center gap-1 text-blue-600 hover:text-blue-700"
                                                                             onClick={() => setNotificationModal({ isOpen: true, content })}

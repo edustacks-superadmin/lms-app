@@ -60,6 +60,24 @@ const StudentProductDetail = () => {
 
     const fetchCourseContent = async (productId) => {
         try {
+            // 1. Try public curriculum API
+            try {
+                const apiRes = await fetch(`/api/store/products/${productId}/curriculum`);
+                if (apiRes.ok) {
+                    const apiData = await apiRes.json();
+                    if (Array.isArray(apiData) && apiData.length > 0) {
+                        setCourseContent(apiData);
+                        const allChapterIds = {};
+                        apiData.forEach(c => c.chapters?.forEach(ch => allChapterIds[ch.id] = true));
+                        setExpandedChapters(allChapterIds);
+                        return;
+                    }
+                }
+            } catch (apiErr) {
+                console.log('Curriculum API error, using Supabase fallback:', apiErr);
+            }
+
+            // 2. Supabase query fallback
             const { data, error } = await supabase
                 .from('courses')
                 .select(`
