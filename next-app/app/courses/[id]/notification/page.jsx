@@ -2,8 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams, useSearchParams, useRouter } from 'next/navigation';
-import { supabase } from '../../../../components/supabaseClient';
-import SendNotificationModal from '../../../../components/SendNotificationModal';
+import { supabase } from '@/supabaseClient';
+import SendNotificationModal from '@/components/SendNotificationModal';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 
 export default function CourseNotificationPage() {
@@ -12,8 +12,8 @@ export default function CourseNotificationPage() {
     const router = useRouter();
 
     const courseId = params?.id;
-    const contentId = searchParams?.get('contentId');
-    const chapterIdParam = searchParams?.get('chapterId');
+    const contentId = params?.contentId || searchParams?.get('contentId');
+    const chapterIdParam = params?.chapterId || searchParams?.get('chapterId');
 
     const [loading, setLoading] = useState(true);
     const [course, setCourse] = useState(null);
