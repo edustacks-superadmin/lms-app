@@ -769,10 +769,12 @@ export default function NativeExamScreen() {
             const currentAttemptNumber = (previousAttempts || 0) + 1;
 
             // 3. Create Attempt
+            const targetCourseId = courseId ? parseInt(courseId) : (exam?.course_id ? parseInt(exam.course_id) : null);
             const { data: attempt, error: attemptError } = await supabase
                 .from('exam_attempts')
                 .insert([{
                     exam_id: id,
+                    course_id: targetCourseId && !isNaN(targetCourseId) ? targetCourseId : null,
                     member_id: memberData.id,
                     attempt_number: currentAttemptNumber,
                     score: score,
