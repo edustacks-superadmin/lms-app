@@ -195,7 +195,7 @@ export async function getWhatsAppSessions() {
  */
 export async function sendWhatsAppMessage({ to, message, sessionId }) {
     const config = getOpenWAConfig();
-    const activeSessionId = sessionId || config.sessionId;
+    let activeSessionId = sessionId || config.sessionId;
 
     if (!to || !message) {
         return { success: false, error: 'Recipient phone number and message are required' };
@@ -206,10 +206,43 @@ export async function sendWhatsAppMessage({ to, message, sessionId }) {
         return { success: false, error: `Invalid phone number format: ${to}` };
     }
 
+    // Auto-resolve session ID against live gateway sessions (handles truncated IDs like '345a5440-f70')
+    try {
+        const sessionsRes = await getWhatsAppSessions();
+        if (sessionsRes.success && sessionsRes.sessions && sessionsRes.sessions.length > 0) {
+            const matched = sessionsRes.sessions.find(s =>
+                s.id === activeSessionId ||
+                s.id.startsWith(activeSessionId) ||
+                activeSessionId.startsWith(s.id) ||
+                s.name === activeSessionId ||
+                s.name === 'default'
+            ) || sessionsRes.sessions.find(s => s.status === 'ready' || s.status === 'connected') || sessionsRes.sessions[0];
+
+            if (matched && matched.id) {
+                activeSessionId = matched.id;
+
+                // If session is failed or stopped, auto-trigger start
+                if (matched.status === 'failed' || matched.status === 'stopped' || matched.status === 'disconnected') {
+                    console.log(`[OpenWA] Session ${matched.id} is ${matched.status}. Attempting auto-start...`);
+                    await fetch(`${config.gatewayUrl}/api/sessions/${matched.id}/start`, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-Api-Key': config.apiKey,
+                        },
+                        body: JSON.stringify({ name: matched.name || 'default' }),
+                    }).catch(e => console.warn('[OpenWA] Auto-start attempt failed:', e.message));
+                }
+            }
+        }
+    } catch (e) {
+        console.warn('[OpenWA] Failed to auto-resolve session, falling back to configured ID:', e.message);
+    }
+
     const url = `${config.gatewayUrl}/api/sessions/${activeSessionId}/messages/send-text`;
 
     try {
-        const res = await fetch(url, {
+        let res = await fetch(url, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -221,7 +254,40 @@ export async function sendWhatsAppMessage({ to, message, sessionId }) {
             }),
         });
 
-        const data = await res.json();
+        let data = await res.json();
+
+        // If gateway says session is not active, attempt an auto-start and retry once
+        if (!res.ok && (data.message?.includes('not active') || data.message?.includes('Start the session first'))) {
+            console.log(`[OpenWA] Session ${activeSessionId} not active. Attempting start & retry...`);
+            try {
+                await fetch(`${config.gatewayUrl}/api/sessions/${activeSessionId}/start`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Api-Key': config.apiKey,
+                    },
+                    body: JSON.stringify({ name: 'default' }),
+                });
+
+                // Wait 2.5s for session to spin up
+                await new Promise(r => setTimeout(r, 2500));
+
+                res = await fetch(url, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Api-Key': config.apiKey,
+                    },
+                    body: JSON.stringify({
+                        chatId: chatId,
+                        text: message,
+                    }),
+                });
+                data = await res.json();
+            } catch (retryErr) {
+                console.warn('[OpenWA] Retry after start failed:', retryErr.message);
+            }
+        }
 
         if (res.ok || res.status === 201) {
             return {
