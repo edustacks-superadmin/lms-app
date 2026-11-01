@@ -46,25 +46,38 @@ export default function ExamReviewPrintPage({ params }) {
                 }
 
                 // 2. Fetch Student details
-                let student = { name: 'Student', email: '', phone: '' };
+                const fallbackName = searchParams.get('studentName') || 'Student';
+                let student = { name: fallbackName, email: '', phone: '' };
+
+                let memberRecord = null;
                 if (attempt.member_id) {
-                    const { data: member } = await supabase
+                    const { data: member, error: mErr } = await supabase
                         .from('members')
-                        .select('display_name, first_name, last_name, email, phone, username')
+                        .select('display_name, first_name, last_name, email, phone_number, username')
                         .eq('id', attempt.member_id)
                         .maybeSingle();
+                    if (!mErr && member) memberRecord = member;
+                }
 
-                    if (member) {
-                        student = {
-                            name: member.display_name ||
-                                [member.first_name, member.last_name].filter(Boolean).join(' ') ||
-                                member.username ||
-                                member.email ||
-                                'Student',
-                            email: member.email || '',
-                            phone: member.phone || ''
-                        };
-                    }
+                if (!memberRecord && attempt.user_id) {
+                    const { data: userMember, error: uErr } = await supabase
+                        .from('members')
+                        .select('display_name, first_name, last_name, email, phone_number, username')
+                        .eq('auth_user_id', attempt.user_id)
+                        .maybeSingle();
+                    if (!uErr && userMember) memberRecord = userMember;
+                }
+
+                if (memberRecord) {
+                    student = {
+                        name: memberRecord.display_name ||
+                            [memberRecord.first_name, memberRecord.last_name].filter(Boolean).join(' ') ||
+                            memberRecord.username ||
+                            memberRecord.email ||
+                            fallbackName,
+                        email: memberRecord.email || '',
+                        phone: memberRecord.phone_number || ''
+                    };
                 }
 
                 // 3. Fetch Answers

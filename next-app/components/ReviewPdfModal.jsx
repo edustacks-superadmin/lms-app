@@ -24,6 +24,7 @@ export default function ReviewPdfModal({
         if (includeIncorrect) params.set('incorrect', 'true');
         if (includeUnanswered) params.set('unanswered', 'true');
         params.set('solutions', includeSolutions ? 'true' : 'false');
+        if (studentName) params.set('studentName', studentName);
         if (autoPrint) params.set('autoPrint', 'true');
         return `/exams/result/${attemptId}/print?${params.toString()}`;
     };
