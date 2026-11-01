@@ -7,6 +7,7 @@ import {
     Printer, Share2, Copy, Check, Trash2, User, Edit, RefreshCw, ChevronDown
 } from 'lucide-react';
 import MathText from './MathText';
+import ReviewPdfModal from './ReviewPdfModal';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../context/AuthContext';
 import { useExams } from '../context/ExamContext';
@@ -33,6 +34,7 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
 
     // Actions Dropdown & Modal States
     const [showActionsDropdown, setShowActionsDropdown] = useState(false);
+    const [showPdfModal, setShowPdfModal] = useState(false);
     const [copiedLink, setCopiedLink] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -740,13 +742,16 @@ ${reviewUrl}`;
                                 </div>
 
                                 <button
-                                    onClick={handlePrint}
+                                    onClick={() => {
+                                        setShowActionsDropdown(false);
+                                        setShowPdfModal(true);
+                                    }}
                                     className="w-full text-left px-3.5 py-2 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors cursor-pointer"
                                 >
                                     <Printer size={15} className="text-gray-500" />
                                     <div>
-                                        <div className="font-semibold text-gray-800">Print / Save as PDF</div>
-                                        <div className="text-[10px] text-gray-400">Download formatted scorecard</div>
+                                        <div className="font-semibold text-gray-800">Get Review PDF</div>
+                                        <div className="text-[10px] text-gray-400">Customizable questions & answers PDF</div>
                                     </div>
                                 </button>
 
@@ -1071,6 +1076,21 @@ ${reviewUrl}`;
                     </div>
                 </div>
             )}
+
+            {/* Get Review PDF Modal (Testpress-style) */}
+            <ReviewPdfModal
+                isOpen={showPdfModal}
+                onClose={() => setShowPdfModal(false)}
+                attemptId={resultData?.attemptId || attemptId}
+                examTitle={resultData?.examTitle}
+                studentName={resultData?.name}
+                counts={{
+                    correct: resultData?.totalCorrect || 0,
+                    incorrect: resultData?.totalWrong || 0,
+                    unanswered: Math.max(0, (resultData?.totalQuestions || 0) - (resultData?.totalCorrect || 0) - (resultData?.totalWrong || 0)),
+                    total: resultData?.totalQuestions || 0
+                }}
+            />
 
             {/* Report Modal */}
             {
