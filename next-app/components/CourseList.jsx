@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { Search, Plus, MoreVertical, Book, Copy, RefreshCw, Layers, Edit, Trash2, Users, Clock, Lock, Menu, Eye, GripVertical, LayoutGrid, BookOpen } from 'lucide-react';
+import { Search, Plus, MoreVertical, Book, Copy, RefreshCw, Layers, Edit, Trash2, Users, Clock, Lock, Menu, Eye, GripVertical, LayoutGrid, BookOpen, GraduationCap } from 'lucide-react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useCourses } from '../context/CourseContext';
@@ -455,10 +455,15 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                                 </button>
                                                             </div>
                                                             <div className="flex items-center gap-3 text-xs text-slate-500">
-                                                                <div className="flex items-center gap-1">
+                                                                <Link
+                                                                    href={`/courses/${course.id}/learners`}
+                                                                    onClick={(e) => e.stopPropagation()}
+                                                                    className="flex items-center gap-1 hover:text-blue-600 hover:underline transition-colors"
+                                                                    title="View Enrolled Learners"
+                                                                >
                                                                     <Users size={12} />
                                                                     <span>{course.enrollments_count ?? course.learners ?? 0} Learners</span>
-                                                                </div>
+                                                                </Link>
                                                                 <div className="w-1 h-1 rounded-full bg-slate-300" />
                                                                 <div className="flex items-center gap-1">
                                                                     <BookOpen size={12} />
@@ -488,6 +493,13 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                                 title="Manage Content"
                                                             >
                                                                 <Layers size={16} />
+                                                            </button>
+                                                            <button
+                                                                onClick={() => router.push(`/courses/${course.id}/learners`)}
+                                                                className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100"
+                                                                title="View Learners"
+                                                            >
+                                                                <GraduationCap size={16} />
                                                             </button>
                                                             <button
                                                                 onClick={() => router.push(`/courses/${course.id}/clone`)}
