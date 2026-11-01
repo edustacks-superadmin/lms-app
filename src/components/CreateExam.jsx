@@ -3,6 +3,16 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useExams } from '../context/ExamContext';
 import { ArrowLeft, Save } from 'lucide-react';
 
+const getCurrentDateTimeForInput = () => {
+    const date = new Date();
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const hours = String(date.getHours()).padStart(2, '0');
+    const minutes = String(date.getMinutes()).padStart(2, '0');
+    return `${year}-${month}-${day}T${hours}:${minutes}`;
+};
+
 const CreateExam = () => {
     const navigate = useNavigate();
     const { id } = useParams();
@@ -12,7 +22,7 @@ const CreateExam = () => {
         title: '',
         description: '',
         slug: '',
-        start_date: '',
+        start_date: !id ? getCurrentDateTimeForInput() : '',
         end_date: '',
         duration_minutes: 60,
         total_marks: 0,
@@ -64,7 +74,7 @@ const CreateExam = () => {
                         title: exam.title || '',
                         description: exam.description || '',
                         slug: exam.slug || '',
-                        start_date: formatDateForInput(exam.start_date),
+                        start_date: formatDateForInput(exam.start_date || exam.created_at) || getCurrentDateTimeForInput(),
                         end_date: formatDateForInput(exam.end_date),
                         duration_minutes: exam.duration_minutes || 60,
                         total_marks: exam.total_marks || 0,

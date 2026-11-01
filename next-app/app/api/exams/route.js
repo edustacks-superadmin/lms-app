@@ -191,6 +191,11 @@ export async function POST(request) {
             return NextResponse.json({ error: 'Institute ID is required' }, { status: 400 });
         }
 
+        // Ensure start_date defaults to current timestamp if missing
+        if (!examData.start_date) {
+            examData.start_date = new Date().toISOString();
+        }
+
         const { data, error } = await supabaseAdmin
             .from('exams')
             .insert([examData])

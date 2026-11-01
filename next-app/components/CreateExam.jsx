@@ -7,6 +7,16 @@ import { ArrowLeft, Save } from 'lucide-react';
 import TagSelector from './TagSelector';
 import { useToast } from '../context/ToastContext';
 
+const getCurrentDateTimeForInput = () => {
+    const date = new Date();
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    const hours = String(date.getHours()).padStart(2, '0');
+    const minutes = String(date.getMinutes()).padStart(2, '0');
+    return `${year}-${month}-${day}T${hours}:${minutes}`;
+};
+
 const CreateExam = ({ examId }) => {
     const router = useRouter();
     const params = useParams();
@@ -18,7 +28,7 @@ const CreateExam = ({ examId }) => {
         title: '',
         description: '',
         slug: '',
-        start_date: '',
+        start_date: !id ? getCurrentDateTimeForInput() : '',
         end_date: '',
         duration_minutes: 60,
         total_marks: 0,
@@ -83,7 +93,7 @@ const CreateExam = ({ examId }) => {
                         title: exam.title || '',
                         description: exam.description || '',
                         slug: exam.slug || '',
-                        start_date: formatDateForInput(exam.start_date),
+                        start_date: formatDateForInput(exam.start_date || exam.created_at) || getCurrentDateTimeForInput(),
                         end_date: formatDateForInput(exam.end_date),
                         duration_minutes: exam.duration_minutes || 60,
                         total_marks: calculatedTotal,
