@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { ArrowLeft, User, BookOpen, PlayCircle, FileText, Calendar, TrendingUp, Download, Filter, ExternalLink } from 'lucide-react';
+import { ArrowLeft, User, BookOpen, PlayCircle, FileText, Calendar, TrendingUp, Download, Filter, ExternalLink, Trash2 } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 
 const StudentProgressReport = ({ studentId: propStudentId }) => {
@@ -15,6 +15,8 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
     const [courses, setCourses] = useState([]);
     const [examAttempts, setExamAttempts] = useState([]);
     const [videoProgress, setVideoProgress] = useState([]);
+    const [selectedAttempts, setSelectedAttempts] = useState(new Set());
+    const [isDeletingAttempts, setIsDeletingAttempts] = useState(false);
     const [stats, setStats] = useState({
         totalCourses: 0,
         completedCourses: 0,
@@ -388,6 +390,78 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
     const filteredExamAttempts = getFilteredData(examAttempts, 'exam');
     const filteredVideoProgress = getFilteredData(videoProgress, 'video');
 
+    const handleToggleSelectAll = () => {
+        if (selectedAttempts.size === filteredExamAttempts.length) {
+            setSelectedAttempts(new Set());
+        } else {
+            setSelectedAttempts(new Set(filteredExamAttempts.map(a => a.id)));
+        }
+    };
+
+    const handleToggleAttempt = (id) => {
+        setSelectedAttempts(prev => {
+            const next = new Set(prev);
+            if (next.has(id)) next.delete(id);
+            else next.add(id);
+            return next;
+        });
+    };
+
+    const handleDeleteAttempts = async (idsToDelete) => {
+        const count = idsToDelete.length;
+        if (count === 0) return;
+
+        const confirmMessage = count === 1
+            ? 'Are you sure you want to delete this exam attempt? This will permanently delete the attempt and all associated answers.'
+            : `Are you sure you want to delete ${count} exam attempts? This will permanently delete the attempts and all associated answers.`;
+
+        if (!window.confirm(confirmMessage)) return;
+
+        try {
+            setIsDeletingAttempts(true);
+
+            // 1. Delete answers first
+            const { error: ansError } = await supabase
+                .from('exam_answers')
+                .delete()
+                .in('attempt_id', idsToDelete);
+
+            if (ansError) console.warn('Error deleting exam_answers:', ansError);
+
+            // 2. Delete attempts
+            const { error: attError } = await supabase
+                .from('exam_attempts')
+                .delete()
+                .in('id', idsToDelete);
+
+            if (attError) throw attError;
+
+            // 3. Update local state
+            const remainingAttempts = examAttempts.filter(a => !idsToDelete.includes(a.id));
+            setExamAttempts(remainingAttempts);
+            setSelectedAttempts(new Set());
+
+            // 4. Update statistics
+            const totalExams = remainingAttempts.length;
+            const averageExamScore = totalExams > 0
+                ? (remainingAttempts.reduce((sum, a) => sum + (a.percentage || 0), 0) / totalExams).toFixed(1)
+                : 0;
+
+            setStats(prev => ({
+                ...prev,
+                totalExams,
+                averageExamScore: parseFloat(averageExamScore)
+            }));
+
+            alert(`Successfully deleted ${count} exam attempt${count > 1 ? 's' : ''}.`);
+        } catch (err) {
+            console.error('Failed to delete exam attempts:', err);
+            alert('Failed to delete exam attempts: ' + (err.message || 'Unknown error'));
+        } finally {
+            setIsDeletingAttempts(false);
+        }
+    };
+
     return (
         <div className="flex-1 p-6 max-w-7xl mx-auto font-sans">
             {/* Breadcrumb */}
@@ -536,10 +610,33 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
 
             {/* Exam Attempts */}
             <div className="mb-8">
-                <h2 className="text-xl font-semibold mb-4 flex items-center gap-2 text-slate-900">
-                    <FileText size={20} />
-                    Exam Attempts {filterCourse !== 'all' && `(${filteredExamAttempts.length})`}
-                </h2>
+                <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+                    <h2 className="text-xl font-semibold flex items-center gap-2 text-slate-900 m-0">
+                        <FileText size={20} />
+                        Exam Attempts {filterCourse !== 'all' ? `(${filteredExamAttempts.length})` : `(${examAttempts.length})`}
+                    </h2>
+                    {selectedAttempts.size > 0 && (
+                        <div className="flex items-center gap-2">
+                            <span className="text-xs font-medium text-slate-600">
+                                {selectedAttempts.size} selected
+                            </span>
+                            <button
+                                onClick={() => setSelectedAttempts(new Set())}
+                                className="px-2.5 py-1 text-xs text-slate-500 hover:text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors border-0 cursor-pointer"
+                            >
+                                Clear
+                            </button>
+                            <button
+                                onClick={() => handleDeleteAttempts(Array.from(selectedAttempts))}
+                                disabled={isDeletingAttempts}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 disabled:opacity-50 rounded-lg transition-colors cursor-pointer shadow-sm border-0"
+                            >
+                                <Trash2 size={13} />
+                                {isDeletingAttempts ? 'Deleting...' : `Delete Selected (${selectedAttempts.size})`}
+                            </button>
+                        </div>
+                    )}
+                </div>
                 <div className="bg-white rounded-xl border border-slate-200 overflow-hidden shadow-sm">
                     {filteredExamAttempts.length === 0 ? (
                         <div className="p-10 text-center text-slate-400">
@@ -549,6 +646,15 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                         <table className="w-full border-collapse">
                             <thead>
                                 <tr className="bg-slate-50 border-b border-slate-200">
+                                    <th className="p-3 px-4 w-10 text-center">
+                                        <input
+                                            type="checkbox"
+                                            className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer align-middle"
+                                            checked={filteredExamAttempts.length > 0 && selectedAttempts.size === filteredExamAttempts.length}
+                                            onChange={handleToggleSelectAll}
+                                            title="Select all attempts"
+                                        />
+                                    </th>
                                     <th className="p-3 px-4 text-left text-xs font-semibold text-slate-700">Exam</th>
                                     <th className="p-3 px-4 text-left text-xs font-semibold text-slate-700">Course</th>
                                     <th className="p-3 px-4 text-left text-xs font-semibold text-slate-700">Score</th>
@@ -559,7 +665,15 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                             </thead>
                             <tbody>
                                 {filteredExamAttempts.map((attempt) => (
-                                    <tr key={attempt.id} className="border-b border-slate-200 last:border-0 hover:bg-slate-50 transition-colors">
+                                    <tr key={attempt.id} className={`border-b border-slate-200 last:border-0 hover:bg-slate-50 transition-colors ${selectedAttempts.has(attempt.id) ? 'bg-blue-50/40' : ''}`}>
+                                        <td className="p-4 text-center">
+                                            <input
+                                                type="checkbox"
+                                                className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer align-middle"
+                                                checked={selectedAttempts.has(attempt.id)}
+                                                onChange={() => handleToggleAttempt(attempt.id)}
+                                            />
+                                        </td>
                                         <td className="p-4 text-sm font-medium text-slate-900">
                                             <button
                                                 onClick={() => router.push(`/exams/result/${attempt.id}`)}
@@ -590,14 +704,24 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                                             </span>
                                         </td>
                                         <td className="p-4 text-center">
-                                            <button
-                                                onClick={() => router.push(`/exams/result/${attempt.id}`)}
-                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors border border-blue-200 cursor-pointer shadow-sm"
-                                                title="View detailed question-by-question review"
-                                            >
-                                                <ExternalLink size={13} />
-                                                Review
-                                            </button>
+                                            <div className="flex items-center justify-center gap-2">
+                                                <button
+                                                    onClick={() => router.push(`/exams/result/${attempt.id}`)}
+                                                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors border border-blue-200 cursor-pointer shadow-sm"
+                                                    title="View detailed question-by-question review"
+                                                >
+                                                    <ExternalLink size={12} />
+                                                    Review
+                                                </button>
+                                                <button
+                                                    onClick={() => handleDeleteAttempts([attempt.id])}
+                                                    disabled={isDeletingAttempts}
+                                                    className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors border-0 bg-transparent cursor-pointer disabled:opacity-50"
+                                                    title="Delete this attempt"
+                                                >
+                                                    <Trash2 size={15} />
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 ))}
