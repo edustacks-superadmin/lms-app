@@ -136,8 +136,102 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                 console.warn('Error fetching purchases:', err);
             }
 
+            // 4. Fetch all exam attempts
+            let attemptsWithScores = [];
+            let examCourses = [];
+            try {
+                const { data: attemptsData, error: attemptsError } = await supabase
+                    .from('exam_attempts')
+                    .select(`
+                        *,
+                        exams (
+                            id,
+                            title,
+                            total_marks,
+                            course_id,
+                            courses (
+                                id,
+                                title
+                            )
+                        )
+                    `)
+                    .eq('member_id', studentId)
+                    .order('id', { ascending: false });
+
+                if (!attemptsError && attemptsData) {
+                    // Extract any course associated with these exams
+                    attemptsData.forEach(attempt => {
+                        if (attempt.exams?.course_id && attempt.exams?.courses) {
+                            examCourses.push({
+                                courses: attempt.exams.courses,
+                                course_id: attempt.exams.course_id,
+                                created_at: attempt.submitted_at || attempt.started_at,
+                                source: 'exam'
+                            });
+                        }
+                    });
+
+                    // Fetch all answers in a single batch query for maximum speed and complete accuracy
+                    const attemptIds = attemptsData.map(a => a.id);
+                    const answersByAttempt = {};
+                    if (attemptIds.length > 0) {
+                        try {
+                            const { data: allAnswers } = await supabase
+                                .from('exam_answers')
+                                .select('attempt_id, is_correct, selected_option_index')
+                                .in('attempt_id', attemptIds)
+                                .limit(20000);
+
+                            (allAnswers || []).forEach(a => {
+                                if (!answersByAttempt[a.attempt_id]) {
+                                    answersByAttempt[a.attempt_id] = { totalQuestions: 0, attempted: 0, correct: 0 };
+                                }
+                                answersByAttempt[a.attempt_id].totalQuestions++;
+                                const hasChosen = a.selected_option_index !== null && a.selected_option_index !== undefined && a.selected_option_index >= 0;
+                                if (hasChosen) {
+                                    answersByAttempt[a.attempt_id].attempted++;
+                                }
+                                if (a.is_correct) {
+                                    answersByAttempt[a.attempt_id].correct++;
+                                }
+                            });
+                        } catch (ansErr) {
+                            console.warn('Could not batch load answers:', ansErr);
+                        }
+                    }
+
+                    attemptsWithScores = attemptsData.map((attempt) => {
+                        const aStats = answersByAttempt[attempt.id] || { totalQuestions: 0, attempted: 0, correct: 0 };
+                        const totalMarks = attempt.total_marks || attempt.exams?.total_marks || 0;
+                        const scoreVal = attempt.score !== null && attempt.score !== undefined ? Number(attempt.score) : 0;
+
+                        let percentage = 0;
+                        if (totalMarks > 0) {
+                            percentage = Number(((scoreVal / totalMarks) * 100).toFixed(1));
+                        } else if (aStats.totalQuestions > 0) {
+                            percentage = Number(((aStats.correct / aStats.totalQuestions) * 100).toFixed(1));
+                        }
+
+                        return {
+                            ...attempt,
+                            score: scoreVal,
+                            percentage: Math.max(0, percentage),
+                            totalMarks,
+                            totalQuestions: aStats.totalQuestions,
+                            attemptedQuestions: aStats.attempted,
+                            correctAnswers: aStats.correct,
+                            attemptDate: attempt.submitted_at || attempt.started_at
+                        };
+                    });
+                }
+            } catch (err) {
+                console.warn('Error fetching exam attempts:', err);
+            }
+
+            setExamAttempts(attemptsWithScores);
+
             // Combine and deduplicate courses
-            const allEnrollments = [...(manualEnrollments || []), ...batchCourses, ...productCourses];
+            const allEnrollments = [...(manualEnrollments || []), ...batchCourses, ...productCourses, ...examCourses];
             const uniqueCourses = new Map();
 
             allEnrollments.forEach(enrollment => {
@@ -175,60 +269,6 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
 
             setCourses(coursesWithProgress);
 
-            // Fetch all exam attempts
-            let attemptsWithScores = [];
-            try {
-                const { data: attemptsData, error: attemptsError } = await supabase
-                    .from('exam_attempts')
-                    .select(`
-                        *,
-                        exams (
-                            id,
-                            title,
-                            total_marks,
-                            course_id,
-                            courses (
-                                title
-                            )
-                        )
-                    `)
-                    .eq('member_id', studentId)
-                    .order('created_at', { ascending: false });
-
-                if (!attemptsError && attemptsData) {
-                    attemptsWithScores = await Promise.all(
-                        attemptsData.map(async (attempt) => {
-                            let totalQuestions = 0;
-                            let correctAnswers = 0;
-                            try {
-                                const { data: answers } = await supabase
-                                    .from('exam_answers')
-                                    .select('is_correct')
-                                    .eq('attempt_id', attempt.id);
-
-                                totalQuestions = answers?.length || 0;
-                                correctAnswers = answers?.filter(a => a.is_correct).length || 0;
-                            } catch (e) {
-                                console.warn('Could not load answers for attempt', attempt.id);
-                            }
-
-                            const score = totalQuestions > 0 ? ((correctAnswers / totalQuestions) * 100).toFixed(1) : (attempt.score || 0);
-
-                            return {
-                                ...attempt,
-                                score: parseFloat(score),
-                                totalQuestions,
-                                correctAnswers
-                            };
-                        })
-                    );
-                }
-            } catch (err) {
-                console.warn('Error fetching exam attempts:', err);
-            }
-
-            setExamAttempts(attemptsWithScores);
-
             // Fetch video progress
             let videoData = [];
             try {
@@ -241,7 +281,7 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                             title,
                             type,
                             chapters (
-                                title,
+                                name,
                                 course_id,
                                 courses (
                                     title
@@ -266,7 +306,7 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
             const completedCourses = coursesWithProgress.filter(c => c.progress >= 100).length;
             const totalExams = attemptsWithScores.length;
             const averageExamScore = totalExams > 0
-                ? (attemptsWithScores.reduce((sum, a) => sum + (a.score || 0), 0) / totalExams).toFixed(1)
+                ? (attemptsWithScores.reduce((sum, a) => sum + (a.percentage || 0), 0) / totalExams).toFixed(1)
                 : 0;
             const totalVideos = videoData?.length || 0;
             const completedVideos = videoData?.filter(v => v.completed).length || 0;
@@ -296,9 +336,9 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
             'Exam',
             attempt.exams?.title || 'N/A',
             attempt.exams?.courses?.title || 'N/A',
-            `${attempt.score}%`,
-            new Date(attempt.created_at).toLocaleDateString(),
-            attempt.score >= 50 ? 'Passed' : 'Failed'
+            `${attempt.percentage}% (${attempt.score}/${attempt.totalMarks || attempt.total_marks || 0})`,
+            attempt.attemptDate ? new Date(attempt.attemptDate).toLocaleDateString() : 'N/A',
+            attempt.percentage >= 50 ? 'Passed' : 'Failed'
         ]);
 
         const videoRows = videoProgress.map(video => [
@@ -329,9 +369,9 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
         if (filterCourse === 'all') return data;
         return data.filter(item => {
             if (courseKey === 'exam') {
-                return item.exams?.course_id === filterCourse;
+                return String(item.exams?.course_id) === String(filterCourse);
             } else if (courseKey === 'video') {
-                return item.chapter_contents?.chapters?.course_id === filterCourse;
+                return String(item.chapter_contents?.chapters?.course_id) === String(filterCourse);
             }
             return true;
         });
@@ -526,20 +566,20 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                                             {attempt.exams?.courses?.title || 'N/A'}
                                         </td>
                                         <td className="p-4">
-                                            <div className={`text-base font-semibold ${attempt.score >= 50 ? 'text-emerald-500' : 'text-red-500'}`}>
-                                                {attempt.score}%
+                                            <div className={`text-base font-semibold ${attempt.percentage >= 50 ? 'text-emerald-500' : 'text-red-500'}`}>
+                                                {attempt.percentage}%
                                             </div>
-                                            <div className="text-xs text-slate-400">
-                                                {attempt.correctAnswers}/{attempt.totalQuestions} correct
+                                            <div className="text-xs text-slate-500">
+                                                {attempt.score} / {attempt.totalMarks || attempt.total_marks || 0} marks • {attempt.correctAnswers}/{attempt.totalQuestions} correct
                                             </div>
                                         </td>
                                         <td className="p-4 text-sm text-slate-500">
-                                            {attempt.created_at ? new Date(attempt.created_at).toLocaleDateString() : '-'}
+                                            {attempt.attemptDate ? new Date(attempt.attemptDate).toLocaleDateString() : '-'}
                                         </td>
                                         <td className="p-4">
-                                            <span className={`px-3 py-1 rounded-full text-xs font-medium ${attempt.score >= 50 ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
+                                            <span className={`px-3 py-1 rounded-full text-xs font-medium ${attempt.percentage >= 50 ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'
                                                 }`}>
-                                                {attempt.score >= 50 ? 'Passed' : 'Failed'}
+                                                {attempt.percentage >= 50 ? 'Passed' : 'Failed'}
                                             </span>
                                         </td>
                                     </tr>
