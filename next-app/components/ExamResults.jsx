@@ -1,8 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { CheckCircle, XCircle, AlertTriangle, ArrowLeft, RotateCcw, Award, ChevronLeft, Bookmark, Flag, X } from 'lucide-react';
+import { 
+    CheckCircle, XCircle, AlertTriangle, ArrowLeft, RotateCcw, Award, ChevronLeft, Bookmark, Flag, X,
+    Printer, Share2, Copy, Check, Trash2, User, Edit, RefreshCw, ChevronDown
+} from 'lucide-react';
 import MathText from './MathText';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../context/AuthContext';
@@ -28,6 +31,14 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
     const [reporting, setReporting] = useState(false);
     const [reportingQuestionId, setReportingQuestionId] = useState(null);
 
+    // Actions Dropdown & Modal States
+    const [showActionsDropdown, setShowActionsDropdown] = useState(false);
+    const [copiedLink, setCopiedLink] = useState(false);
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [showDeleteModal, setShowDeleteModal] = useState(false);
+    const [isRegrading, setIsRegrading] = useState(false);
+    const [regradeNotice, setRegradeNotice] = useState(null);
+
     // Disable copy/paste and right-click
     useEffect(() => {
         const handlePrevent = (e) => {
@@ -50,8 +61,7 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
         };
     }, []);
 
-    useEffect(() => {
-        const fetchResults = async () => {
+    const fetchResults = useCallback(async () => {
             try {
                 let currentExamId = id;
                 let currentAttempt = null;
@@ -302,6 +312,9 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                 const percentageVal = totalMarks ? ((scoreVal / totalMarks) * 100).toFixed(2) + '%' : 'N/A';
 
                 setResultData({
+                    attemptId: currentAttempt.id,
+                    examId: currentAttempt.exam_id,
+                    memberId: currentAttempt.member_id,
                     name: studentName,
                     takenOn: currentAttempt.started_at ? new Date(currentAttempt.started_at).toLocaleString('en-GB', {
                         day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
@@ -327,10 +340,13 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
             } finally {
                 setLoading(false);
             }
-        };
-
-        if ((user && id) || attemptId) fetchResults();
     }, [id, attemptId, user]);
+
+    useEffect(() => {
+        if ((user && id) || attemptId) {
+            fetchResults();
+        }
+    }, [fetchResults, id, attemptId, user]);
 
     // Fetch Bookmarks
     useEffect(() => {
@@ -450,6 +466,203 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
         }
     };
 
+    // Action Handlers
+    const handlePrint = () => {
+        setShowActionsDropdown(false);
+        setFilter('all');
+        setTimeout(() => {
+            window.print();
+        }, 150);
+    };
+
+    const handleShareWhatsApp = () => {
+        setShowActionsDropdown(false);
+        if (!resultData) return;
+        const origin = typeof window !== 'undefined' ? window.location.origin : '';
+        const reviewUrl = `${origin}/exams/result/${resultData.attemptId}`;
+
+        const message = 
+`📊 *Exam Result — Mahesh IES Academy*
+👤 *Student:* ${resultData.name}
+📝 *Exam:* ${resultData.examTitle}
+🎯 *Score:* ${resultData.score} / ${resultData.totalMarks || 10} (${resultData.percentage})
+✅ *Correct:* ${resultData.totalCorrect}
+❌ *Incorrect:* ${resultData.totalWrong}
+⏳ *Duration:* ${resultData.duration}
+
+🔍 *Review Detailed Answers:*
+${reviewUrl}`;
+
+        const whatsappUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(message)}`;
+        window.open(whatsappUrl, '_blank');
+    };
+
+    const handleCopyLink = async () => {
+        if (!resultData) return;
+        try {
+            const origin = typeof window !== 'undefined' ? window.location.origin : '';
+            const reviewUrl = `${origin}/exams/result/${resultData.attemptId}`;
+            await navigator.clipboard.writeText(reviewUrl);
+            setCopiedLink(true);
+            setTimeout(() => setCopiedLink(false), 2500);
+            setShowActionsDropdown(false);
+        } catch (err) {
+            console.error('Failed to copy link:', err);
+        }
+    };
+
+    const handleViewStudentProfile = () => {
+        setShowActionsDropdown(false);
+        if (resultData?.memberId) {
+            router.push(`/members/${resultData.memberId}/progress`);
+        } else {
+            alert('Student profile ID not linked to this attempt.');
+        }
+    };
+
+    const handleEditExam = () => {
+        setShowActionsDropdown(false);
+        if (resultData?.examId) {
+            router.push(`/exams/${resultData.examId}/edit`);
+        } else {
+            router.push('/exams');
+        }
+    };
+
+    const handleRegrade = async () => {
+        if (!resultData?.attemptId || !resultData?.examId) return;
+        setIsRegrading(true);
+        setShowActionsDropdown(false);
+        try {
+            // 1. Fetch exam questions links & question options
+            const { data: qLinks, error: linkErr } = await supabase
+                .from('exam_questions')
+                .select('question_id, marks')
+                .eq('exam_id', resultData.examId);
+            if (linkErr) throw linkErr;
+
+            const questionIds = (qLinks || []).map(q => q.question_id);
+            const marksMap = {};
+            (qLinks || []).forEach(q => {
+                marksMap[q.question_id] = q.marks || 1;
+            });
+
+            const { data: optionsData, error: optErr } = await supabase
+                .from('question_options')
+                .select('question_id, option_label, is_correct')
+                .in('question_id', questionIds);
+            if (optErr) throw optErr;
+
+            // Group options by question_id and find correct index (alphabetically sorted by option_label)
+            const correctIdxMap = {};
+            const optionsByQ = {};
+            (optionsData || []).forEach(opt => {
+                if (!optionsByQ[opt.question_id]) optionsByQ[opt.question_id] = [];
+                optionsByQ[opt.question_id].push(opt);
+            });
+
+            Object.keys(optionsByQ).forEach(qId => {
+                const sorted = optionsByQ[qId].sort((a, b) => (a.option_label || '').localeCompare(b.option_label || ''));
+                const cIdx = sorted.findIndex(o => o.is_correct);
+                correctIdxMap[qId] = cIdx;
+            });
+
+            // 2. Fetch Exam Metadata for negative marks
+            const { data: examMeta } = await supabase
+                .from('exams')
+                .select('negative_marking_enabled, negative_marks_per_question')
+                .eq('id', resultData.examId)
+                .single();
+
+            const negativeEnabled = Boolean(examMeta?.negative_marking_enabled);
+            const negativeMarks = Number(examMeta?.negative_marks_per_question) || 0;
+
+            // 3. Fetch existing exam_answers
+            const { data: existingAnswers, error: ansErr } = await supabase
+                .from('exam_answers')
+                .select('id, question_id, selected_option_index')
+                .eq('attempt_id', resultData.attemptId);
+            if (ansErr) throw ansErr;
+
+            let newScore = 0;
+            let updatePromises = [];
+
+            (existingAnswers || []).forEach(ans => {
+                const selIdx = ans.selected_option_index;
+                const correctIdx = correctIdxMap[ans.question_id];
+                const qMarks = marksMap[ans.question_id] || 1;
+                const isAttempted = selIdx !== null && selIdx !== undefined;
+                const isCorrect = isAttempted && selIdx === correctIdx;
+
+                if (isAttempted) {
+                    if (isCorrect) {
+                        newScore += qMarks;
+                    } else if (negativeEnabled) {
+                        newScore -= negativeMarks;
+                    }
+                }
+
+                // Update is_correct on exam_answers
+                updatePromises.push(
+                    supabase
+                        .from('exam_answers')
+                        .update({ is_correct: isCorrect })
+                        .eq('id', ans.id)
+                );
+            });
+
+            await Promise.all(updatePromises);
+
+            newScore = Math.max(0, Math.round(newScore * 100) / 100);
+
+            // 4. Update exam_attempts
+            await supabase
+                .from('exam_attempts')
+                .update({ score: newScore })
+                .eq('id', resultData.attemptId);
+
+            // 5. Refetch results
+            await fetchResults();
+
+            setRegradeNotice(`Exam re-graded successfully! Updated score: ${newScore}`);
+            setTimeout(() => setRegradeNotice(null), 4000);
+        } catch (err) {
+            console.error('Error during re-grading:', err);
+            alert('Failed to re-grade attempt: ' + err.message);
+        } finally {
+            setIsRegrading(false);
+        }
+    };
+
+    const handleConfirmDelete = async () => {
+        if (!resultData?.attemptId) return;
+        setIsDeleting(true);
+        try {
+            const { error: answersError } = await supabase
+                .from('exam_answers')
+                .delete()
+                .eq('attempt_id', resultData.attemptId);
+            if (answersError) console.error('Error deleting answers:', answersError);
+
+            const { error: attemptError } = await supabase
+                .from('exam_attempts')
+                .delete()
+                .eq('id', resultData.attemptId);
+            if (attemptError) throw attemptError;
+
+            setShowDeleteModal(false);
+            if (resultData.memberId) {
+                router.push(`/members/${resultData.memberId}/progress`);
+            } else {
+                router.push('/exams');
+            }
+        } catch (err) {
+            console.error('Error deleting attempt:', err);
+            alert('Failed to delete attempt: ' + err.message);
+            setIsDeleting(false);
+        }
+    };
+
     const filteredQuestions = questions.filter(q => {
         if (filter === 'all') return true;
         return q.status === filter;
@@ -460,7 +673,22 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
 
     return (
         <div className="font-sans bg-gray-50 select-none pb-12">
-            <div className="flex gap-2 w-full mb-4">
+            <style>{`
+                @media print {
+                    .no-print {
+                        display: none !important;
+                    }
+                    body, html {
+                        background-color: #ffffff !important;
+                    }
+                    .print-break-inside-avoid {
+                        break-inside: avoid;
+                        page-break-inside: avoid;
+                    }
+                }
+            `}</style>
+
+            <div className="flex gap-2 w-full mb-4 no-print">
                 <button
                     onClick={() => {
                         if (typeof window !== 'undefined' && window.history.length > 1) {
@@ -479,11 +707,134 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                 </button>
             </div>
 
+            {regradeNotice && (
+                <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg flex items-center gap-2 text-sm font-medium shadow-sm no-print">
+                    <CheckCircle size={18} className="text-emerald-600 shrink-0" />
+                    <span>{regradeNotice}</span>
+                </div>
+            )}
+
             <div className="flex justify-between items-center mb-5">
                 <h1 className="text-2xl text-gray-800 m-0 font-bold">{resultData.examTitle}</h1>
-                <button className="px-3 py-1.5 border border-gray-300 rounded bg-white cursor-pointer hover:bg-gray-50 text-sm">
-                    Actions ▼
-                </button>
+                
+                {/* Actions Dropdown */}
+                <div className="relative inline-block text-left no-print">
+                    <button
+                        onClick={() => setShowActionsDropdown(!showActionsDropdown)}
+                        className="px-3.5 py-1.5 border border-gray-300 rounded-lg bg-white cursor-pointer hover:bg-gray-50 text-sm font-medium text-gray-700 flex items-center gap-1.5 shadow-sm transition-colors"
+                    >
+                        <span>Actions</span>
+                        <ChevronDown size={14} className={`transition-transform duration-200 ${showActionsDropdown ? 'rotate-180' : ''}`} />
+                    </button>
+
+                    {showActionsDropdown && (
+                        <>
+                            <div
+                                className="fixed inset-0 z-20 cursor-default"
+                                onClick={() => setShowActionsDropdown(false)}
+                            />
+
+                            <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-gray-100 py-1.5 z-30 animate-in fade-in zoom-in-95 duration-100">
+                                <div className="px-3 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                                    Export & Share
+                                </div>
+
+                                <button
+                                    onClick={handlePrint}
+                                    className="w-full text-left px-3.5 py-2 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors cursor-pointer"
+                                >
+                                    <Printer size={15} className="text-gray-500" />
+                                    <div>
+                                        <div className="font-semibold text-gray-800">Print / Save as PDF</div>
+                                        <div className="text-[10px] text-gray-400">Download formatted scorecard</div>
+                                    </div>
+                                </button>
+
+                                <button
+                                    onClick={handleShareWhatsApp}
+                                    className="w-full text-left px-3.5 py-2 text-xs text-gray-700 hover:bg-emerald-50 hover:text-emerald-800 flex items-center gap-2.5 transition-colors group cursor-pointer"
+                                >
+                                    <Share2 size={15} className="text-emerald-600" />
+                                    <div>
+                                        <div className="font-semibold text-emerald-700">Share via WhatsApp</div>
+                                        <div className="text-[10px] text-gray-400">Send report card to student/parent</div>
+                                    </div>
+                                </button>
+
+                                <button
+                                    onClick={handleCopyLink}
+                                    className="w-full text-left px-3.5 py-2 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors cursor-pointer"
+                                >
+                                    {copiedLink ? <Check size={15} className="text-green-600" /> : <Copy size={15} className="text-gray-500" />}
+                                    <div>
+                                        <div className="font-semibold text-gray-800">{copiedLink ? 'Link Copied!' : 'Copy Review Link'}</div>
+                                        <div className="text-[10px] text-gray-400">Direct URL to this attempt</div>
+                                    </div>
+                                </button>
+
+                                <div className="border-t border-gray-100 my-1" />
+                                <div className="px-3 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                                    Student & Exam
+                                </div>
+
+                                {resultData.memberId && (
+                                    <button
+                                        onClick={handleViewStudentProfile}
+                                        className="w-full text-left px-3.5 py-2 text-xs text-gray-700 hover:bg-blue-50 hover:text-blue-700 flex items-center gap-2.5 transition-colors cursor-pointer"
+                                    >
+                                        <User size={15} className="text-blue-600" />
+                                        <div>
+                                            <div className="font-semibold text-gray-800">View Student Progress</div>
+                                            <div className="text-[10px] text-gray-400">{resultData.name}’s all tests & lessons</div>
+                                        </div>
+                                    </button>
+                                )}
+
+                                <button
+                                    onClick={handleEditExam}
+                                    className="w-full text-left px-3.5 py-2 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors cursor-pointer"
+                                >
+                                    <Edit size={15} className="text-gray-500" />
+                                    <div>
+                                        <div className="font-semibold text-gray-800">Edit This Exam</div>
+                                        <div className="text-[10px] text-gray-400">Update questions or answer keys</div>
+                                    </div>
+                                </button>
+
+                                <div className="border-t border-gray-100 my-1" />
+                                <div className="px-3 py-1 text-[10px] font-bold text-gray-400 uppercase tracking-wider">
+                                    Evaluation & Retake
+                                </div>
+
+                                <button
+                                    onClick={handleRegrade}
+                                    disabled={isRegrading}
+                                    className="w-full text-left px-3.5 py-2 text-xs text-gray-700 hover:bg-amber-50 hover:text-amber-800 flex items-center gap-2.5 transition-colors disabled:opacity-50 cursor-pointer"
+                                >
+                                    <RefreshCw size={15} className={`text-amber-600 ${isRegrading ? 'animate-spin' : ''}`} />
+                                    <div>
+                                        <div className="font-semibold text-amber-700">{isRegrading ? 'Re-calculating...' : 'Re-grade Score'}</div>
+                                        <div className="text-[10px] text-gray-400">Recompute with updated answer keys</div>
+                                    </div>
+                                </button>
+
+                                <button
+                                    onClick={() => {
+                                        setShowActionsDropdown(false);
+                                        setShowDeleteModal(true);
+                                    }}
+                                    className="w-full text-left px-3.5 py-2 text-xs text-red-600 hover:bg-red-50 flex items-center gap-2.5 transition-colors cursor-pointer"
+                                >
+                                    <Trash2 size={15} className="text-red-500" />
+                                    <div>
+                                        <div className="font-semibold">Delete Attempt</div>
+                                        <div className="text-[10px] text-red-400">Reset retake for this student</div>
+                                    </div>
+                                </button>
+                            </div>
+                        </>
+                    )}
+                </div>
             </div>
 
             <div className="bg-white border border-gray-200 rounded mb-5 p-0 overflow-hidden max-w-3xl">
@@ -543,7 +894,7 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                 </table>
             </div>
 
-            <div className="flex gap-2 mb-5 justify-end flex-wrap">
+            <div className="flex gap-2 mb-5 justify-end flex-wrap no-print">
                 <button
                     className={`px-3 py-1.5 border rounded text-xs cursor-pointer flex items-center gap-1.5 transition-colors
                         ${filter === 'all'
@@ -589,7 +940,7 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                             <div className="text-sm text-gray-800 font-bold leading-relaxed flex-1 mr-4">
                                 {idx + 1}. <MathText>{q.question}</MathText>
                             </div>
-                            <div className="flex gap-2 shrink-0">
+                            <div className="flex gap-2 shrink-0 no-print">
                                 <button
                                     onClick={() => toggleBookmark(q.questionId)}
                                     className="bg-transparent border-none cursor-pointer p-1 rounded hover:bg-gray-100 transition-colors"
@@ -681,6 +1032,45 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                 ))
                 }
             </div >
+
+            {/* Delete Attempt Modal */}
+            {showDeleteModal && (
+                <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-[9999] no-print">
+                    <div className="bg-white p-6 rounded-xl w-[420px] shadow-2xl relative font-sans">
+                        <div className="flex items-center gap-3 text-red-600 mb-3">
+                            <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center shrink-0">
+                                <Trash2 size={20} />
+                            </div>
+                            <div>
+                                <h3 className="m-0 text-base font-bold text-gray-900">Delete Exam Attempt?</h3>
+                                <p className="text-xs text-gray-500 m-0">Attempt #{resultData.attemptId}</p>
+                            </div>
+                        </div>
+
+                        <p className="text-sm text-gray-600 mb-5 leading-relaxed">
+                            Are you sure you want to delete this attempt for <strong>{resultData.name}</strong>? All submitted answers and marks will be permanently removed, resetting the student&apos;s attempt quota for this exam.
+                        </p>
+
+                        <div className="flex gap-2.5 justify-end">
+                            <button
+                                onClick={() => setShowDeleteModal(false)}
+                                disabled={isDeleting}
+                                className="px-4 py-2 border border-gray-300 rounded-lg bg-white text-gray-700 font-medium text-sm hover:bg-gray-50 transition-colors cursor-pointer"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={handleConfirmDelete}
+                                disabled={isDeleting}
+                                className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-semibold text-sm transition-colors flex items-center gap-2 shadow-sm disabled:opacity-60 cursor-pointer"
+                            >
+                                {isDeleting ? <RefreshCw className="animate-spin" size={15} /> : <Trash2 size={15} />}
+                                {isDeleting ? 'Deleting...' : 'Delete Attempt'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Report Modal */}
             {
