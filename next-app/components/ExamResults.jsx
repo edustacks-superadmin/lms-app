@@ -523,7 +523,7 @@ ${reviewUrl}`;
     const handleEditExam = () => {
         setShowActionsDropdown(false);
         if (resultData?.examId) {
-            router.push(`/exams/${resultData.examId}/edit`);
+            router.push(`/exams/edit/${resultData.examId}`);
         } else {
             router.push('/exams');
         }
