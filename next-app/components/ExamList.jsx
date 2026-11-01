@@ -24,6 +24,8 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
     const initialSearch = searchParams.get('search') || searchParams.get('q') || '';
     const [searchQuery, setSearchQuery] = useState(initialSearch);
     const [debouncedSearchQuery, setDebouncedSearchQuery] = useState(initialSearch);
+    const isTypingRef = useRef(false);
+    const [isSearching, setIsSearching] = useState(false);
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, exam: null });
     const [printModal, setPrintModal] = useState({ isOpen: false, exam: null });
     const [activeMenuId, setActiveMenuId] = useState(null);
@@ -63,8 +65,9 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
         hasPrev: false
     });
 
-    // Sync state when URL search parameter changes externally
+    // Sync state when URL search parameter changes externally (e.g. browser back/forward)
     useEffect(() => {
+        if (isTypingRef.current) return;
         const urlSearch = searchParams.get('search') || searchParams.get('q') || '';
         if (urlSearch !== searchQuery) {
             setSearchQuery(urlSearch);
@@ -72,7 +75,7 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
         }
     }, [searchParams]);
 
-    // Debounce Search & sync to URL
+    // Debounce Search & sync to URL smoothly without interrupting typing
     useEffect(() => {
         const timer = setTimeout(() => {
             setDebouncedSearchQuery(searchQuery);
@@ -92,20 +95,32 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                 setCurrentPage(1);
                 router.replace(`${pathname}?${params.toString()}`, { scroll: false });
             }
-        }, 400);
+            setTimeout(() => {
+                isTypingRef.current = false;
+            }, 150);
+        }, 500);
 
         return () => clearTimeout(timer);
     }, [searchQuery]);
+
+    // Stable URL filter params
+    const courseParam = searchParams.get('courseId') || '';
+    const tagsParam = searchParams.get('tags') || '';
 
     // Fetch exams from API
     useEffect(() => {
         if (institute?.id) {
             fetchExams();
         }
-    }, [activeTab, currentPage, debouncedSearchQuery, institute?.id, searchParams]);
+    }, [activeTab, currentPage, debouncedSearchQuery, institute?.id, courseParam, tagsParam]);
 
     const fetchExams = async () => {
-        setLoading(true);
+        // Only trigger full skeleton loader on initial blank load
+        if (exams.length === 0) {
+            setLoading(true);
+        } else {
+            setIsSearching(true);
+        }
         try {
             const params = new URLSearchParams({
                 status: activeTab,
@@ -115,15 +130,13 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
             });
 
             // Add course filter from URL
-            const courseId = searchParams.get('courseId');
-            if (courseId) {
-                params.set('courseId', courseId);
+            if (courseParam) {
+                params.set('courseId', courseParam);
             }
 
             // Add tags filter from URL
-            const tags = searchParams.get('tags');
-            if (tags) {
-                params.set('tags', tags);
+            if (tagsParam) {
+                params.set('tags', tagsParam);
             }
 
             const response = await fetch(`/api/exams?${params}`);
@@ -137,6 +150,7 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
             console.error('Error fetching exams:', error);
         } finally {
             setLoading(false);
+            setIsSearching(false);
         }
     };
 
@@ -198,7 +212,7 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
     // Track initial mount to prevent resetting page on load
     const isFirstRun = useRef(true);
 
-    // Reset to page 1 when tab or search changes
+    // Reset to page 1 when tab or filters change
     useEffect(() => {
         if (isFirstRun.current) {
             isFirstRun.current = false;
@@ -210,9 +224,9 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
             setCurrentPage(1);
             const params = new URLSearchParams(searchParams.toString());
             params.set('page', '1');
-            router.push(`${pathname}?${params.toString()}`);
+            router.replace(`${pathname}?${params.toString()}`, { scroll: false });
         }
-    }, [activeTab, selectedCourses, selectedTags, debouncedSearchQuery]);
+    }, [activeTab, selectedCourses, selectedTags]);
 
     const handlePageChange = (newPage) => {
         setCurrentPage(newPage);
@@ -396,21 +410,33 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                             type="text"
                             placeholder="Search exams..."
                             value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
+                            onChange={(e) => {
+                                isTypingRef.current = true;
+                                setSearchQuery(e.target.value);
+                            }}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    setDebouncedSearchQuery(searchQuery);
+                                }
+                            }}
                             className="w-full pl-4 pr-16 py-2 bg-white border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-sm"
                         />
                         <div className="absolute right-3 top-1/2 -translate-y-1/2 flex items-center gap-1.5 text-gray-400">
                             {searchQuery && (
                                 <button
                                     type="button"
-                                    onClick={() => setSearchQuery('')}
+                                    onClick={() => {
+                                        isTypingRef.current = false;
+                                        setSearchQuery('');
+                                        setDebouncedSearchQuery('');
+                                    }}
                                     className="text-gray-400 hover:text-gray-600 p-0.5 rounded transition-colors"
                                     title="Clear search"
                                 >
                                     <X size={14} />
                                 </button>
                             )}
-                            {loading ? (
+                            {isSearching || (loading && exams.length === 0) ? (
                                 <div className="w-4 h-4 border-2 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
                             ) : (
                                 <Search size={16} />
