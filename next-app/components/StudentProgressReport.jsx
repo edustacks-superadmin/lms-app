@@ -147,6 +147,10 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                     .from('exam_attempts')
                     .select(`
                         *,
+                        courses (
+                            id,
+                            title
+                        ),
                         exams (
                             id,
                             title,
@@ -162,12 +166,14 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                     .order('id', { ascending: false });
 
                 if (!attemptsError && attemptsData) {
-                    // Extract any course associated with these exams
+                    // Extract any course associated with these exams or attempts
                     attemptsData.forEach(attempt => {
-                        if (attempt.exams?.course_id && attempt.exams?.courses) {
+                        const associatedCourse = attempt.courses || attempt.exams?.courses;
+                        const associatedCourseId = attempt.course_id || attempt.exams?.course_id;
+                        if (associatedCourseId && associatedCourse) {
                             examCourses.push({
-                                courses: attempt.exams.courses,
-                                course_id: attempt.exams.course_id,
+                                courses: associatedCourse,
+                                course_id: associatedCourseId,
                                 created_at: attempt.submitted_at || attempt.started_at,
                                 source: 'exam'
                             });
@@ -215,6 +221,10 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                             percentage = Number(((aStats.correct / aStats.totalQuestions) * 100).toFixed(1));
                         }
 
+                        // Option 2: Resolve the exact course tagged on attempt, fallback to exam's default course
+                        const resolvedCourseTitle = attempt.courses?.title || attempt.exams?.courses?.title || 'N/A';
+                        const resolvedCourseId = attempt.course_id || attempt.exams?.course_id || null;
+
                         return {
                             ...attempt,
                             score: scoreVal,
@@ -223,7 +233,9 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                             totalQuestions: aStats.totalQuestions,
                             attemptedQuestions: aStats.attempted,
                             correctAnswers: aStats.correct,
-                            attemptDate: attempt.submitted_at || attempt.started_at
+                            attemptDate: attempt.submitted_at || attempt.started_at,
+                            resolvedCourseTitle,
+                            resolvedCourseId
                         };
                     });
                 }
@@ -338,7 +350,7 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
         const examRows = examAttempts.map(attempt => [
             'Exam',
             attempt.exams?.title || 'N/A',
-            attempt.exams?.courses?.title || 'N/A',
+            attempt.resolvedCourseTitle || attempt.courses?.title || attempt.exams?.courses?.title || 'N/A',
             `${attempt.percentage}% (${attempt.score}/${attempt.totalMarks || attempt.total_marks || 0})`,
             attempt.attemptDate ? new Date(attempt.attemptDate).toLocaleDateString() : 'N/A',
             attempt.percentage >= 50 ? 'Passed' : 'Failed'
@@ -372,7 +384,8 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
         if (filterCourse === 'all') return data;
         return data.filter(item => {
             if (courseKey === 'exam') {
-                return String(item.exams?.course_id) === String(filterCourse);
+                const cId = item.resolvedCourseId || item.course_id || item.exams?.course_id;
+                return String(cId) === String(filterCourse);
             } else if (courseKey === 'video') {
                 return String(item.chapter_contents?.chapters?.course_id) === String(filterCourse);
             }
@@ -706,7 +719,7 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                                             </button>
                                         </td>
                                         <td className="p-4 text-sm text-slate-500">
-                                            {attempt.exams?.courses?.title || 'N/A'}
+                                            {attempt.resolvedCourseTitle || attempt.courses?.title || attempt.exams?.courses?.title || 'N/A'}
                                         </td>
                                         <td className="p-4">
                                             <div className={`text-base font-semibold ${attempt.percentage >= 50 ? 'text-emerald-500' : 'text-red-500'}`}>

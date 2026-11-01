@@ -321,6 +321,20 @@ export async function submitExamAttemptAction({ examId, answers, tabSwitches, is
             }
         });
 
+        // Save course_id on attempt (Option 2: tag the exact course used to take the exam)
+        const targetCourseId = courseId ? parseInt(courseId) : (exam.course_id ? parseInt(exam.course_id) : null);
+        if (targetCourseId && !isNaN(targetCourseId)) {
+            try {
+                await prisma.$executeRawUnsafe(
+                    `UPDATE public.exam_attempts SET course_id = $1 WHERE id = $2`,
+                    targetCourseId,
+                    attempt.id
+                );
+            } catch (courseUpdateErr) {
+                console.warn('Could not update course_id on exam_attempt:', courseUpdateErr);
+            }
+        }
+
         if (answerRecords.length > 0) {
             await prisma.exam_answers.createMany({
                 data: answerRecords.map(a => ({
