@@ -82,7 +82,7 @@ export async function GET(request) {
 
         if (status === 'running') {
             query = query
-                .lte('start_date', now)
+                .or(`start_date.lte.${now},start_date.is.null`)
                 .or(`end_date.gte.${now},end_date.is.null`);
         } else if (status === 'upcoming') {
             query = query.gt('start_date', now);
@@ -95,7 +95,8 @@ export async function GET(request) {
         // Apply pagination and ordering
         const { data: rawExams, error, count } = await query
             .range(from, to)
-            .order('start_date', { ascending: false });
+            .order('start_date', { ascending: false })
+            .order('created_at', { ascending: false });
 
         if (error) {
             console.error('Database error:', error);
