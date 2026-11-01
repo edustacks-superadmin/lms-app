@@ -31,9 +31,10 @@ import React, { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { useUsers } from '../../../context/UserContext';
 import { supabase } from '../../../supabaseClient';
-import { ChevronLeft, Edit, Mail, Phone, MapPin, Calendar, User, Shield, Layers, Plus, ShoppingBag, Monitor, Smartphone, Globe, Trash2, MoreVertical, Key, TrendingUp } from 'lucide-react';
+import { ChevronLeft, Edit, Mail, Phone, MapPin, Calendar, User, Shield, Layers, Plus, ShoppingBag, Monitor, Smartphone, Globe, Trash2, MoreVertical, Key, TrendingUp, Award } from 'lucide-react';
 import { getUserSessions, revokeSession, revokeAllSessions } from '../../actions/user';
 import ConfirmationModal from '../../../components/ConfirmationModal';
+import RecordOfflineAttemptModal from '../../../components/RecordOfflineAttemptModal';
 
 // Use React.use() to unwrap params in Next.js 15+ / 16
 const MemberDetails = ({ params }) => {
@@ -54,6 +55,7 @@ const MemberDetails = ({ params }) => {
     const [newExpiryDate, setNewExpiryDate] = useState('');
     const [changePasswordModalOpen, setChangePasswordModalOpen] = useState(false);
     const [loadingExams, setLoadingExams] = useState(false);
+    const [recordOfflineModal, setRecordOfflineModal] = useState(false);
     const [examStats, setExamStats] = useState({
         totalTestsTaken: 0,
         totalQuestionsAttempted: 0,
@@ -767,12 +769,20 @@ const MemberDetails = ({ params }) => {
                     <div className="p-8">
                         <div className="flex items-center justify-between mb-6">
                             <h3 className="text-lg font-bold text-slate-900">Exams</h3>
-                            <button
-                                className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors shadow-sm"
-                                onClick={() => router.push(`/members/${id}/progress`)}
-                            >
-                                <TrendingUp size={14} /> Full Progress Report
-                            </button>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg hover:bg-emerald-100 transition-colors shadow-sm"
+                                    onClick={() => setRecordOfflineModal(true)}
+                                >
+                                    <Award size={14} /> Record Offline Score
+                                </button>
+                                <button
+                                    className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors shadow-sm"
+                                    onClick={() => router.push(`/members/${id}/progress`)}
+                                >
+                                    <TrendingUp size={14} /> Full Progress Report
+                                </button>
+                            </div>
                         </div>
 
                         {loadingExams ? (
@@ -1007,6 +1017,31 @@ const MemberDetails = ({ params }) => {
                         isDanger={confirmationModal.isDanger}
                     />
                 )}
+
+                {/* Record Offline Attempt Modal */}
+                <RecordOfflineAttemptModal
+                    isOpen={recordOfflineModal}
+                    initialMember={user}
+                    onClose={() => setRecordOfflineModal(false)}
+                    onSuccess={() => {
+                        // Reload exam statistics
+                        const fetchExamData = async () => {
+                            if (!user?.id) return;
+                            try {
+                                const { data: attempts } = await supabase
+                                    .from('exam_attempts')
+                                    .select('id')
+                                    .eq('member_id', user.id);
+                                if (attempts) {
+                                    setExamStats(prev => ({ ...prev, totalTestsTaken: attempts.length }));
+                                }
+                            } catch (e) {
+                                console.error('Failed to reload exam stats:', e);
+                            }
+                        };
+                        fetchExamData();
+                    }}
+                />
             </div>
         </div>
 

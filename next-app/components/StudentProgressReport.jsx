@@ -2,8 +2,9 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { ArrowLeft, User, BookOpen, PlayCircle, FileText, Calendar, TrendingUp, Download, Filter, ExternalLink, Trash2 } from 'lucide-react';
+import { ArrowLeft, User, BookOpen, PlayCircle, FileText, Calendar, TrendingUp, Download, Filter, ExternalLink, Trash2, Award } from 'lucide-react';
 import { supabase } from '../supabaseClient';
+import RecordOfflineAttemptModal from './RecordOfflineAttemptModal';
 
 const StudentProgressReport = ({ studentId: propStudentId }) => {
     const router = useRouter();
@@ -18,6 +19,7 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
     const [selectedAttempts, setSelectedAttempts] = useState(new Set());
     const [lastClickedIndex, setLastClickedIndex] = useState(null);
     const [isDeletingAttempts, setIsDeletingAttempts] = useState(false);
+    const [offlineModalOpen, setOfflineModalOpen] = useState(false);
     const [stats, setStats] = useState({
         totalCourses: 0,
         completedCourses: 0,
@@ -520,13 +522,23 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                     <p className="text-slate-500 text-sm m-0">{student?.email}</p>
                     <p className="text-slate-400 text-xs mt-1 capitalize">Role: {student?.role || 'Student'}</p>
                 </div>
-                <button
-                    onClick={exportToCSV}
-                    className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white border-none rounded-lg text-sm font-semibold cursor-pointer hover:bg-blue-700 transition-colors shadow-sm"
-                >
-                    <Download size={18} />
-                    Export Report
-                </button>
+                <div className="flex items-center gap-3">
+                    <button
+                        onClick={() => setOfflineModalOpen(true)}
+                        className="flex items-center gap-2 px-4 py-2.5 bg-emerald-600 text-white rounded-lg text-sm font-semibold hover:bg-emerald-700 transition-colors shadow-sm cursor-pointer"
+                        title="Record an offline test attempt for this student"
+                    >
+                        <Award size={18} />
+                        Record Offline Score
+                    </button>
+                    <button
+                        onClick={exportToCSV}
+                        className="flex items-center gap-2 px-5 py-2.5 bg-blue-600 text-white border-none rounded-lg text-sm font-semibold cursor-pointer hover:bg-blue-700 transition-colors shadow-sm"
+                    >
+                        <Download size={18} />
+                        Export Report
+                    </button>
+                </div>
             </div>
 
             {/* Statistics Cards */}
@@ -710,13 +722,20 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                                             />
                                         </td>
                                         <td className="p-4 text-sm font-medium text-slate-900">
-                                            <button
-                                                onClick={() => router.push(`/exams/result/${attempt.id}`)}
-                                                className="text-left font-medium text-blue-600 hover:text-blue-800 hover:underline bg-transparent border-0 p-0 cursor-pointer"
-                                                title="View detailed question-by-question review"
-                                            >
-                                                {attempt.exams?.title || 'N/A'}
-                                            </button>
+                                            <div className="flex items-center gap-2">
+                                                <button
+                                                    onClick={() => router.push(`/exams/result/${attempt.id}`)}
+                                                    className="text-left font-medium text-blue-600 hover:text-blue-800 hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                                                    title="View detailed question-by-question review"
+                                                >
+                                                    {attempt.exams?.title || 'N/A'}
+                                                </button>
+                                                {attempt.answers?._meta?.is_offline && (
+                                                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider bg-amber-50 text-amber-700 border border-amber-200 shrink-0">
+                                                        Offline
+                                                    </span>
+                                                )}
+                                            </div>
                                         </td>
                                         <td className="p-4 text-sm text-slate-500">
                                             {attempt.resolvedCourseTitle || attempt.courses?.title || attempt.exams?.courses?.title || 'N/A'}
@@ -826,6 +845,15 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                     )}
                 </div>
             </div>
+            {/* Record Offline Attempt Modal */}
+            <RecordOfflineAttemptModal
+                isOpen={offlineModalOpen}
+                initialMember={student}
+                onClose={() => setOfflineModalOpen(false)}
+                onSuccess={() => {
+                    fetchStudentProgress();
+                }}
+            />
         </div>
     );
 };

@@ -4,13 +4,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import { 
     Search, Clock, Info, Edit, Trash2, BarChart3, 
     FileQuestion, Copy, FileDown, Play, Printer, 
-    MoreVertical, Table, LayoutGrid, X 
+    MoreVertical, Table, LayoutGrid, X, Award 
 } from 'lucide-react';
 import { useExams } from '../context/ExamContext';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { exportExamToPDF } from '../utils/pdfExport';
 import DeleteConfirmationModal from './DeleteConfirmationModal';
 import PrintPreviewModal from './PrintPreviewModal';
+import RecordOfflineAttemptModal from './RecordOfflineAttemptModal';
 import AdvancedPagination from './AdvancedPagination';
 import { useInstitute } from '../context/InstituteContext';
 import { SkeletonList } from './SkeletonLoader';
@@ -28,6 +29,7 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
     const [isSearching, setIsSearching] = useState(false);
     const [deleteModal, setDeleteModal] = useState({ isOpen: false, exam: null });
     const [printModal, setPrintModal] = useState({ isOpen: false, exam: null });
+    const [offlineModal, setOfflineModal] = useState({ isOpen: false, exam: null });
     const [activeMenuId, setActiveMenuId] = useState(null);
     const [viewMode, setViewMode] = useState('table'); // 'table' or 'cards'
 
@@ -370,6 +372,17 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                                     <Printer size={14} className="text-slate-600" />
                                     <span>Print Preview</span>
                                 </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setActiveMenuId(null);
+                                        setOfflineModal({ isOpen: true, exam });
+                                    }}
+                                    className="w-full px-3 py-2 text-xs font-medium text-emerald-700 hover:bg-emerald-50 flex items-center gap-2.5 transition-colors"
+                                >
+                                    <Award size={14} className="text-emerald-600" />
+                                    <span>Record Offline Score</span>
+                                </button>
                                 <div className="border-t border-gray-100 my-1"></div>
                                 <button
                                     type="button"
@@ -443,6 +456,17 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                             )}
                         </div>
                     </div>
+
+                    {/* Record Offline Attempt Button */}
+                    <button
+                        type="button"
+                        onClick={() => setOfflineModal({ isOpen: true, exam: null })}
+                        className="px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-95 transition-all shadow-sm flex items-center gap-1.5 shrink-0"
+                        title="Record an offline test score or mock test"
+                    >
+                        <Award size={14} />
+                        <span>Record Offline Attempt</span>
+                    </button>
 
                     {/* View Mode Toggle: Table / Cards */}
                     <div className="inline-flex items-center bg-gray-100 p-1 rounded-lg border border-gray-200 shrink-0">
@@ -754,6 +778,14 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                 message="Deleting this exam will remove all associated questions and student results. This action cannot be undone."
                 itemName={deleteModal.exam?.title}
                 confirmText="Delete Exam"
+            />
+
+            {/* Record Offline Attempt Modal */}
+            <RecordOfflineAttemptModal
+                isOpen={offlineModal.isOpen}
+                initialExam={offlineModal.exam}
+                onClose={() => setOfflineModal({ isOpen: false, exam: null })}
+                onSuccess={() => {}}
             />
         </div>
     );

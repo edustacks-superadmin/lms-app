@@ -16,8 +16,7 @@ export async function GET(request) {
         const [
             { count: totalCourses, error: totalError },
             { count: activeCourses, error: activeError },
-            { count: archivedCourses, error: archivedError },
-            { count: totalLearners, error: learnersError }
+            { count: archivedCourses, error: archivedError }
         ] = await Promise.all([
             // Total Courses
             supabaseAdmin
@@ -37,41 +36,54 @@ export async function GET(request) {
                 .from('courses')
                 .select('*', { count: 'exact', head: true })
                 .eq('institute_id', instituteId)
-                .eq('is_archived', true),
-
-            // Total Learners (Enrollments) - We need to filter enrollments by courses of this institute
-            // Since we don't have direct institute_id on enrollments usually, we rely on course relation.
-            // However, for simplicity/performance in this specific schema context, we might assume counts.
-            // But accurate way:
-            supabaseAdmin
-                .from('enrollments')
-                .select('id', { count: 'exact', head: true })
+                .eq('is_archived', true)
         ]);
 
         if (totalError || activeError || archivedError) {
             console.error('Error fetching stats:', totalError || activeError || archivedError);
         }
 
-        // Note: Total Learners query above is checking ALL enrollments. 
-        // If the system is multi-tenant, we should filter by course.institute_id.
-        // Let's refine the learners query to be safe, although simpler is faster.
-        // A direct join count is hard with supabase-js 'head:true'.
-        // For now, assuming single-tenant or handled by RLS if used on client, but this is admin API.
-        // Let's stick to the simple one for now as 'enrollments' likely links to courses. 
-        // If we need strict filtering:
-        // const { count } = await supabaseAdmin.from('enrollments').select('courses!inner(institute_id)', { count: 'exact', head: true }).eq('courses.institute_id', instituteId);
+        // Count unique learners across courses in this institute (via direct enrollments and batch assignments)
+        let totalLearnersCount = 0;
+        try {
+            const [directRes, batchCoursesRes] = await Promise.all([
+                supabaseAdmin
+                    .from('enrollments')
+                    .select('member_id, courses!inner(institute_id)')
+                    .eq('courses.institute_id', instituteId),
+                supabaseAdmin
+                    .from('batch_courses')
+                    .select('batch_id, courses!inner(institute_id)')
+                    .eq('courses.institute_id', instituteId)
+            ]);
 
-        // Let's try the safer relational count for learners
-        const { count: safeLearnerCount, error: safeLearnerError } = await supabaseAdmin
-            .from('enrollments')
-            .select('course_id, courses!inner(institute_id)', { count: 'exact', head: true })
-            .eq('courses.institute_id', instituteId);
+            const uniqueLearnerIds = new Set();
+            (directRes.data || []).forEach(e => {
+                if (e.member_id) uniqueLearnerIds.add(e.member_id);
+            });
+
+            const batchIds = [...new Set((batchCoursesRes.data || []).map(bc => bc.batch_id))];
+            if (batchIds.length > 0) {
+                const { data: batchMembers } = await supabaseAdmin
+                    .from('batch_members')
+                    .select('member_id')
+                    .in('batch_id', batchIds);
+
+                (batchMembers || []).forEach(bm => {
+                    if (bm.member_id) uniqueLearnerIds.add(bm.member_id);
+                });
+            }
+
+            totalLearnersCount = uniqueLearnerIds.size;
+        } catch (e) {
+            console.error('Error calculating total learners:', e);
+        }
 
         return NextResponse.json({
             totalCourses: totalCourses || 0,
             activeCourses: activeCourses || 0,
             archivedCourses: archivedCourses || 0,
-            totalLearners: safeLearnerCount || 0
+            totalLearners: totalLearnersCount || 0
         });
 
     } catch (error) {

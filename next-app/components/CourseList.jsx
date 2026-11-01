@@ -457,7 +457,7 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                             <div className="flex items-center gap-3 text-xs text-slate-500">
                                                                 <div className="flex items-center gap-1">
                                                                     <Users size={12} />
-                                                                    <span>{course.enrollments_count || 0} Learners</span>
+                                                                    <span>{course.enrollments_count ?? course.learners ?? 0} Learners</span>
                                                                 </div>
                                                                 <div className="w-1 h-1 rounded-full bg-slate-300" />
                                                                 <div className="flex items-center gap-1">
