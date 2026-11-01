@@ -224,18 +224,25 @@ export default function ExamReviewPrintPage({ params }) {
     }
 
     return (
-        <div className="min-h-screen bg-slate-100 font-sans text-slate-900 pb-12 print:bg-white print:p-0 print:pb-0">
+        <div className="min-h-screen bg-slate-100 font-sans text-slate-900 pb-12 print:bg-white print:p-0 print:pb-0 print:min-h-0 print:m-0">
             {/* Print Styles */}
             <style jsx global>{`
                 @media print {
                     @page {
-                        margin: 12mm 15mm;
+                        margin: 10mm 12mm;
                         size: A4 portrait;
                     }
-                    body {
+                    *, *:before, *:after {
+                        box-shadow: none !important;
+                        text-shadow: none !important;
+                    }
+                    html, body {
                         background: #ffffff !important;
                         color: #000000 !important;
-                        font-size: 11pt;
+                        font-size: 10pt !important;
+                        height: auto !important;
+                        min-height: 0 !important;
+                        overflow: visible !important;
                     }
                     .no-print {
                         display: none !important;
@@ -244,12 +251,29 @@ export default function ExamReviewPrintPage({ params }) {
                         box-shadow: none !important;
                         border: none !important;
                         padding: 0 !important;
+                        margin: 0 !important;
                         max-width: 100% !important;
                         width: 100% !important;
+                        overflow: visible !important;
                     }
-                    .break-inside-avoid {
+                    .question-block {
                         break-inside: avoid !important;
                         page-break-inside: avoid !important;
+                        margin-bottom: 1rem !important;
+                        padding-bottom: 1rem !important;
+                        border-bottom: 1px solid #e2e8f0 !important;
+                    }
+                    .print-watermark {
+                        position: fixed !important;
+                        top: 50% !important;
+                        left: 50% !important;
+                        transform: translate(-50%, -50%) rotate(-30deg) !important;
+                        opacity: 0.035 !important;
+                        font-size: 50pt !important;
+                        font-weight: 900 !important;
+                        z-index: 0 !important;
+                        pointer-events: none !important;
+                        white-space: nowrap !important;
                     }
                 }
             `}</style>
@@ -278,11 +302,11 @@ export default function ExamReviewPrintPage({ params }) {
             </div>
 
             {/* Printable A4 Document Sheet */}
-            <div className="print-sheet max-w-4xl mx-auto bg-white my-6 p-8 md:p-12 shadow-md rounded-xl border border-slate-200 relative overflow-hidden">
+            <div className="print-sheet max-w-4xl mx-auto bg-white my-6 p-8 md:p-12 shadow-md rounded-xl border border-slate-200 relative print:m-0 print:p-0 print:border-none print:shadow-none print:rounded-none">
                 {/* Diagonal Watermark Matching Testpress */}
                 <div
                     aria-hidden="true"
-                    className="pointer-events-none select-none absolute inset-0 flex items-center justify-center opacity-[0.035] -rotate-30 z-0 text-7xl font-black text-slate-900 uppercase tracking-widest"
+                    className="print-watermark pointer-events-none select-none absolute inset-0 flex items-center justify-center opacity-[0.035] -rotate-30 z-0 text-6xl md:text-7xl font-black text-slate-900 uppercase tracking-widest print:fixed print:top-1/2 print:left-1/2 print:-translate-x-1/2 print:-translate-y-1/2"
                 >
                     MAHESH IES ACADEMY
                 </div>
@@ -323,43 +347,43 @@ export default function ExamReviewPrintPage({ params }) {
                 </div>
 
                 {/* Performance Summary Section */}
-                <div className="relative z-10 my-6">
-                    <h2 className="text-sm font-bold text-slate-900 uppercase tracking-wider mb-2">
+                <div className="relative z-10 my-5">
+                    <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider mb-2">
                         Performance Summary
                     </h2>
                     <div className="border border-slate-300 rounded overflow-hidden">
                         <table className="w-full text-xs border-collapse">
                             <thead>
                                 <tr className="bg-slate-100 border-b border-slate-300">
-                                    <th colSpan={2} className="text-left font-bold text-slate-800 py-2 px-3">
+                                    <th colSpan={2} className="text-left font-bold text-slate-800 py-1.5 px-3">
                                         Performance Overview
                                     </th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-200">
                                 <tr>
-                                    <td className="py-2 px-3 font-semibold text-slate-700 w-1/2 bg-slate-50/50">Total Score</td>
-                                    <td className="py-2 px-3 font-bold text-slate-900">
+                                    <td className="py-1.5 px-3 font-semibold text-slate-700 w-1/2 bg-slate-50/50">Total Score</td>
+                                    <td className="py-1.5 px-3 font-bold text-slate-900">
                                         {parseFloat(Number(attemptData.score || 0).toFixed(2))} / {attemptData.totalMarks} ({attemptData.percentage}%)
                                     </td>
                                 </tr>
                                 <tr>
-                                    <td className="py-2 px-3 font-semibold text-slate-700 bg-slate-50/50">Attempted Questions</td>
-                                    <td className="py-2 px-3 text-slate-800">
+                                    <td className="py-1.5 px-3 font-semibold text-slate-700 bg-slate-50/50">Attempted Questions</td>
+                                    <td className="py-1.5 px-3 text-slate-800">
                                         {attemptData.totalAttempted} / {attemptData.totalQuestions}
                                     </td>
                                 </tr>
                                 <tr>
-                                    <td className="py-2 px-3 font-semibold text-slate-700 bg-slate-50/50">Accuracy</td>
-                                    <td className="py-2 px-3 text-slate-800">{attemptData.accuracy}%</td>
+                                    <td className="py-1.5 px-3 font-semibold text-slate-700 bg-slate-50/50">Accuracy</td>
+                                    <td className="py-1.5 px-3 text-slate-800">{attemptData.accuracy}%</td>
                                 </tr>
                                 <tr>
-                                    <td className="py-2 px-3 font-semibold text-slate-700 bg-slate-50/50">Total Duration</td>
-                                    <td className="py-2 px-3 text-slate-800">{attemptData.duration} mins</td>
+                                    <td className="py-1.5 px-3 font-semibold text-slate-700 bg-slate-50/50">Total Duration</td>
+                                    <td className="py-1.5 px-3 text-slate-800">{attemptData.duration} mins</td>
                                 </tr>
                                 <tr>
-                                    <td className="py-2 px-3 font-semibold text-slate-700 bg-slate-50/50">Grading Status</td>
-                                    <td className="py-2 px-3 text-emerald-600 font-semibold">Completed</td>
+                                    <td className="py-1.5 px-3 font-semibold text-slate-700 bg-slate-50/50">Grading Status</td>
+                                    <td className="py-1.5 px-3 text-emerald-600 font-semibold">Completed</td>
                                 </tr>
                             </tbody>
                         </table>
@@ -367,7 +391,7 @@ export default function ExamReviewPrintPage({ params }) {
                 </div>
 
                 {/* Question Review List */}
-                <div className="relative z-10 space-y-6 pt-2">
+                <div className="relative z-10 pt-2">
                     {filteredQuestions.length === 0 ? (
                         <p className="text-xs text-slate-400 italic py-6 text-center">
                             No questions match the selected filters.
@@ -381,10 +405,10 @@ export default function ExamReviewPrintPage({ params }) {
                             return (
                                 <div
                                     key={q.id}
-                                    className="break-inside-avoid pb-6 border-b border-slate-200 last:border-b-0"
+                                    className="question-block break-inside-avoid pb-4 mb-4 border-b border-slate-200 last:border-b-0 last:mb-0 last:pb-0"
                                 >
                                     {/* Question Header: Number + Status Badge */}
-                                    <div className="flex items-center gap-2 mb-2">
+                                    <div className="flex items-center gap-2 mb-1.5">
                                         <span className="font-bold text-xs uppercase tracking-wider text-slate-900">
                                             QUESTION {q.questionNumber || idx + 1}.
                                         </span>
@@ -413,12 +437,12 @@ export default function ExamReviewPrintPage({ params }) {
                                     </div>
 
                                     {/* Question Text */}
-                                    <div className="text-xs md:text-sm text-slate-800 leading-relaxed font-medium mb-3">
+                                    <div className="text-xs text-slate-800 leading-relaxed font-medium mb-2.5">
                                         <MathText>{q.questionText}</MathText>
                                     </div>
 
                                     {/* Options */}
-                                    <div className="space-y-1.5 pl-1">
+                                    <div className="space-y-1 pl-1">
                                         {q.options.map((opt, optIdx) => {
                                             const letter = String.fromCharCode(97 + optIdx);
                                             const isUserChoice = q.userIndex === optIdx;
@@ -458,8 +482,8 @@ export default function ExamReviewPrintPage({ params }) {
 
                                     {/* Explanation / Solution Box */}
                                     {includeSolutions && q.explanation && (
-                                        <div className="mt-3 p-3 bg-blue-50/70 border-l-3 border-blue-500 rounded-r text-xs text-slate-800 leading-relaxed">
-                                            <div className="font-bold text-blue-800 text-[11px] uppercase tracking-wider mb-1">
+                                        <div className="mt-2.5 p-2.5 bg-blue-50/70 border-l-3 border-blue-500 rounded-r text-xs text-slate-800 leading-relaxed">
+                                            <div className="font-bold text-blue-800 text-[10px] uppercase tracking-wider mb-0.5">
                                                 Explanation:
                                             </div>
                                             <MathText>{q.explanation}</MathText>
