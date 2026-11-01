@@ -230,7 +230,7 @@ export default function ContentPlayer() {
 
                 const { data: examMeta } = await supabase
                     .from('exams')
-                    .select('duration_minutes, max_attempts, allow_mode_toggle, negative_marking_enabled, negative_marks_per_question')
+                    .select('duration_minutes, max_attempts, allow_mode_toggle, enable_instant_feedback, negative_marking_enabled, negative_marks_per_question')
                     .eq('id', data.exam_id)
                     .single();
 
@@ -251,6 +251,7 @@ export default function ContentPlayer() {
                     maxAttempts: examMeta?.max_attempts || 0,
                     attemptsUsed: attemptCount,  // Use the stored count
                     allowModeToggle: examMeta?.allow_mode_toggle,
+                    enableInstantFeedback: examMeta?.enable_instant_feedback,
                     negativeMarkingEnabled: Boolean(examMeta?.negative_marking_enabled),
                     negativeMarks: examMeta?.negative_marks_per_question ?? 0.33
                 });
@@ -807,11 +808,14 @@ export default function ContentPlayer() {
                                 <TouchableOpacity
                                     onPress={() => {
                                         if (!attemptsExhausted) {
+                                            const isQuiz = examDetails?.allowModeToggle
+                                                ? (selectedMode === 'quiz')
+                                                : Boolean(examDetails?.enableInstantFeedback);
                                             router.replace({
                                                 pathname: `/exam/${content.exam_id}/take`,
                                                 params: {
                                                     courseId: content.course_id,
-                                                    quizMode: selectedMode === 'quiz'
+                                                    quizMode: isQuiz
                                                 }
                                             });
                                         }

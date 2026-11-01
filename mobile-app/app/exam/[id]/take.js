@@ -700,12 +700,14 @@ export default function NativeExamScreen() {
             setQuestions(formattedQuestions);
 
             // Determine Mode
-            if (!skipModeSelect) {
-                if (examData.allow_mode_toggle) {
-                    setShowModeSelect(true);
+            if (examData.allow_mode_toggle) {
+                if (quizModeParam !== undefined && quizModeParam !== '') {
+                    setQuizMode(quizModeParam === 'true' || quizModeParam === true);
                 } else {
-                    setQuizMode(examData.enable_instant_feedback);
+                    setShowModeSelect(true);
                 }
+            } else {
+                setQuizMode(Boolean(examData.enable_instant_feedback));
             }
 
         } catch (error) {

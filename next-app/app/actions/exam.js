@@ -159,6 +159,8 @@ export async function getExamById(examId) {
             detect_tab_switch: exam.detect_tab_switch,
             auto_submit_on_timeout: exam.auto_submit_on_timeout,
             restrict_copy_paste: exam.restrict_copy_paste,
+            enable_instant_feedback: exam.enable_instant_feedback,
+            allow_mode_toggle: exam.allow_mode_toggle,
             chapter_id: exam.chapter_id,
             created_at: exam.created_at?.toISOString(),
         }));
