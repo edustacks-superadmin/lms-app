@@ -16,6 +16,7 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
     const [examAttempts, setExamAttempts] = useState([]);
     const [videoProgress, setVideoProgress] = useState([]);
     const [selectedAttempts, setSelectedAttempts] = useState(new Set());
+    const [lastClickedIndex, setLastClickedIndex] = useState(null);
     const [isDeletingAttempts, setIsDeletingAttempts] = useState(false);
     const [stats, setStats] = useState({
         totalCourses: 0,
@@ -393,18 +394,35 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
     const handleToggleSelectAll = () => {
         if (selectedAttempts.size === filteredExamAttempts.length) {
             setSelectedAttempts(new Set());
+            setLastClickedIndex(null);
         } else {
             setSelectedAttempts(new Set(filteredExamAttempts.map(a => a.id)));
+            setLastClickedIndex(null);
         }
     };
 
-    const handleToggleAttempt = (id) => {
-        setSelectedAttempts(prev => {
-            const next = new Set(prev);
-            if (next.has(id)) next.delete(id);
-            else next.add(id);
-            return next;
-        });
+    const handleToggleAttempt = (id, index, event) => {
+        const isShift = event?.shiftKey || false;
+
+        if (isShift && lastClickedIndex !== null && lastClickedIndex !== undefined) {
+            const start = Math.min(lastClickedIndex, index);
+            const end = Math.max(lastClickedIndex, index);
+            const rangeIds = filteredExamAttempts.slice(start, end + 1).map(a => a.id);
+
+            setSelectedAttempts(prev => {
+                const next = new Set(prev);
+                rangeIds.forEach(rangeId => next.add(rangeId));
+                return next;
+            });
+        } else {
+            setSelectedAttempts(prev => {
+                const next = new Set(prev);
+                if (next.has(id)) next.delete(id);
+                else next.add(id);
+                return next;
+            });
+            setLastClickedIndex(index);
+        }
     };
 
     const handleDeleteAttempts = async (idsToDelete) => {
@@ -621,7 +639,10 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                                 {selectedAttempts.size} selected
                             </span>
                             <button
-                                onClick={() => setSelectedAttempts(new Set())}
+                                onClick={() => {
+                                    setSelectedAttempts(new Set());
+                                    setLastClickedIndex(null);
+                                }}
                                 className="px-2.5 py-1 text-xs text-slate-500 hover:text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md transition-colors border-0 cursor-pointer"
                             >
                                 Clear
@@ -664,14 +685,15 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                                 </tr>
                             </thead>
                             <tbody>
-                                {filteredExamAttempts.map((attempt) => (
+                                {filteredExamAttempts.map((attempt, index) => (
                                     <tr key={attempt.id} className={`border-b border-slate-200 last:border-0 hover:bg-slate-50 transition-colors ${selectedAttempts.has(attempt.id) ? 'bg-blue-50/40' : ''}`}>
                                         <td className="p-4 text-center">
                                             <input
                                                 type="checkbox"
                                                 className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer align-middle"
                                                 checked={selectedAttempts.has(attempt.id)}
-                                                onChange={() => handleToggleAttempt(attempt.id)}
+                                                onChange={() => {}}
+                                                onClick={(e) => handleToggleAttempt(attempt.id, index, e)}
                                             />
                                         </td>
                                         <td className="p-4 text-sm font-medium text-slate-900">
