@@ -66,6 +66,26 @@ export default function ExamReviewScreen() {
     const [attempt, setAttempt] = useState(null);
     const [userAnswers, setUserAnswers] = useState({}); // { questionId: { optionIndex, isCorrect } }
 
+    const reviewStats = useMemo(() => {
+        let correct = 0;
+        let incorrect = 0;
+        let unattempted = 0;
+
+        questions.forEach(q => {
+            const ans = userAnswers[q.id];
+            const isAttempted = ans?.selected_option_index !== undefined && ans?.selected_option_index !== null;
+            if (!isAttempted) {
+                unattempted++;
+            } else if (ans.is_correct) {
+                correct++;
+            } else {
+                incorrect++;
+            }
+        });
+
+        return { correct, incorrect, unattempted };
+    }, [questions, userAnswers]);
+
     const [currentIndex, setCurrentIndex] = useState(0);
     const flatListRef = useRef(null);
     const [showPalette, setShowPalette] = useState(false);
@@ -679,6 +699,11 @@ export default function ExamReviewScreen() {
                             Score: {parseFloat(Number(attempt.score || 0).toFixed(2))} / {attempt.total_marks}
                         </Text>
                     )}
+                    <View className="flex-row items-center justify-center gap-2 mt-1">
+                        <Text className="text-[11px] font-semibold text-emerald-600">✓ {reviewStats.correct}</Text>
+                        <Text className="text-[11px] font-semibold text-rose-500">✗ {reviewStats.incorrect}</Text>
+                        <Text className="text-[11px] font-semibold text-slate-500">○ {reviewStats.unattempted}</Text>
+                    </View>
                 </View>
                 <TouchableOpacity onPress={() => setShowPalette(true)} className="p-2">
                     <Ionicons name="grid-outline" size={24} color="#333" />
@@ -817,10 +842,19 @@ export default function ExamReviewScreen() {
                         </TouchableOpacity>
                     </View>
 
-                    <View className="flex-row gap-4 p-4 border-b border-gray-100 justify-center">
-                        <View className="flex-row items-center gap-2"><View className="w-3 h-3 rounded-full bg-green-500" /><Text className="text-xs">Correct</Text></View>
-                        <View className="flex-row items-center gap-2"><View className="w-3 h-3 rounded-full bg-red-500" /><Text className="text-xs">Incorrect</Text></View>
-                        <View className="flex-row items-center gap-2"><View className="w-3 h-3 rounded-full bg-gray-300" /><Text className="text-xs">Unattempted</Text></View>
+                    <View className="flex-row gap-2.5 p-3.5 border-b border-gray-100 justify-center bg-white flex-wrap">
+                        <View className="flex-row items-center gap-1.5 bg-green-50 px-3 py-1.5 rounded-full border border-green-200">
+                            <View className="w-2.5 h-2.5 rounded-full bg-green-500" />
+                            <Text className="text-xs font-semibold text-green-800">Correct ({reviewStats.correct})</Text>
+                        </View>
+                        <View className="flex-row items-center gap-1.5 bg-red-50 px-3 py-1.5 rounded-full border border-red-200">
+                            <View className="w-2.5 h-2.5 rounded-full bg-red-500" />
+                            <Text className="text-xs font-semibold text-red-800">Incorrect ({reviewStats.incorrect})</Text>
+                        </View>
+                        <View className="flex-row items-center gap-1.5 bg-gray-50 px-3 py-1.5 rounded-full border border-gray-200">
+                            <View className="w-2.5 h-2.5 rounded-full bg-gray-400" />
+                            <Text className="text-xs font-semibold text-gray-700">Unattempted ({reviewStats.unattempted})</Text>
+                        </View>
                     </View>
 
                     <ScrollView className="flex-1 p-4">

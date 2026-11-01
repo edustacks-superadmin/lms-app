@@ -180,7 +180,49 @@ export default function ContentPlayer() {
                     }
 
                     const { data: attemptsData } = await attemptsQuery.order('submitted_at', { ascending: false });
-                    setAttempts(attemptsData || []);
+                    let enrichedAttempts = attemptsData || [];
+                    if (attemptsData && attemptsData.length > 0) {
+                        try {
+                            const attemptIds = attemptsData.map(a => a.id);
+                            const { data: answersData } = await supabase
+                                .from('exam_answers')
+                                .select('attempt_id, is_correct, selected_option_index')
+                                .in('attempt_id', attemptIds);
+
+                            const statsByAttempt = {};
+                            (answersData || []).forEach(ans => {
+                                if (!statsByAttempt[ans.attempt_id]) {
+                                    statsByAttempt[ans.attempt_id] = { correct: 0, incorrect: 0, total: 0 };
+                                }
+                                statsByAttempt[ans.attempt_id].total++;
+                                const isAttempted = ans.selected_option_index !== null && ans.selected_option_index !== undefined;
+                                if (isAttempted) {
+                                    if (ans.is_correct) {
+                                        statsByAttempt[ans.attempt_id].correct++;
+                                    } else {
+                                        statsByAttempt[ans.attempt_id].incorrect++;
+                                    }
+                                }
+                            });
+
+                            enrichedAttempts = attemptsData.map(att => {
+                                const stats = statsByAttempt[att.id] || { correct: 0, incorrect: 0, total: 0 };
+                                const totalQ = stats.total > 0 ? stats.total : (att.answers ? Object.keys(att.answers).length : 0);
+                                const unattempted = Math.max(0, totalQ - (stats.correct + stats.incorrect));
+                                return {
+                                    ...att,
+                                    stats: {
+                                        correct: stats.correct,
+                                        incorrect: stats.incorrect,
+                                        unattempted: unattempted
+                                    }
+                                };
+                            });
+                        } catch (err) {
+                            console.error('Error calculating attempt stats:', err);
+                        }
+                    }
+                    setAttempts(enrichedAttempts);
                     attemptCount = attemptsData?.length || 0;  // Store count for current cycle
                 }
 
@@ -820,13 +862,29 @@ export default function ContentPlayer() {
                                                 <Text className="text-slate-300 text-sm">
                                                     Score: <Text className={`font-bold ${scoreColor}`}>{attempt.score}</Text> <Text className="text-slate-500">/ {attempt.total_marks}</Text>
                                                 </Text>
+                                                {attempt.stats && (
+                                                    <View className="flex-row items-center gap-2 mt-2 flex-wrap">
+                                                        <View className="flex-row items-center gap-1 bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-800/40">
+                                                            <View className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                                                            <Text className="text-[11px] text-emerald-300 font-semibold">{attempt.stats.correct} Correct</Text>
+                                                        </View>
+                                                        <View className="flex-row items-center gap-1 bg-rose-950/50 px-2 py-0.5 rounded border border-rose-800/40">
+                                                            <View className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                                                            <Text className="text-[11px] text-rose-300 font-semibold">{attempt.stats.incorrect} Incorrect</Text>
+                                                        </View>
+                                                        <View className="flex-row items-center gap-1 bg-slate-700/50 px-2 py-0.5 rounded border border-slate-600/40">
+                                                            <View className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                                                            <Text className="text-[11px] text-slate-300 font-medium">{attempt.stats.unattempted} Unattempted</Text>
+                                                        </View>
+                                                    </View>
+                                                )}
                                             </View>
                                             <TouchableOpacity
                                                 onPress={() => router.push({
                                                     pathname: `/exam/${content.exam_id}/review`,
                                                     params: { id: content.exam_id, attemptId: attempt.id }
                                                 })}
-                                                className="bg-slate-700 px-4 py-2 rounded-lg active:bg-slate-600"
+                                                className="bg-slate-700 px-4 py-2 rounded-lg active:bg-slate-600 ml-2"
                                             >
                                                 <Text className="text-white text-xs font-semibold">Review</Text>
                                             </TouchableOpacity>

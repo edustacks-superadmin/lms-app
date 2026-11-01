@@ -1,9 +1,8 @@
-
 import React from 'react';
 import { View, Text, Modal, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-const SubmissionModal = ({ visible, score, totalMarks, onReview, onGoBack }) => {
+const SubmissionModal = ({ visible, score, totalMarks, stats, onReview, onGoBack }) => {
     return (
         <Modal
             animationType="fade"
@@ -36,8 +35,40 @@ const SubmissionModal = ({ visible, score, totalMarks, onReview, onGoBack }) => 
                             <Text className="text-slate-500 text-xs uppercase font-bold tracking-wider mb-1">Your Score</Text>
                             <Text className="text-4xl font-extrabold text-slate-800">
                                 {parseFloat(Number(score || 0).toFixed(2))} <Text className="text-xl text-slate-400 font-medium">/ {totalMarks || 10}</Text>
-                                {/* Note: totalMarks isn't always 10, should be prop if needed, using 10 from user screenshot context or pass it */}
                             </Text>
+
+                            {/* Breakdown (Correct, Incorrect, Unattempted) */}
+                            {stats && (
+                                <View className="flex-row items-center justify-between w-full mt-4 pt-3 border-t border-slate-200/80 px-1">
+                                    <View className="items-center flex-1">
+                                        <View className="flex-row items-center gap-1 mb-0.5">
+                                            <Ionicons name="checkmark-circle" size={14} color="#16a34a" />
+                                            <Text className="text-[11px] font-semibold text-slate-500">Correct</Text>
+                                        </View>
+                                        <Text className="text-base font-bold text-emerald-600">{stats.correct ?? 0}</Text>
+                                    </View>
+
+                                    <View className="h-7 w-[1px] bg-slate-200" />
+
+                                    <View className="items-center flex-1">
+                                        <View className="flex-row items-center gap-1 mb-0.5">
+                                            <Ionicons name="close-circle" size={14} color="#dc2626" />
+                                            <Text className="text-[11px] font-semibold text-slate-500">Incorrect</Text>
+                                        </View>
+                                        <Text className="text-base font-bold text-rose-600">{stats.incorrect ?? 0}</Text>
+                                    </View>
+
+                                    <View className="h-7 w-[1px] bg-slate-200" />
+
+                                    <View className="items-center flex-1">
+                                        <View className="flex-row items-center gap-1 mb-0.5">
+                                            <Ionicons name="remove-circle" size={14} color="#64748b" />
+                                            <Text className="text-[11px] font-semibold text-slate-500">Unattempted</Text>
+                                        </View>
+                                        <Text className="text-base font-bold text-slate-600">{stats.unattempted ?? 0}</Text>
+                                    </View>
+                                </View>
+                            )}
                         </View>
 
                         {/* Buttons */}
@@ -62,7 +93,7 @@ const SubmissionModal = ({ visible, score, totalMarks, onReview, onGoBack }) => 
                     </View>
                 </View>
             </View>
-        </Modal >
+        </Modal>
     );
 };
 

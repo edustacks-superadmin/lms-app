@@ -237,6 +237,7 @@ export default function NativeExamScreen() {
     // Result Modal State
     const [showSuccessModal, setShowSuccessModal] = useState(false);
     const [finalScore, setFinalScore] = useState(0);
+    const [submissionStats, setSubmissionStats] = useState(null);
     const [examStartTime, setExamStartTime] = useState(null); // Track when exam actually started
 
     // Confirmation Modal State
@@ -737,12 +738,24 @@ export default function NativeExamScreen() {
 
             // 2. Calculate Score
             let score = 0;
+            let correctCount = 0;
+            let incorrectCount = 0;
+            let unattemptedCount = 0;
+
             const answerRecords = questions.map(q => {
                 const selectedIdx = answers[q.id];
-                const isCorrect = selectedIdx !== undefined && selectedIdx === q.correctAnswerIndex;
-                if (isCorrect) score += q.marks;
-                else if (selectedIdx !== undefined && exam.negative_marking_enabled) {
-                    score -= exam.negative_marks_per_question;
+                const isAttempted = selectedIdx !== undefined && selectedIdx !== null;
+                const isCorrect = isAttempted && selectedIdx === q.correctAnswerIndex;
+                if (!isAttempted) {
+                    unattemptedCount++;
+                } else if (isCorrect) {
+                    correctCount++;
+                    score += q.marks;
+                } else {
+                    incorrectCount++;
+                    if (exam.negative_marking_enabled) {
+                        score -= exam.negative_marks_per_question;
+                    }
                 }
                 return {
                     question_id: q.id,
@@ -751,6 +764,11 @@ export default function NativeExamScreen() {
                 };
             });
             score = Math.max(0, Math.round(score * 100) / 100);
+            setSubmissionStats({
+                correct: correctCount,
+                incorrect: incorrectCount,
+                unattempted: unattemptedCount
+            });
 
             // 2.5. Count previous attempts in current cycle to get correct attempt_number
             let attemptCountQuery = supabase
@@ -1401,6 +1419,7 @@ export default function NativeExamScreen() {
                 visible={showSuccessModal}
                 score={finalScore}
                 totalMarks={questions.reduce((sum, q) => sum + (q.marks || 1), 0)}
+                stats={submissionStats}
                 onReview={() => {
                     setShowSuccessModal(false);
                     router.replace({ pathname: `/exam/${id}/review`, params: { id: id } });
