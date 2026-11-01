@@ -183,6 +183,8 @@ export default function AdminCrmPage() {
     const [activeTemplate, setActiveTemplate] = useState('combo');
     const [marketingMessage, setMarketingMessage] = useState('');
     const [copiedMessage, setCopiedMessage] = useState(false);
+    const [sendingOpenWA, setSendingOpenWA] = useState(false);
+    const [openwaStatusAlert, setOpenwaStatusAlert] = useState(null);
 
     // 1. Fetch Course List for Multi-Select
     useEffect(() => {
@@ -435,12 +437,14 @@ export default function AdminCrmPage() {
         setActiveTemplate('combo');
         setMarketingMessage(generatePitchMessage(lead, 'combo'));
         setCopiedMessage(false);
+        setOpenwaStatusAlert(null);
     };
 
     // Apply Pitch Template
     const handleApplyTemplate = (templateKey) => {
         setActiveTemplate(templateKey);
         setMarketingMessage(generatePitchMessage(marketingModalLead, templateKey));
+        setOpenwaStatusAlert(null);
     };
 
     // Copy Message to Clipboard
@@ -451,7 +455,63 @@ export default function AdminCrmPage() {
         setTimeout(() => setCopiedMessage(false), 2500);
     };
 
-    // Send WhatsApp and Log Note
+    // Send 1-Click WhatsApp message via OpenWA Gateway
+    const sendOpenWAWhatsApp = async () => {
+        if (!marketingModalLead) return;
+        const rawPhone = (marketingModalLead.phone || '').replace(/[^0-9]/g, '');
+        const phone = rawPhone.length === 10 ? `91${rawPhone}` : rawPhone;
+        if (!phone) {
+            setOpenwaStatusAlert({ type: 'error', message: 'No valid phone number available for this student.' });
+            return;
+        }
+
+        setSendingOpenWA(true);
+        setOpenwaStatusAlert(null);
+
+        try {
+            const res = await fetch('/api/admin/whatsapp/send', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    to: phone,
+                    message: marketingMessage
+                })
+            });
+
+            const data = await res.json();
+
+            if (res.ok && data.success) {
+                const noteStamp = `[WhatsApp Sent via OpenWA: ${new Date().toLocaleDateString()}]`;
+                const updatedNotes = marketingModalLead.notes ? `${marketingModalLead.notes} | ${noteStamp}` : noteStamp;
+                setCourseFilteredMembers(prev => prev ? prev.map(m => m.id === marketingModalLead.id ? { ...m, notes: updatedNotes } : m) : null);
+                setLeads(prev => prev.map(l => l.id === marketingModalLead.id ? { ...l, notes: updatedNotes } : l));
+
+                setOpenwaStatusAlert({
+                    type: 'success',
+                    message: `✅ Message sent directly to +${phone} via OpenWA!`
+                });
+
+                setTimeout(() => {
+                    setMarketingModalLead(null);
+                    setOpenwaStatusAlert(null);
+                }, 2200);
+            } else {
+                setOpenwaStatusAlert({
+                    type: 'error',
+                    message: data.error || 'Failed to deliver message via OpenWA. Ensure session is active.'
+                });
+            }
+        } catch (err) {
+            setOpenwaStatusAlert({
+                type: 'error',
+                message: `Connection error: ${err.message}`
+            });
+        } finally {
+            setSendingOpenWA(false);
+        }
+    };
+
+    // Fallback: Send via WhatsApp Web and Log Note
     const sendMarketingWhatsApp = () => {
         if (!marketingModalLead) return;
         const rawPhone = (marketingModalLead.phone || '').replace(/[^0-9]/g, '');
@@ -1042,16 +1102,14 @@ export default function AdminCrmPage() {
                                                                 )}
 
                                                                 {waUrl ? (
-                                                                    <a
-                                                                        href={waUrl}
-                                                                        target="_blank"
-                                                                        rel="noreferrer"
-                                                                        className="bg-emerald-500 hover:bg-emerald-600 text-white p-2 rounded-xl shadow-sm hover:shadow flex items-center gap-1 transition-all"
-                                                                        title={lead.missing_courses && lead.missing_courses.length > 0 ? `Send 1-Click WhatsApp Offer for ${lead.missing_courses.map(c => c.title).join(', ')}` : "Send WhatsApp Nudge"}
+                                                                    <button
+                                                                        onClick={() => openMarketingModal(lead)}
+                                                                        className="bg-emerald-600 hover:bg-emerald-700 text-white p-2 rounded-xl shadow-sm hover:shadow flex items-center gap-1 transition-all cursor-pointer"
+                                                                        title={lead.missing_courses && lead.missing_courses.length > 0 ? `Send 1-Click WhatsApp Offer via OpenWA for ${lead.missing_courses.map(c => c.title).join(', ')}` : "Send 1-Click WhatsApp Message via OpenWA"}
                                                                     >
                                                                         <MessageCircle className="w-4 h-4" />
                                                                         <span className="hidden md:inline font-bold text-[11px] pr-1">WhatsApp</span>
-                                                                    </a>
+                                                                    </button>
                                                                 ) : (
                                                                     <button disabled className="opacity-40 p-2 rounded-xl bg-slate-100">
                                                                         <MessageCircle className="w-4 h-4 text-slate-400" />
@@ -1231,6 +1289,22 @@ export default function AdminCrmPage() {
                                     Tip: You can edit the text, coupon code, or link above directly before hitting send.
                                 </p>
                             </div>
+
+                            {/* OpenWA Status Feedback Alert */}
+                            {openwaStatusAlert && (
+                                <div className={`p-3 rounded-xl text-xs flex items-center gap-2 animate-in fade-in duration-200 ${
+                                    openwaStatusAlert.type === 'success'
+                                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                                        : 'bg-red-50 text-red-800 border border-red-200'
+                                }`}>
+                                    {openwaStatusAlert.type === 'success' ? (
+                                        <CheckCircle2 size={16} className="text-emerald-600 shrink-0" />
+                                    ) : (
+                                        <AlertCircle size={16} className="text-red-600 shrink-0" />
+                                    )}
+                                    <span className="font-semibold">{openwaStatusAlert.message}</span>
+                                </div>
+                            )}
                         </div>
 
                         {/* Footer Actions */}
@@ -1246,21 +1320,40 @@ export default function AdminCrmPage() {
                             <div className="flex items-center gap-2">
                                 <button
                                     onClick={() => setMarketingModalLead(null)}
-                                    className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200/60 rounded-xl transition-colors cursor-pointer"
+                                    disabled={sendingOpenWA}
+                                    className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-200/60 rounded-xl transition-colors cursor-pointer"
                                 >
                                     Cancel
                                 </button>
                                 <button
                                     onClick={sendMarketingWhatsApp}
-                                    disabled={!marketingModalLead.phone}
+                                    disabled={!marketingModalLead.phone || sendingOpenWA}
+                                    className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-white border border-slate-300 text-slate-700 hover:bg-slate-100 transition-colors shadow-2xs cursor-pointer"
+                                    title="Open in WhatsApp Web as fallback"
+                                >
+                                    <ExternalLink size={13} className="text-slate-500" />
+                                    <span>WhatsApp Web</span>
+                                </button>
+                                <button
+                                    onClick={sendOpenWAWhatsApp}
+                                    disabled={!marketingModalLead.phone || sendingOpenWA}
                                     className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold text-white shadow-sm transition-all ${
-                                        marketingModalLead.phone
-                                            ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/20 hover:shadow-md cursor-pointer'
+                                        marketingModalLead.phone && !sendingOpenWA
+                                            ? 'bg-emerald-600 hover:bg-emerald-700 shadow-emerald-600/25 hover:shadow-md cursor-pointer'
                                             : 'bg-slate-300 cursor-not-allowed'
                                     }`}
                                 >
-                                    <MessageCircle size={15} />
-                                    <span>Send via WhatsApp</span>
+                                    {sendingOpenWA ? (
+                                        <>
+                                            <Loader2 size={15} className="animate-spin" />
+                                            <span>Sending via OpenWA...</span>
+                                        </>
+                                    ) : (
+                                        <>
+                                            <Send size={14} />
+                                            <span>Send 1-Click via OpenWA</span>
+                                        </>
+                                    )}
                                 </button>
                             </div>
                         </div>
