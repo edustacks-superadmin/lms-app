@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter, useParams } from 'next/navigation';
-import { ArrowLeft, User, BookOpen, PlayCircle, FileText, Calendar, TrendingUp, Download, Filter } from 'lucide-react';
+import { ArrowLeft, User, BookOpen, PlayCircle, FileText, Calendar, TrendingUp, Download, Filter, ExternalLink } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 
 const StudentProgressReport = ({ studentId: propStudentId }) => {
@@ -554,13 +554,20 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                                     <th className="p-3 px-4 text-left text-xs font-semibold text-slate-700">Score</th>
                                     <th className="p-3 px-4 text-left text-xs font-semibold text-slate-700">Date</th>
                                     <th className="p-3 px-4 text-left text-xs font-semibold text-slate-700">Status</th>
+                                    <th className="p-3 px-4 text-center text-xs font-semibold text-slate-700">Action</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {filteredExamAttempts.map((attempt) => (
                                     <tr key={attempt.id} className="border-b border-slate-200 last:border-0 hover:bg-slate-50 transition-colors">
                                         <td className="p-4 text-sm font-medium text-slate-900">
-                                            {attempt.exams?.title || 'N/A'}
+                                            <button
+                                                onClick={() => router.push(`/exams/result/${attempt.id}`)}
+                                                className="text-left font-medium text-blue-600 hover:text-blue-800 hover:underline bg-transparent border-0 p-0 cursor-pointer"
+                                                title="View detailed question-by-question review"
+                                            >
+                                                {attempt.exams?.title || 'N/A'}
+                                            </button>
                                         </td>
                                         <td className="p-4 text-sm text-slate-500">
                                             {attempt.exams?.courses?.title || 'N/A'}
@@ -581,6 +588,16 @@ const StudentProgressReport = ({ studentId: propStudentId }) => {
                                                 }`}>
                                                 {attempt.percentage >= 50 ? 'Passed' : 'Failed'}
                                             </span>
+                                        </td>
+                                        <td className="p-4 text-center">
+                                            <button
+                                                onClick={() => router.push(`/exams/result/${attempt.id}`)}
+                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors border border-blue-200 cursor-pointer shadow-sm"
+                                                title="View detailed question-by-question review"
+                                            >
+                                                <ExternalLink size={13} />
+                                                Review
+                                            </button>
                                         </td>
                                     </tr>
                                 ))}

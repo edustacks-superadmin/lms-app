@@ -195,13 +195,50 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                     } else {
                         qData = eqData;
                     }
+                } else {
+                    // Fallback: If exam_questions has no records, derive question IDs from answers or attempt.answers
+                    let questionIds = [];
+                    if (answers && answers.length > 0) {
+                        questionIds = answers.map(a => a.question_id).filter(Boolean);
+                    } else if (currentAttempt.answers && typeof currentAttempt.answers === 'object') {
+                        questionIds = Object.keys(currentAttempt.answers).map(Number).filter(Boolean);
+                    }
+
+                    if (questionIds.length > 0) {
+                        const { data: questions, error: qError } = await supabase
+                            .from('questions')
+                            .select(`
+                                id,
+                                question_text,
+                                explanation,
+                                subjects (name),
+                                question_options (
+                                    id,
+                                    option_label,
+                                    option_text,
+                                    is_correct
+                                )
+                            `)
+                            .in('id', questionIds);
+
+                        if (qError) throw qError;
+
+                        qData = questionIds.map((qId, idx) => ({
+                            id: qId,
+                            exam_id: currentExamId,
+                            question_id: qId,
+                            order: idx + 1,
+                            marks: exam?.marks_per_question || 1,
+                            questions: (questions || []).find(q => q.id === qId)
+                        }));
+                    }
                 }
 
                 // Fetch Question Stats
                 let questionStats = {};
                 if (qData && qData.length > 0) {
                     try {
-                        const questionIds = qData.map(q => q.questions.id);
+                        const questionIds = qData.map(q => q.questions?.id).filter(Boolean);
                         const { data: statsData, error: statsError } = await supabase
                             .rpc('get_questions_stats', { question_ids: questionIds });
 
