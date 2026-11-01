@@ -196,6 +196,11 @@ export async function POST(request) {
             examData.start_date = new Date().toISOString();
         }
 
+        // Ensure restrict_copy_paste defaults to true
+        if (examData.restrict_copy_paste === undefined) {
+            examData.restrict_copy_paste = true;
+        }
+
         const { data, error } = await supabaseAdmin
             .from('exams')
             .insert([examData])

@@ -45,7 +45,7 @@ const CreateExam = () => {
         negative_marks_per_question: 0,
         round_off_marks: false,
         detect_tab_switch: false,
-        restrict_copy_paste: false,
+        restrict_copy_paste: true,
         max_attempts: 1,
         attempt_gap_minutes: 0
     });
@@ -97,7 +97,7 @@ const CreateExam = () => {
                         negative_marks_per_question: exam.negative_marks_per_question || 0,
                         round_off_marks: exam.round_off_marks || false,
                         detect_tab_switch: exam.detect_tab_switch || false,
-                        restrict_copy_paste: exam.restrict_copy_paste || false,
+                        restrict_copy_paste: exam.restrict_copy_paste !== false,
                         max_attempts: exam.max_attempts || 1,
                         attempt_gap_minutes: exam.attempt_gap_minutes || 0
                     });
