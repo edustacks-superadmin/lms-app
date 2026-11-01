@@ -73,7 +73,7 @@ const Header = () => {
                                 {institute.name.substring(0, 2).toUpperCase()}
                             </div>
                         ) : null}
-                        <div style={{ display: 'flex', flexDirection: 'column', lineHeight: '1' }}>
+                        <div className="header-institute-info" style={{ display: 'flex', flexDirection: 'column', lineHeight: '1' }}>
                             <span style={{ fontWeight: '900', fontSize: '14px', letterSpacing: '1px' }}>
                                 {institute?.name?.toUpperCase() || ''}
                             </span>

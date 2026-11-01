@@ -2856,3 +2856,9 @@ textarea.form-input {
     transform: rotate(360deg);
   }
 }
+
+@media (max-width: 1200px) {
+  .header-institute-info {
+    display: none !important;
+  }
+}

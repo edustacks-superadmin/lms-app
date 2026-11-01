@@ -87,7 +87,7 @@ const StudentHeader = () => {
                                 {institute.name.substring(0, 2).toUpperCase()}
                             </div>
                         ) : null}
-                        <div className="flex flex-col leading-none">
+                        <div className="hidden sm:flex flex-col leading-none">
                             <span className="font-black text-sm tracking-wider">
                                 {institute?.name?.toUpperCase() || ''}
                             </span>

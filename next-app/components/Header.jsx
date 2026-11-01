@@ -65,7 +65,7 @@ const Header = () => {
 
     return (
         <header className="h-20 bg-white border-b border-slate-200 sticky top-0 z-[100]">
-            <div className="h-full w-full px-10 flex items-center justify-between">
+            <div className="h-full w-full px-4 sm:px-6 lg:px-10 flex items-center justify-between">
 
                 {/* Logo Area */}
                 <div className="flex items-center gap-3">
@@ -84,7 +84,7 @@ const Header = () => {
                                 {institute.name.substring(0, 2).toUpperCase()}
                             </div>
                         ) : null}
-                        <div className="flex flex-col leading-none">
+                        <div className="hidden xl:flex flex-col leading-none">
                             <span className="font-black text-sm tracking-wider">
                                 {institute?.name?.toUpperCase() || ''}
                             </span>

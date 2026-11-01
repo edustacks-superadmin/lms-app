@@ -83,7 +83,7 @@ const PublicHeader = () => {
                             {(institute?.name || 'Edustacks').charAt(0)}
                         </div>
                     )}
-                    <div>
+                    <div className="hidden sm:block">
                         <div className="text-xl font-bold m-0 text-gray-900 block leading-tight">
                             {institute?.name || 'Edustacks'}
                         </div>
