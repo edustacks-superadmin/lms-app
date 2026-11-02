@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { View, Text, FlatList, TextInput, TouchableOpacity, ActivityIndicator, ScrollView, RefreshControl, Image, Modal, Animated, Dimensions } from 'react-native';
+import { View, Text, FlatList, TextInput, TouchableOpacity, TouchableWithoutFeedback, ActivityIndicator, ScrollView, RefreshControl, Image, Modal, Animated, Dimensions } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../../../lib/supabase';
@@ -66,7 +66,7 @@ function getBoardDef(key) {
 
 // ─── Component ──────────────────────────────────────────────────────────────────
 
-const { width: SCREEN_WIDTH } = Dimensions.get('window');
+const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export default function Store() {
     const router = useRouter();
@@ -398,6 +398,10 @@ export default function Store() {
         }
         return result.length;
     }, [classifiedProducts, pendingBoards, pendingPosts, pendingFormats]);
+
+    const pendingTotalSelected = useMemo(() => {
+        return pendingBoards.size + pendingPosts.size + pendingFormats.size;
+    }, [pendingBoards, pendingPosts, pendingFormats]);
 
     // ─── Micro-Badge Component ──────────────────────────────────────────────
     const MicroBadge = ({ label, color, bg }) => (
@@ -824,140 +828,231 @@ export default function Store() {
                 onRequestClose={closeFilterModal}
                 statusBarTranslucent
             >
-                {/* Backdrop */}
-                <TouchableOpacity
-                    activeOpacity={1}
-                    onPress={closeFilterModal}
-                    style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.45)' }}
-                >
+                {/* Full-screen container with dimmed backdrop */}
+                <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
+                    {/* Tap backdrop to dismiss */}
+                    <TouchableWithoutFeedback onPress={closeFilterModal}>
+                        <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
+                    </TouchableWithoutFeedback>
+
                     {/* Bottom Sheet */}
                     <Animated.View
                         style={{
-                            position: 'absolute', bottom: 0, left: 0, right: 0,
-                            backgroundColor: '#fff',
-                            borderTopLeftRadius: 24, borderTopRightRadius: 24,
-                            maxHeight: '75%',
-                            paddingBottom: insets.bottom + 12,
+                            backgroundColor: '#ffffff',
+                            borderTopLeftRadius: 28,
+                            borderTopRightRadius: 28,
+                            height: Math.min(SCREEN_HEIGHT * 0.82, 660),
+                            maxHeight: '85%',
+                            flexDirection: 'column',
+                            overflow: 'hidden',
+                            shadowColor: '#000',
+                            shadowOffset: { width: 0, height: -4 },
+                            shadowOpacity: 0.15,
+                            shadowRadius: 16,
+                            elevation: 24,
                             transform: [{
                                 translateY: modalAnim.interpolate({
                                     inputRange: [0, 1],
-                                    outputRange: [600, 0],
+                                    outputRange: [SCREEN_HEIGHT || 800, 0],
                                 }),
                             }],
                         }}
                     >
-                        <TouchableOpacity activeOpacity={1} onPress={() => {}}>
-                            {/* Handle */}
-                            <View style={{ alignItems: 'center', paddingTop: 10, paddingBottom: 6 }}>
-                                <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: '#d1d5db' }} />
+                        {/* Drag Handle */}
+                        <View style={{ alignItems: 'center', paddingTop: 10, paddingBottom: 6 }}>
+                            <View style={{ width: 40, height: 4, borderRadius: 2, backgroundColor: '#cbd5e1' }} />
+                        </View>
+
+                        {/* Sheet Header (Fixed) */}
+                        <View style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            paddingHorizontal: 20,
+                            paddingBottom: 14,
+                            borderBottomWidth: 1,
+                            borderBottomColor: '#f1f5f9',
+                        }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                                <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center' }}>
+                                    <Ionicons name="filter" size={17} color="#2563eb" />
+                                </View>
+                                <Text style={{ fontSize: 17, fontWeight: '800', color: '#0f172a' }}>Filter Courses</Text>
+                                {pendingTotalSelected > 0 && (
+                                    <View style={{ backgroundColor: '#2563eb', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 10 }}>
+                                        <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '800' }}>{pendingTotalSelected}</Text>
+                                    </View>
+                                )}
                             </View>
 
-                            {/* Header */}
-                            <View style={{
-                                flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-                                paddingHorizontal: 20, paddingBottom: 14,
-                                borderBottomWidth: 1, borderBottomColor: '#f1f5f9',
-                            }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                    <Ionicons name="filter" size={20} color="#1e293b" style={{ marginRight: 8 }} />
-                                    <Text style={{ fontSize: 17, fontWeight: '800', color: '#1e293b' }}>Filters</Text>
-                                </View>
-                                <TouchableOpacity onPress={closeFilterModal} style={{ padding: 4 }}>
-                                    <Ionicons name="close" size={22} color="#94a3b8" />
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                                {pendingTotalSelected > 0 && (
+                                    <TouchableOpacity onPress={clearAllFilters} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                        <Text style={{ fontSize: 13, fontWeight: '700', color: '#ef4444' }}>Reset</Text>
+                                    </TouchableOpacity>
+                                )}
+                                <TouchableOpacity
+                                    onPress={closeFilterModal}
+                                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                    style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: '#f1f5f9', alignItems: 'center', justifyContent: 'center' }}
+                                >
+                                    <Ionicons name="close" size={18} color="#64748b" />
                                 </TouchableOpacity>
                             </View>
+                        </View>
 
-                            <ScrollView style={{ paddingHorizontal: 20 }} showsVerticalScrollIndicator={false}>
-                                {/* Section 1: Exam Board */}
-                                <View style={{ marginTop: 18 }}>
-                                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#1e293b', marginBottom: 10, letterSpacing: 0.5 }}>
+                        {/* Scrollable Filters Body (flex: 1 enables smooth scrolling) */}
+                        <ScrollView
+                            style={{ flex: 1 }}
+                            contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 14, paddingBottom: 24 }}
+                            showsVerticalScrollIndicator={true}
+                            keyboardShouldPersistTaps="handled"
+                            bounces={true}
+                        >
+                            {/* Section 1: Exam Board */}
+                            <View style={{ marginBottom: 20 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#475569', letterSpacing: 0.6 }}>
                                         📋  EXAM COMMISSION / BOARD
                                     </Text>
-                                    <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                                        {BOARD_DEFS.map(b => (
-                                            <FilterChip
-                                                key={b.key}
-                                                label={b.label}
-                                                selected={pendingBoards.has(b.key)}
-                                                onPress={() => togglePendingBoard(b.key)}
-                                                color={b.color}
-                                            />
-                                        ))}
-                                    </View>
+                                    {pendingBoards.size > 0 && (
+                                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#2563eb' }}>
+                                            {pendingBoards.size} selected
+                                        </Text>
+                                    )}
                                 </View>
+                                <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                                    {BOARD_DEFS.map(b => (
+                                        <FilterChip
+                                            key={b.key}
+                                            label={b.label}
+                                            selected={pendingBoards.has(b.key)}
+                                            onPress={() => togglePendingBoard(b.key)}
+                                            color={b.color}
+                                        />
+                                    ))}
+                                </View>
+                            </View>
 
-                                {/* Section 2: Target Post */}
-                                <View style={{ marginTop: 20 }}>
-                                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#1e293b', marginBottom: 10, letterSpacing: 0.5 }}>
+                            {/* Section 2: Target Post */}
+                            <View style={{ marginBottom: 20 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#475569', letterSpacing: 0.6 }}>
                                         🎯  TARGET POST / CADRE
                                     </Text>
-                                    <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                                        {POST_DEFS.map(p => (
-                                            <FilterChip
-                                                key={p.key}
-                                                label={p.label}
-                                                selected={pendingPosts.has(p.key)}
-                                                onPress={() => togglePendingPost(p.key)}
-                                                color="#4338ca"
-                                            />
-                                        ))}
-                                    </View>
+                                    {pendingPosts.size > 0 && (
+                                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#4338ca' }}>
+                                            {pendingPosts.size} selected
+                                        </Text>
+                                    )}
                                 </View>
+                                <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                                    {POST_DEFS.map(p => (
+                                        <FilterChip
+                                            key={p.key}
+                                            label={p.label}
+                                            selected={pendingPosts.has(p.key)}
+                                            onPress={() => togglePendingPost(p.key)}
+                                            color="#4338ca"
+                                        />
+                                    ))}
+                                </View>
+                            </View>
 
-                                {/* Section 3: Resource Format */}
-                                <View style={{ marginTop: 20, marginBottom: 16 }}>
-                                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#1e293b', marginBottom: 10, letterSpacing: 0.5 }}>
+                            {/* Section 3: Resource Format */}
+                            <View style={{ marginBottom: 10 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#475569', letterSpacing: 0.6 }}>
                                         📦  RESOURCE FORMAT / PRODUCT TYPE
                                     </Text>
-                                    <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
-                                        {FORMAT_DEFS.map(f => (
-                                            <FilterChip
-                                                key={f.key}
-                                                label={f.label}
-                                                selected={pendingFormats.has(f.key)}
-                                                onPress={() => togglePendingFormat(f.key)}
-                                                color="#b45309"
-                                                icon={f.icon}
-                                            />
-                                        ))}
-                                    </View>
+                                    {pendingFormats.size > 0 && (
+                                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#b45309' }}>
+                                            {pendingFormats.size} selected
+                                        </Text>
+                                    )}
                                 </View>
-                            </ScrollView>
-
-                            {/* Action Buttons */}
-                            <View style={{
-                                flexDirection: 'row', paddingHorizontal: 20, paddingTop: 14,
-                                borderTopWidth: 1, borderTopColor: '#f1f5f9', gap: 10,
-                            }}>
-                                <TouchableOpacity
-                                    onPress={clearAllFilters}
-                                    activeOpacity={0.7}
-                                    style={{
-                                        flex: 1, paddingVertical: 13, borderRadius: 14,
-                                        borderWidth: 1.5, borderColor: '#e2e8f0',
-                                        alignItems: 'center', justifyContent: 'center',
-                                    }}
-                                >
-                                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#64748b' }}>Clear All</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    onPress={applyFilters}
-                                    activeOpacity={0.85}
-                                    style={{
-                                        flex: 2, paddingVertical: 13, borderRadius: 14,
-                                        backgroundColor: '#2563eb',
-                                        alignItems: 'center', justifyContent: 'center',
-                                        flexDirection: 'row',
-                                    }}
-                                >
-                                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#fff' }}>
-                                        Show {pendingFilterCount} {pendingFilterCount === 1 ? 'Course' : 'Courses'}
-                                    </Text>
-                                </TouchableOpacity>
+                                <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                                    {FORMAT_DEFS.map(f => (
+                                        <FilterChip
+                                            key={f.key}
+                                            label={f.label}
+                                            selected={pendingFormats.has(f.key)}
+                                            onPress={() => togglePendingFormat(f.key)}
+                                            color="#b45309"
+                                            icon={f.icon}
+                                        />
+                                    ))}
+                                </View>
                             </View>
-                        </TouchableOpacity>
+                        </ScrollView>
+
+                        {/* Sticky Action Footer (Always 100% visible, never cut off) */}
+                        <View style={{
+                            flexDirection: 'row',
+                            paddingHorizontal: 20,
+                            paddingTop: 12,
+                            paddingBottom: Math.max(insets.bottom, 16),
+                            backgroundColor: '#ffffff',
+                            borderTopWidth: 1,
+                            borderTopColor: '#f1f5f9',
+                            gap: 12,
+                            shadowColor: '#000',
+                            shadowOffset: { width: 0, height: -3 },
+                            shadowOpacity: 0.06,
+                            shadowRadius: 6,
+                            elevation: 12,
+                        }}>
+                            <TouchableOpacity
+                                onPress={clearAllFilters}
+                                activeOpacity={0.7}
+                                disabled={pendingTotalSelected === 0}
+                                style={{
+                                    flex: 1,
+                                    paddingVertical: 13,
+                                    borderRadius: 14,
+                                    borderWidth: 1.5,
+                                    borderColor: pendingTotalSelected > 0 ? '#cbd5e1' : '#f1f5f9',
+                                    backgroundColor: '#f8fafc',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    opacity: pendingTotalSelected > 0 ? 1 : 0.45,
+                                }}
+                            >
+                                <Text style={{
+                                    fontSize: 13,
+                                    fontWeight: '700',
+                                    color: pendingTotalSelected > 0 ? '#475569' : '#94a3b8'
+                                }}>
+                                    Clear All
+                                </Text>
+                            </TouchableOpacity>
+
+                            <TouchableOpacity
+                                onPress={applyFilters}
+                                activeOpacity={0.85}
+                                style={{
+                                    flex: 2,
+                                    paddingVertical: 13,
+                                    borderRadius: 14,
+                                    backgroundColor: '#2563eb',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    flexDirection: 'row',
+                                    shadowColor: '#2563eb',
+                                    shadowOffset: { width: 0, height: 3 },
+                                    shadowOpacity: 0.3,
+                                    shadowRadius: 6,
+                                    elevation: 4,
+                                }}
+                            >
+                                <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#ffffff', marginRight: 6 }}>
+                                    Show {pendingFilterCount} {pendingFilterCount === 1 ? 'Course' : 'Courses'}
+                                </Text>
+                                <Ionicons name="arrow-forward" size={15} color="#ffffff" />
+                            </TouchableOpacity>
+                        </View>
                     </Animated.View>
-                </TouchableOpacity>
+                </View>
             </Modal>
         </SafeAreaView>
     );
