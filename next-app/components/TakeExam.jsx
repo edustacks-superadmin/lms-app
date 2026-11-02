@@ -34,6 +34,9 @@ const TakeExam = () => {
     const router = useRouter();
     const searchParams = useSearchParams();
     const courseId = searchParams?.get('courseId');
+    const mode = searchParams?.get('mode');
+    const mistakeIds = searchParams?.get('mistakeIds');
+    const isMistakeMode = mode === 'mistakes';
     const { user } = useAuth();
     const { canTakeExam, getStudentAttempts } = useExams();
 
@@ -193,6 +196,13 @@ const TakeExam = () => {
                     });
                 }
 
+                if (isMistakeMode && mistakeIds) {
+                    const mistakeSet = new Set(String(mistakeIds).split(',').map(s => parseInt(s.trim(), 10)).filter(Boolean));
+                    finalQuestions = finalQuestions.filter(q => mistakeSet.has(q.id));
+                    const mistakeMinutes = Math.min(examData.duration_minutes || 60, Math.max(10, finalQuestions.length * 2));
+                    setTimeLeft(mistakeMinutes * 60);
+                }
+
                 setQuestions(finalQuestions);
 
             } catch (error) {
@@ -210,6 +220,10 @@ const TakeExam = () => {
     useEffect(() => {
         const checkEligibility = async () => {
             if (!exam || !user) return;
+            if (isMistakeMode) {
+                setCanAttempt(true);
+                return;
+            }
 
             try {
                 // Check if student can take exam

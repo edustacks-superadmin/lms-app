@@ -13,6 +13,7 @@ import * as ScreenCapture from 'expo-screen-capture';
 import { isScreenshotProtectionEnabled } from '../../../lib/configService';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { filterBilingualQuestion, filterBilingualOption, filterBilingualExplanation } from '../../../utils/bilingualHelper';
 
 // Helper: Shuffle Array
 const shuffleArray = (array) => {
@@ -33,7 +34,7 @@ const formatTime = (seconds) => {
 };
 
 // Helper: Option Card Component with Animation and Haptics
-const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOptionSelect, quizMode, isTablet, fontSize }) => {
+const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOptionSelect, quizMode, isTablet, fontSize, bilingualMode }) => {
     const scale = useSharedValue(1);
     const translateX = useSharedValue(0);
 
@@ -123,7 +124,7 @@ const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOp
                 </View>
                 <View className="flex-1" pointerEvents="none">
                     <MathWebView
-                        content={item.options[index] || ''}
+                        content={filterBilingualOption(item.options[index] || '', bilingualMode)}
                         fontSize={fontSize}
                         style={{ minHeight: 20 }}
                     />
@@ -140,18 +141,41 @@ const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOp
         prevProps.item.id === nextProps.item.id &&
         prevProps.isLast === nextProps.isLast &&
         prevProps.fontSize === nextProps.fontSize &&
-        prevProps.isTablet === nextProps.isTablet
+        prevProps.isTablet === nextProps.isTablet &&
+        prevProps.bilingualMode === nextProps.bilingualMode
     );
 });
 
 
 
 export default function NativeExamScreen() {
-    const { id, courseId, quizMode: quizModeParam } = useLocalSearchParams();
-        const router = useRouter();
+    const { id, courseId, quizMode: quizModeParam, mode, mistakeIds } = useLocalSearchParams();
+    const router = useRouter();
+    const isMistakeMode = mode === 'mistakes';
     const { width, height: windowHeight } = useWindowDimensions();
     const isTablet = Math.min(width, windowHeight) >= 600 || width >= 768;
     const insets = useSafeAreaInsets();
+
+    // Bilingual display mode: 'both' | 'en' | 'te'
+    const [bilingualMode, setBilingualMode] = useState('both');
+
+    useEffect(() => {
+        AsyncStorage.getItem('exam_bilingual_mode').then(val => {
+            if (val && ['both', 'en', 'te'].includes(val)) {
+                setBilingualMode(val);
+            }
+        }).catch(() => {});
+    }, []);
+
+    const updateBilingualMode = async (nextMode) => {
+        setBilingualMode(nextMode);
+        try {
+            await AsyncStorage.setItem('exam_bilingual_mode', nextMode);
+        } catch (e) {}
+    };
+
+    // Palette filter state: 'all' | 'answered' | 'review' | 'skipped'
+    const [paletteFilter, setPaletteFilter] = useState('all');
 
     // Font size state: 'normal' | 'large' | 'xl'
     const [fontSizeLevel, setFontSizeLevel] = useState('normal');
@@ -330,6 +354,12 @@ export default function NativeExamScreen() {
 
     const checkExistingSession = async () => {
         try {
+            // For Mistake Practice mode, do not restore previous full exam sessions
+            if (isMistakeMode) {
+                fetchExamData(true);
+                return;
+            }
+
             const { data: { user: currentUser } } = await supabase.auth.getUser();
             if (!currentUser) {
                 fetchExamData();
@@ -591,7 +621,7 @@ export default function NativeExamScreen() {
 
                 const { count: previousAttempts, error: countError } = await attemptsQuery;
 
-                if (!countError && examData.max_attempts > 0) {
+                if (!isMistakeMode && !countError && examData.max_attempts > 0) {
                     // Check if limit reached for current cycle
                     if (previousAttempts >= examData.max_attempts) {
                         const attemptWord = examData.max_attempts === 1 ? 'attempt' : 'attempts';
@@ -697,17 +727,30 @@ export default function NativeExamScreen() {
                 }
             }
 
+            // In Mistake Practice Mode, filter to only the mistake question IDs
+            if (isMistakeMode && mistakeIds) {
+                const mistakeSet = new Set(String(mistakeIds).split(',').map(s => parseInt(s.trim(), 10)).filter(Boolean));
+                formattedQuestions = formattedQuestions.filter(q => mistakeSet.has(q.id));
+                const mistakeMinutes = Math.min(examData.duration_minutes || 60, Math.max(10, formattedQuestions.length * 2));
+                setTimeLeft(mistakeMinutes * 60);
+                setQuizMode(true); // Instant feedback for mistake practice
+            } else {
+                setTimeLeft(examData.duration_minutes * 60);
+            }
+
             setQuestions(formattedQuestions);
 
-            // Determine Mode
-            if (examData.allow_mode_toggle) {
-                if (quizModeParam !== undefined && quizModeParam !== '') {
-                    setQuizMode(quizModeParam === 'true' || quizModeParam === true);
+            // Determine Mode (only if not already set by mistake mode)
+            if (!isMistakeMode) {
+                if (examData.allow_mode_toggle) {
+                    if (quizModeParam !== undefined && quizModeParam !== '') {
+                        setQuizMode(quizModeParam === 'true' || quizModeParam === true);
+                    } else {
+                        setShowModeSelect(true);
+                    }
                 } else {
-                    setShowModeSelect(true);
+                    setQuizMode(Boolean(examData.enable_instant_feedback));
                 }
-            } else {
-                setQuizMode(Boolean(examData.enable_instant_feedback));
             }
 
         } catch (error) {
@@ -1033,7 +1076,7 @@ export default function NativeExamScreen() {
                     {/* Question Section */}
                     <View className="px-4 py-3">
                         <MathWebView
-                            content={item.question}
+                            content={filterBilingualQuestion(item.question, bilingualMode)}
                             isQuestion={true}
                             fontSize={fontSizes.question}
                             style={{ minHeight: 24 }}
@@ -1059,6 +1102,7 @@ export default function NativeExamScreen() {
                                     quizMode={quizMode}
                                     isTablet={isTablet}
                                     fontSize={fontSizes.option}
+                                    bilingualMode={bilingualMode}
                                 />
                             );
                         })}
@@ -1072,7 +1116,7 @@ export default function NativeExamScreen() {
                                 <Text className="text-blue-700 font-bold ml-1.5 text-xs uppercase tracking-wider">Explanation</Text>
                             </View>
                             <MathWebView
-                                content={item.explanation}
+                                content={filterBilingualExplanation(item.explanation, bilingualMode)}
                                 fontSize={fontSizes.explanation}
                                 style={{ minHeight: 20, backgroundColor: 'transparent' }}
                                 onScrollStatusChange={handleMathScrollStatusChange}
@@ -1119,22 +1163,57 @@ export default function NativeExamScreen() {
                 </View>
             </View>
 
-            {/* Sub-Header: Submit */}
+            {/* Sub-Header: Submit, Language Toggle & Text Size */}
             <View className="flex-row justify-between items-center px-4 py-2 bg-blue-50 border-b border-blue-100">
-                <Text className="text-blue-800 text-xs font-semibold">
-                    Attempted: {Object.keys(answers).length} / {questions.length}
-                </Text>
-                <TouchableOpacity
-                    onPress={() => handleSubmit(false)}
-                    disabled={submitting}
-                    className="bg-blue-600 px-4 py-1.5 rounded-full"
-                >
-                    {submitting ? (
-                        <ActivityIndicator color="white" size="small" />
-                    ) : (
-                        <Text className="text-white font-bold text-xs">SUBMIT EXAM</Text>
+                <View className="flex-row items-center gap-1.5">
+                    {isMistakeMode && (
+                        <View className="bg-amber-100 px-2 py-0.5 rounded-full border border-amber-300">
+                            <Text className="text-amber-800 text-[10px] font-bold">🎯 MISTAKES</Text>
+                        </View>
                     )}
-                </TouchableOpacity>
+                    <Text className="text-blue-800 text-xs font-semibold">
+                        {Object.keys(answers).length}/{questions.length}
+                    </Text>
+                </View>
+
+                {/* Center: Bilingual Language Segmented Toggle */}
+                <View className="flex-row bg-white rounded-lg p-0.5 border border-blue-200 shadow-sm">
+                    {[
+                        { key: 'both', label: 'All' },
+                        { key: 'en', label: 'Eng' },
+                        { key: 'te', label: 'తె' }
+                    ].map(item => (
+                        <TouchableOpacity
+                            key={item.key}
+                            onPress={() => updateBilingualMode(item.key)}
+                            className={`px-2 py-0.5 rounded ${bilingualMode === item.key ? 'bg-blue-600' : 'bg-transparent'}`}
+                        >
+                            <Text className={`text-[11px] font-bold ${bilingualMode === item.key ? 'text-white' : 'text-slate-600'}`}>
+                                {item.label}
+                            </Text>
+                        </TouchableOpacity>
+                    ))}
+                </View>
+
+                <View className="flex-row items-center gap-2">
+                    <TouchableOpacity
+                        onPress={() => setShowFontSizeModal(true)}
+                        className="px-2 py-1 rounded-lg bg-white border border-blue-200"
+                    >
+                        <Text className="text-blue-600 font-bold text-xs">A±</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        onPress={() => handleSubmit(false)}
+                        disabled={submitting}
+                        className="bg-blue-600 px-3.5 py-1.5 rounded-full"
+                    >
+                        {submitting ? (
+                            <ActivityIndicator color="white" size="small" />
+                        ) : (
+                            <Text className="text-white font-bold text-xs">SUBMIT</Text>
+                        )}
+                    </TouchableOpacity>
+                </View>
             </View>
 
             {/* Pause Overlay */}
@@ -1365,19 +1444,40 @@ export default function NativeExamScreen() {
                         </TouchableOpacity>
                     </View>
 
-                    {/* Legend */}
-                    <View className="flex-row flex-wrap gap-4 p-4 border-b border-gray-100">
-                        <View className="flex-row items-center gap-2"><View className="w-3 h-3 rounded-full bg-green-500" /><Text className="text-xs">Answered</Text></View>
-                        <View className="flex-row items-center gap-2"><View className="w-3 h-3 rounded-full bg-purple-500" /><Text className="text-xs">Review</Text></View>
-                        <View className="flex-row items-center gap-2"><View className="w-3 h-3 rounded-full bg-gray-200" /><Text className="text-xs">Skipped</Text></View>
+                    {/* Legend / Status Filter Chips */}
+                    <View className="flex-row gap-2 p-3 border-b border-gray-100 justify-center bg-white flex-wrap">
+                        {[
+                            { key: 'all', label: `All (${questions.length})`, activeBg: 'bg-slate-800', inactiveBg: 'bg-slate-100 text-slate-700' },
+                            { key: 'answered', label: `Answered (${Object.keys(answers).length})`, activeBg: 'bg-emerald-600', inactiveBg: 'bg-emerald-50 text-emerald-800 border border-emerald-200' },
+                            { key: 'review', label: `Review (${marked.size})`, activeBg: 'bg-purple-600', inactiveBg: 'bg-purple-50 text-purple-800 border border-purple-200' },
+                            { key: 'skipped', label: `Skipped (${Math.max(0, questions.length - Object.keys(answers).length)})`, activeBg: 'bg-gray-700', inactiveBg: 'bg-gray-100 text-gray-700 border border-gray-200' }
+                        ].map(tab => {
+                            const isActive = paletteFilter === tab.key;
+                            return (
+                                <TouchableOpacity
+                                    key={tab.key}
+                                    onPress={() => setPaletteFilter(tab.key)}
+                                    className={`px-3 py-1.5 rounded-full ${isActive ? tab.activeBg : tab.inactiveBg}`}
+                                >
+                                    <Text className={`text-xs font-bold ${isActive ? 'text-white' : ''}`}>
+                                        {tab.label}
+                                    </Text>
+                                </TouchableOpacity>
+                            );
+                        })}
                     </View>
 
                     <ScrollView className="flex-1 p-4">
                         <View className="flex-row flex-wrap gap-3 justify-center">
-                            {questions.map((_, idx) => {
-                                const isAnswered = answers[questions[idx].id] !== undefined;
+                            {questions.map((q, idx) => {
+                                const isAnswered = answers[q.id] !== undefined;
                                 const isReview = marked.has(idx);
+                                const isSkipped = !isAnswered;
                                 const isCurrent = currentIndex === idx;
+
+                                if (paletteFilter === 'answered' && !isAnswered) return null;
+                                if (paletteFilter === 'review' && !isReview) return null;
+                                if (paletteFilter === 'skipped' && !isSkipped) return null;
 
                                 let bgColor = 'bg-gray-100';
                                 let textColor = 'text-gray-600';
@@ -1397,11 +1497,11 @@ export default function NativeExamScreen() {
                                                 scrollToQuestion(idx, false);
                                             }, 50);
                                         }}
-                                        className={`w-12 h-12 rounded-xl items-center justify-center border-2 ${bgColor} ${borderColor} ${isCurrent ? 'border-blue-600' : 'border-transparent'}`}
+                                        className={`w-12 h-12 rounded-xl items-center justify-center border-2 ${bgColor} ${borderColor}`}
                                     >
                                         <Text className={`font-bold ${textColor}`}>{idx + 1}</Text>
                                     </TouchableOpacity>
-                                )
+                                );
                             })}
                         </View>
                     </ScrollView>

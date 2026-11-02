@@ -899,16 +899,28 @@ ${reviewUrl}`;
                 </table>
             </div>
 
-            <div className="flex gap-2 mb-5 justify-end flex-wrap no-print">
-                <button
-                    className={`px-3 py-1.5 border rounded text-xs cursor-pointer flex items-center gap-1.5 transition-colors
-                        ${filter === 'all'
-                            ? 'bg-gray-300 border-gray-400 text-gray-900 font-medium'
-                            : 'bg-gray-100 border-gray-300 text-gray-700 hover:bg-gray-200'}`}
-                    onClick={() => setFilter('all')}
-                >
-                    All
-                </button>
+            <div className="flex gap-2 mb-5 justify-between items-center flex-wrap no-print">
+                {resultData.totalWrong > 0 && (
+                    <button
+                        onClick={() => {
+                            const mistakeIds = questions.filter(q => q.status === 'incorrect').map(q => q.id);
+                            router.push(`/exams/${id}/take?mode=mistakes&mistakeIds=${mistakeIds.join(',')}`);
+                        }}
+                        className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors shadow-sm cursor-pointer"
+                    >
+                        <span>🎯 Re-Attempt Mistakes ({resultData.totalWrong})</span>
+                    </button>
+                )}
+                <div className="flex gap-2 ml-auto flex-wrap">
+                    <button
+                        className={`px-3 py-1.5 border rounded text-xs cursor-pointer flex items-center gap-1.5 transition-colors
+                            ${filter === 'all'
+                                ? 'bg-gray-300 border-gray-400 text-gray-900 font-medium'
+                                : 'bg-gray-100 border-gray-300 text-gray-700 hover:bg-gray-200'}`}
+                        onClick={() => setFilter('all')}
+                    >
+                        All
+                    </button>
                 <button
                     className={`px-3 py-1.5 border rounded text-xs cursor-pointer flex items-center gap-1.5 transition-colors
                         ${filter === 'incorrect'

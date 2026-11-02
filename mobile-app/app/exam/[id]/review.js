@@ -9,6 +9,7 @@ import MathWebView from '../../../components/MathWebView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ScreenCapture from 'expo-screen-capture';
 import { isScreenshotProtectionEnabled } from '../../../lib/configService';
+import { filterBilingualQuestion, filterBilingualOption, filterBilingualExplanation } from '../../../utils/bilingualHelper';
 
 export default function ExamReviewScreen() {
     const { id } = useLocalSearchParams();
@@ -85,6 +86,48 @@ export default function ExamReviewScreen() {
 
         return { correct, incorrect, unattempted };
     }, [questions, userAnswers]);
+
+    // Bilingual display mode: 'both' | 'en' | 'te'
+    const [bilingualMode, setBilingualMode] = useState('both');
+
+    useEffect(() => {
+        AsyncStorage.getItem('exam_bilingual_mode').then(val => {
+            if (val && ['both', 'en', 'te'].includes(val)) {
+                setBilingualMode(val);
+            }
+        }).catch(() => {});
+    }, []);
+
+    const updateBilingualMode = async (nextMode) => {
+        setBilingualMode(nextMode);
+        try {
+            await AsyncStorage.setItem('exam_bilingual_mode', nextMode);
+        } catch (e) {}
+    };
+
+    // Palette filter state: 'all' | 'correct' | 'incorrect' | 'unattempted'
+    const [paletteFilter, setPaletteFilter] = useState('all');
+
+    // Handle Practice Mistakes
+    const handlePracticeMistakes = () => {
+        const mistakeIds = questions
+            .filter(q => userAnswers[q.id]?.selected_option_index !== undefined && !userAnswers[q.id]?.is_correct)
+            .map(q => q.id);
+
+        if (mistakeIds.length === 0) {
+            Alert.alert("Awesome Job!", "You don't have any incorrect answers to practice!");
+            return;
+        }
+
+        router.push({
+            pathname: `/exam/${id}/take`,
+            params: {
+                mode: 'mistakes',
+                mistakeIds: mistakeIds.join(','),
+                courseId: exam?.course_id || ''
+            }
+        });
+    };
 
     const [currentIndex, setCurrentIndex] = useState(0);
     const flatListRef = useRef(null);
@@ -561,7 +604,7 @@ export default function ExamReviewScreen() {
                     {/* Question Section */}
                     <View className="px-4 py-3">
                         <MathWebView
-                            content={item.question}
+                            content={filterBilingualQuestion(item.question, bilingualMode)}
                             isQuestion={true}
                             fontSize={fontSizes.question}
                             style={{ minHeight: 24 }}
@@ -632,7 +675,7 @@ export default function ExamReviewScreen() {
                                     <View className="flex-1">
                                         <View pointerEvents="none">
                                             <MathWebView
-                                                content={opt.text}
+                                                content={filterBilingualOption(opt.text, bilingualMode)}
                                                 fontSize={fontSizes.option}
                                                 style={{ minHeight: 20 }}
                                             />
@@ -652,7 +695,7 @@ export default function ExamReviewScreen() {
                                 <Text className="font-bold text-blue-800 ml-1.5 text-xs uppercase tracking-wider">Explanation</Text>
                             </View>
                             <MathWebView
-                                content={item.explanation}
+                                content={filterBilingualExplanation(item.explanation, bilingualMode)}
                                 fontSize={fontSizes.explanation}
                                 style={{ minHeight: 20 }}
                                 onScrollStatusChange={handleMathScrollStatusChange}
@@ -688,7 +731,7 @@ export default function ExamReviewScreen() {
             <Stack.Screen options={{ headerShown: false }} />
 
             {/* Header */}
-            <View className="bg-white pt-12 pb-4 px-4 flex-row justify-between items-center shadow-sm z-10">
+            <View className="bg-white pt-12 pb-3 px-4 flex-row justify-between items-center shadow-sm z-10">
                 <TouchableOpacity onPress={() => router.back()} className="p-2">
                     <Ionicons name="arrow-back" size={24} color="#333" />
                 </TouchableOpacity>
@@ -705,9 +748,50 @@ export default function ExamReviewScreen() {
                         <Text className="text-[11px] font-semibold text-slate-500">○ {reviewStats.unattempted}</Text>
                     </View>
                 </View>
-                <TouchableOpacity onPress={() => setShowPalette(true)} className="p-2">
-                    <Ionicons name="grid-outline" size={24} color="#333" />
-                </TouchableOpacity>
+                <View className="flex-row items-center gap-1">
+                    <TouchableOpacity onPress={() => setShowFontSizeModal(true)} className="px-2 py-1 bg-slate-100 rounded border border-slate-200">
+                        <Text className="text-blue-600 font-bold text-xs">A±</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => setShowPalette(true)} className="p-2">
+                        <Ionicons name="grid-outline" size={24} color="#333" />
+                    </TouchableOpacity>
+                </View>
+            </View>
+
+            {/* Sub-Header: Bilingual Toggle & Practice Mistakes Action */}
+            <View className="bg-slate-50 border-b border-slate-200 px-4 py-2 flex-row justify-between items-center z-10">
+                {/* Bilingual Language Segmented Toggle */}
+                <View className="flex-row bg-white rounded-lg p-0.5 border border-slate-300 shadow-sm">
+                    {[
+                        { key: 'both', label: 'All' },
+                        { key: 'en', label: 'Eng' },
+                        { key: 'te', label: 'తె' }
+                    ].map(item => (
+                        <TouchableOpacity
+                            key={item.key}
+                            onPress={() => updateBilingualMode(item.key)}
+                            className={`px-2.5 py-1 rounded ${bilingualMode === item.key ? 'bg-blue-600' : 'bg-transparent'}`}
+                        >
+                            <Text className={`text-[11px] font-bold ${bilingualMode === item.key ? 'text-white' : 'text-slate-600'}`}>
+                                {item.label}
+                            </Text>
+                        </TouchableOpacity>
+                    ))}
+                </View>
+
+                {/* Practice Mistakes Button */}
+                {reviewStats.incorrect > 0 && (
+                    <TouchableOpacity
+                        onPress={handlePracticeMistakes}
+                        activeOpacity={0.8}
+                        className="bg-amber-500 active:bg-amber-600 px-3 py-1.5 rounded-full flex-row items-center gap-1.5 shadow-sm border border-amber-600/20"
+                    >
+                        <Ionicons name="flash" size={13} color="white" />
+                        <Text className="text-white font-bold text-xs">
+                            Practice Mistakes ({reviewStats.incorrect})
+                        </Text>
+                    </TouchableOpacity>
+                )}
             </View>
 
             {/* List */}
@@ -842,19 +926,27 @@ export default function ExamReviewScreen() {
                         </TouchableOpacity>
                     </View>
 
-                    <View className="flex-row gap-2.5 p-3.5 border-b border-gray-100 justify-center bg-white flex-wrap">
-                        <View className="flex-row items-center gap-1.5 bg-green-50 px-3 py-1.5 rounded-full border border-green-200">
-                            <View className="w-2.5 h-2.5 rounded-full bg-green-500" />
-                            <Text className="text-xs font-semibold text-green-800">Correct ({reviewStats.correct})</Text>
-                        </View>
-                        <View className="flex-row items-center gap-1.5 bg-red-50 px-3 py-1.5 rounded-full border border-red-200">
-                            <View className="w-2.5 h-2.5 rounded-full bg-red-500" />
-                            <Text className="text-xs font-semibold text-red-800">Incorrect ({reviewStats.incorrect})</Text>
-                        </View>
-                        <View className="flex-row items-center gap-1.5 bg-gray-50 px-3 py-1.5 rounded-full border border-gray-200">
-                            <View className="w-2.5 h-2.5 rounded-full bg-gray-400" />
-                            <Text className="text-xs font-semibold text-gray-700">Unattempted ({reviewStats.unattempted})</Text>
-                        </View>
+                    {/* Interactive Filter Chips */}
+                    <View className="flex-row gap-2 p-3 border-b border-gray-100 justify-center bg-white flex-wrap">
+                        {[
+                            { key: 'all', label: `All (${questions.length})`, activeBg: 'bg-slate-800', inactiveBg: 'bg-slate-100 text-slate-700' },
+                            { key: 'correct', label: `Correct (${reviewStats.correct})`, activeBg: 'bg-green-600', inactiveBg: 'bg-green-50 text-green-800 border border-green-200' },
+                            { key: 'incorrect', label: `Incorrect (${reviewStats.incorrect})`, activeBg: 'bg-red-600', inactiveBg: 'bg-red-50 text-red-800 border border-red-200' },
+                            { key: 'unattempted', label: `Unattempted (${reviewStats.unattempted})`, activeBg: 'bg-gray-700', inactiveBg: 'bg-gray-100 text-gray-700 border border-gray-200' }
+                        ].map(tab => {
+                            const isActive = paletteFilter === tab.key;
+                            return (
+                                <TouchableOpacity
+                                    key={tab.key}
+                                    onPress={() => setPaletteFilter(tab.key)}
+                                    className={`px-3 py-1.5 rounded-full ${isActive ? tab.activeBg : tab.inactiveBg}`}
+                                >
+                                    <Text className={`text-xs font-bold ${isActive ? 'text-white' : ''}`}>
+                                        {tab.label}
+                                    </Text>
+                                </TouchableOpacity>
+                            );
+                        })}
                     </View>
 
                     <ScrollView className="flex-1 p-4">
@@ -864,6 +956,11 @@ export default function ExamReviewScreen() {
                                 const isAttempted = ans?.selected_option_index !== undefined && ans?.selected_option_index !== null;
                                 const isCorrect = ans?.is_correct;
                                 const isCurrent = currentIndex === idx;
+
+                                // Filter check
+                                if (paletteFilter === 'correct' && (!isAttempted || !isCorrect)) return null;
+                                if (paletteFilter === 'incorrect' && (!isAttempted || isCorrect)) return null;
+                                if (paletteFilter === 'unattempted' && isAttempted) return null;
 
                                 let bgColor = 'bg-gray-100';
                                 let textColor = 'text-gray-600';
@@ -889,10 +986,28 @@ export default function ExamReviewScreen() {
                                     >
                                         <Text className={`font-bold ${textColor}`}>{idx + 1}</Text>
                                     </TouchableOpacity>
-                                )
+                                );
                             })}
                         </View>
                     </ScrollView>
+
+                    {/* Bottom Action: Practice Mistakes */}
+                    {reviewStats.incorrect > 0 && (
+                        <View className="p-4 border-t border-gray-200 bg-white">
+                            <TouchableOpacity
+                                onPress={() => {
+                                    setShowPalette(false);
+                                    handlePracticeMistakes();
+                                }}
+                                className="bg-amber-600 py-3.5 rounded-xl flex-row items-center justify-center gap-2 shadow-sm"
+                            >
+                                <Ionicons name="flash" size={18} color="white" />
+                                <Text className="text-white font-bold text-sm">
+                                    Practice All {reviewStats.incorrect} Mistakes
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+                    )}
                 </View>
             </Modal>
             {/* Report Modal */}
