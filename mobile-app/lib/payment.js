@@ -4,6 +4,30 @@ import { Alert } from 'react-native';
 import { getApiUrl, ORG_CONFIG } from '../config/organization';
 
 /**
+ * Checks whether an error from Razorpay represents an intentional user cancellation / exit
+ * (e.g. clicking "Yes, exit", back button, or dismissing the sheet).
+ */
+const isPaymentCancelledByUser = (error) => {
+    if (!error) return false;
+    // Razorpay error code 0 = PAYMENT_CANCELLED, 2 = TLS/Back dismiss
+    if (error.code === 0 || error.code === '0' || error.code === 2 || error.code === '2') {
+        return true;
+    }
+    const desc = (error.description || error.message || '').toLowerCase();
+    if (
+        desc.includes('cancel') ||
+        desc.includes('canceled') ||
+        desc.includes('dismiss') ||
+        desc.includes('exit') ||
+        desc.includes('back button') ||
+        desc.includes('closed by user')
+    ) {
+        return true;
+    }
+    return false;
+};
+
+/**
  * Initiates the payment flow for a product.
  * @param {object} product - Product details (id, title, price, etc.)
  * @param {object} user - User details (id, email, phone, name)
@@ -91,13 +115,14 @@ export const initiatePayment = async (product, user, couponCode = null) => {
         return { success: true, dbOrderId };
 
     } catch (error) {
-        console.error('Payment Error:', error);
-        if (error.code && error.description) {
-            Alert.alert('Payment Failed', error.description);
-        } else {
-            Alert.alert('Error', error.message);
+        console.log('Payment result:', error);
+        if (isPaymentCancelledByUser(error)) {
+            // Student intentionally clicked "Yes, exit" or cancelled — return cleanly without popup
+            return { success: false, cancelled: true };
         }
-        return { success: false, error: error.message };
+        const errorMsg = error?.description || error?.message || 'Payment could not be completed';
+        Alert.alert('Payment Incomplete', errorMsg);
+        return { success: false, error: errorMsg };
     }
 };
 
@@ -208,12 +233,13 @@ export const initiateCartPayment = async (cart, user, couponCode = null) => {
         return { success: true, dbOrderId, count: cart.items.length };
 
     } catch (error) {
-        console.error('Cart Payment Error:', error);
-        if (error.code && error.description) {
-            Alert.alert('Payment Failed', error.description);
-        } else {
-            Alert.alert('Error', error.message);
+        console.log('Cart Payment result:', error);
+        if (isPaymentCancelledByUser(error)) {
+            // Student intentionally clicked "Yes, exit" or cancelled — return cleanly without popup
+            return { success: false, cancelled: true };
         }
-        return { success: false, error: error.message };
+        const errorMsg = error?.description || error?.message || 'Payment could not be completed';
+        Alert.alert('Payment Incomplete', errorMsg);
+        return { success: false, error: errorMsg };
     }
 };
