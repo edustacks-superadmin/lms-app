@@ -441,12 +441,12 @@ export default function Store() {
 
     // ─── Micro-Badge Component ──────────────────────────────────────────────
     const MicroBadge = ({ label, color = '#2563eb', bg = '#eff6ff' }) => (
-        <View style={{ backgroundColor: bg, paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 6, marginRight: 5, marginTop: 4 }}>
-            <Text style={{ color, fontSize: 9.5, fontWeight: '800', letterSpacing: 0.3 }}>{label}</Text>
+        <View style={{ backgroundColor: bg, paddingHorizontal: 5, paddingVertical: 1.5, borderRadius: 4, marginRight: 4, marginTop: 2 }}>
+            <Text style={{ color, fontSize: 8.5, fontWeight: '800', letterSpacing: 0.2 }}>{label}</Text>
         </View>
     );
 
-    // ─── Product Card with Enhanced Thumbnail Visibility & Readability ───────
+    // ─── Unified List Item with Compact 16:9 Thumbnail ───────────────────────
     const renderProduct = ({ item }) => {
         const discount = item.strikethrough_price && item.price < item.strikethrough_price
             ? Math.round(((item.strikethrough_price - item.price) / item.strikethrough_price) * 100)
@@ -458,8 +458,8 @@ export default function Store() {
 
         return (
             <TouchableOpacity
-                className="bg-white rounded-2xl mx-4 my-2.5 p-3.5 border border-slate-200/80 shadow-xs"
-                activeOpacity={0.8}
+                className="bg-white px-4 py-3 flex-row items-center active:bg-slate-50"
+                activeOpacity={0.7}
                 onPress={() => {
                     if (item.id) {
                         router.push({
@@ -469,93 +469,87 @@ export default function Store() {
                     }
                 }}
             >
-                {/* Top row: Image + Content */}
-                <View className="flex-row items-start">
-                    {/* Consistent 1:1 Aspect Ratio Thumbnail with Increased Visibility */}
-                    <View
-                        style={{ width: 104, height: 104, aspectRatio: 1 }}
-                        className="rounded-2xl bg-slate-50 border border-slate-100 overflow-hidden relative mr-3.5 shrink-0 items-center justify-center shadow-xs"
+                {/* Compact 16:9 Aspect Ratio Small Thumbnail */}
+                <View
+                    style={{ width: 92, aspectRatio: 16 / 9 }}
+                    className="rounded-lg bg-slate-100 overflow-hidden relative mr-3.5 shrink-0 items-center justify-center border border-slate-200/60"
+                >
+                    {imageUrl ? (
+                        <Image
+                            source={{ uri: imageUrl }}
+                            className="w-full h-full"
+                            resizeMode="cover"
+                        />
+                    ) : (
+                        <Ionicons name="book-outline" size={22} color="#94a3b8" />
+                    )}
+                    {discount > 0 && (
+                        <View className="absolute top-1 left-1 bg-emerald-600 px-1 py-0.5 rounded shadow-xs">
+                            <Text className="text-white font-black text-[7.5px]">{discount}% OFF</Text>
+                        </View>
+                    )}
+                </View>
+
+                {/* Content */}
+                <View className="flex-1 justify-center py-0.5 mr-2">
+                    {/* Title */}
+                    <Text
+                        className="text-[13.5px] font-bold text-slate-900 leading-[18px]"
+                        numberOfLines={2}
                     >
-                        {imageUrl ? (
-                            <Image
-                                source={{ uri: imageUrl }}
-                                className="w-full h-full"
-                                resizeMode="cover"
-                            />
-                        ) : (
-                            <Ionicons name="book-outline" size={32} color="#94a3b8" />
-                        )}
-                        {discount > 0 && (
-                            <View className="absolute top-1.5 left-1.5 bg-emerald-600 px-2 py-0.5 rounded-md shadow-xs">
-                                <Text className="text-white font-black text-[9px]">{discount}% OFF</Text>
-                            </View>
+                        {item.title}
+                    </Text>
+
+                    {/* Micro-Badges Row */}
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 2 }}>
+                        {cls.boards.map(bk => (
+                            <MicroBadge key={bk} label={bk} color="#2563eb" bg="#eff6ff" />
+                        ))}
+                        {cls.posts.map(pk => (
+                            <MicroBadge key={pk} label={pk} color="#4338ca" bg="#eef2ff" />
+                        ))}
+                        {cls.format && (
+                            <MicroBadge label={cls.format} color="#b45309" bg="#fffbeb" />
                         )}
                     </View>
 
-                    {/* Content */}
-                    <View className="flex-1 justify-between min-h-[104px] py-0.5">
-                        <View>
-                            {/* Title: 3 lines for complete readability without truncation */}
-                            <Text
-                                className="text-[14.5px] font-bold text-slate-900 leading-[20px]"
-                                numberOfLines={3}
-                            >
-                                {item.title}
+                    {/* Price Row */}
+                    <View className="flex-row items-baseline mt-1.5">
+                        <Text className="text-[14px] font-black text-slate-900 mr-1.5">
+                            {item.price > 0 ? `₹${item.price}` : 'Free'}
+                        </Text>
+                        {item.strikethrough_price && item.price < item.strikethrough_price && (
+                            <Text className="text-[11px] text-slate-400 line-through">
+                                ₹{item.strikethrough_price}
                             </Text>
-
-                            {/* Micro-Badges Row */}
-                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 4 }}>
-                                {cls.boards.map(bk => (
-                                    <MicroBadge key={bk} label={bk} color="#2563eb" bg="#eff6ff" />
-                                ))}
-                                {cls.posts.map(pk => (
-                                    <MicroBadge key={pk} label={pk} color="#4338ca" bg="#eef2ff" />
-                                ))}
-                                {cls.format && (
-                                    <MicroBadge label={cls.format} color="#b45309" bg="#fffbeb" />
-                                )}
-                            </View>
-                        </View>
-
-                        <View className="flex-row items-center justify-between mt-2.5">
-                            <View className="flex-row items-baseline flex-wrap">
-                                <Text className="text-base font-black text-slate-900 mr-1.5">
-                                    {item.price > 0 ? `₹${item.price}` : 'Free'}
-                                </Text>
-                                {item.strikethrough_price && item.price < item.strikethrough_price && (
-                                    <Text className="text-xs text-slate-400 line-through">
-                                        ₹{item.strikethrough_price}
-                                    </Text>
-                                )}
-                            </View>
-
-                            {/* Clear Add to Cart / In Cart Button */}
-                            <TouchableOpacity
-                                onPress={(e) => {
-                                    e.stopPropagation?.();
-                                    handleAddToCart(item);
-                                }}
-                                className={`px-3 py-1.5 rounded-xl flex-row items-center gap-1.5 shadow-xs ${
-                                    isInCart
-                                        ? 'bg-emerald-50 border border-emerald-300'
-                                        : 'bg-blue-600 active:bg-blue-700'
-                                }`}
-                                activeOpacity={0.8}
-                            >
-                                <Ionicons
-                                    name={isInCart ? "checkmark-circle" : "cart"}
-                                    size={14}
-                                    color={isInCart ? "#059669" : "#ffffff"}
-                                />
-                                <Text className={`text-xs font-bold ${
-                                    isInCart ? 'text-emerald-700' : 'text-white'
-                                }`}>
-                                    {isInCart ? 'In Cart' : 'Add to Cart'}
-                                </Text>
-                            </TouchableOpacity>
-                        </View>
+                        )}
                     </View>
                 </View>
+
+                {/* Compact In Cart / Add Button */}
+                <TouchableOpacity
+                    onPress={(e) => {
+                        e.stopPropagation?.();
+                        handleAddToCart(item);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg flex-row items-center gap-1 shrink-0 ${
+                        isInCart
+                            ? 'bg-emerald-50 border border-emerald-300'
+                            : 'bg-blue-600 active:bg-blue-700'
+                    }`}
+                    activeOpacity={0.8}
+                >
+                    <Ionicons
+                        name={isInCart ? "checkmark-circle" : "cart"}
+                        size={13}
+                        color={isInCart ? "#059669" : "#ffffff"}
+                    />
+                    <Text className={`text-[11px] font-bold ${
+                        isInCart ? 'text-emerald-700' : 'text-white'
+                    }`}>
+                        {isInCart ? 'In Cart' : 'Add'}
+                    </Text>
+                </TouchableOpacity>
             </TouchableOpacity>
         );
     };
@@ -858,7 +852,7 @@ export default function Store() {
 
             {/* Active Filters Strip */}
             {hasAnyFilter && (
-                <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4 }}>
+                <View style={{ paddingHorizontal: 16, paddingTop: 8, paddingBottom: 6, backgroundColor: '#ffffff', borderBottomWidth: 1, borderBottomColor: '#f1f5f9' }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
                         <Text style={{ fontSize: 12, fontWeight: '600', color: '#64748b' }}>
                             {filteredProducts.length} {filteredProducts.length === 1 ? 'course' : 'courses'} found
@@ -880,12 +874,18 @@ export default function Store() {
                     data={filteredProducts}
                     renderItem={renderProduct}
                     keyExtractor={item => item.id.toString()}
-                    contentContainerStyle={{ paddingBottom: cartCount > 0 ? 90 : 20, paddingTop: 6 }}
+                    ItemSeparatorComponent={() => (
+                        <View style={{ height: 1, backgroundColor: '#f1f5f9', marginHorizontal: 16 }} />
+                    )}
+                    contentContainerStyle={{
+                        backgroundColor: '#ffffff',
+                        paddingBottom: cartCount > 0 ? 90 : 20,
+                    }}
                     refreshControl={
                         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
                     }
                     ListEmptyComponent={
-                        <View className="items-center justify-center py-20">
+                        <View className="items-center justify-center py-20 bg-gray-50">
                             <Ionicons name="search-outline" size={48} color="#cbd5e1" />
                             <Text className="text-slate-500 mt-4 font-medium">No products found</Text>
                             <Text className="text-slate-400 text-xs mt-1">Try adjusting your filters or sort order</Text>
