@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
 import { ArrowLeft, Search, BarChart3, Download, Eye, ArrowUpDown, ArrowUp, ArrowDown, Trash2, RotateCw } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import DeleteConfirmationModal from './DeleteConfirmationModal';
@@ -548,11 +549,33 @@ const ExamStatistics = ({ examId }) => {
                             sortedAttempts.map((attempt, index) => (
                                 <tr key={attempt.id} style={{ borderBottom: '1px solid #f0f0f0' }}>
                                     <td style={{ padding: '12px 16px', fontSize: '14px', color: '#333' }}>{index + 1}</td>
-                                    <td style={{ padding: '12px 16px', fontSize: '14px', color: '#007bff', fontWeight: '500' }}>
-                                        {attempt.members?.full_name || 'N/A'}
+                                    <td style={{ padding: '12px 16px', fontSize: '14px', fontWeight: '500' }}>
+                                        {attempt.member_id ? (
+                                            <Link
+                                                href={'/members/' + attempt.member_id}
+                                                style={{ color: '#007bff', textDecoration: 'none' }}
+                                                className="hover:underline font-semibold"
+                                                title="View member profile"
+                                            >
+                                                {attempt.members?.full_name || 'N/A'}
+                                            </Link>
+                                        ) : (
+                                            <span style={{ color: '#007bff' }}>{attempt.members?.full_name || 'N/A'}</span>
+                                        )}
                                     </td>
                                     <td style={{ padding: '12px 16px', fontSize: '14px', color: '#666' }}>
-                                        {attempt.members?.username || attempt.members?.email || 'N/A'}
+                                        {attempt.member_id ? (
+                                            <Link
+                                                href={'/members/' + attempt.member_id}
+                                                style={{ color: '#666', textDecoration: 'none' }}
+                                                className="hover:underline hover:text-blue-600"
+                                                title="View member profile"
+                                            >
+                                                {attempt.members?.username || attempt.members?.email || 'N/A'}
+                                            </Link>
+                                        ) : (
+                                            attempt.members?.username || attempt.members?.email || 'N/A'
+                                        )}
                                     </td>
                                     <td style={{ padding: '12px 16px', fontSize: '14px', color: '#333', textAlign: 'center' }}>
                                         {attempt.answered} / {attempt.totalQuestions}
