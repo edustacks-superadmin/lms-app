@@ -15,12 +15,12 @@ import { cartService } from '../../../lib/cartService';
 // without requiring any database schema changes.
 
 const BOARD_DEFS = [
-    { key: 'APPSC', label: 'APPSC', color: '#2563eb', bg: '#dbeafe', patterns: [/\bAPPSC\b/i] },
-    { key: 'SSC',   label: 'SSC',   color: '#ea580c', bg: '#fff7ed', patterns: [/\bSSC\b/i] },
-    { key: 'TNPSC', label: 'TNPSC', color: '#059669', bg: '#ecfdf5', patterns: [/\bTNPSC\b/i] },
-    { key: 'RRB',   label: 'RRB',   color: '#dc2626', bg: '#fef2f2', patterns: [/\bRRB\b/i] },
-    { key: 'GATE',  label: 'GATE',  color: '#7c3aed', bg: '#f5f3ff', patterns: [/\bGATE\b/i] },
-    { key: 'TRB',   label: 'TRB',   color: '#0891b2', bg: '#ecfeff', patterns: [/\bTRB\b/i] },
+    { key: 'APPSC', label: 'APPSC', patterns: [/\bAPPSC\b/i] },
+    { key: 'SSC',   label: 'SSC',   patterns: [/\bSSC\b/i] },
+    { key: 'TNPSC', label: 'TNPSC', patterns: [/\bTNPSC\b/i] },
+    { key: 'RRB',   label: 'RRB',   patterns: [/\bRRB\b/i] },
+    { key: 'GATE',  label: 'GATE',  patterns: [/\bGATE\b/i] },
+    { key: 'TRB',   label: 'TRB',   patterns: [/\bTRB\b/i] },
 ];
 
 const POST_DEFS = [
@@ -36,6 +36,13 @@ const FORMAT_DEFS = [
     { key: 'enotes',      label: 'E-Notes',               icon: '📚', patterns: [/\bENotes?\b/i, /\bE-Notes?\b/i] },
     { key: 'testseries',  label: 'Test Series',           icon: '✍️', patterns: [/\bTest\s*Series\b/i, /\bOnline\s*Test\b/i, /\bMock\b/i] },
     { key: 'combo',       label: 'Combo / Foundation',    icon: '🎯', patterns: [/\bCombo\b/i, /\bFoundation\b/i, /\bComplete\s*Preparation\b/i] },
+];
+
+const SORT_OPTIONS = [
+    { key: 'newest',     label: 'Newest',            icon: 'time-outline' },
+    { key: 'popularity', label: 'Popularity',        icon: 'flame-outline' },
+    { key: 'price_asc',  label: 'Price: Low to High', icon: 'trending-up-outline' },
+    { key: 'price_desc', label: 'Price: High to Low', icon: 'trending-down-outline' },
 ];
 
 function classifyProduct(title) {
@@ -60,10 +67,6 @@ function classifyProduct(title) {
     return { boards, posts, format, formatKey };
 }
 
-function getBoardDef(key) {
-    return BOARD_DEFS.find(b => b.key === key);
-}
-
 // ─── Component ──────────────────────────────────────────────────────────────────
 
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
@@ -85,6 +88,10 @@ export default function Store() {
     // Filter states
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('all');
+
+    // ─── Sorting State ──────────────────────────────────────────────────────
+    const [sortBy, setSortBy] = useState('newest');
+    const [pendingSortBy, setPendingSortBy] = useState('newest');
 
     // ─── Phase 1: Quick-Filter Ribbons ──────────────────────────────────────
     const [selectedBoard, setSelectedBoard] = useState('all');
@@ -186,10 +193,11 @@ export default function Store() {
 
     // ─── Active filter count for badge on filter button ─────────────────────
     const activeFilterCount = useMemo(() => {
-        return filterBoards.size + filterPosts.size + filterFormats.size;
-    }, [filterBoards, filterPosts, filterFormats]);
+        const sortActive = sortBy !== 'newest' ? 1 : 0;
+        return filterBoards.size + filterPosts.size + filterFormats.size + sortActive;
+    }, [filterBoards, filterPosts, filterFormats, sortBy]);
 
-    // ─── Combined Smart Filter ─────────────────────────────────────────────
+    // ─── Combined Smart Filter & Sorting ───────────────────────────────────
     const filteredProducts = useMemo(() => {
         let result = classifiedProducts;
 
@@ -224,8 +232,31 @@ export default function Store() {
             result = result.filter(p => filterFormats.has(p._cls.formatKey));
         }
 
-        return result;
-    }, [classifiedProducts, selectedCategory, searchQuery, selectedBoard, selectedFormat, filterBoards, filterPosts, filterFormats]);
+        // ─── Sorting Options ───────────────────────────────────────────────
+        let sorted = [...result];
+        if (sortBy === 'price_asc') {
+            sorted.sort((a, b) => (Number(a.price) || 0) - (Number(b.price) || 0));
+        } else if (sortBy === 'price_desc') {
+            sorted.sort((a, b) => (Number(b.price) || 0) - (Number(a.price) || 0));
+        } else if (sortBy === 'popularity') {
+            sorted.sort((a, b) => {
+                const discA = a.strikethrough_price ? (a.strikethrough_price - a.price) : 0;
+                const discB = b.strikethrough_price ? (b.strikethrough_price - b.price) : 0;
+                if (discB !== discA) return discB - discA;
+                return (b.id || 0) - (a.id || 0);
+            });
+        } else {
+            // newest (default)
+            sorted.sort((a, b) => {
+                if (a.created_at && b.created_at) {
+                    return new Date(b.created_at) - new Date(a.created_at);
+                }
+                return (b.id || 0) - (a.id || 0);
+            });
+        }
+
+        return sorted;
+    }, [classifiedProducts, selectedCategory, searchQuery, selectedBoard, selectedFormat, filterBoards, filterPosts, filterFormats, sortBy]);
 
     const fetchStoreData = async (silent = false) => {
         try {
@@ -322,6 +353,7 @@ export default function Store() {
         setPendingBoards(new Set(filterBoards));
         setPendingPosts(new Set(filterPosts));
         setPendingFormats(new Set(filterFormats));
+        setPendingSortBy(sortBy);
         setShowFilterModal(true);
         Animated.spring(modalAnim, {
             toValue: 1,
@@ -343,6 +375,7 @@ export default function Store() {
         setFilterBoards(new Set(pendingBoards));
         setFilterPosts(new Set(pendingPosts));
         setFilterFormats(new Set(pendingFormats));
+        setSortBy(pendingSortBy);
         closeFilterModal();
     };
 
@@ -350,6 +383,7 @@ export default function Store() {
         setPendingBoards(new Set());
         setPendingPosts(new Set());
         setPendingFormats(new Set());
+        setPendingSortBy('newest');
     };
 
     const clearAllActiveFilters = () => {
@@ -360,6 +394,7 @@ export default function Store() {
         setSelectedFormat('all');
         setSelectedCategory('all');
         setSearchQuery('');
+        setSortBy('newest');
     };
 
     const togglePendingBoard = (key) => {
@@ -400,17 +435,18 @@ export default function Store() {
     }, [classifiedProducts, pendingBoards, pendingPosts, pendingFormats]);
 
     const pendingTotalSelected = useMemo(() => {
-        return pendingBoards.size + pendingPosts.size + pendingFormats.size;
-    }, [pendingBoards, pendingPosts, pendingFormats]);
+        const sortActive = pendingSortBy !== 'newest' ? 1 : 0;
+        return pendingBoards.size + pendingPosts.size + pendingFormats.size + sortActive;
+    }, [pendingBoards, pendingPosts, pendingFormats, pendingSortBy]);
 
     // ─── Micro-Badge Component ──────────────────────────────────────────────
-    const MicroBadge = ({ label, color, bg }) => (
-        <View style={{ backgroundColor: bg, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, marginRight: 4, marginTop: 4 }}>
-            <Text style={{ color, fontSize: 9, fontWeight: '800', letterSpacing: 0.3 }}>{label}</Text>
+    const MicroBadge = ({ label, color = '#2563eb', bg = '#eff6ff' }) => (
+        <View style={{ backgroundColor: bg, paddingHorizontal: 7, paddingVertical: 2.5, borderRadius: 6, marginRight: 5, marginTop: 4 }}>
+            <Text style={{ color, fontSize: 9.5, fontWeight: '800', letterSpacing: 0.3 }}>{label}</Text>
         </View>
     );
 
-    // ─── Product Card ───────────────────────────────────────────────────────
+    // ─── Product Card with Enhanced Thumbnail Visibility & Readability ───────
     const renderProduct = ({ item }) => {
         const discount = item.strikethrough_price && item.price < item.strikethrough_price
             ? Math.round(((item.strikethrough_price - item.price) / item.strikethrough_price) * 100)
@@ -422,7 +458,7 @@ export default function Store() {
 
         return (
             <TouchableOpacity
-                className="bg-white rounded-2xl mx-4 my-2 p-3.5 border border-slate-200/80 shadow-xs"
+                className="bg-white rounded-2xl mx-4 my-2.5 p-3.5 border border-slate-200/80 shadow-xs"
                 activeOpacity={0.8}
                 onPress={() => {
                     if (item.id) {
@@ -435,36 +471,43 @@ export default function Store() {
             >
                 {/* Top row: Image + Content */}
                 <View className="flex-row items-start">
-                    {/* Product Image Thumbnail */}
-                    <View className="w-24 h-24 rounded-xl bg-slate-50 border border-slate-100 overflow-hidden relative mr-3.5 shrink-0 items-center justify-center">
+                    {/* Consistent 1:1 Aspect Ratio Thumbnail with Increased Visibility */}
+                    <View
+                        style={{ width: 104, height: 104, aspectRatio: 1 }}
+                        className="rounded-2xl bg-slate-50 border border-slate-100 overflow-hidden relative mr-3.5 shrink-0 items-center justify-center shadow-xs"
+                    >
                         {imageUrl ? (
                             <Image
                                 source={{ uri: imageUrl }}
                                 className="w-full h-full"
-                                resizeMode="contain"
+                                resizeMode="cover"
                             />
                         ) : (
-                            <Ionicons name="book-outline" size={28} color="#94a3b8" />
+                            <Ionicons name="book-outline" size={32} color="#94a3b8" />
                         )}
                         {discount > 0 && (
-                            <View className="absolute top-1 left-1 bg-emerald-600 px-1.5 py-0.5 rounded-md shadow-xs">
-                                <Text className="text-white font-extrabold text-[9px]">{discount}% OFF</Text>
+                            <View className="absolute top-1.5 left-1.5 bg-emerald-600 px-2 py-0.5 rounded-md shadow-xs">
+                                <Text className="text-white font-black text-[9px]">{discount}% OFF</Text>
                             </View>
                         )}
                     </View>
 
                     {/* Content */}
-                    <View className="flex-1 justify-between py-0.5">
+                    <View className="flex-1 justify-between min-h-[104px] py-0.5">
                         <View>
-                            <Text className="text-[14px] font-bold text-slate-900 leading-snug" numberOfLines={2}>
+                            {/* Title: 3 lines for complete readability without truncation */}
+                            <Text
+                                className="text-[14.5px] font-bold text-slate-900 leading-[20px]"
+                                numberOfLines={3}
+                            >
                                 {item.title}
                             </Text>
+
                             {/* Micro-Badges Row */}
-                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 3 }}>
-                                {cls.boards.map(bk => {
-                                    const bd = getBoardDef(bk);
-                                    return bd ? <MicroBadge key={bk} label={bd.label} color={bd.color} bg={bd.bg} /> : null;
-                                })}
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 4 }}>
+                                {cls.boards.map(bk => (
+                                    <MicroBadge key={bk} label={bk} color="#2563eb" bg="#eff6ff" />
+                                ))}
                                 {cls.posts.map(pk => (
                                     <MicroBadge key={pk} label={pk} color="#4338ca" bg="#eef2ff" />
                                 ))}
@@ -476,7 +519,7 @@ export default function Store() {
 
                         <View className="flex-row items-center justify-between mt-2.5">
                             <View className="flex-row items-baseline flex-wrap">
-                                <Text className="text-base font-extrabold text-slate-900 mr-1.5">
+                                <Text className="text-base font-black text-slate-900 mr-1.5">
                                     {item.price > 0 ? `₹${item.price}` : 'Free'}
                                 </Text>
                                 {item.strikethrough_price && item.price < item.strikethrough_price && (
@@ -517,8 +560,8 @@ export default function Store() {
         );
     };
 
-    // ─── Filter Chip (used inside the modal) ───────────────────────────────
-    const FilterChip = ({ label, selected, onPress, color, icon }) => (
+    // ─── Filter Chip: CONSISTENT BLUE FOR ALL SELECTED CHIPS ─────────────────
+    const FilterChip = ({ label, selected, onPress, icon }) => (
         <TouchableOpacity
             onPress={onPress}
             activeOpacity={0.7}
@@ -526,30 +569,31 @@ export default function Store() {
                 flexDirection: 'row', alignItems: 'center',
                 paddingHorizontal: 14, paddingVertical: 8,
                 borderRadius: 20, marginRight: 8, marginBottom: 8,
-                backgroundColor: selected ? (color || '#2563eb') : '#f1f5f9',
+                backgroundColor: selected ? '#2563eb' : '#f8fafc',
                 borderWidth: 1.5,
-                borderColor: selected ? (color || '#2563eb') : '#e2e8f0',
+                borderColor: selected ? '#2563eb' : '#e2e8f0',
             }}
         >
             {icon ? <Text style={{ marginRight: 5, fontSize: 13 }}>{icon}</Text> : null}
             <Text style={{
-                fontSize: 12.5, fontWeight: '700',
-                color: selected ? '#fff' : '#475569',
+                fontSize: 12.5,
+                fontWeight: selected ? '800' : '600',
+                color: selected ? '#ffffff' : '#475569',
             }}>{label}</Text>
             {selected && (
-                <Ionicons name="checkmark" size={14} color="#fff" style={{ marginLeft: 5 }} />
+                <Ionicons name="checkmark" size={14} color="#ffffff" style={{ marginLeft: 5 }} />
             )}
         </TouchableOpacity>
     );
 
-    // ─── Active Filter Chips Strip ─────────────────────────────────────────
-    const hasAnyFilter = activeFilterCount > 0 || selectedBoard !== 'all' || selectedFormat !== 'all' || selectedCategory !== 'all' || searchQuery.length > 0;
+    // ─── Active Filter State ────────────────────────────────────────────────
+    const hasAnyFilter = activeFilterCount > 0 || selectedBoard !== 'all' || selectedFormat !== 'all' || selectedCategory !== 'all' || searchQuery.length > 0 || sortBy !== 'newest';
 
     return (
         <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
             <StatusBar style="dark" />
 
-            {/* Top Floating Toast Notification (Safe from overlapping bottom bar) */}
+            {/* Top Floating Toast Notification */}
             {toast && (
                 <View
                     style={{ position: 'absolute', top: 12, left: 16, right: 16, zIndex: 9999 }}
@@ -625,6 +669,7 @@ export default function Store() {
                             </TouchableOpacity>
                         )}
                     </View>
+
                     {/* Filter Button with active badge */}
                     <TouchableOpacity
                         onPress={openFilterModal}
@@ -651,7 +696,7 @@ export default function Store() {
                     </TouchableOpacity>
                 </View>
 
-                {/* ─── Phase 1: Exam Commission Ribbon ─────────────────────────── */}
+                {/* ─── Exam Commission Ribbon: CONSISTENT BLUE SELECTION ─────────── */}
                 <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
@@ -661,16 +706,17 @@ export default function Store() {
                     <TouchableOpacity
                         onPress={() => setSelectedBoard('all')}
                         style={{
-                            paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20,
+                            paddingHorizontal: 14, paddingVertical: 6.5, borderRadius: 20,
                             marginRight: 7,
-                            backgroundColor: selectedBoard === 'all' ? '#1e293b' : '#f8fafc',
+                            backgroundColor: selectedBoard === 'all' ? '#2563eb' : '#f8fafc',
                             borderWidth: 1.5,
-                            borderColor: selectedBoard === 'all' ? '#1e293b' : '#e2e8f0',
+                            borderColor: selectedBoard === 'all' ? '#2563eb' : '#e2e8f0',
                         }}
                     >
                         <Text style={{
-                            fontSize: 11.5, fontWeight: '700',
-                            color: selectedBoard === 'all' ? '#fff' : '#64748b',
+                            fontSize: 11.5,
+                            fontWeight: selectedBoard === 'all' ? '800' : '600',
+                            color: selectedBoard === 'all' ? '#ffffff' : '#475569',
                         }}>All Exams</Text>
                     </TouchableOpacity>
                     {BOARD_DEFS.map(b => {
@@ -680,42 +726,44 @@ export default function Store() {
                                 key={b.key}
                                 onPress={() => setSelectedBoard(isActive ? 'all' : b.key)}
                                 style={{
-                                    paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20,
+                                    paddingHorizontal: 14, paddingVertical: 6.5, borderRadius: 20,
                                     marginRight: 7,
-                                    backgroundColor: isActive ? b.color : b.bg,
+                                    backgroundColor: isActive ? '#2563eb' : '#f8fafc',
                                     borderWidth: 1.5,
-                                    borderColor: isActive ? b.color : '#e2e8f0',
+                                    borderColor: isActive ? '#2563eb' : '#e2e8f0',
                                 }}
                             >
                                 <Text style={{
-                                    fontSize: 11.5, fontWeight: '800',
-                                    color: isActive ? '#fff' : b.color,
+                                    fontSize: 11.5,
+                                    fontWeight: isActive ? '800' : '600',
+                                    color: isActive ? '#ffffff' : '#475569',
                                 }}>{b.label}</Text>
                             </TouchableOpacity>
                         );
                     })}
                 </ScrollView>
 
-                {/* ─── Phase 1: Resource Format Carousel ───────────────────────── */}
+                {/* ─── Resource Format Carousel: CONSISTENT BLUE SELECTION ───────── */}
                 <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
-                    className="mb-3"
+                    className="mb-2.5"
                     contentContainerStyle={{ paddingRight: 16 }}
                 >
                     <TouchableOpacity
                         onPress={() => setSelectedFormat('all')}
                         style={{
-                            paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20,
+                            paddingHorizontal: 12, paddingVertical: 6.5, borderRadius: 20,
                             marginRight: 7,
-                            backgroundColor: selectedFormat === 'all' ? '#1e293b' : '#f8fafc',
+                            backgroundColor: selectedFormat === 'all' ? '#2563eb' : '#f8fafc',
                             borderWidth: 1.5,
-                            borderColor: selectedFormat === 'all' ? '#1e293b' : '#e2e8f0',
+                            borderColor: selectedFormat === 'all' ? '#2563eb' : '#e2e8f0',
                         }}
                     >
                         <Text style={{
-                            fontSize: 11, fontWeight: '700',
-                            color: selectedFormat === 'all' ? '#fff' : '#64748b',
+                            fontSize: 11,
+                            fontWeight: selectedFormat === 'all' ? '800' : '600',
+                            color: selectedFormat === 'all' ? '#ffffff' : '#475569',
                         }}>All Types</Text>
                     </TouchableOpacity>
                     {FORMAT_DEFS.map(f => {
@@ -727,26 +775,81 @@ export default function Store() {
                                 onPress={() => setSelectedFormat(isActive ? 'all' : f.key)}
                                 style={{
                                     flexDirection: 'row', alignItems: 'center',
-                                    paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20,
+                                    paddingHorizontal: 12, paddingVertical: 6.5, borderRadius: 20,
                                     marginRight: 7,
-                                    backgroundColor: isActive ? '#b45309' : '#fffbeb',
+                                    backgroundColor: isActive ? '#2563eb' : '#f8fafc',
                                     borderWidth: 1.5,
-                                    borderColor: isActive ? '#b45309' : '#fde68a',
+                                    borderColor: isActive ? '#2563eb' : '#e2e8f0',
                                 }}
                             >
                                 <Text style={{ fontSize: 12, marginRight: 4 }}>{f.icon}</Text>
                                 <Text style={{
-                                    fontSize: 11, fontWeight: '700',
-                                    color: isActive ? '#fff' : '#92400e',
+                                    fontSize: 11,
+                                    fontWeight: isActive ? '800' : '600',
+                                    color: isActive ? '#ffffff' : '#475569',
                                 }}>{f.label}</Text>
                                 {count > 0 && (
                                     <View style={{
-                                        marginLeft: 5, backgroundColor: isActive ? 'rgba(255,255,255,0.3)' : '#fef3c7',
+                                        marginLeft: 5,
+                                        backgroundColor: isActive ? 'rgba(255,255,255,0.25)' : '#e2e8f0',
                                         paddingHorizontal: 5, paddingVertical: 1, borderRadius: 8,
                                     }}>
-                                        <Text style={{ fontSize: 9.5, fontWeight: '800', color: isActive ? '#fff' : '#92400e' }}>{count}</Text>
+                                        <Text style={{
+                                            fontSize: 9.5,
+                                            fontWeight: '800',
+                                            color: isActive ? '#ffffff' : '#64748b'
+                                        }}>
+                                            {count}
+                                        </Text>
                                     </View>
                                 )}
+                            </TouchableOpacity>
+                        );
+                    })}
+                </ScrollView>
+
+                {/* ─── Sorting Options Bar ─────────────────────────────────────── */}
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    className="mb-2.5"
+                    contentContainerStyle={{ paddingRight: 16 }}
+                >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', marginRight: 8 }}>
+                        <Ionicons name="swap-vertical" size={13} color="#64748b" style={{ marginRight: 3 }} />
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748b' }}>Sort:</Text>
+                    </View>
+                    {SORT_OPTIONS.map(opt => {
+                        const isSelected = sortBy === opt.key;
+                        return (
+                            <TouchableOpacity
+                                key={opt.key}
+                                onPress={() => setSortBy(opt.key)}
+                                style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    paddingHorizontal: 11,
+                                    paddingVertical: 5,
+                                    borderRadius: 16,
+                                    marginRight: 6,
+                                    backgroundColor: isSelected ? '#2563eb' : '#f8fafc',
+                                    borderWidth: 1.2,
+                                    borderColor: isSelected ? '#2563eb' : '#e2e8f0',
+                                }}
+                            >
+                                <Ionicons
+                                    name={opt.icon}
+                                    size={12}
+                                    color={isSelected ? '#ffffff' : '#64748b'}
+                                    style={{ marginRight: 4 }}
+                                />
+                                <Text style={{
+                                    fontSize: 11,
+                                    fontWeight: isSelected ? '800' : '600',
+                                    color: isSelected ? '#ffffff' : '#475569',
+                                }}>
+                                    {opt.label}
+                                </Text>
                             </TouchableOpacity>
                         );
                     })}
@@ -785,7 +888,7 @@ export default function Store() {
                         <View className="items-center justify-center py-20">
                             <Ionicons name="search-outline" size={48} color="#cbd5e1" />
                             <Text className="text-slate-500 mt-4 font-medium">No products found</Text>
-                            <Text className="text-slate-400 text-xs mt-1">Try adjusting your filters</Text>
+                            <Text className="text-slate-400 text-xs mt-1">Try adjusting your filters or sort order</Text>
                             {hasAnyFilter && (
                                 <TouchableOpacity onPress={clearAllActiveFilters} style={{ marginTop: 12, paddingHorizontal: 16, paddingVertical: 8, backgroundColor: '#2563eb', borderRadius: 20 }}>
                                     <Text style={{ color: '#fff', fontSize: 12, fontWeight: '700' }}>Clear All Filters</Text>
@@ -820,7 +923,7 @@ export default function Store() {
                 </View>
             )}
 
-            {/* ─── Phase 2: Deep Filter Bottom Sheet Modal ───────────────────── */}
+            {/* ─── Deep Filter Bottom Sheet Modal ─────────────────────────────── */}
             <Modal
                 visible={showFilterModal}
                 transparent
@@ -828,9 +931,8 @@ export default function Store() {
                 onRequestClose={closeFilterModal}
                 statusBarTranslucent
             >
-                {/* Full-screen container with dimmed backdrop */}
+                {/* Full-screen dimmed backdrop */}
                 <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
-                    {/* Tap backdrop to dismiss */}
                     <TouchableWithoutFeedback onPress={closeFilterModal}>
                         <View style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 }} />
                     </TouchableWithoutFeedback>
@@ -877,7 +979,7 @@ export default function Store() {
                                 <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: '#eff6ff', alignItems: 'center', justifyContent: 'center' }}>
                                     <Ionicons name="filter" size={17} color="#2563eb" />
                                 </View>
-                                <Text style={{ fontSize: 17, fontWeight: '800', color: '#0f172a' }}>Filter Courses</Text>
+                                <Text style={{ fontSize: 17, fontWeight: '800', color: '#0f172a' }}>Filter & Sort</Text>
                                 {pendingTotalSelected > 0 && (
                                     <View style={{ backgroundColor: '#2563eb', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 10 }}>
                                         <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '800' }}>{pendingTotalSelected}</Text>
@@ -909,6 +1011,23 @@ export default function Store() {
                             keyboardShouldPersistTaps="handled"
                             bounces={true}
                         >
+                            {/* Section 0: Sort By */}
+                            <View style={{ marginBottom: 20 }}>
+                                <Text style={{ fontSize: 12, fontWeight: '800', color: '#475569', letterSpacing: 0.6, marginBottom: 10 }}>
+                                    ⇅  SORT BY
+                                </Text>
+                                <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                                    {SORT_OPTIONS.map(opt => (
+                                        <FilterChip
+                                            key={opt.key}
+                                            label={opt.label}
+                                            selected={pendingSortBy === opt.key}
+                                            onPress={() => setPendingSortBy(opt.key)}
+                                        />
+                                    ))}
+                                </View>
+                            </View>
+
                             {/* Section 1: Exam Board */}
                             <View style={{ marginBottom: 20 }}>
                                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
@@ -928,7 +1047,6 @@ export default function Store() {
                                             label={b.label}
                                             selected={pendingBoards.has(b.key)}
                                             onPress={() => togglePendingBoard(b.key)}
-                                            color={b.color}
                                         />
                                     ))}
                                 </View>
@@ -941,7 +1059,7 @@ export default function Store() {
                                         🎯  TARGET POST / CADRE
                                     </Text>
                                     {pendingPosts.size > 0 && (
-                                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#4338ca' }}>
+                                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#2563eb' }}>
                                             {pendingPosts.size} selected
                                         </Text>
                                     )}
@@ -953,7 +1071,6 @@ export default function Store() {
                                             label={p.label}
                                             selected={pendingPosts.has(p.key)}
                                             onPress={() => togglePendingPost(p.key)}
-                                            color="#4338ca"
                                         />
                                     ))}
                                 </View>
@@ -966,7 +1083,7 @@ export default function Store() {
                                         📦  RESOURCE FORMAT / PRODUCT TYPE
                                     </Text>
                                     {pendingFormats.size > 0 && (
-                                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#b45309' }}>
+                                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#2563eb' }}>
                                             {pendingFormats.size} selected
                                         </Text>
                                     )}
@@ -978,7 +1095,6 @@ export default function Store() {
                                             label={f.label}
                                             selected={pendingFormats.has(f.key)}
                                             onPress={() => togglePendingFormat(f.key)}
-                                            color="#b45309"
                                             icon={f.icon}
                                         />
                                     ))}

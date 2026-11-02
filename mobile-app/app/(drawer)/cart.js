@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, Image, Alert, RefreshControl } from 'react-native';
+import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
+import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, Image, Alert, RefreshControl, Animated } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -34,6 +34,11 @@ export default function CartScreen() {
     const [refreshing, setRefreshing] = useState(false);
     const [processing, setProcessing] = useState(false);
 
+    // ─── Undo State & Animation ─────────────────────────────────────────────
+    const [undoItem, setUndoItem] = useState(null);
+    const undoTimerRef = useRef(null);
+    const undoAnim = useRef(new Animated.Value(0)).current;
+
     const loadCart = useCallback(async () => {
         try {
             const data = await cartService.getCart();
@@ -65,17 +70,57 @@ export default function CartScreen() {
         return unsubscribe;
     }, [loadCart]);
 
+    useEffect(() => {
+        return () => {
+            if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+        };
+    }, []);
+
     const onRefresh = () => {
         setRefreshing(true);
         loadCart();
     };
 
-    const handleRemove = async (productId) => {
-        const res = await cartService.removeFromCart(productId);
+    // ─── Remove Item with Undo Support ──────────────────────────────────────
+    const handleRemove = async (item) => {
+        const targetProductId = item.product_id || item.id;
+
+        // Save removed item for Undo
+        setUndoItem(item);
+        Animated.spring(undoAnim, {
+            toValue: 1,
+            useNativeDriver: true,
+            tension: 80,
+            friction: 10,
+        }).start();
+
+        if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+        undoTimerRef.current = setTimeout(() => {
+            Animated.timing(undoAnim, {
+                toValue: 0,
+                duration: 250,
+                useNativeDriver: true,
+            }).start(() => setUndoItem(null));
+        }, 5000);
+
+        const res = await cartService.removeFromCart(targetProductId);
         if (res.success) {
             loadCart();
         } else {
             Alert.alert('Error', res.message || 'Failed to remove item');
+        }
+    };
+
+    // ─── Restore Removed Item ───────────────────────────────────────────────
+    const handleUndo = async () => {
+        if (!undoItem) return;
+        const itemToRestore = undoItem;
+        if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
+        setUndoItem(null);
+
+        const res = await cartService.addToCart(itemToRestore);
+        if (res.success) {
+            loadCart();
         }
     };
 
@@ -126,51 +171,90 @@ export default function CartScreen() {
         return `${ORG_CONFIG.supabase.url}/storage/v1/object/public/${cleanPath}`;
     };
 
+    // ─── Actual Savings Calculations ─────────────────────────────────────────
+    const { originalTotal, totalSavings, savingsPercent } = useMemo(() => {
+        const orig = (cart.items || []).reduce((sum, item) => {
+            const originalPrice = Number(item.strikethrough_price) || Number(item.price) || 0;
+            return sum + originalPrice;
+        }, 0);
+        const savings = Math.max(0, orig - (cart.total || 0));
+        const percent = orig > 0 ? Math.round((savings / orig) * 100) : 0;
+        return { originalTotal: orig, totalSavings: savings, savingsPercent: percent };
+    }, [cart.items, cart.total]);
+
     const renderItem = ({ item }) => {
         const imageUrl = getImageUrl(item.image);
         const targetProductId = item.product_id || item.id;
+        const itemDiscount = item.strikethrough_price && item.price < item.strikethrough_price
+            ? Math.round(((item.strikethrough_price - item.price) / item.strikethrough_price) * 100)
+            : 0;
+        const itemSavings = item.strikethrough_price && item.price < item.strikethrough_price
+            ? item.strikethrough_price - item.price
+            : 0;
 
         return (
             <View className="bg-white p-3.5 mx-4 mb-3 rounded-2xl shadow-xs border border-slate-200/80 flex-row items-center">
-                {/* Square course thumbnail */}
+                {/* Product Thumbnail with consistent 1:1 ratio and high visibility */}
                 <TouchableOpacity
                     activeOpacity={0.8}
                     onPress={() => router.push(`/product/${targetProductId}`)}
-                    className="w-16 h-16 bg-slate-50 rounded-xl overflow-hidden items-center justify-center mr-3.5 border border-slate-100 shrink-0"
+                    style={{ width: 80, height: 80, aspectRatio: 1 }}
+                    className="bg-slate-50 rounded-xl overflow-hidden items-center justify-center mr-3.5 border border-slate-100 shrink-0 relative"
                 >
                     {imageUrl ? (
-                        <Image source={{ uri: imageUrl }} className="w-full h-full" resizeMode="contain" />
+                        <Image source={{ uri: imageUrl }} className="w-full h-full" resizeMode="cover" />
                     ) : (
-                        <Ionicons name="book-outline" size={24} color="#94a3b8" />
+                        <Ionicons name="book-outline" size={28} color="#94a3b8" />
+                    )}
+                    {itemDiscount > 0 && (
+                        <View className="absolute top-1 left-1 bg-emerald-600 px-1.5 py-0.5 rounded shadow-xs">
+                            <Text className="text-white font-extrabold text-[8.5px]">{itemDiscount}% OFF</Text>
+                        </View>
                     )}
                 </TouchableOpacity>
 
-                {/* Course details */}
+                {/* Course details with enhanced readability */}
                 <View className="flex-1 mr-2 justify-center">
                     <TouchableOpacity
                         activeOpacity={0.8}
                         onPress={() => router.push(`/product/${targetProductId}`)}
                     >
-                        <Text className="text-[14px] font-bold text-slate-900 leading-snug" numberOfLines={2}>
+                        <Text className="text-[14.5px] font-bold text-slate-900 leading-[20px]" numberOfLines={3}>
                             {item.title}
                         </Text>
                     </TouchableOpacity>
-                    <Text className="text-xs text-slate-500 font-medium mt-0.5" numberOfLines={1}>
-                        {item.category_name || 'APPSC General Studies'}
+                    <Text className="text-xs text-slate-500 font-medium mt-1" numberOfLines={1}>
+                        {item.category_name || 'Digital Course / Preparation Material'}
                     </Text>
-                    <View className="flex-row items-baseline mt-1">
-                        <Text className="text-sm font-extrabold text-slate-900">₹{item.price}</Text>
-                        <Text className="text-[11px] text-slate-400 font-medium ml-2">Digital course</Text>
+
+                    {/* Price and Individual Savings */}
+                    <View className="flex-row items-baseline flex-wrap gap-1.5 mt-1.5">
+                        <Text className="text-base font-extrabold text-slate-900">
+                            {item.price > 0 ? `₹${item.price}` : 'Free'}
+                        </Text>
+                        {item.strikethrough_price && item.price < item.strikethrough_price && (
+                            <>
+                                <Text className="text-xs text-slate-400 line-through">
+                                    ₹{item.strikethrough_price}
+                                </Text>
+                                <View className="bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                    <Text className="text-[10px] font-bold text-emerald-700">
+                                        Save ₹{itemSavings}
+                                    </Text>
+                                </View>
+                            </>
+                        )}
                     </View>
                 </View>
 
                 {/* Remove text button in red */}
                 <TouchableOpacity
-                    onPress={() => handleRemove(targetProductId)}
+                    onPress={() => handleRemove(item)}
                     hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
-                    className="px-2 py-1"
+                    className="px-2 py-1 items-center justify-center"
                 >
-                    <Text className="text-xs font-semibold text-rose-500">Remove</Text>
+                    <Ionicons name="trash-outline" size={16} color="#f43f5e" style={{ marginBottom: 2 }} />
+                    <Text className="text-[11px] font-semibold text-rose-500">Remove</Text>
                 </TouchableOpacity>
             </View>
         );
@@ -178,7 +262,7 @@ export default function CartScreen() {
 
     return (
         <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
-            {/* Header matching Recommended Cart Layout */}
+            {/* Header */}
             <View className="bg-white px-5 py-3.5 border-b border-gray-100 flex-row items-center justify-between">
                 <View className="flex-row items-center">
                     <TouchableOpacity onPress={() => router.back()} className="mr-3 p-1">
@@ -234,27 +318,46 @@ export default function CartScreen() {
                     }
                     ListFooterComponent={cart.count > 0 ? (
                         <View className="px-4 pt-2 pb-24">
-                            {/* Order Summary Card matching Image 2 */}
+                            {/* Order Summary Card with Actual Savings Breakdown */}
                             <View className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
                                 <Text className="text-base font-bold text-slate-900 mb-3">Order Summary</Text>
 
+                                {/* Total MRP / Original Price */}
                                 <View className="flex-row justify-between mb-2">
-                                    <Text className="text-sm text-slate-500 font-medium">Subtotal</Text>
-                                    <Text className="text-sm font-semibold text-slate-900">₹{cart.total}</Text>
-                                </View>
-                                <View className="flex-row justify-between mb-2">
-                                    <Text className="text-sm text-slate-500 font-medium">Discount</Text>
-                                    <Text className="text-sm font-semibold text-emerald-600">Included</Text>
+                                    <Text className="text-sm text-slate-500 font-medium">Total MRP</Text>
+                                    <Text className="text-sm font-semibold text-slate-700">₹{originalTotal}</Text>
                                 </View>
 
-                                <View className="h-px bg-slate-200/80 my-3.5" />
+                                {/* Actual Savings instead of vague "Included" */}
+                                <View className="flex-row justify-between mb-2">
+                                    <Text className="text-sm text-slate-500 font-medium">Discount / Savings</Text>
+                                    {totalSavings > 0 ? (
+                                        <Text className="text-sm font-bold text-emerald-600">
+                                            -₹{totalSavings} ({savingsPercent}% OFF)
+                                        </Text>
+                                    ) : (
+                                        <Text className="text-sm font-semibold text-slate-500">₹0</Text>
+                                    )}
+                                </View>
+
+                                {/* Savings Celebration Callout */}
+                                {totalSavings > 0 && (
+                                    <View className="bg-emerald-50 border border-emerald-200/80 rounded-xl p-3 my-2 flex-row items-center">
+                                        <Ionicons name="sparkles" size={17} color="#059669" style={{ marginRight: 8 }} />
+                                        <Text className="text-xs font-bold text-emerald-800 flex-1 leading-snug">
+                                            🎉 You are saving ₹{totalSavings} ({savingsPercent}%) on this order!
+                                        </Text>
+                                    </View>
+                                )}
+
+                                <View className="h-px bg-slate-200/80 my-3" />
 
                                 <View className="flex-row justify-between items-baseline mb-1">
                                     <Text className="text-base font-bold text-slate-900">Total Amount</Text>
                                     <Text className="text-2xl font-black text-blue-600">₹{cart.total}</Text>
                                 </View>
 
-                                {/* Full-width dark button matching Image 2 */}
+                                {/* Proceed to Payment */}
                                 <TouchableOpacity
                                     className={`py-3.5 rounded-full items-center justify-center flex-row mt-4 shadow-md ${
                                         processing ? 'bg-slate-700' : 'bg-slate-950 active:bg-slate-800'
@@ -282,6 +385,63 @@ export default function CartScreen() {
                         </View>
                     ) : null}
                 />
+            )}
+
+            {/* ─── Undo Floating Action Bar ──────────────────────────────────── */}
+            {undoItem && (
+                <Animated.View
+                    style={{
+                        position: 'absolute',
+                        bottom: Math.max(insets.bottom, 16) + 12,
+                        left: 16,
+                        right: 16,
+                        zIndex: 9999,
+                        backgroundColor: '#0f172a',
+                        borderRadius: 16,
+                        paddingVertical: 12,
+                        paddingHorizontal: 16,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                        shadowColor: '#000',
+                        shadowOffset: { width: 0, height: 4 },
+                        shadowOpacity: 0.3,
+                        shadowRadius: 10,
+                        elevation: 12,
+                        borderWidth: 1,
+                        borderColor: '#334155',
+                        opacity: undoAnim,
+                        transform: [{
+                            translateY: undoAnim.interpolate({
+                                inputRange: [0, 1],
+                                outputRange: [30, 0],
+                            }),
+                        }],
+                    }}
+                >
+                    <View style={{ flex: 1, marginRight: 12 }}>
+                        <Text style={{ color: '#94a3b8', fontSize: 11, fontWeight: '600' }}>Item removed</Text>
+                        <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '700' }} numberOfLines={1}>
+                            {undoItem.title}
+                        </Text>
+                    </View>
+                    <TouchableOpacity
+                        onPress={handleUndo}
+                        activeOpacity={0.8}
+                        style={{
+                            backgroundColor: '#2563eb',
+                            paddingHorizontal: 14,
+                            paddingVertical: 8,
+                            borderRadius: 10,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            gap: 5,
+                        }}
+                    >
+                        <Ionicons name="arrow-undo" size={15} color="#ffffff" />
+                        <Text style={{ color: '#ffffff', fontSize: 12.5, fontWeight: '800' }}>UNDO</Text>
+                    </TouchableOpacity>
+                </Animated.View>
             )}
         </SafeAreaView>
     );

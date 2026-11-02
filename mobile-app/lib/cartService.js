@@ -137,7 +137,9 @@ export const cartService = {
                     product_id: product.id,
                     title: product.title,
                     price: product.price,
-                    image: product.image
+                    strikethrough_price: product.strikethrough_price || null,
+                    image: product.image,
+                    category_name: product.category_name || null,
                 });
                 guestCart.count = guestCart.items.length;
                 guestCart.total = guestCart.items.reduce((sum, item) => sum + (Number(item.price) || 0), 0);
