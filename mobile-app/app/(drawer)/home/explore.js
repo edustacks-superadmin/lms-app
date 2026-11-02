@@ -146,30 +146,48 @@ export default function Store() {
         return `${ORG_CONFIG.supabase.url}/storage/v1/object/public/${cleanPath}`;
     };
 
-    const handleAddToCart = async (product) => {
-        // If already in cart, navigate to cart
-        if (cartProductIds.has(product.id)) {
-            router.push('/(drawer)/cart');
-            return;
-        }
+    const handleToggleCart = async (product) => {
+        const isCurrentlyInCart = cartProductIds.has(product.id);
 
-        const res = await cartService.addToCart(product);
-        if (res.success) {
-            // Optimistic update
+        if (isCurrentlyInCart) {
+            // Optimistically remove from cart
+            setCartProductIds(prev => {
+                const next = new Set(prev);
+                next.delete(product.id);
+                return next;
+            });
+            setCartCount(prev => Math.max(0, prev - 1));
+
+            const res = await cartService.removeFromCart(product.id);
+            if (res.success) {
+                if (Platform.OS === 'android') {
+                    ToastAndroid.show(`${product.title} removed from cart`, ToastAndroid.SHORT);
+                } else {
+                    Alert.alert('Removed', `${product.title} removed from cart`);
+                }
+            } else {
+                refreshCart();
+                Alert.alert('Error', res.message || 'Failed to remove from cart');
+            }
+        } else {
+            // Optimistically add to cart
             setCartProductIds(prev => new Set([...prev, product.id]));
             setCartCount(prev => prev + 1);
 
-            if (Platform.OS === 'android') {
-                ToastAndroid.show(res.message, ToastAndroid.SHORT);
+            const res = await cartService.addToCart(product);
+            if (res.success) {
+                if (Platform.OS === 'android') {
+                    ToastAndroid.show(res.message, ToastAndroid.SHORT);
+                } else {
+                    Alert.alert('Success', res.message);
+                }
             } else {
-                Alert.alert('Success', res.message);
-            }
-        } else {
-            if (res.message === 'Already in cart') {
-                setCartProductIds(prev => new Set([...prev, product.id]));
-                router.push('/(drawer)/cart');
-            } else {
-                Alert.alert('Error', res.message);
+                if (res.message === 'Already in cart') {
+                    setCartProductIds(prev => new Set([...prev, product.id]));
+                } else {
+                    refreshCart();
+                    Alert.alert('Error', res.message);
+                }
             }
         }
     };
@@ -231,13 +249,7 @@ export default function Store() {
                             )}
                         </View>
                         <TouchableOpacity
-                            onPress={() => {
-                                if (isInCart) {
-                                    router.push('/(drawer)/cart');
-                                } else {
-                                    handleAddToCart(item);
-                                }
-                            }}
+                            onPress={() => handleToggleCart(item)}
                             className={`px-2.5 py-1.5 rounded-xl flex-row items-center gap-1.5 ${
                                 isInCart
                                     ? 'bg-emerald-50 border border-emerald-200'
