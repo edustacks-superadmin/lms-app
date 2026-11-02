@@ -948,6 +948,7 @@ ${reviewUrl}`;
                 >
                     <span className="bg-green-500 text-white rounded-full w-4 h-4 flex items-center justify-center text-[10px]">{resultData.totalCorrect}</span> Correct
                 </button>
+                </div>
             </div>
 
             <div>
