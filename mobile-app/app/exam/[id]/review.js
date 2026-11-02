@@ -600,17 +600,7 @@ export default function ExamReviewScreen() {
                                 )}
                             </View>
                         </View>
-                        {itemHasTelugu && (
-                            <TouchableOpacity
-                                onPress={() => toggleQuestionLanguage(item.id, effectiveMode)}
-                                className="bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 flex-row items-center gap-1 self-start mt-0.5"
-                            >
-                                <Ionicons name="language" size={10} color="#2563EB" />
-                                <Text className="text-blue-700 font-bold text-[10px]">
-                                    {effectiveMode === 'both' ? 'Both' : (effectiveMode === 'en' ? 'Eng' : 'తెలుగు')}
-                                </Text>
-                            </TouchableOpacity>
-                        )}
+
                     </View>
 
                     <View className="flex-row gap-4">
@@ -757,68 +747,61 @@ export default function ExamReviewScreen() {
         <SafeAreaView className="flex-1 bg-gray-50">
             <Stack.Screen options={{ headerShown: false }} />
 
-            {/* Header */}
+            {/* Single Compact Header - Zero redundant sub-header */}
             <View className="bg-white pt-12 pb-2.5 px-4 flex-row justify-between items-center shadow-sm z-10">
-                <TouchableOpacity onPress={() => router.back()} className="p-2">
-                    <Ionicons name="arrow-back" size={24} color="#333" />
-                </TouchableOpacity>
-                <View className="items-center">
-                    <Text className="font-bold text-base text-center" numberOfLines={1} style={{ maxWidth: 220 }}>Review Result</Text>
+                <View className="flex-row items-center gap-2">
+                    <TouchableOpacity onPress={() => router.back()} className="p-1 -ml-1">
+                        <Ionicons name="arrow-back" size={24} color="#333" />
+                    </TouchableOpacity>
                     {attempt && (
-                        <Text className="text-xs text-center text-gray-500 font-medium">
-                            Score: {parseFloat(Number(attempt.score || 0).toFixed(2))} / {attempt.total_marks}
-                        </Text>
+                        <View className="bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
+                            <Text className="text-xs text-slate-700 font-bold">
+                                Score: {parseFloat(Number(attempt.score || 0).toFixed(2))}/{attempt.total_marks}
+                            </Text>
+                        </View>
                     )}
                 </View>
-                <View className="flex-row items-center gap-1">
-                    <TouchableOpacity onPress={() => setShowFontSizeModal(true)} className="px-2 py-1 bg-slate-100 rounded border border-slate-200">
-                        <Text className="text-blue-600 font-bold text-xs">A±</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity onPress={() => setShowPalette(true)} className="p-2">
-                        <Ionicons name="grid-outline" size={24} color="#333" />
-                    </TouchableOpacity>
-                </View>
-            </View>
 
-            {/* Sub-Header: Bilingual Toggle & Practice Mistakes Action */}
-            {(isBilingualExam || reviewStats.incorrect > 0) && (
-                <View className="bg-slate-50 border-b border-slate-200 px-4 py-2 flex-row justify-between items-center z-10">
-                    {/* Bilingual Language Segmented Toggle - Only shown for exams with bilingual questions */}
-                    {isBilingualExam ? (
-                        <View className="flex-row bg-white rounded-lg p-0.5 border border-slate-300 shadow-sm">
-                            {[
-                                { key: 'both', label: 'Both' },
-                                { key: 'en', label: 'Eng' },
-                                { key: 'te', label: 'తెలుగు' }
-                            ].map(item => (
-                                <TouchableOpacity
-                                    key={item.key}
-                                    onPress={() => updateBilingualMode(item.key)}
-                                    className={`px-2.5 py-1 rounded ${bilingualMode === item.key ? 'bg-blue-600' : 'bg-transparent'}`}
-                                >
-                                    <Text className={`text-[11px] font-bold ${bilingualMode === item.key ? 'text-white' : 'text-slate-600'}`}>
-                                        {item.label}
-                                    </Text>
-                                </TouchableOpacity>
-                            ))}
-                        </View>
-                    ) : <View />}
+                {/* Center: Bilingual Language Segmented Toggle - Only shown when exam is bilingual */}
+                {isBilingualExam && (
+                    <View className="flex-row bg-slate-100 rounded-lg p-0.5 border border-slate-200">
+                        {[
+                            { key: 'both', label: 'Both' },
+                            { key: 'en', label: 'Eng' },
+                            { key: 'te', label: 'తెలుగు' }
+                        ].map(item => (
+                            <TouchableOpacity
+                                key={item.key}
+                                onPress={() => updateBilingualMode(item.key)}
+                                className={`px-2.5 py-1 rounded ${bilingualMode === item.key ? 'bg-blue-600' : 'bg-transparent'}`}
+                            >
+                                <Text className={`text-[11px] font-bold ${bilingualMode === item.key ? 'text-white' : 'text-slate-600'}`}>
+                                    {item.label}
+                                </Text>
+                            </TouchableOpacity>
+                        ))}
+                    </View>
+                )}
 
-                    {/* Practice Mistakes Button */}
+                {/* Right: Actions */}
+                <View className="flex-row items-center gap-1.5">
                     {reviewStats.incorrect > 0 && (
                         <TouchableOpacity
                             onPress={handlePracticeMistakes}
-                            activeOpacity={0.8}
-                            className="bg-amber-500 active:bg-amber-600 px-3 py-1.5 rounded-full flex-row items-center gap-1.5 shadow-sm border border-amber-600/20"
+                            className="bg-amber-500 px-2.5 py-1 rounded-md flex-row items-center gap-1 shadow-sm"
                         >
-                            <Ionicons name="flash" size={13} color="white" />
-                            <Text className="text-white font-bold text-xs">
-                                Practice Mistakes ({reviewStats.incorrect})
-                            </Text>
+                            <Ionicons name="flash" size={12} color="white" />
+                            <Text className="text-white font-bold text-xs">Mistakes ({reviewStats.incorrect})</Text>
                         </TouchableOpacity>
                     )}
+                    <TouchableOpacity onPress={() => setShowFontSizeModal(true)} className="px-2 py-1 bg-slate-100 rounded border border-slate-200">
+                        <Text className="text-blue-600 font-bold text-xs">A±</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity onPress={() => setShowPalette(true)} className="p-1.5">
+                        <Ionicons name="grid-outline" size={22} color="#333" />
+                    </TouchableOpacity>
                 </View>
-            )}
+            </View>
 
             {/* List */}
             <FlatList

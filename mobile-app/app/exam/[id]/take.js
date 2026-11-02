@@ -1071,17 +1071,7 @@ export default function NativeExamScreen() {
                 <View className="flex-row justify-between items-center mb-2 px-4">
                     <View className="flex-row items-center gap-2">
                         <Text className="text-gray-500 text-xs font-bold">Question {index + 1} of {questions.length}</Text>
-                        {itemHasTelugu && (
-                            <TouchableOpacity
-                                onPress={() => toggleQuestionLanguage(item.id, effectiveMode)}
-                                className="bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 flex-row items-center gap-1"
-                            >
-                                <Ionicons name="language" size={10} color="#2563EB" />
-                                <Text className="text-blue-700 font-bold text-[10px]">
-                                    {effectiveMode === 'both' ? 'Both' : (effectiveMode === 'en' ? 'Eng' : 'తెలుగు')}
-                                </Text>
-                            </TouchableOpacity>
-                        )}
+
                     </View>
                     <View className="flex-row items-center gap-1.5">
                         <Text className="text-green-600 text-xs font-bold">+{item.marks} {item.marks === 1 ? 'Mark' : 'Marks'}</Text>
