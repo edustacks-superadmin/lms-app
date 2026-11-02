@@ -537,16 +537,16 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                         )}
 
                         {/* 1-Minute Audio Brief Player */}
-                        <View className="mb-3.5 bg-amber-500/10 border border-amber-300/80 rounded-2xl p-3">
+                        <View style={{ marginBottom: 14, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fcd34d', borderRadius: 16, padding: 12 }}>
                             {/* Top Controls Row */}
-                            <View className="flex-row items-center justify-between mb-2">
-                                <View className="flex-row items-center gap-2">
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
                                     {/* Play / Pause Button */}
                                     <TouchableOpacity
                                         onPress={toggleAudioPlay}
                                         disabled={audioLoading}
                                         activeOpacity={0.8}
-                                        className="w-9 h-9 rounded-full bg-amber-600 items-center justify-center shadow-xs"
+                                        style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#d97706', alignItems: 'center', justifyContent: 'center', marginRight: 8 }}
                                     >
                                         {audioLoading ? (
                                             <ActivityIndicator size="small" color="#ffffff" />
@@ -564,7 +564,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                                     <TouchableOpacity
                                         onPress={handleReplay}
                                         activeOpacity={0.7}
-                                        className="w-8 h-8 rounded-full bg-amber-100 items-center justify-center border border-amber-200"
+                                        style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', alignItems: 'center', justifyContent: 'center', marginRight: 8 }}
                                         title="Replay from start"
                                     >
                                         <Ionicons name="refresh" size={15} color="#92400e" />
@@ -574,19 +574,19 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                                     <TouchableOpacity
                                         onPress={() => handleSkip(-10000)}
                                         activeOpacity={0.7}
-                                        className="flex-row items-center px-2 py-1 rounded-lg bg-amber-100/90 border border-amber-200"
+                                        style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, height: 32, borderRadius: 8, backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', marginRight: 6 }}
                                     >
                                         <Ionicons name="play-back" size={12} color="#92400e" />
-                                        <Text className="text-[10px] font-bold text-amber-900 ml-0.5">10s</Text>
+                                        <Text style={{ fontSize: 10, fontWeight: '700', color: '#78350f', marginLeft: 2 }}>10s</Text>
                                     </TouchableOpacity>
 
                                     {/* 10s Forward */}
                                     <TouchableOpacity
                                         onPress={() => handleSkip(10000)}
                                         activeOpacity={0.7}
-                                        className="flex-row items-center px-2 py-1 rounded-lg bg-amber-100/90 border border-amber-200"
+                                        style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, height: 32, borderRadius: 8, backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a' }}
                                     >
-                                        <Text className="text-[10px] font-bold text-amber-900 mr-0.5">10s</Text>
+                                        <Text style={{ fontSize: 10, fontWeight: '700', color: '#78350f', marginRight: 2 }}>10s</Text>
                                         <Ionicons name="play-forward" size={12} color="#92400e" />
                                     </TouchableOpacity>
                                 </View>
@@ -595,38 +595,40 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                                 <TouchableOpacity
                                     onPress={cyclePlaybackSpeed}
                                     activeOpacity={0.7}
-                                    className="px-2 py-1 bg-white border border-amber-300 rounded-lg shadow-2xs items-center justify-center"
+                                    style={{ paddingHorizontal: 10, height: 32, borderRadius: 8, backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#fcd34d', alignItems: 'center', justifyContent: 'center' }}
                                 >
-                                    <Text className="text-[10px] font-bold text-amber-900">
+                                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#92400e' }}>
                                         {playbackRate}x
                                     </Text>
                                 </TouchableOpacity>
                             </View>
 
                             {/* Bottom Row: Time & Touch-to-Seek Progress Bar */}
-                            <View className="flex-row items-center gap-2">
-                                <Text className="text-[10px] font-bold text-amber-900 w-8 text-right">
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                <Text style={{ fontSize: 11, fontWeight: '600', color: '#78350f', width: 34, textAlign: 'right', marginRight: 8 }}>
                                     {formatTime(playbackPosition)}
                                 </Text>
 
                                 {/* Touchable Scrub Bar (Tap or drag anywhere to seek) */}
                                 <TouchableOpacity
-                                    activeOpacity={0.9}
+                                    activeOpacity={0.8}
                                     onPress={handleSeek}
                                     onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
-                                    className="flex-1 py-1.5"
+                                    style={{ flex: 1, height: 30, justifyContent: 'center' }}
                                 >
-                                    <View className="h-2 bg-amber-200 rounded-full overflow-hidden justify-center">
+                                    <View style={{ height: 6, backgroundColor: '#fde68a', borderRadius: 3, overflow: 'hidden' }}>
                                         <View
-                                            className="h-full bg-amber-600 rounded-full"
                                             style={{
+                                                height: 6,
+                                                backgroundColor: '#d97706',
+                                                borderRadius: 3,
                                                 width: `${Math.min(100, Math.max(0, (playbackPosition / (playbackDuration || 1)) * 100))}%`
                                             }}
                                         />
                                     </View>
                                 </TouchableOpacity>
 
-                                <Text className="text-[10px] font-bold text-amber-900 w-8 text-left">
+                                <Text style={{ fontSize: 11, fontWeight: '600', color: '#78350f', width: 34, textAlign: 'left', marginLeft: 8 }}>
                                     {formatTime(playbackDuration)}
                                 </Text>
                             </View>
