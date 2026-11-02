@@ -92,6 +92,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
     const [playbackPosition, setPlaybackPosition] = useState(0);
     const [playbackDuration, setPlaybackDuration] = useState(1);
     const [playbackRate, setPlaybackRate] = useState(1.0);
+    const [barWidth, setBarWidth] = useState(200);
 
     useEffect(() => {
         fetchTodayContent();
@@ -256,6 +257,44 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
             try {
                 await soundRef.current.setRateAsync(newRate, true);
             } catch (e) {}
+        }
+    };
+
+    const handleSeek = async (e) => {
+        if (!soundRef.current || !playbackDuration || barWidth <= 0) return;
+        const clickX = e.nativeEvent.locationX;
+        const ratio = Math.max(0, Math.min(1, clickX / barWidth));
+        const newPos = Math.floor(ratio * playbackDuration);
+        setPlaybackPosition(newPos);
+        try {
+            await soundRef.current.setPositionAsync(newPos);
+        } catch (err) {
+            console.log('[Audio Player] Seek error:', err);
+        }
+    };
+
+    const handleSkip = async (deltaMillis) => {
+        if (!soundRef.current || !playbackDuration) return;
+        const target = Math.max(0, Math.min(playbackDuration, playbackPosition + deltaMillis));
+        setPlaybackPosition(target);
+        try {
+            await soundRef.current.setPositionAsync(target);
+        } catch (err) {
+            console.log('[Audio Player] Skip error:', err);
+        }
+    };
+
+    const handleReplay = async () => {
+        if (!soundRef.current) {
+            toggleAudioPlay();
+            return;
+        }
+        try {
+            await soundRef.current.setPositionAsync(0);
+            await soundRef.current.playAsync();
+            setIsPlaying(true);
+        } catch (err) {
+            console.log('[Audio Player] Replay error:', err);
         }
     };
 
@@ -498,9 +537,11 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                         )}
 
                         {/* 1-Minute Audio Brief Player */}
-                        <View className="mb-3.5 bg-amber-500/10 border border-amber-300/80 rounded-xl p-2.5">
-                            <View className="flex-row items-center justify-between">
-                                <View className="flex-row items-center gap-2.5 flex-1 mr-2">
+                        <View className="mb-3.5 bg-amber-500/10 border border-amber-300/80 rounded-2xl p-3">
+                            {/* Top Controls Row */}
+                            <View className="flex-row items-center justify-between mb-2">
+                                <View className="flex-row items-center gap-2">
+                                    {/* Play / Pause Button */}
                                     <TouchableOpacity
                                         onPress={toggleAudioPlay}
                                         disabled={audioLoading}
@@ -518,27 +559,36 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                                             />
                                         )}
                                     </TouchableOpacity>
-                                    
-                                    <View className="flex-1">
-                                        <View className="flex-row items-center justify-between">
-                                            <Text className="text-[11px] font-bold text-amber-950">
-                                                {isPlaying ? 'Playing 1-Min Audio Brief' : 'Listen: 1-Min Audio Brief'}
-                                            </Text>
-                                            <Text className="text-[10px] font-medium text-amber-800">
-                                                {formatTime(playbackPosition)} / {formatTime(playbackDuration)}
-                                            </Text>
-                                        </View>
-                                        
-                                        {/* Progress Bar */}
-                                        <View className="h-1.5 bg-amber-200/80 rounded-full mt-1.5 overflow-hidden">
-                                            <View
-                                                className="h-full bg-amber-600 rounded-full"
-                                                style={{
-                                                    width: `${Math.min(100, Math.max(0, (playbackPosition / (playbackDuration || 1)) * 100))}%`
-                                                }}
-                                            />
-                                        </View>
-                                    </View>
+
+                                    {/* Replay Button */}
+                                    <TouchableOpacity
+                                        onPress={handleReplay}
+                                        activeOpacity={0.7}
+                                        className="w-8 h-8 rounded-full bg-amber-100 items-center justify-center border border-amber-200"
+                                        title="Replay from start"
+                                    >
+                                        <Ionicons name="refresh" size={15} color="#92400e" />
+                                    </TouchableOpacity>
+
+                                    {/* 10s Rewind */}
+                                    <TouchableOpacity
+                                        onPress={() => handleSkip(-10000)}
+                                        activeOpacity={0.7}
+                                        className="flex-row items-center px-2 py-1 rounded-lg bg-amber-100/90 border border-amber-200"
+                                    >
+                                        <Ionicons name="play-back" size={12} color="#92400e" />
+                                        <Text className="text-[10px] font-bold text-amber-900 ml-0.5">10s</Text>
+                                    </TouchableOpacity>
+
+                                    {/* 10s Forward */}
+                                    <TouchableOpacity
+                                        onPress={() => handleSkip(10000)}
+                                        activeOpacity={0.7}
+                                        className="flex-row items-center px-2 py-1 rounded-lg bg-amber-100/90 border border-amber-200"
+                                    >
+                                        <Text className="text-[10px] font-bold text-amber-900 mr-0.5">10s</Text>
+                                        <Ionicons name="play-forward" size={12} color="#92400e" />
+                                    </TouchableOpacity>
                                 </View>
 
                                 {/* Speed Selector */}
@@ -551,6 +601,34 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                                         {playbackRate}x
                                     </Text>
                                 </TouchableOpacity>
+                            </View>
+
+                            {/* Bottom Row: Time & Touch-to-Seek Progress Bar */}
+                            <View className="flex-row items-center gap-2">
+                                <Text className="text-[10px] font-bold text-amber-900 w-8 text-right">
+                                    {formatTime(playbackPosition)}
+                                </Text>
+
+                                {/* Touchable Scrub Bar (Tap or drag anywhere to seek) */}
+                                <TouchableOpacity
+                                    activeOpacity={0.9}
+                                    onPress={handleSeek}
+                                    onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
+                                    className="flex-1 py-1.5"
+                                >
+                                    <View className="h-2 bg-amber-200 rounded-full overflow-hidden justify-center">
+                                        <View
+                                            className="h-full bg-amber-600 rounded-full"
+                                            style={{
+                                                width: `${Math.min(100, Math.max(0, (playbackPosition / (playbackDuration || 1)) * 100))}%`
+                                            }}
+                                        />
+                                    </View>
+                                </TouchableOpacity>
+
+                                <Text className="text-[10px] font-bold text-amber-900 w-8 text-left">
+                                    {formatTime(playbackDuration)}
+                                </Text>
                             </View>
                         </View>
 

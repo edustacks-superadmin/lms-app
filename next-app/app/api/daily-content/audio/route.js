@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -33,39 +34,32 @@ function stripHtml(html = '') {
         .trim();
 }
 
-// Split text into chunks < 180 chars for Google TTS
-function splitIntoChunks(text, maxLen = 175) {
-    const sentences = text.split(/(?<=[.!?])\s+/);
-    const chunks = [];
-    let currentChunk = '';
+async function generateNeuralAudio(text, lang = 'en-IN') {
+    return new Promise(async (resolve, reject) => {
+        try {
+            const tts = new MsEdgeTTS();
+            let voice = 'en-IN-NeerjaNeural'; // Indian English natural newsreader voice
+            if (lang === 'ta') voice = 'ta-IN-PallaviNeural';
+            else if (lang === 'te') voice = 'te-IN-ShrutiNeural';
 
-    for (const sentence of sentences) {
-        if (!sentence) continue;
-        if ((currentChunk + ' ' + sentence).trim().length <= maxLen) {
-            currentChunk = (currentChunk + ' ' + sentence).trim();
-        } else {
-            if (currentChunk) chunks.push(currentChunk);
-            // If sentence itself is longer than maxLen, slice it
-            if (sentence.length > maxLen) {
-                const words = sentence.split(' ');
-                let subChunk = '';
-                for (const word of words) {
-                    if ((subChunk + ' ' + word).trim().length <= maxLen) {
-                        subChunk = (subChunk + ' ' + word).trim();
-                    } else {
-                        if (subChunk) chunks.push(subChunk);
-                        subChunk = word;
-                    }
-                }
-                if (subChunk) currentChunk = subChunk;
-                else currentChunk = '';
-            } else {
-                currentChunk = sentence;
-            }
+            await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+            const { audioStream } = tts.toStream(text);
+            const chunks = [];
+            audioStream.on('data', chunk => chunks.push(chunk));
+            audioStream.on('end', () => resolve(Buffer.concat(chunks)));
+            audioStream.on('error', err => reject(err));
+        } catch (e) {
+            reject(e);
         }
-    }
-    if (currentChunk) chunks.push(currentChunk);
-    return chunks.filter(Boolean);
+    });
+}
+
+// Fallback: Google TTS
+async function generateGoogleTTSFallback(text, lang = 'en-IN') {
+    const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(text.slice(0, 200))}&tl=${lang}&client=tw-ob`;
+    const res = await fetch(ttsUrl, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (!res.ok) throw new Error('Fallback failed');
+    return Buffer.from(await res.arrayBuffer());
 }
 
 export async function GET(req) {
@@ -93,12 +87,11 @@ export async function GET(req) {
             return new Response('Content not found', { status: 404 });
         }
 
-        // 1. If admin provided custom audio URL
+        // Custom audio URL
         if (item.content_data?.audio_url) {
             return Response.redirect(item.content_data.audio_url, 302);
         }
 
-        // 2. Prepare text script
         const titleClean = stripHtml(item.title || 'Daily Current Affairs');
         const points = (item.content_data?.points || []).map(p => stripHtml(p)).filter(Boolean);
 
@@ -111,43 +104,23 @@ export async function GET(req) {
             scriptParts.push(stripHtml(item.content_data.notes));
         }
 
-        const fullScript = scriptParts.join(' ');
-        const chunks = splitIntoChunks(fullScript);
+        const fullScript = scriptParts.join(' .. ');
+        const isTamil = /[\u0B80-\u0BFF]/.test(fullScript);
+        const lang = isTamil ? 'ta' : 'en-IN';
 
-        // 3. Fetch each chunk audio from TTS in parallel with rate limit safety
-        const audioBuffers = [];
-        for (const chunk of chunks) {
-            // Check if chunk is mostly Tamil
-            const isTamil = /[\u0B80-\u0BFF]/.test(chunk);
-            const lang = isTamil ? 'ta' : 'en-IN';
-            const ttsUrl = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(chunk)}&tl=${lang}&client=tw-ob`;
-
-            try {
-                const res = await fetch(ttsUrl, {
-                    headers: {
-                        'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
-                    }
-                });
-                if (res.ok) {
-                    const ab = await res.arrayBuffer();
-                    audioBuffers.push(Buffer.from(ab));
-                }
-            } catch (err) {
-                console.warn('[Audio API] Chunk fetch error:', err.message);
-            }
+        let audioBuffer = null;
+        try {
+            audioBuffer = await generateNeuralAudio(fullScript, lang);
+        } catch (neuralErr) {
+            console.warn('[Audio API] Neural TTS error, falling back to Google TTS:', neuralErr.message);
+            audioBuffer = await generateGoogleTTSFallback(fullScript, lang);
         }
 
-        if (audioBuffers.length === 0) {
-            return new Response('Failed to generate audio', { status: 500 });
-        }
-
-        const combinedMp3 = Buffer.concat(audioBuffers);
-
-        return new Response(combinedMp3, {
+        return new Response(audioBuffer, {
             status: 200,
             headers: {
                 'Content-Type': 'audio/mpeg',
-                'Content-Length': String(combinedMp3.byteLength),
+                'Content-Length': String(audioBuffer.byteLength),
                 'Cache-Control': 'public, max-age=86400, s-maxage=86400',
                 'Accept-Ranges': 'bytes'
             }
