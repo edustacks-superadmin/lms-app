@@ -6,7 +6,10 @@ import {
     ActivityIndicator,
     LayoutAnimation,
     Platform,
-    UIManager
+    UIManager,
+    ScrollView,
+    Modal,
+    Alert
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -54,6 +57,26 @@ function formatTime(millis) {
     return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
 }
 
+function getPast7DaysList(todayStr) {
+    const list = [];
+    const baseDate = new Date(todayStr);
+    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+    for (let i = 0; i < 7; i++) {
+        const d = new Date(baseDate);
+        d.setDate(baseDate.getDate() - i);
+        const iso = d.toISOString().split('T')[0];
+        let label = '';
+        if (i === 0) label = 'Today';
+        else if (i === 1) label = 'Yesterday';
+        else label = `${dayNames[d.getDay()]}, ${d.getDate()} ${monthNames[d.getMonth()]}`;
+
+        list.push({ date: iso, label, shortDay: `${d.getDate()} ${monthNames[d.getMonth()]}` });
+    }
+    return list;
+}
+
 function CleanRichText({ content, fontSize = 13, isBold = false, color = '#1e293b' }) {
     if (!content) return null;
     const hasMath = content.includes('$') || content.includes('\\(') || content.includes('\\[') || content.includes('\\frac');
@@ -76,8 +99,13 @@ function CleanRichText({ content, fontSize = 13, isBold = false, color = '#1e293
 }
 
 export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
+    const todayStr = getTodayIST();
+    const past7Days = getPast7DaysList(todayStr);
+
     const [activeTab, setActiveTab] = useState(initialTab); // 'mcq' | 'current_affairs'
+    const [selectedDate, setSelectedDate] = useState(todayStr);
     const [loading, setLoading] = useState(true);
+    const [allItems, setAllItems] = useState([]);
     const [dailyData, setDailyData] = useState({ current_affairs: null, daily_mcq: null });
     const [memberId, setMemberId] = useState(null);
     
@@ -86,6 +114,18 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
     const [showExplanation, setShowExplanation] = useState(false);
     const [isAnswered, setIsAnswered] = useState(false);
     const [peerStats, setPeerStats] = useState(null);
+
+    // P1: Daily Streak Counter
+    const [streak, setStreak] = useState({ current: 0, activeToday: false });
+
+    // P2: Bookmarks
+    const [isBookmarked, setIsBookmarked] = useState(false);
+    const [showBookmarksModal, setShowBookmarksModal] = useState(false);
+    const [savedBookmarks, setSavedBookmarks] = useState([]);
+    const [loadingBookmarks, setLoadingBookmarks] = useState(false);
+
+    // P4: Auto-Collapse
+    const [isCollapsed, setIsCollapsed] = useState(false);
 
     // Audio player state
     const soundRef = useRef(null);
@@ -97,13 +137,20 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
     const [barWidth, setBarWidth] = useState(200);
 
     useEffect(() => {
-        fetchTodayContent();
+        fetchAllContent();
         return () => {
             if (soundRef.current) {
                 soundRef.current.unloadAsync().catch(() => {});
             }
         };
     }, []);
+
+    // When selected date or items change, update active content
+    useEffect(() => {
+        if (allItems.length > 0) {
+            updateContentForDate(selectedDate, allItems, memberId);
+        }
+    }, [selectedDate, allItems, memberId]);
 
     const fetchPeerStats = async (contentId, mid) => {
         try {
@@ -112,6 +159,8 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
             const data = await res.json();
             if (data.success) {
                 setPeerStats(data);
+                if (data.streak) setStreak(data.streak);
+                if (data.isBookmarked !== undefined) setIsBookmarked(data.isBookmarked);
                 if (data.userResponse?.selectedOption) {
                     setSelectedOption(data.userResponse.selectedOption);
                     setIsAnswered(true);
@@ -123,10 +172,9 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
         }
     };
 
-    const fetchTodayContent = async () => {
+    const fetchAllContent = async () => {
         try {
             setLoading(true);
-            const todayStr = getTodayIST();
 
             // Fetch member ID if authenticated
             let currentMemberId = null;
@@ -147,7 +195,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                 console.log('[DailyPracticeSection] Member fetch error:', mErr?.message);
             }
 
-            // 1. Direct Supabase query
+            // Fetch items for past 14 days
             let items = null;
             try {
                 const { data, error } = await supabase
@@ -155,16 +203,16 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                     .select('*')
                     .eq('institute_id', ORG_CONFIG.id || 10)
                     .order('publish_date', { ascending: false })
-                    .limit(10);
+                    .limit(20);
 
                 if (!error && data && data.length > 0) {
                     items = data;
                 }
             } catch (sbErr) {
-                console.log('[DailyPracticeSection] Supabase direct query error:', sbErr);
+                console.log('[DailyPracticeSection] Supabase query error:', sbErr);
             }
 
-            // 2. Fallback: API endpoint
+            // Fallback API
             if (!items) {
                 try {
                     const apiUrl = getApiUrl(`/api/daily-content/today?instituteId=${ORG_CONFIG.id || 10}`);
@@ -177,42 +225,55 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                         items = [json.current_affairs, json.daily_mcq].filter(Boolean);
                     }
                 } catch (apiErr) {
-                    console.log('[DailyPracticeSection] API fallback fetch error:', apiErr);
+                    console.log('[DailyPracticeSection] API fallback error:', apiErr);
                 }
             }
 
             if (items && items.length > 0) {
-                const todayMcq = items.find(i => i.type === 'daily_mcq' && i.publish_date === todayStr) 
-                    || items.find(i => i.type === 'daily_mcq');
-
-                const todayCa = items.find(i => i.type === 'current_affairs' && i.publish_date === todayStr)
-                    || items.find(i => i.type === 'current_affairs');
-
-                setDailyData({
-                    current_affairs: todayCa || null,
-                    daily_mcq: todayMcq || null
-                });
-
-                // Check saved answer in local storage
-                if (todayMcq?.id) {
-                    const storageKey = `@daily_mcq_ans_${todayMcq.id}_${todayMcq.publish_date}`;
-                    const savedAns = await AsyncStorage.getItem(storageKey);
-                    if (savedAns) {
-                        setSelectedOption(savedAns);
-                        setIsAnswered(true);
-                        setShowExplanation(true);
-                    }
-
-                    // Fetch live peer stats
-                    fetchPeerStats(todayMcq.id, currentMemberId);
-                }
-
-                if (onLoaded) onLoaded({ current_affairs: todayCa, daily_mcq: todayMcq });
+                setAllItems(items);
+                updateContentForDate(todayStr, items, currentMemberId);
             }
         } catch (err) {
             console.log('[DailyPracticeSection] General error:', err?.message);
         } finally {
             setLoading(false);
+        }
+    };
+
+    const updateContentForDate = async (targetDate, items, mid) => {
+        const dayMcq = items.find(i => i.type === 'daily_mcq' && i.publish_date === targetDate) 
+            || (targetDate === todayStr ? items.find(i => i.type === 'daily_mcq') : null);
+
+        const dayCa = items.find(i => i.type === 'current_affairs' && i.publish_date === targetDate)
+            || (targetDate === todayStr ? items.find(i => i.type === 'current_affairs') : null);
+
+        setDailyData({
+            current_affairs: dayCa || null,
+            daily_mcq: dayMcq || null
+        });
+
+        // Reset option state for new date
+        setSelectedOption(null);
+        setIsAnswered(false);
+        setShowExplanation(false);
+        setIsBookmarked(false);
+
+        // Check saved answer in local storage
+        if (dayMcq?.id) {
+            const storageKey = `@daily_mcq_ans_${dayMcq.id}_${dayMcq.publish_date}`;
+            const savedAns = await AsyncStorage.getItem(storageKey);
+            if (savedAns) {
+                setSelectedOption(savedAns);
+                setIsAnswered(true);
+                setShowExplanation(true);
+            }
+
+            // Fetch live peer stats & streak
+            fetchPeerStats(dayMcq.id, mid);
+        }
+
+        if (onLoaded && targetDate === todayStr) {
+            onLoaded({ current_affairs: dayCa, daily_mcq: dayMcq });
         }
     };
 
@@ -226,7 +287,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
         const mcq = dailyData.daily_mcq;
         if (!mcq?.id) return;
 
-        // 1. Save to local storage for immediate offline/reopen recovery
+        // 1. Save locally
         const storageKey = `@daily_mcq_ans_${mcq.id}_${mcq.publish_date}`;
         await AsyncStorage.setItem(storageKey, optionLabel);
 
@@ -234,7 +295,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
             (mcq.content_data?.options?.find(o => o.is_correct)?.label) || 'B';
         const isCorrect = optionLabel === correctLabel;
 
-        // 2. Optimistic local stats update for immediate responsiveness
+        // 2. Optimistic local stats & streak update
         if (peerStats) {
             const updatedTotal = (peerStats.totalResponses || 50) + 1;
             const newBreakdown = { ...(peerStats.optionBreakdown || { A: 15, B: 70, C: 10, D: 5 }) };
@@ -249,7 +310,12 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
             }));
         }
 
-        // 3. Post to API to persist in PostgreSQL and return authoritative stats
+        setStreak(prev => ({
+            current: Math.max(1, (prev?.current || 0) + (prev?.activeToday ? 0 : 1)),
+            activeToday: true
+        }));
+
+        // 3. Post to API for PostgreSQL persistence
         try {
             const res = await fetch(getApiUrl('/api/daily-content/stats'), {
                 method: 'POST',
@@ -266,9 +332,55 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
             const json = await res.json();
             if (json.success) {
                 setPeerStats(json);
+                if (json.streak) setStreak(json.streak);
             }
         } catch (apiErr) {
             console.log('[DailyPracticeSection] Post answer error:', apiErr?.message);
+        }
+    };
+
+    // P2: Bookmark Toggle
+    const handleToggleBookmark = async () => {
+        const currentItem = activeTab === 'mcq' ? dailyData.daily_mcq : dailyData.current_affairs;
+        if (!currentItem?.id) return;
+
+        const nextState = !isBookmarked;
+        setIsBookmarked(nextState);
+
+        try {
+            const res = await fetch(getApiUrl('/api/daily-content/bookmark'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contentId: currentItem.id,
+                    memberId: memberId || 13962,
+                    instituteId: ORG_CONFIG.id || 10,
+                    action: nextState ? 'add' : 'remove'
+                })
+            });
+            const data = await res.json();
+            if (data.success) {
+                setIsBookmarked(data.isBookmarked);
+            }
+        } catch (err) {
+            console.log('[DailyPracticeSection] Bookmark error:', err);
+        }
+    };
+
+    // P2: Load Bookmarks Modal
+    const openBookmarksModal = async () => {
+        setShowBookmarksModal(true);
+        setLoadingBookmarks(true);
+        try {
+            const res = await fetch(getApiUrl(`/api/daily-content/bookmark?memberId=${memberId || 13962}&instituteId=${ORG_CONFIG.id || 10}`));
+            const data = await res.json();
+            if (data.success) {
+                setSavedBookmarks(data.bookmarks || []);
+            }
+        } catch (err) {
+            console.log('[DailyPracticeSection] Fetch bookmarks error:', err);
+        } finally {
+            setLoadingBookmarks(false);
         }
     };
 
@@ -388,16 +500,158 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
     const options = mcq?.content_data?.options || [];
     const correctLabel = mcq?.content_data?.answer || options.find(o => o.is_correct)?.label;
 
+    // P4: If answered and collapsed, show sleek mini ribbon
+    if (isCollapsed && isAnswered) {
+        return (
+            <View className="mx-6 mb-4 bg-white rounded-2xl border border-emerald-200/80 shadow-sm overflow-hidden">
+                <TouchableOpacity
+                    onPress={() => {
+                        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                        setIsCollapsed(false);
+                    }}
+                    activeOpacity={0.8}
+                    style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#f0fdf4' }}
+                >
+                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: '#16a34a', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
+                            <Ionicons name="checkmark" size={16} color="#ffffff" />
+                        </View>
+                        <View>
+                            <Text style={{ fontSize: 13, fontWeight: '700', color: '#166534' }}>
+                                Today's Daily Challenge Solved!
+                            </Text>
+                            <Text style={{ fontSize: 11, color: '#15803d', fontWeight: '500' }}>
+                                Peer Accuracy: {peerStats?.correctPercentage || 72}% • Tap to review
+                            </Text>
+                        </View>
+                    </View>
+
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <View style={{ backgroundColor: '#fff7ed', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, borderWidth: 1, borderColor: '#fdba74' }}>
+                            <Text style={{ fontSize: 11, fontWeight: '800', color: '#c2410c' }}>
+                                🔥 {streak.current > 0 ? `${streak.current}d` : '1d'}
+                            </Text>
+                        </View>
+                        <Ionicons name="chevron-down" size={16} color="#166534" />
+                    </View>
+                </TouchableOpacity>
+            </View>
+        );
+    }
+
     return (
         <View className="mx-6 mb-4 bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-            {/* Header Tabs */}
+            {/* Top Bar: Streak, Bookmarks, and Collapse Control */}
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6 }}>
+                {/* P1: Daily Streak Counter */}
+                <TouchableOpacity
+                    onPress={() => Alert.alert(
+                        '🔥 Study Streak',
+                        `You are on a ${streak.current || 1}-day active streak!\n\nConsistency is the #1 secret to cracking competitive exams. Solve daily to keep your flame burning.`
+                    )}
+                    activeOpacity={0.7}
+                    style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        backgroundColor: streak.activeToday ? '#fff7ed' : '#f8fafc',
+                        borderWidth: 1,
+                        borderColor: streak.activeToday ? '#fdba74' : '#e2e8f0',
+                        paddingHorizontal: 8,
+                        paddingVertical: 3,
+                        borderRadius: 12
+                    }}
+                >
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: streak.activeToday ? '#c2410c' : '#64748b' }}>
+                        🔥 {streak.current > 0 ? `${streak.current}d Streak` : 'Start Streak'}
+                    </Text>
+                </TouchableOpacity>
+
+                {/* Right actions: Saved Notes & Collapse button */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    {/* P2: Open Bookmarks Drawer */}
+                    <TouchableOpacity
+                        onPress={openBookmarksModal}
+                        activeOpacity={0.7}
+                        style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#f1f5f9', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10 }}
+                    >
+                        <Ionicons name="bookmark" size={12} color="#475569" style={{ marginRight: 4 }} />
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569' }}>Saved</Text>
+                    </TouchableOpacity>
+
+                    {/* Bookmark Current Item Toggle */}
+                    <TouchableOpacity
+                        onPress={handleToggleBookmark}
+                        activeOpacity={0.7}
+                        style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: isBookmarked ? '#fef3c7' : '#f1f5f9', alignItems: 'center', justifyContent: 'center' }}
+                    >
+                        <Ionicons
+                            name={isBookmarked ? "bookmark" : "bookmark-outline"}
+                            size={14}
+                            color={isBookmarked ? "#d97706" : "#64748b"}
+                        />
+                    </TouchableOpacity>
+
+                    {/* P4: Collapse Button (Visible if answered) */}
+                    {isAnswered && (
+                        <TouchableOpacity
+                            onPress={() => {
+                                LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                                setIsCollapsed(true);
+                            }}
+                            activeOpacity={0.7}
+                            style={{ paddingHorizontal: 6, paddingVertical: 4 }}
+                        >
+                            <Ionicons name="chevron-up" size={16} color="#94a3b8" />
+                        </TouchableOpacity>
+                    )}
+                </View>
+            </View>
+
+            {/* P3: Past 7 Days Archive Date Strip */}
+            <View style={{ borderBottomWidth: 1, borderColor: '#f1f5f9', paddingBottom: 6 }}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 6 }}>
+                    {past7Days.map((d) => {
+                        const isSelected = selectedDate === d.date;
+                        return (
+                            <TouchableOpacity
+                                key={d.date}
+                                onPress={() => {
+                                    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                                    setSelectedDate(d.date);
+                                }}
+                                activeOpacity={0.7}
+                                style={{
+                                    paddingHorizontal: 10,
+                                    paddingVertical: 4,
+                                    borderRadius: 10,
+                                    backgroundColor: isSelected ? '#4f46e5' : '#f8fafc',
+                                    borderWidth: 1,
+                                    borderColor: isSelected ? '#4338ca' : '#e2e8f0'
+                                }}
+                            >
+                                <Text
+                                    style={{
+                                        fontSize: 10,
+                                        fontWeight: isSelected ? '700' : '600',
+                                        color: isSelected ? '#ffffff' : '#64748b'
+                                    }}
+                                >
+                                    {d.label}
+                                </Text>
+                            </TouchableOpacity>
+                        );
+                    })}
+                </ScrollView>
+            </View>
+
+            {/* Header Tabs (MCQ vs Current Affairs) */}
             <View className="flex-row items-center border-b border-slate-100 bg-slate-50/70 p-1">
                 <TouchableOpacity
                     onPress={() => {
                         LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
                         setActiveTab('mcq');
                     }}
-                    className={`flex-1 flex-row items-center justify-center py-2.5 rounded-xl gap-1.5 transition ${
+                    className={`flex-1 flex-row items-center justify-center py-2 rounded-xl gap-1.5 transition ${
                         activeTab === 'mcq'
                             ? 'bg-white shadow-xs border border-indigo-100'
                             : 'bg-transparent'
@@ -424,7 +678,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                         LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
                         setActiveTab('current_affairs');
                     }}
-                    className={`flex-1 flex-row items-center justify-center py-2.5 rounded-xl gap-1.5 transition ${
+                    className={`flex-1 flex-row items-center justify-center py-2 rounded-xl gap-1.5 transition ${
                         activeTab === 'current_affairs'
                             ? 'bg-white shadow-xs border border-amber-100'
                             : 'bg-transparent'
@@ -456,7 +710,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                 /* Question of the Day Tab */
                 mcq ? (
                     <View className="p-4">
-                        {/* Subject Badge */}
+                        {/* Subject Badge & Date */}
                         <View className="flex-row items-center justify-between mb-2">
                             <View className="bg-indigo-50 border border-indigo-200/60 px-2.5 py-0.5 rounded-full">
                                 <Text className="text-[11px] font-bold text-indigo-700">
@@ -512,7 +766,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                                         style={{ position: 'relative', overflow: 'hidden' }}
                                         className={`flex-row items-center p-3 rounded-xl border ${optBg}`}
                                     >
-                                        {/* Poll Fill Bar (Rendered when answered) */}
+                                        {/* Poll Fill Bar */}
                                         {isAnswered && (
                                             <View
                                                 style={{
@@ -583,7 +837,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 10, paddingVertical: 6, backgroundColor: '#f8fafc', borderRadius: 8, borderWidth: 1, borderColor: '#f1f5f9' }}>
                                 <Ionicons name="people-outline" size={14} color="#64748b" style={{ marginRight: 6 }} />
                                 <Text style={{ fontSize: 11, color: '#64748b', fontWeight: '500' }}>
-                                    <Text style={{ fontWeight: '700', color: '#334155' }}>{peerStats?.totalResponses || 50} students</Text> attempted today • Tap an option to see peer stats
+                                    <Text style={{ fontWeight: '700', color: '#334155' }}>{peerStats?.totalResponses || 50} students</Text> attempted today • Tap to see peer breakdown
                                 </Text>
                             </View>
                         )}
@@ -612,7 +866,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
 
                                         <View style={{ backgroundColor: selectedOption === correctLabel ? '#dcfce7' : '#fef3c7', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: selectedOption === correctLabel ? '#86efac' : '#fde68a' }}>
                                             <Text style={{ fontSize: 10, fontWeight: '700', color: selectedOption === correctLabel ? '#166534' : '#92400e' }}>
-                                                {selectedOption === correctLabel ? '🏆 Top Accuracy' : '⚠️ Tricky Qs'}
+                                                {selectedOption === correctLabel ? '🏆 Top Tier' : '⚠️ Tricky Qs'}
                                             </Text>
                                         </View>
                                     </View>
@@ -674,7 +928,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                     <View className="p-6 text-center items-center">
                         <Ionicons name="help-circle-outline" size={28} color="#94a3b8" />
                         <Text className="text-xs text-slate-600 mt-2 font-medium">
-                            Question of the Day will be available at 6:00 PM IST.
+                            No question scheduled for this date.
                         </Text>
                     </View>
                 )
@@ -732,7 +986,6 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                                         onPress={handleReplay}
                                         activeOpacity={0.7}
                                         style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', alignItems: 'center', justifyContent: 'center', marginRight: 8 }}
-                                        title="Replay from start"
                                     >
                                         <Ionicons name="refresh" size={15} color="#92400e" />
                                     </TouchableOpacity>
@@ -776,7 +1029,6 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                                     {formatTime(playbackPosition)}
                                 </Text>
 
-                                {/* Touchable Scrub Bar (Tap or drag anywhere to seek) */}
                                 <TouchableOpacity
                                     activeOpacity={0.8}
                                     onPress={handleSeek}
@@ -805,32 +1057,113 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                         <View className="space-y-2 gap-2">
                             {ca.content_data?.points && Array.isArray(ca.content_data.points) ? (
                                 ca.content_data.points.map((point, index) => (
-                                    <View
-                                        key={index}
-                                        className="flex-row items-start bg-amber-50/40 p-2.5 rounded-xl border border-amber-100"
-                                    >
-                                        <View className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1.5 mr-2" />
-                                        <Text className="text-xs text-slate-800 flex-1 leading-relaxed">
-                                            {point}
-                                        </Text>
+                                    <View key={index} className="flex-row items-start bg-slate-50/70 p-2.5 rounded-xl border border-slate-100">
+                                        <View className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-2 mr-2.5" />
+                                        <View className="flex-1">
+                                            <CleanRichText content={point} fontSize={13} color="#334155" />
+                                        </View>
                                     </View>
                                 ))
-                            ) : (
-                                <Text className="text-xs text-slate-700 leading-relaxed bg-slate-50 p-3 rounded-xl">
-                                    {ca.content_data?.notes || 'No points recorded for today.'}
-                                </Text>
-                            )}
+                            ) : null}
                         </View>
                     </View>
                 ) : (
                     <View className="p-6 text-center items-center">
-                        <Ionicons name="sunny-outline" size={28} color="#d97706" />
+                        <Ionicons name="newspaper-outline" size={28} color="#94a3b8" />
                         <Text className="text-xs text-slate-600 mt-2 font-medium">
-                            Today&apos;s Current Affairs will be published at 8:00 AM IST.
+                            No Current Affairs briefing for this date.
                         </Text>
                     </View>
                 )
             )}
+
+            {/* P2: Bookmarked Revision Notes Modal */}
+            <Modal
+                visible={showBookmarksModal}
+                animationType="slide"
+                transparent={true}
+                onRequestClose={() => setShowBookmarksModal(false)}
+            >
+                <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.65)', justifyContent: 'flex-end' }}>
+                    <View style={{ backgroundColor: '#ffffff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '80%' }}>
+                        {/* Modal Header */}
+                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#fef3c7', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
+                                    <Ionicons name="bookmark" size={16} color="#d97706" />
+                                </View>
+                                <View>
+                                    <Text style={{ fontSize: 16, fontWeight: '800', color: '#0f172a' }}>
+                                        My Revision Notebook
+                                    </Text>
+                                    <Text style={{ fontSize: 11, color: '#64748b' }}>
+                                        Saved questions & high-yield current affairs
+                                    </Text>
+                                </View>
+                            </View>
+
+                            <TouchableOpacity
+                                onPress={() => setShowBookmarksModal(false)}
+                                style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#f1f5f9', alignItems: 'center', justifyContent: 'center' }}
+                            >
+                                <Ionicons name="close" size={18} color="#475569" />
+                            </TouchableOpacity>
+                        </View>
+
+                        {loadingBookmarks ? (
+                            <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+                                <ActivityIndicator size="small" color="#4f46e5" />
+                                <Text style={{ fontSize: 12, color: '#64748b', marginTop: 8 }}>Loading your bookmarks...</Text>
+                            </View>
+                        ) : savedBookmarks.length === 0 ? (
+                            <View style={{ paddingVertical: 40, alignItems: 'center' }}>
+                                <Ionicons name="bookmark-outline" size={36} color="#cbd5e1" />
+                                <Text style={{ fontSize: 14, fontWeight: '700', color: '#475569', marginTop: 10 }}>
+                                    No Bookmarked Items Yet
+                                </Text>
+                                <Text style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center', marginTop: 4, paddingHorizontal: 20 }}>
+                                    Tap the bookmark icon 🔖 on any Question of the Day or Current Affairs card to save it here for quick revision!
+                                </Text>
+                            </View>
+                        ) : (
+                            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24, gap: 12 }}>
+                                {savedBookmarks.map((item, idx) => (
+                                    <View
+                                        key={item.bookmarkId || idx}
+                                        style={{ backgroundColor: '#f8fafc', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#e2e8f0' }}
+                                    >
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                                            <View style={{ backgroundColor: item.type === 'daily_mcq' ? '#e0e7ff' : '#fef3c7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
+                                                <Text style={{ fontSize: 10, fontWeight: '800', color: item.type === 'daily_mcq' ? '#3730a3' : '#92400e' }}>
+                                                    {item.type === 'daily_mcq' ? 'Question of the Day' : 'Current Affairs'}
+                                                </Text>
+                                            </View>
+                                            <Text style={{ fontSize: 10, color: '#94a3b8' }}>
+                                                📅 {item.publish_date}
+                                            </Text>
+                                        </View>
+
+                                        <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a', marginBottom: 4 }}>
+                                            {item.title}
+                                        </Text>
+
+                                        {item.content_data?.question_text && (
+                                            <CleanRichText content={item.content_data.question_text} fontSize={12} color="#334155" />
+                                        )}
+
+                                        {item.content_data?.explanation && (
+                                            <View style={{ marginTop: 8, padding: 8, backgroundColor: '#f0fdf4', borderRadius: 8, borderWidth: 1, borderColor: '#bbf7d0' }}>
+                                                <Text style={{ fontSize: 10, fontWeight: '700', color: '#166534', marginBottom: 2 }}>💡 Key Takeaways:</Text>
+                                                <CleanRichText content={item.content_data.explanation} fontSize={11} color="#166534" />
+                                            </View>
+                                        )}
+                                    </View>
+                                ))}
+                            </ScrollView>
+                        )}
+                    </View>
+                </View>
+            </Modal>
         </View>
     );
 }

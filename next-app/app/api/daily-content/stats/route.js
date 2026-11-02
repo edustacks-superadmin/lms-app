@@ -20,6 +20,54 @@ function getTodayIST() {
 }
 
 /**
+ * Calculates student's consecutive day streak
+ */
+async function getMemberStreak(memberId, todayStr = getTodayIST()) {
+    if (!memberId) return { current: 0, activeToday: false };
+    try {
+        const { data, error } = await supabaseAdmin
+            .from('daily_practice_responses')
+            .select('publish_date')
+            .eq('member_id', Number(memberId))
+            .order('publish_date', { ascending: false });
+
+        if (error || !data || data.length === 0) {
+            return { current: 0, activeToday: false };
+        }
+
+        const uniqueDates = Array.from(new Set(data.map(d => d.publish_date))).sort().reverse();
+        const activeToday = uniqueDates[0] === todayStr;
+
+        const today = new Date(todayStr);
+        const yesterday = new Date(today);
+        yesterday.setDate(yesterday.getDate() - 1);
+        const yesterdayStr = yesterday.toISOString().split('T')[0];
+
+        if (!activeToday && uniqueDates[0] !== yesterdayStr) {
+            return { current: 0, activeToday: false };
+        }
+
+        let current = 0;
+        let checkDate = new Date(activeToday ? todayStr : yesterdayStr);
+
+        for (const dStr of uniqueDates) {
+            const expectedStr = checkDate.toISOString().split('T')[0];
+            if (dStr === expectedStr) {
+                current++;
+                checkDate.setDate(checkDate.getDate() - 1);
+            } else if (dStr < expectedStr) {
+                break;
+            }
+        }
+
+        return { current, activeToday };
+    } catch (e) {
+        console.error('[Streak Calc] Error:', e);
+        return { current: 0, activeToday: false };
+    }
+}
+
+/**
  * Computes live peer statistics with deterministic baseline for early responses
  */
 function computeStats(responses = [], contentId = 1, correctOption = 'B', memberId = null) {
@@ -69,7 +117,7 @@ function computeStats(responses = [], contentId = 1, correctOption = 'B', member
 
     const optionBreakdown = {};
     let sumPercentages = 0;
-    ['A', 'B', 'C', 'D'].forEach((opt, idx, arr) => {
+    ['A', 'B', 'C', 'D'].forEach((opt) => {
         const count = (baseCounts[opt] || 0) + (actualOptCounts[opt] || 0);
         const pct = Math.round((count / totalResponses) * 100);
         optionBreakdown[opt] = pct;
@@ -137,9 +185,22 @@ export async function GET(req) {
 
         const stats = computeStats(responses || [], resolvedContentId, correctOption, memberId);
 
+        // 3. Compute Streak & Bookmark status
+        const [streak, bookmarkRes] = await Promise.all([
+            getMemberStreak(memberId, getTodayIST()),
+            memberId ? supabaseAdmin
+                .from('daily_practice_bookmarks')
+                .select('id')
+                .eq('member_id', Number(memberId))
+                .eq('content_id', Number(resolvedContentId))
+                .maybeSingle() : Promise.resolve({ data: null })
+        ]);
+
         return Response.json({
             success: true,
             contentId: resolvedContentId,
+            streak,
+            isBookmarked: !!bookmarkRes.data,
             ...stats
         }, {
             headers: {
@@ -204,9 +265,13 @@ export async function POST(req) {
 
         const stats = computeStats(responses || [], contentId, correctOption, memberId);
 
+        // 4. Compute updated streak
+        const streak = await getMemberStreak(memberId, getTodayIST());
+
         return Response.json({
             success: true,
             contentId,
+            streak,
             ...stats
         }, {
             headers: {
