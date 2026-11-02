@@ -48,8 +48,12 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                 className={`p-4 flex-row items-center justify-between ${isExpanded ? 'bg-blue-50/40' : 'bg-white'}`}
             >
                 <View className="flex-row items-center flex-1 pr-4">
-                    <View className={`w-8 h-8 rounded-lg items-center justify-center mr-3 ${isExpanded ? 'bg-blue-100' : 'bg-gray-100'}`}>
-                        <Text className={`font-bold ${isExpanded ? 'text-blue-600' : 'text-gray-500'}`}>{index + 1}</Text>
+                    <View className={`w-10 h-10 rounded-lg items-center justify-center mr-3 border ${isExpanded ? 'bg-blue-100 border-blue-200' : 'bg-blue-50 border-blue-100'}`}>
+                        <Ionicons
+                            name={isExpanded ? "folder-open" : "folder"}
+                            size={22}
+                            color="#2563EB"
+                        />
                     </View>
                     <View className="flex-1">
                         <Text className={`font-semibold text-[15px] ${isExpanded ? 'text-blue-800' : 'text-slate-800'}`}>
