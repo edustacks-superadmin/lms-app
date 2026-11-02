@@ -4,13 +4,13 @@ import {
     Text,
     TouchableOpacity,
     ActivityIndicator,
-    NativeModules,
     LayoutAnimation,
     Platform,
     UIManager
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase } from '../lib/supabase';
 import MathWebView from './MathWebView';
 import { getApiUrl, ORG_CONFIG } from '../config/organization';
 
@@ -20,7 +20,50 @@ if (Platform.OS === 'android' && UIManager.setLayoutAnimationEnabledExperimental
 
 function stripHtml(html = '') {
     if (!html) return '';
-    return html.replace(/<[^>]*>?/gm, '').replace(/&nbsp;/g, ' ').trim();
+    return html
+        .replace(/<br\s*[\/]?>/gi, '\n')
+        .replace(/<\/p>/gi, '\n')
+        .replace(/<[^>]*>?/gm, '')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&amp;/g, '&')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .trim();
+}
+
+function getTodayIST() {
+    try {
+        const formatter = new Intl.DateTimeFormat('en-CA', {
+            timeZone: 'Asia/Kolkata',
+            year: 'numeric',
+            month: '2-digit',
+            day: '2-digit'
+        });
+        return formatter.format(new Date());
+    } catch (e) {
+        return new Date().toISOString().split('T')[0];
+    }
+}
+
+function CleanRichText({ content, fontSize = 13, isBold = false, color = '#1e293b' }) {
+    if (!content) return null;
+    const hasMath = content.includes('$') || content.includes('\\(') || content.includes('\\[') || content.includes('\\frac');
+    if (hasMath) {
+        return <MathWebView content={content} fontSize={fontSize} isQuestion={isBold} />;
+    }
+
+    return (
+        <Text
+            style={{
+                fontSize,
+                fontWeight: isBold ? '700' : '400',
+                color,
+                lineHeight: fontSize * 1.45
+            }}
+        >
+            {stripHtml(content)}
+        </Text>
+    );
 }
 
 export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
@@ -40,31 +83,58 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
     const fetchTodayContent = async () => {
         try {
             setLoading(true);
-            let apiUrl = getApiUrl(`/api/daily-content/today?instituteId=${ORG_CONFIG.id}`);
-            if (__DEV__) {
-                const scriptURL = NativeModules.SourceCode?.scriptURL;
-                if (scriptURL) {
-                    const address = scriptURL.split('://')[1]?.split('/')[0];
-                    const hostname = address?.split(':')[0];
-                    if (hostname) apiUrl = `http://${hostname}:3000/api/daily-content/today?instituteId=${ORG_CONFIG.id}`;
+            const todayStr = getTodayIST();
+
+            // 1. First attempt: Direct Supabase query (instant, resilient, authenticated)
+            let items = null;
+            try {
+                const { data, error } = await supabase
+                    .from('daily_scheduled_content')
+                    .select('*')
+                    .eq('institute_id', ORG_CONFIG.id || 10)
+                    .order('publish_date', { ascending: false })
+                    .limit(10);
+
+                if (!error && data && data.length > 0) {
+                    items = data;
+                }
+            } catch (sbErr) {
+                console.log('[DailyPracticeSection] Supabase direct query error:', sbErr);
+            }
+
+            // 2. Fallback: API endpoint if Supabase direct didn't return
+            if (!items) {
+                try {
+                    const apiUrl = getApiUrl(`/api/daily-content/today?instituteId=${ORG_CONFIG.id || 10}`);
+                    const controller = new AbortController();
+                    const timer = setTimeout(() => controller.abort(), 6000);
+                    const res = await fetch(apiUrl, { signal: controller.signal });
+                    clearTimeout(timer);
+                    const json = await res.json();
+                    if (json.success) {
+                        items = [json.current_affairs, json.daily_mcq].filter(Boolean);
+                    }
+                } catch (apiErr) {
+                    console.log('[DailyPracticeSection] API fallback fetch error:', apiErr);
                 }
             }
 
-            const controller = new AbortController();
-            const timer = setTimeout(() => controller.abort(), 9000);
-            const res = await fetch(apiUrl, { signal: controller.signal });
-            clearTimeout(timer);
+            if (items && items.length > 0) {
+                // Find today's items or fallback to latest available
+                const todayMcq = items.find(i => i.type === 'daily_mcq' && i.publish_date === todayStr) 
+                    || items.find(i => i.type === 'daily_mcq');
 
-            const json = await res.json();
-            if (json.success) {
+                const todayCa = items.find(i => i.type === 'current_affairs' && i.publish_date === todayStr)
+                    || items.find(i => i.type === 'current_affairs');
+
                 setDailyData({
-                    current_affairs: json.current_affairs,
-                    daily_mcq: json.daily_mcq
+                    current_affairs: todayCa || null,
+                    daily_mcq: todayMcq || null
                 });
 
-                // Check if user already answered today's MCQ
-                if (json.daily_mcq?.id) {
-                    const storageKey = `@daily_mcq_ans_${json.daily_mcq.id}_${json.date}`;
+                // Check saved answer in AsyncStorage
+                if (todayMcq?.id) {
+                    const storageKey = `@daily_mcq_ans_${todayMcq.id}_${todayMcq.publish_date}`;
                     const savedAns = await AsyncStorage.getItem(storageKey);
                     if (savedAns) {
                         setSelectedOption(savedAns);
@@ -73,17 +143,17 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                     }
                 }
 
-                if (onLoaded) onLoaded(json);
+                if (onLoaded) onLoaded({ current_affairs: todayCa, daily_mcq: todayMcq });
             }
         } catch (err) {
-            console.log('[DailyPracticeSection] Fetch error:', err?.message);
+            console.log('[DailyPracticeSection] General error:', err?.message);
         } finally {
             setLoading(false);
         }
     };
 
     const handleSelectOption = async (optionLabel) => {
-        if (isAnswered) return; // Prevent changing answer after submitting
+        if (isAnswered) return;
         LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
         setSelectedOption(optionLabel);
         setIsAnswered(true);
@@ -97,12 +167,6 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
 
     const mcq = dailyData.daily_mcq;
     const ca = dailyData.current_affairs;
-
-    // If both are empty and not loading, don't display empty container
-    if (!loading && !mcq && !ca) {
-        return null;
-    }
-
     const options = mcq?.content_data?.options || [];
     const correctLabel = mcq?.content_data?.answer || options.find(o => o.is_correct)?.label;
 
@@ -188,11 +252,11 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
 
                         {/* Question Text */}
                         <View className="mb-3">
-                            <MathWebView
+                            <CleanRichText
                                 content={mcq.content_data?.question_text || mcq.title}
                                 fontSize={14}
-                                isQuestion={true}
-                                fontWeight={600}
+                                isBold={true}
+                                color="#0f172a"
                             />
                         </View>
 
@@ -204,17 +268,17 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
 
                                 let optBg = 'bg-slate-50/80 border-slate-200';
                                 let badgeBg = 'bg-slate-200 text-slate-700';
-                                let textColor = 'text-slate-800';
+                                let textColor = '#1e293b';
 
                                 if (isAnswered) {
                                     if (isCorrect) {
                                         optBg = 'bg-emerald-50 border-emerald-400';
                                         badgeBg = 'bg-emerald-500 text-white';
-                                        textColor = 'text-emerald-950 font-semibold';
+                                        textColor = '#064e3b';
                                     } else if (isSelected && !isCorrect) {
                                         optBg = 'bg-rose-50 border-rose-300';
                                         badgeBg = 'bg-rose-500 text-white';
-                                        textColor = 'text-rose-950';
+                                        textColor = '#881337';
                                     }
                                 }
 
@@ -224,7 +288,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                                         disabled={isAnswered}
                                         onPress={() => handleSelectOption(opt.label)}
                                         activeOpacity={0.7}
-                                        className={`flex-row items-center p-2.5 rounded-xl border ${optBg}`}
+                                        className={`flex-row items-center p-3 rounded-xl border ${optBg}`}
                                     >
                                         <View
                                             className={`w-6 h-6 rounded-lg items-center justify-center mr-2.5 ${badgeBg}`}
@@ -235,13 +299,11 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                                         </View>
 
                                         <View className="flex-1">
-                                            {opt.raw_text?.includes('$') || opt.raw_text?.includes('\\') ? (
-                                                <MathWebView content={opt.raw_text} fontSize={13} />
-                                            ) : (
-                                                <Text className={`text-xs ${textColor}`}>
-                                                    {opt.text || stripHtml(opt.raw_text)}
-                                                </Text>
-                                            )}
+                                            <CleanRichText
+                                                content={opt.raw_text || opt.text}
+                                                fontSize={13}
+                                                color={textColor}
+                                            />
                                         </View>
 
                                         {isAnswered && isCorrect && (
@@ -282,9 +344,9 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                                                 LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
                                                 setShowExplanation(!showExplanation);
                                             }}
-                                            className="flex-row items-center justify-between p-2 bg-slate-100 rounded-lg"
+                                            className="flex-row items-center justify-between p-2.5 bg-slate-100 rounded-lg"
                                         >
-                                            <Text className="text-xs font-bold text-slate-700 flex-row items-center">
+                                            <Text className="text-xs font-bold text-slate-700">
                                                 💡 Explanation & Key Takeaways
                                             </Text>
                                             <Ionicons
@@ -296,9 +358,10 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
 
                                         {showExplanation && (
                                             <View className="mt-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                                <MathWebView
+                                                <CleanRichText
                                                     content={mcq.content_data.explanation}
                                                     fontSize={12}
+                                                    color="#334155"
                                                 />
                                             </View>
                                         )}
@@ -309,9 +372,9 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                     </View>
                 ) : (
                     <View className="p-6 text-center items-center">
-                        <Ionicons name="hourglass-outline" size={24} color="#94a3b8" />
-                        <Text className="text-xs text-slate-500 mt-2 font-medium">
-                            Today&apos;s question will be dispatched at 6:00 PM IST.
+                        <Ionicons name="help-circle-outline" size={28} color="#94a3b8" />
+                        <Text className="text-xs text-slate-600 mt-2 font-medium">
+                            Question of the Day will be available at 6:00 PM IST.
                         </Text>
                     </View>
                 )
@@ -363,8 +426,8 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                     </View>
                 ) : (
                     <View className="p-6 text-center items-center">
-                        <Ionicons name="sunny-outline" size={24} color="#d97706" />
-                        <Text className="text-xs text-slate-500 mt-2 font-medium">
+                        <Ionicons name="sunny-outline" size={28} color="#d97706" />
+                        <Text className="text-xs text-slate-600 mt-2 font-medium">
                             Today&apos;s Current Affairs will be published at 8:00 AM IST.
                         </Text>
                     </View>
