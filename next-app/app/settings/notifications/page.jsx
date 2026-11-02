@@ -141,17 +141,22 @@ const NotificationsPage = () => {
     const formatDate = (dateStr) => {
         if (!dateStr) return '-';
         try {
-            // Remove timezone info (Z or offset) to treat as Local Time "Face Value"
-            // This matches how the "Scheduled" input displays it
-            const cleanDateStr = dateStr.replace(/Z|[+-]\d{2}:?\d{2}$/, '');
-            const date = new Date(cleanDateStr);
+            let date;
+            if (typeof dateStr === 'string' && (dateStr.includes('Z') || dateStr.includes('+') || /-[0-9]{2}:[0-9]{2}$/.test(dateStr))) {
+                date = new Date(dateStr);
+            } else if (typeof dateStr === 'string') {
+                date = new Date(dateStr.replace(' ', 'T') + '+05:30');
+                if (isNaN(date.getTime())) date = new Date(dateStr);
+            } else {
+                date = new Date(dateStr);
+            }
 
-            // Check if date is valid
             if (isNaN(date.getTime())) {
                 return dateStr;
             }
 
             return date.toLocaleString('en-IN', {
+                timeZone: 'Asia/Kolkata',
                 day: '2-digit', month: 'short', year: 'numeric',
                 hour: '2-digit', minute: '2-digit',
                 hour12: true
