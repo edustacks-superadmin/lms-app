@@ -46,6 +46,7 @@ const CreateExam = ({ examId }) => {
         show_pass_or_fail: true,
         enable_ranks: false,
         is_public_result: false,
+        allow_mistake_practice: true,
         result_publish_date: '',
         // Quiz Mode Settings
         enable_instant_feedback: false,
@@ -111,6 +112,7 @@ const CreateExam = ({ examId }) => {
                         show_pass_or_fail: exam.show_pass_or_fail !== false,
                         enable_ranks: exam.enable_ranks || false,
                         is_public_result: exam.is_public_result || false,
+                        allow_mistake_practice: exam.allow_mistake_practice !== false,
                         result_publish_date: formatDateForInput(exam.result_publish_date),
                         // Quiz Mode Settings
                         enable_instant_feedback: exam.enable_instant_feedback || false,
@@ -422,6 +424,7 @@ const CreateExam = ({ examId }) => {
                                 { name: 'show_pass_or_fail', label: 'Show Pass/Fail Status', desc: 'Show whether the student passed or failed based on passing marks' },
                                 { name: 'show_percentile', label: 'Show Percentile Rank', desc: 'Display student\'s performance percentile compared to others' },
                                 { name: 'enable_ranks', label: 'Enable Leaderboard', desc: 'Show ranking/leaderboard for this exam' },
+                                { name: 'allow_mistake_practice', label: 'Allow Mistake Practice (Re-Attempt Mistakes) 🎯', desc: 'Allow students to practice and re-attempt only their incorrect questions after completing the exam' },
                             ].map((item) => (
                                 <label key={item.name} className="flex items-start gap-3 p-3 rounded-xl hover:bg-gray-50 transition-colors cursor-pointer border border-transparent hover:border-gray-100">
                                     <input

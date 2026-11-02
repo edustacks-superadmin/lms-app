@@ -785,7 +785,7 @@ export default function ExamReviewScreen() {
 
                 {/* Right: Actions */}
                 <View className="flex-row items-center gap-1.5">
-                    {reviewStats.incorrect > 0 && (
+                    {exam?.allow_mistake_practice !== false && reviewStats.incorrect > 0 && (
                         <TouchableOpacity
                             onPress={handlePracticeMistakes}
                             className="bg-amber-500 px-2.5 py-1 rounded-md flex-row items-center gap-1 shadow-sm"
@@ -1001,7 +1001,7 @@ export default function ExamReviewScreen() {
                     </ScrollView>
 
                     {/* Bottom Action: Practice Mistakes */}
-                    {reviewStats.incorrect > 0 && (
+                    {exam?.allow_mistake_practice !== false && reviewStats.incorrect > 0 && (
                         <View className="p-4 border-t border-gray-200 bg-white">
                             <TouchableOpacity
                                 onPress={() => {

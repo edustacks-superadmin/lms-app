@@ -37,6 +37,7 @@ const CreateExam = () => {
         show_percentile: false,
         show_pass_or_fail: true,
         enable_ranks: false,
+        allow_mistake_practice: true,
         // Advanced options
         randomize_questions: false,
         randomize_options: false,
@@ -89,6 +90,7 @@ const CreateExam = () => {
                         show_percentile: exam.show_percentile || false,
                         show_pass_or_fail: exam.show_pass_or_fail !== false,
                         enable_ranks: exam.enable_ranks || false,
+                        allow_mistake_practice: exam.allow_mistake_practice !== false,
                         // Advanced options
                         randomize_questions: exam.randomize_questions || false,
                         randomize_options: exam.randomize_options || false,
@@ -600,6 +602,22 @@ const CreateExam = () => {
                                 <div style={{ fontWeight: '500', marginBottom: '4px' }}>Enable Leaderboard</div>
                                 <div style={{ fontSize: '13px', color: '#666' }}>
                                     Show ranking/leaderboard for this exam
+                                </div>
+                            </div>
+                        </label>
+
+                        <label style={{ display: 'flex', alignItems: 'flex-start', gap: '12px', cursor: 'pointer', padding: '12px', background: '#f8f9fa', borderRadius: '6px' }}>
+                            <input
+                                type="checkbox"
+                                name="allow_mistake_practice"
+                                checked={formData.allow_mistake_practice}
+                                onChange={handleChange}
+                                style={{ marginTop: '3px', width: '18px', height: '18px', cursor: 'pointer' }}
+                            />
+                            <div>
+                                <div style={{ fontWeight: '500', marginBottom: '4px' }}>Allow Mistake Practice (Re-Attempt Mistakes) 🎯</div>
+                                <div style={{ fontSize: '13px', color: '#666' }}>
+                                    Allow students to practice and re-attempt only their incorrect questions after completing the exam
                                 </div>
                             </div>
                         </label>

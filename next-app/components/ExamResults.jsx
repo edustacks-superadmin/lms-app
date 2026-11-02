@@ -900,7 +900,7 @@ ${reviewUrl}`;
             </div>
 
             <div className="flex gap-2 mb-5 justify-between items-center flex-wrap no-print">
-                {resultData.totalWrong > 0 && (
+                {exam?.allow_mistake_practice !== false && resultData.totalWrong > 0 && (
                     <button
                         onClick={() => {
                             const mistakeIds = questions.filter(q => q.status === 'incorrect').map(q => q.id);
@@ -1048,7 +1048,7 @@ ${reviewUrl}`;
                     </div>
                 ))
                 }
-            </div >
+            </div>
 
             {/* Delete Attempt Modal */}
             {showDeleteModal && (

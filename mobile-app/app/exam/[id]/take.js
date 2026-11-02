@@ -564,6 +564,17 @@ export default function NativeExamScreen() {
             setExam(examData);
             setTimeLeft(examData.duration_minutes * 60);
 
+            // Guard: If admin disabled mistake practice for this exam
+            if (isMistakeMode && examData.allow_mistake_practice === false) {
+                Alert.alert(
+                    "Practice Disabled",
+                    "The administrator has disabled mistake practice for this exam.",
+                    [{ text: "OK", onPress: () => router.back() }]
+                );
+                setLoading(false);
+                return;
+            }
+
             // 2.5 Check Attempt Limit
             // Get student's member_id first
             let { data: memberData } = await supabase

@@ -124,6 +124,14 @@ const TakeExam = () => {
                 setExam(examData);
                 setTimeLeft(examData.duration_minutes * 60);
 
+                // Guard: If admin disabled mistake practice for this exam
+                if (isMistakeMode && examData.allow_mistake_practice === false) {
+                    setAttemptError('Mistake practice has been disabled for this exam by the administrator.');
+                    setCanAttempt(false);
+                    setLoading(false);
+                    return;
+                }
+
                 // 2. Fetch sections
                 const sectionsData = await getExamSections(id);
                 setSections(sectionsData || []);
