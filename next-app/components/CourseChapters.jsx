@@ -578,8 +578,9 @@ const CourseChapters = () => {
     };
 
     const handleViewContent = (content) => {
-        if (content.type === 'exam' && content.exam_id) {
-            router.push(`/admin/exams/${content.exam_id}`);
+        const examId = content.exam_id || content.exams?.id;
+        if (content.type === 'exam' && examId) {
+            router.push(`/exams/${examId}/questions`);
         } else if (content.type === 'enotes') {
             setPreviewENotes(content);
         } else if (content.type === 'ebooklet') {
