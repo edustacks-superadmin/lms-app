@@ -60,7 +60,6 @@ function formatTime(millis) {
 function getPast7DaysList(todayStr) {
     const list = [];
     const baseDate = new Date(todayStr);
-    const dayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
     for (let i = 0; i < 7; i++) {
@@ -70,9 +69,9 @@ function getPast7DaysList(todayStr) {
         let label = '';
         if (i === 0) label = 'Today';
         else if (i === 1) label = 'Yesterday';
-        else label = `${dayNames[d.getDay()]}, ${d.getDate()} ${monthNames[d.getMonth()]}`;
+        else label = `${d.getDate()} ${monthNames[d.getMonth()]}`;
 
-        list.push({ date: iso, label, shortDay: `${d.getDate()} ${monthNames[d.getMonth()]}` });
+        list.push({ date: iso, label });
     }
     return list;
 }
@@ -98,6 +97,75 @@ function CleanRichText({ content, fontSize = 13, isBold = false, color = '#1e293
     );
 }
 
+/**
+ * Mobile-friendly bilingual option renderer:
+ * Primary English line + clean Tamil subtitle below
+ */
+function BilingualOptionText({ text, rawText, textColor = '#1e293b', isCorrect = false }) {
+    const content = rawText || text || '';
+    const plain = stripHtml(content);
+
+    if (plain.includes(' / ')) {
+        const parts = plain.split(' / ');
+        const english = parts[0].trim();
+        const tamil = parts.slice(1).join(' / ').trim();
+
+        return (
+            <View style={{ flex: 1, paddingVertical: 1 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: textColor, lineHeight: 18 }}>
+                    {english}
+                </Text>
+                <Text style={{ fontSize: 11, fontWeight: '500', color: isCorrect ? '#047857' : '#64748b', marginTop: 1, lineHeight: 16 }}>
+                    {tamil}
+                </Text>
+            </View>
+        );
+    }
+
+    return (
+        <View style={{ flex: 1 }}>
+            <CleanRichText content={content} fontSize={13} color={textColor} />
+        </View>
+    );
+}
+
+/**
+ * Split English explanation and highlighted Tamil key takeaways
+ */
+function ExplanationBox({ content = '' }) {
+    if (!content) return null;
+    const clean = stripHtml(content);
+
+    const marker = clean.includes('Key takeaways in Tamil:')
+        ? 'Key takeaways in Tamil:'
+        : clean.includes('முக்கியமான குறிப்புகள்:')
+            ? 'முக்கியமான குறிப்புகள்:'
+            : null;
+
+    if (marker) {
+        const [englishPart, tamilPart] = clean.split(marker);
+        return (
+            <View>
+                {englishPart.trim().length > 0 && (
+                    <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18, marginBottom: 8 }}>
+                        {englishPart.trim()}
+                    </Text>
+                )}
+                <View style={{ backgroundColor: '#ecfdf5', borderRadius: 8, padding: 10, borderWidth: 1, borderColor: '#a7f3d0' }}>
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#065f46', marginBottom: 3 }}>
+                        🇮🇳 தமிழ் முக்கியக் குறிப்புகள்:
+                    </Text>
+                    <Text style={{ fontSize: 11, color: '#047857', lineHeight: 16 }}>
+                        {tamilPart.trim()}
+                    </Text>
+                </View>
+            </View>
+        );
+    }
+
+    return <CleanRichText content={content} fontSize={12} color="#334155" />;
+}
+
 export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
     const todayStr = getTodayIST();
     const past7Days = getPast7DaysList(todayStr);
@@ -110,7 +178,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
     const [memberId, setMemberId] = useState(null);
     
     // MCQ interaction & peer stats state
-    const [selectedOption, setSelectedOption] = useState(null); // label string e.g. 'B'
+    const [selectedOption, setSelectedOption] = useState(null);
     const [showExplanation, setShowExplanation] = useState(false);
     const [isAnswered, setIsAnswered] = useState(false);
     const [peerStats, setPeerStats] = useState(null);
@@ -145,7 +213,6 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
         };
     }, []);
 
-    // When selected date or items change, update active content
     useEffect(() => {
         if (allItems.length > 0) {
             updateContentForDate(selectedDate, allItems, memberId);
@@ -176,7 +243,6 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
         try {
             setLoading(true);
 
-            // Fetch member ID if authenticated
             let currentMemberId = null;
             try {
                 const { data: { user } } = await supabase.auth.getUser();
@@ -195,7 +261,6 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                 console.log('[DailyPracticeSection] Member fetch error:', mErr?.message);
             }
 
-            // Fetch items for past 14 days
             let items = null;
             try {
                 const { data, error } = await supabase
@@ -212,7 +277,6 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                 console.log('[DailyPracticeSection] Supabase query error:', sbErr);
             }
 
-            // Fallback API
             if (!items) {
                 try {
                     const apiUrl = getApiUrl(`/api/daily-content/today?instituteId=${ORG_CONFIG.id || 10}`);
@@ -252,13 +316,11 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
             daily_mcq: dayMcq || null
         });
 
-        // Reset option state for new date
         setSelectedOption(null);
         setIsAnswered(false);
         setShowExplanation(false);
         setIsBookmarked(false);
 
-        // Check saved answer in local storage
         if (dayMcq?.id) {
             const storageKey = `@daily_mcq_ans_${dayMcq.id}_${dayMcq.publish_date}`;
             const savedAns = await AsyncStorage.getItem(storageKey);
@@ -268,7 +330,6 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                 setShowExplanation(true);
             }
 
-            // Fetch live peer stats & streak
             fetchPeerStats(dayMcq.id, mid);
         }
 
@@ -287,7 +348,6 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
         const mcq = dailyData.daily_mcq;
         if (!mcq?.id) return;
 
-        // 1. Save locally
         const storageKey = `@daily_mcq_ans_${mcq.id}_${mcq.publish_date}`;
         await AsyncStorage.setItem(storageKey, optionLabel);
 
@@ -295,7 +355,6 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
             (mcq.content_data?.options?.find(o => o.is_correct)?.label) || 'B';
         const isCorrect = optionLabel === correctLabel;
 
-        // 2. Optimistic local stats & streak update
         if (peerStats) {
             const updatedTotal = (peerStats.totalResponses || 50) + 1;
             const newBreakdown = { ...(peerStats.optionBreakdown || { A: 15, B: 70, C: 10, D: 5 }) };
@@ -315,7 +374,6 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
             activeToday: true
         }));
 
-        // 3. Post to API for PostgreSQL persistence
         try {
             const res = await fetch(getApiUrl('/api/daily-content/stats'), {
                 method: 'POST',
@@ -339,7 +397,6 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
         }
     };
 
-    // P2: Bookmark Toggle
     const handleToggleBookmark = async () => {
         const currentItem = activeTab === 'mcq' ? dailyData.daily_mcq : dailyData.current_affairs;
         if (!currentItem?.id) return;
@@ -367,7 +424,6 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
         }
     };
 
-    // P2: Load Bookmarks Modal
     const openBookmarksModal = async () => {
         setShowBookmarksModal(true);
         setLoadingBookmarks(true);
@@ -384,7 +440,6 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
         }
     };
 
-    // Audio Playback Handlers
     const onPlaybackStatusUpdate = (status) => {
         if (!status.isLoaded) {
             if (status.error) {
@@ -499,475 +554,474 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
     const ca = dailyData.current_affairs;
     const options = mcq?.content_data?.options || [];
     const correctLabel = mcq?.content_data?.answer || options.find(o => o.is_correct)?.label;
+    const peerAccuracy = peerStats?.correctPercentage || 72;
 
     // P4: If answered and collapsed, show sleek mini ribbon
     if (isCollapsed && isAnswered) {
         return (
-            <View className="mx-6 mb-4 bg-white rounded-2xl border border-emerald-200/80 shadow-sm overflow-hidden">
-                <TouchableOpacity
-                    onPress={() => {
-                        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-                        setIsCollapsed(false);
-                    }}
-                    activeOpacity={0.8}
-                    style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 12, backgroundColor: '#f0fdf4' }}
-                >
-                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                        <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: '#16a34a', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
-                            <Ionicons name="checkmark" size={16} color="#ffffff" />
+            <View style={{ maxWidth: 720, width: '100%', alignSelf: 'center', paddingHorizontal: 16, marginBottom: 12 }}>
+                <View className="bg-white rounded-2xl border border-emerald-200/80 shadow-sm overflow-hidden">
+                    <TouchableOpacity
+                        onPress={() => {
+                            LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                            setIsCollapsed(false);
+                        }}
+                        activeOpacity={0.8}
+                        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingVertical: 11, backgroundColor: '#f0fdf4' }}
+                    >
+                        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1, marginRight: 8 }}>
+                            <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: '#16a34a', alignItems: 'center', justifyContent: 'center', marginRight: 8 }}>
+                                <Ionicons name="checkmark" size={14} color="#ffffff" />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: 12, fontWeight: '700', color: '#166534' }} numberOfLines={1}>
+                                    Today's Challenge Solved!
+                                </Text>
+                                <Text style={{ fontSize: 10, color: '#15803d', fontWeight: '500' }}>
+                                    Peer Accuracy: {peerAccuracy}% • Tap to review
+                                </Text>
+                            </View>
                         </View>
-                        <View>
-                            <Text style={{ fontSize: 13, fontWeight: '700', color: '#166534' }}>
-                                Today's Daily Challenge Solved!
-                            </Text>
-                            <Text style={{ fontSize: 11, color: '#15803d', fontWeight: '500' }}>
-                                Peer Accuracy: {peerStats?.correctPercentage || 72}% • Tap to review
-                            </Text>
-                        </View>
-                    </View>
 
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <View style={{ backgroundColor: '#fff7ed', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, borderWidth: 1, borderColor: '#fdba74' }}>
-                            <Text style={{ fontSize: 11, fontWeight: '800', color: '#c2410c' }}>
-                                🔥 {streak.current > 0 ? `${streak.current}d` : '1d'}
-                            </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                            <View style={{ backgroundColor: '#fff7ed', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 8, borderWidth: 1, borderColor: '#fdba74' }}>
+                                <Text style={{ fontSize: 10, fontWeight: '800', color: '#c2410c' }}>
+                                    🔥 {streak.current > 0 ? `${streak.current}d` : '1d'}
+                                </Text>
+                            </View>
+                            <Ionicons name="chevron-down" size={15} color="#166534" />
                         </View>
-                        <Ionicons name="chevron-down" size={16} color="#166534" />
-                    </View>
-                </TouchableOpacity>
+                    </TouchableOpacity>
+                </View>
             </View>
         );
     }
 
     return (
-        <View className="mx-6 mb-4 bg-white rounded-2xl border border-slate-200/90 shadow-sm overflow-hidden">
-            {/* Top Bar: Streak, Bookmarks, and Collapse Control */}
-            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 14, paddingTop: 12, paddingBottom: 6 }}>
-                {/* P1: Daily Streak Counter */}
-                <TouchableOpacity
-                    onPress={() => Alert.alert(
-                        '🔥 Study Streak',
-                        `You are on a ${streak.current || 1}-day active streak!\n\nConsistency is the #1 secret to cracking competitive exams. Solve daily to keep your flame burning.`
-                    )}
-                    activeOpacity={0.7}
-                    style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        backgroundColor: streak.activeToday ? '#fff7ed' : '#f8fafc',
-                        borderWidth: 1,
-                        borderColor: streak.activeToday ? '#fdba74' : '#e2e8f0',
-                        paddingHorizontal: 8,
-                        paddingVertical: 3,
-                        borderRadius: 12
-                    }}
-                >
-                    <Text style={{ fontSize: 11, fontWeight: '800', color: streak.activeToday ? '#c2410c' : '#64748b' }}>
-                        🔥 {streak.current > 0 ? `${streak.current}d Streak` : 'Start Streak'}
-                    </Text>
-                </TouchableOpacity>
-
-                {/* Right actions: Saved Notes & Collapse button */}
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                    {/* P2: Open Bookmarks Drawer */}
-                    <TouchableOpacity
-                        onPress={openBookmarksModal}
-                        activeOpacity={0.7}
-                        style={{ flexDirection: 'row', alignItems: 'center', backgroundColor: '#f1f5f9', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10 }}
-                    >
-                        <Ionicons name="bookmark" size={12} color="#475569" style={{ marginRight: 4 }} />
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569' }}>Saved</Text>
-                    </TouchableOpacity>
-
-                    {/* Bookmark Current Item Toggle */}
-                    <TouchableOpacity
-                        onPress={handleToggleBookmark}
-                        activeOpacity={0.7}
-                        style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: isBookmarked ? '#fef3c7' : '#f1f5f9', alignItems: 'center', justifyContent: 'center' }}
-                    >
-                        <Ionicons
-                            name={isBookmarked ? "bookmark" : "bookmark-outline"}
-                            size={14}
-                            color={isBookmarked ? "#d97706" : "#64748b"}
-                        />
-                    </TouchableOpacity>
-
-                    {/* P4: Collapse Button (Visible if answered) */}
-                    {isAnswered && (
+        <View style={{ maxWidth: 720, width: '100%', alignSelf: 'center', paddingHorizontal: 16, marginBottom: 14 }}>
+            <View className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                {/* 1. Unified Smart Header: Segmented Toggle + Streak + Bookmark */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 12, paddingTop: 10, paddingBottom: 6 }}>
+                    {/* Left: Compact Segmented Switcher */}
+                    <View style={{ flexDirection: 'row', backgroundColor: '#f1f5f9', borderRadius: 10, padding: 2.5, borderWidth: 1, borderColor: '#e2e8f0' }}>
                         <TouchableOpacity
                             onPress={() => {
                                 LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-                                setIsCollapsed(true);
+                                setActiveTab('mcq');
                             }}
                             activeOpacity={0.7}
-                            style={{ paddingHorizontal: 6, paddingVertical: 4 }}
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                paddingHorizontal: 9,
+                                paddingVertical: 4.5,
+                                borderRadius: 8,
+                                backgroundColor: activeTab === 'mcq' ? '#ffffff' : 'transparent',
+                                shadowColor: '#000',
+                                shadowOpacity: activeTab === 'mcq' ? 0.05 : 0,
+                                shadowRadius: 2,
+                                elevation: activeTab === 'mcq' ? 1 : 0
+                            }}
                         >
-                            <Ionicons name="chevron-up" size={16} color="#94a3b8" />
+                            <Ionicons name="help-circle" size={12} color={activeTab === 'mcq' ? '#4f46e5' : '#64748b'} style={{ marginRight: 3 }} />
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: activeTab === 'mcq' ? '#312e81' : '#64748b' }}>
+                                MCQ
+                            </Text>
                         </TouchableOpacity>
-                    )}
-                </View>
-            </View>
 
-            {/* P3: Past 7 Days Archive Date Strip */}
-            <View style={{ borderBottomWidth: 1, borderColor: '#f1f5f9', paddingBottom: 6 }}>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 6 }}>
-                    {past7Days.map((d) => {
-                        const isSelected = selectedDate === d.date;
-                        return (
+                        <TouchableOpacity
+                            onPress={() => {
+                                LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                                setActiveTab('current_affairs');
+                            }}
+                            activeOpacity={0.7}
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                paddingHorizontal: 9,
+                                paddingVertical: 4.5,
+                                borderRadius: 8,
+                                backgroundColor: activeTab === 'current_affairs' ? '#ffffff' : 'transparent',
+                                shadowColor: '#000',
+                                shadowOpacity: activeTab === 'current_affairs' ? 0.05 : 0,
+                                shadowRadius: 2,
+                                elevation: activeTab === 'current_affairs' ? 1 : 0
+                            }}
+                        >
+                            <Ionicons name="newspaper" size={12} color={activeTab === 'current_affairs' ? '#d97706' : '#64748b'} style={{ marginRight: 3 }} />
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: activeTab === 'current_affairs' ? '#78350f' : '#64748b' }}>
+                                News
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+
+                    {/* Right: Streak & Bookmarks Controls */}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        {/* Streak Badge */}
+                        <TouchableOpacity
+                            onPress={() => Alert.alert(
+                                '🔥 Study Streak',
+                                `You're on a ${streak.current || 1}-day active streak!\n\nConsistency is the #1 secret to cracking competitive exams. Solve daily to keep your flame burning.`
+                            )}
+                            activeOpacity={0.7}
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                backgroundColor: streak.activeToday ? '#fff7ed' : '#f8fafc',
+                                borderWidth: 1,
+                                borderColor: streak.activeToday ? '#fdba74' : '#e2e8f0',
+                                paddingHorizontal: 7,
+                                paddingVertical: 3,
+                                borderRadius: 10
+                            }}
+                        >
+                            <Text style={{ fontSize: 10, fontWeight: '800', color: streak.activeToday ? '#c2410c' : '#64748b' }}>
+                                🔥 {streak.current > 0 ? `${streak.current}d` : '0d'}
+                            </Text>
+                        </TouchableOpacity>
+
+                        {/* Open Saved Notes Modal */}
+                        <TouchableOpacity
+                            onPress={openBookmarksModal}
+                            activeOpacity={0.7}
+                            style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: '#f1f5f9', alignItems: 'center', justifyContent: 'center' }}
+                            title="Saved Notes"
+                        >
+                            <Ionicons name="folder-outline" size={13} color="#475569" />
+                        </TouchableOpacity>
+
+                        {/* Toggle Current Item Bookmark */}
+                        <TouchableOpacity
+                            onPress={handleToggleBookmark}
+                            activeOpacity={0.7}
+                            style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: isBookmarked ? '#fef3c7' : '#f1f5f9', alignItems: 'center', justifyContent: 'center' }}
+                        >
+                            <Ionicons
+                                name={isBookmarked ? "bookmark" : "bookmark-outline"}
+                                size={13}
+                                color={isBookmarked ? "#d97706" : "#64748b"}
+                            />
+                        </TouchableOpacity>
+
+                        {/* Collapse Chevron (visible when answered) */}
+                        {isAnswered && (
                             <TouchableOpacity
-                                key={d.date}
                                 onPress={() => {
                                     LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-                                    setSelectedDate(d.date);
+                                    setIsCollapsed(true);
                                 }}
                                 activeOpacity={0.7}
-                                style={{
-                                    paddingHorizontal: 10,
-                                    paddingVertical: 4,
-                                    borderRadius: 10,
-                                    backgroundColor: isSelected ? '#4f46e5' : '#f8fafc',
-                                    borderWidth: 1,
-                                    borderColor: isSelected ? '#4338ca' : '#e2e8f0'
-                                }}
+                                style={{ padding: 4 }}
                             >
-                                <Text
+                                <Ionicons name="chevron-up" size={15} color="#94a3b8" />
+                            </TouchableOpacity>
+                        )}
+                    </View>
+                </View>
+
+                {/* 2. Compact Past 7 Days Strip */}
+                <View style={{ borderBottomWidth: 1, borderColor: '#f1f5f9', paddingBottom: 6 }}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ paddingHorizontal: 12, gap: 5 }}>
+                        {past7Days.map((d) => {
+                            const isSelected = selectedDate === d.date;
+                            return (
+                                <TouchableOpacity
+                                    key={d.date}
+                                    onPress={() => {
+                                        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                                        setSelectedDate(d.date);
+                                    }}
+                                    activeOpacity={0.7}
                                     style={{
-                                        fontSize: 10,
-                                        fontWeight: isSelected ? '700' : '600',
-                                        color: isSelected ? '#ffffff' : '#64748b'
+                                        paddingHorizontal: 9,
+                                        paddingVertical: 3.5,
+                                        borderRadius: 8,
+                                        backgroundColor: isSelected ? '#4f46e5' : '#f8fafc',
+                                        borderWidth: 1,
+                                        borderColor: isSelected ? '#4338ca' : '#e2e8f0'
                                     }}
                                 >
-                                    {d.label}
-                                </Text>
-                            </TouchableOpacity>
-                        );
-                    })}
-                </ScrollView>
-            </View>
-
-            {/* Header Tabs (MCQ vs Current Affairs) */}
-            <View className="flex-row items-center border-b border-slate-100 bg-slate-50/70 p-1">
-                <TouchableOpacity
-                    onPress={() => {
-                        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-                        setActiveTab('mcq');
-                    }}
-                    className={`flex-1 flex-row items-center justify-center py-2 rounded-xl gap-1.5 transition ${
-                        activeTab === 'mcq'
-                            ? 'bg-white shadow-xs border border-indigo-100'
-                            : 'bg-transparent'
-                    }`}
-                >
-                    <View className="w-5 h-5 rounded-full bg-indigo-50 items-center justify-center">
-                        <Ionicons
-                            name="help-circle"
-                            size={14}
-                            color={activeTab === 'mcq' ? '#4f46e5' : '#94a3b8'}
-                        />
-                    </View>
-                    <Text
-                        className={`text-xs font-bold ${
-                            activeTab === 'mcq' ? 'text-indigo-900' : 'text-slate-500'
-                        }`}
-                    >
-                        Question of the Day
-                    </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                    onPress={() => {
-                        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-                        setActiveTab('current_affairs');
-                    }}
-                    className={`flex-1 flex-row items-center justify-center py-2 rounded-xl gap-1.5 transition ${
-                        activeTab === 'current_affairs'
-                            ? 'bg-white shadow-xs border border-amber-100'
-                            : 'bg-transparent'
-                    }`}
-                >
-                    <View className="w-5 h-5 rounded-full bg-amber-50 items-center justify-center">
-                        <Ionicons
-                            name="newspaper"
-                            size={14}
-                            color={activeTab === 'current_affairs' ? '#d97706' : '#94a3b8'}
-                        />
-                    </View>
-                    <Text
-                        className={`text-xs font-bold ${
-                            activeTab === 'current_affairs' ? 'text-amber-900' : 'text-slate-500'
-                        }`}
-                    >
-                        Daily Current Affairs
-                    </Text>
-                </TouchableOpacity>
-            </View>
-
-            {loading ? (
-                <View className="py-8 items-center justify-center">
-                    <ActivityIndicator size="small" color="#4f46e5" />
-                    <Text className="text-xs text-slate-400 mt-2 font-medium">Loading daily practice...</Text>
+                                    <Text
+                                        style={{
+                                            fontSize: 10,
+                                            fontWeight: isSelected ? '700' : '600',
+                                            color: isSelected ? '#ffffff' : '#64748b'
+                                        }}
+                                    >
+                                        {d.label}
+                                    </Text>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </ScrollView>
                 </View>
-            ) : activeTab === 'mcq' ? (
-                /* Question of the Day Tab */
-                mcq ? (
-                    <View className="p-4">
-                        {/* Subject Badge & Date */}
-                        <View className="flex-row items-center justify-between mb-2">
-                            <View className="bg-indigo-50 border border-indigo-200/60 px-2.5 py-0.5 rounded-full">
-                                <Text className="text-[11px] font-bold text-indigo-700">
-                                    {mcq.content_data?.subject_name || 'General Practice'}
+
+                {loading ? (
+                    <View className="py-8 items-center justify-center">
+                        <ActivityIndicator size="small" color="#4f46e5" />
+                        <Text className="text-xs text-slate-400 mt-2 font-medium">Loading daily practice...</Text>
+                    </View>
+                ) : activeTab === 'mcq' ? (
+                    /* Question of the Day Tab */
+                    mcq ? (
+                        <View className="p-3.5">
+                            {/* Eyebrow Meta Tag */}
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
+                                <Text style={{ fontSize: 10, fontWeight: '800', color: '#6366f1', letterSpacing: 0.6, textTransform: 'uppercase' }}>
+                                    {mcq.content_data?.subject_name || 'GENERAL PRACTICE'}
+                                </Text>
+                                <Text style={{ fontSize: 10, color: '#94a3b8', fontWeight: '500' }}>
+                                    📅 {mcq.publish_date}
                                 </Text>
                             </View>
-                            <Text className="text-[10px] text-slate-400 font-medium">
-                                📅 {mcq.publish_date}
-                            </Text>
-                        </View>
 
-                        {/* Question Text */}
-                        <View className="mb-3">
-                            <CleanRichText
-                                content={mcq.content_data?.question_text || mcq.title}
-                                fontSize={14}
-                                isBold={true}
-                                color="#0f172a"
-                            />
-                        </View>
+                            {/* Question Text */}
+                            <View className="mb-2.5">
+                                <CleanRichText
+                                    content={mcq.content_data?.question_text || mcq.title}
+                                    fontSize={13}
+                                    isBold={true}
+                                    color="#0f172a"
+                                />
+                            </View>
 
-                        {/* Options List */}
-                        <View className="gap-2">
-                            {options.map((opt) => {
-                                const isSelected = selectedOption === opt.label;
-                                const isCorrect = opt.label === correctLabel || opt.is_correct;
-                                const optPct = peerStats?.optionBreakdown?.[opt.label] ?? (
-                                    opt.label === 'B' ? 72 : opt.label === 'A' ? 16 : opt.label === 'C' ? 8 : 4
-                                );
+                            {/* Options List with Stacked Bilingual Layout */}
+                            <View className="gap-2">
+                                {options.map((opt) => {
+                                    const isSelected = selectedOption === opt.label;
+                                    const isCorrect = opt.label === correctLabel || opt.is_correct;
+                                    const optPct = peerStats?.optionBreakdown?.[opt.label] ?? (
+                                        opt.label === 'B' ? 72 : opt.label === 'A' ? 16 : opt.label === 'C' ? 8 : 4
+                                    );
 
-                                let optBg = 'bg-slate-50/80 border-slate-200';
-                                let badgeBg = 'bg-slate-200 text-slate-700';
-                                let textColor = '#1e293b';
+                                    let optBg = 'bg-slate-50/80 border-slate-200';
+                                    let badgeBg = 'bg-slate-200 text-slate-700';
+                                    let textColor = '#1e293b';
 
-                                if (isAnswered) {
-                                    if (isCorrect) {
-                                        optBg = 'bg-emerald-50 border-emerald-400';
-                                        badgeBg = 'bg-emerald-500 text-white';
-                                        textColor = '#064e3b';
-                                    } else if (isSelected && !isCorrect) {
-                                        optBg = 'bg-rose-50 border-rose-300';
-                                        badgeBg = 'bg-rose-500 text-white';
-                                        textColor = '#881337';
+                                    if (isAnswered) {
+                                        if (isCorrect) {
+                                            optBg = 'bg-emerald-50 border-emerald-400';
+                                            badgeBg = 'bg-emerald-500 text-white';
+                                            textColor = '#064e3b';
+                                        } else if (isSelected && !isCorrect) {
+                                            optBg = 'bg-rose-50 border-rose-300';
+                                            badgeBg = 'bg-rose-500 text-white';
+                                            textColor = '#881337';
+                                        }
                                     }
-                                }
 
-                                return (
-                                    <TouchableOpacity
-                                        key={opt.label || opt.id}
-                                        disabled={isAnswered}
-                                        onPress={() => handleSelectOption(opt.label)}
-                                        activeOpacity={0.7}
-                                        style={{ position: 'relative', overflow: 'hidden' }}
-                                        className={`flex-row items-center p-3 rounded-xl border ${optBg}`}
-                                    >
-                                        {/* Poll Fill Bar */}
-                                        {isAnswered && (
-                                            <View
-                                                style={{
-                                                    position: 'absolute',
-                                                    left: 0,
-                                                    top: 0,
-                                                    bottom: 0,
-                                                    width: `${optPct}%`,
-                                                    backgroundColor: isCorrect ? '#86efac' : isSelected ? '#fca5a5' : '#cbd5e1',
-                                                    opacity: 0.22,
-                                                    borderRadius: 11
-                                                }}
-                                            />
-                                        )}
-
-                                        <View
-                                            className={`w-6 h-6 rounded-lg items-center justify-center mr-2.5 ${badgeBg}`}
+                                    return (
+                                        <TouchableOpacity
+                                            key={opt.label || opt.id}
+                                            disabled={isAnswered}
+                                            onPress={() => handleSelectOption(opt.label)}
+                                            activeOpacity={0.7}
+                                            style={{ position: 'relative', overflow: 'hidden' }}
+                                            className={`flex-row items-center p-2.5 rounded-xl border ${optBg}`}
                                         >
-                                            <Text className="text-xs font-bold">
-                                                {opt.label}
-                                            </Text>
-                                        </View>
-
-                                        <View className="flex-1">
-                                            <CleanRichText
-                                                content={opt.raw_text || opt.text}
-                                                fontSize={13}
-                                                color={textColor}
-                                            />
-                                        </View>
-
-                                        {/* Live Peer Percentage Badge */}
-                                        {isAnswered && (
-                                            <View
-                                                style={{
-                                                    paddingHorizontal: 7,
-                                                    paddingVertical: 2,
-                                                    borderRadius: 6,
-                                                    backgroundColor: isCorrect ? '#dcfce7' : isSelected ? '#ffe4e6' : '#f1f5f9',
-                                                    marginRight: 6
-                                                }}
-                                            >
-                                                <Text
+                                            {/* Soft Poll Fill Bar */}
+                                            {isAnswered && (
+                                                <View
                                                     style={{
-                                                        fontSize: 11,
-                                                        fontWeight: '700',
-                                                        color: isCorrect ? '#166534' : isSelected ? '#9f1239' : '#64748b'
+                                                        position: 'absolute',
+                                                        left: 0,
+                                                        top: 0,
+                                                        bottom: 0,
+                                                        width: `${optPct}%`,
+                                                        backgroundColor: isCorrect ? '#86efac' : isSelected ? '#fca5a5' : '#cbd5e1',
+                                                        opacity: 0.16,
+                                                        borderRadius: 11
+                                                    }}
+                                                />
+                                            )}
+
+                                            <View
+                                                className={`w-6 h-6 rounded-lg items-center justify-center mr-2.5 ${badgeBg}`}
+                                            >
+                                                <Text style={{ fontSize: 11, fontWeight: '700' }}>
+                                                    {opt.label}
+                                                </Text>
+                                            </View>
+
+                                            {/* Mobile-friendly bilingual option text */}
+                                            <BilingualOptionText
+                                                text={opt.text}
+                                                rawText={opt.raw_text}
+                                                textColor={textColor}
+                                                isCorrect={isAnswered && isCorrect}
+                                            />
+
+                                            {/* Tabular Percentage Badge */}
+                                            {isAnswered && (
+                                                <View
+                                                    style={{
+                                                        width: 38,
+                                                        alignItems: 'center',
+                                                        paddingVertical: 2,
+                                                        borderRadius: 6,
+                                                        backgroundColor: isCorrect ? '#dcfce7' : isSelected ? '#ffe4e6' : '#f1f5f9',
+                                                        marginLeft: 6,
+                                                        marginRight: 6
                                                     }}
                                                 >
-                                                    {optPct}%
-                                                </Text>
-                                            </View>
-                                        )}
+                                                    <Text
+                                                        style={{
+                                                            fontSize: 10,
+                                                            fontWeight: '800',
+                                                            color: isCorrect ? '#166534' : isSelected ? '#9f1239' : '#64748b'
+                                                        }}
+                                                    >
+                                                        {optPct}%
+                                                    </Text>
+                                                </View>
+                                            )}
 
-                                        {isAnswered && isCorrect && (
-                                            <Ionicons name="checkmark-circle" size={18} color="#10b981" />
-                                        )}
-                                        {isAnswered && isSelected && !isCorrect && (
-                                            <Ionicons name="close-circle" size={18} color="#f43f5e" />
-                                        )}
-                                    </TouchableOpacity>
-                                );
-                            })}
-                        </View>
-
-                        {/* Unanswered Peer Participation Teaser */}
-                        {!isAnswered && (
-                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 10, paddingVertical: 6, backgroundColor: '#f8fafc', borderRadius: 8, borderWidth: 1, borderColor: '#f1f5f9' }}>
-                                <Ionicons name="people-outline" size={14} color="#64748b" style={{ marginRight: 6 }} />
-                                <Text style={{ fontSize: 11, color: '#64748b', fontWeight: '500' }}>
-                                    <Text style={{ fontWeight: '700', color: '#334155' }}>{peerStats?.totalResponses || 50} students</Text> attempted today • Tap to see peer breakdown
-                                </Text>
+                                            {isAnswered && isCorrect && (
+                                                <Ionicons name="checkmark-circle" size={17} color="#10b981" />
+                                            )}
+                                            {isAnswered && isSelected && !isCorrect && (
+                                                <Ionicons name="close-circle" size={17} color="#f43f5e" />
+                                            )}
+                                        </TouchableOpacity>
+                                    );
+                                })}
                             </View>
-                        )}
 
-                        {/* Answer Feedback & Live Peer Statistics */}
-                        {isAnswered && (
-                            <View className="mt-3">
-                                {/* Live Peer Accuracy Banner */}
-                                <View style={{ backgroundColor: '#f0fdf4', borderWidth: 1, borderColor: '#bbf7d0', borderRadius: 12, padding: 12, marginBottom: 10 }}>
-                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-                                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                            <View style={{ backgroundColor: '#16a34a', borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3, marginRight: 8 }}>
-                                                <Text style={{ color: '#ffffff', fontSize: 13, fontWeight: '800' }}>
-                                                    {peerStats?.correctPercentage || 72}%
-                                                </Text>
-                                            </View>
-                                            <View>
-                                                <Text style={{ fontSize: 12, fontWeight: '700', color: '#166534' }}>
-                                                    Live Peer Accuracy
-                                                </Text>
-                                                <Text style={{ fontSize: 10, color: '#15803d', fontWeight: '500' }}>
-                                                    {peerStats?.totalResponses || 50} students attempted today
-                                                </Text>
-                                            </View>
-                                        </View>
-
-                                        <View style={{ backgroundColor: selectedOption === correctLabel ? '#dcfce7' : '#fef3c7', paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6, borderWidth: 1, borderColor: selectedOption === correctLabel ? '#86efac' : '#fde68a' }}>
-                                            <Text style={{ fontSize: 10, fontWeight: '700', color: selectedOption === correctLabel ? '#166534' : '#92400e' }}>
-                                                {selectedOption === correctLabel ? '🏆 Top Tier' : '⚠️ Tricky Qs'}
-                                            </Text>
-                                        </View>
-                                    </View>
-
-                                    {/* Cohort Accuracy Progress Bar */}
-                                    <View style={{ height: 6, backgroundColor: '#dcfce7', borderRadius: 3, overflow: 'hidden', marginBottom: 8 }}>
-                                        <View
-                                            style={{
-                                                height: 6,
-                                                backgroundColor: '#16a34a',
-                                                borderRadius: 3,
-                                                width: `${peerStats?.correctPercentage || 72}%`
-                                            }}
-                                        />
-                                    </View>
-
-                                    <Text style={{ fontSize: 11, color: '#166534', fontWeight: '500', lineHeight: 16 }}>
-                                        {selectedOption === correctLabel
-                                            ? `🎉 Great job! You are among the ${peerStats?.correctPercentage || 72}% of students who answered correctly.`
-                                            : `Option ${correctLabel} was the correct choice (${peerStats?.correctPercentage || 72}% got this right). Check the solution below to master this concept!`}
+                            {/* Unanswered Peer Participation Teaser */}
+                            {!isAnswered && (
+                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 8, paddingVertical: 5, backgroundColor: '#f8fafc', borderRadius: 8, borderWidth: 1, borderColor: '#f1f5f9' }}>
+                                    <Ionicons name="people-outline" size={13} color="#64748b" style={{ marginRight: 5 }} />
+                                    <Text style={{ fontSize: 11, color: '#64748b', fontWeight: '500' }}>
+                                        <Text style={{ fontWeight: '700', color: '#334155' }}>{peerStats?.totalResponses || 50} students</Text> solved today • Tap to see breakdown
                                     </Text>
                                 </View>
+                            )}
 
-                                {/* Explanation Toggle */}
-                                {mcq.content_data?.explanation && (
-                                    <View className="mt-2.5">
-                                        <TouchableOpacity
-                                            onPress={() => {
-                                                LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
-                                                setShowExplanation(!showExplanation);
-                                            }}
-                                            className="flex-row items-center justify-between p-2.5 bg-slate-100 rounded-lg"
-                                        >
-                                            <Text className="text-xs font-bold text-slate-700">
-                                                💡 Explanation & Key Takeaways
-                                            </Text>
-                                            <Ionicons
-                                                name={showExplanation ? "chevron-up" : "chevron-down"}
-                                                size={14}
-                                                color="#64748b"
-                                            />
-                                        </TouchableOpacity>
-
-                                        {showExplanation && (
-                                            <View className="mt-2 p-3 bg-slate-50 rounded-xl border border-slate-200">
-                                                <CleanRichText
-                                                    content={mcq.content_data.explanation}
-                                                    fontSize={12}
-                                                    color="#334155"
-                                                />
+                            {/* Answer Feedback & Live Peer Statistics */}
+                            {isAnswered && (
+                                <View className="mt-2.5">
+                                    {/* Consolidated Performance Card */}
+                                    <View style={{ backgroundColor: '#f0fdf4', borderWidth: 1, borderColor: '#bbf7d0', borderRadius: 12, padding: 10, marginBottom: 8 }}>
+                                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                                <View style={{ backgroundColor: '#16a34a', borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2, marginRight: 6 }}>
+                                                    <Text style={{ color: '#ffffff', fontSize: 11, fontWeight: '800' }}>
+                                                        {peerAccuracy}%
+                                                    </Text>
+                                                </View>
+                                                <Text style={{ fontSize: 11, fontWeight: '700', color: '#166534' }}>
+                                                    Peer Accuracy • {peerStats?.totalResponses || 50} Solved
+                                                </Text>
                                             </View>
-                                        )}
+
+                                            <View style={{
+                                                backgroundColor: peerAccuracy >= 65 ? '#dcfce7' : peerAccuracy >= 40 ? '#fef3c7' : '#fee2e2',
+                                                paddingHorizontal: 7,
+                                                paddingVertical: 2,
+                                                borderRadius: 6,
+                                                borderWidth: 1,
+                                                borderColor: peerAccuracy >= 65 ? '#86efac' : peerAccuracy >= 40 ? '#fde68a' : '#fca5a5'
+                                            }}>
+                                                <Text style={{
+                                                    fontSize: 10,
+                                                    fontWeight: '700',
+                                                    color: peerAccuracy >= 65 ? '#166534' : peerAccuracy >= 40 ? '#92400e' : '#991b1b'
+                                                }}>
+                                                    {peerAccuracy >= 65 ? '🏆 High Yield' : peerAccuracy >= 40 ? '⚖️ Moderate' : '⚠️ Tricky Qs'}
+                                                </Text>
+                                            </View>
+                                        </View>
+
+                                        {/* Accuracy Progress Bar */}
+                                        <View style={{ height: 5, backgroundColor: '#dcfce7', borderRadius: 2.5, overflow: 'hidden', marginBottom: 6 }}>
+                                            <View
+                                                style={{
+                                                    height: 5,
+                                                    backgroundColor: '#16a34a',
+                                                    borderRadius: 2.5,
+                                                    width: `${peerAccuracy}%`
+                                                }}
+                                            />
+                                        </View>
+
+                                        <Text style={{ fontSize: 11, color: '#166534', fontWeight: '500', lineHeight: 15 }}>
+                                            {selectedOption === correctLabel
+                                                ? `🎉 Great job! You are in the top ${peerAccuracy}% of aspirants today.`
+                                                : `Option ${correctLabel} was the correct choice (${peerAccuracy}% got this right). Review key takeaways below.`}
+                                        </Text>
                                     </View>
-                                )}
-                            </View>
-                        )}
-                    </View>
-                ) : (
-                    <View className="p-6 text-center items-center">
-                        <Ionicons name="help-circle-outline" size={28} color="#94a3b8" />
-                        <Text className="text-xs text-slate-600 mt-2 font-medium">
-                            No question scheduled for this date.
-                        </Text>
-                    </View>
-                )
-            ) : (
-                /* Daily Current Affairs Tab */
-                ca ? (
-                    <View className="p-4">
-                        <View className="flex-row items-center justify-between mb-2">
-                            <View className="bg-amber-100/70 border border-amber-200 px-2.5 py-0.5 rounded-full">
-                                <Text className="text-[11px] font-bold text-amber-800">
-                                    Current Affairs
-                                </Text>
-                            </View>
-                            <Text className="text-[10px] text-slate-400 font-medium">
-                                📅 {ca.publish_date}
+
+                                    {/* Explanation Accordion */}
+                                    {mcq.content_data?.explanation && (
+                                        <View>
+                                            <TouchableOpacity
+                                                onPress={() => {
+                                                    LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+                                                    setShowExplanation(!showExplanation);
+                                                }}
+                                                style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', padding: 8, backgroundColor: '#f1f5f9', borderRadius: 8 }}
+                                            >
+                                                <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>
+                                                    💡 Solution & Bilingual Takeaways
+                                                </Text>
+                                                <Ionicons
+                                                    name={showExplanation ? "chevron-up" : "chevron-down"}
+                                                    size={13}
+                                                    color="#64748b"
+                                                />
+                                            </TouchableOpacity>
+
+                                            {showExplanation && (
+                                                <View style={{ marginTop: 6, padding: 10, backgroundColor: '#f8fafc', borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0' }}>
+                                                    <ExplanationBox content={mcq.content_data.explanation} />
+                                                </View>
+                                            )}
+                                        </View>
+                                    )}
+                                </View>
+                            )}
+                        </View>
+                    ) : (
+                        <View className="p-6 text-center items-center">
+                            <Ionicons name="help-circle-outline" size={26} color="#94a3b8" />
+                            <Text className="text-xs text-slate-500 mt-2 font-medium">
+                                No question scheduled for this date.
                             </Text>
                         </View>
+                    )
+                ) : (
+                    /* Daily Current Affairs Tab */
+                    ca ? (
+                        <View className="p-3.5">
+                            {/* Eyebrow Meta Tag */}
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
+                                <Text style={{ fontSize: 10, fontWeight: '800', color: '#d97706', letterSpacing: 0.6, textTransform: 'uppercase' }}>
+                                    CURRENT AFFAIRS BRIEF
+                                </Text>
+                                <Text style={{ fontSize: 10, color: '#94a3b8', fontWeight: '500' }}>
+                                    📅 {ca.publish_date}
+                                </Text>
+                            </View>
 
-                        <Text className="text-sm font-bold text-slate-900 mb-1">
-                            {ca.title}
-                        </Text>
-
-                        {ca.summary && (
-                            <Text className="text-xs text-slate-500 italic mb-3">
-                                {ca.summary}
+                            <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a', marginBottom: 2 }}>
+                                {ca.title}
                             </Text>
-                        )}
 
-                        {/* 1-Minute Audio Brief Player */}
-                        <View style={{ marginBottom: 14, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fcd34d', borderRadius: 16, padding: 12 }}>
-                            {/* Top Controls Row */}
-                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                    {/* Play / Pause Button */}
+                            {ca.summary && (
+                                <Text style={{ fontSize: 11, color: '#64748b', fontStyle: 'italic', marginBottom: 8 }}>
+                                    {ca.summary}
+                                </Text>
+                            )}
+
+                            {/* Modern Podcast Mini-Player */}
+                            <View style={{ marginBottom: 12, backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fcd34d', borderRadius: 14, padding: 10 }}>
+                                {/* Main Row: Play button + Title + Speed */}
+                                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
                                     <TouchableOpacity
                                         onPress={toggleAudioPlay}
                                         disabled={audioLoading}
                                         activeOpacity={0.8}
-                                        style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: '#d97706', alignItems: 'center', justifyContent: 'center', marginRight: 8 }}
+                                        style={{ width: 38, height: 38, borderRadius: 19, backgroundColor: '#d97706', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}
                                     >
                                         {audioLoading ? (
                                             <ActivityIndicator size="small" color="#ffffff" />
@@ -981,189 +1035,198 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                                         )}
                                     </TouchableOpacity>
 
-                                    {/* Replay Button */}
+                                    <View style={{ flex: 1, marginRight: 6 }}>
+                                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#78350f' }} numberOfLines={1}>
+                                            1-Minute Daily Audio Brief
+                                        </Text>
+                                        <Text style={{ fontSize: 10, color: '#92400e', marginTop: 1 }}>
+                                            Studio Voice • Indian English News
+                                        </Text>
+                                    </View>
+
+                                    {/* Speed Selector */}
                                     <TouchableOpacity
-                                        onPress={handleReplay}
+                                        onPress={cyclePlaybackSpeed}
                                         activeOpacity={0.7}
-                                        style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', alignItems: 'center', justifyContent: 'center', marginRight: 8 }}
+                                        style={{ paddingHorizontal: 8, height: 26, borderRadius: 6, backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#fcd34d', alignItems: 'center', justifyContent: 'center' }}
                                     >
-                                        <Ionicons name="refresh" size={15} color="#92400e" />
+                                        <Text style={{ fontSize: 10, fontWeight: '700', color: '#92400e' }}>
+                                            {playbackRate}x
+                                        </Text>
+                                    </TouchableOpacity>
+                                </View>
+
+                                {/* Scrub Bar Row */}
+                                <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
+                                    <Text style={{ fontSize: 10, fontWeight: '700', color: '#78350f', width: 30, textAlign: 'right', marginRight: 6 }}>
+                                        {formatTime(playbackPosition)}
+                                    </Text>
+
+                                    <TouchableOpacity
+                                        activeOpacity={0.8}
+                                        onPress={handleSeek}
+                                        onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
+                                        style={{ flex: 1, height: 24, justifyContent: 'center' }}
+                                    >
+                                        <View style={{ height: 5, backgroundColor: '#fde68a', borderRadius: 2.5, overflow: 'hidden' }}>
+                                            <View
+                                                style={{
+                                                    height: 5,
+                                                    backgroundColor: '#d97706',
+                                                    borderRadius: 2.5,
+                                                    width: `${Math.min(100, Math.max(0, (playbackPosition / (playbackDuration || 1)) * 100))}%`
+                                                }}
+                                            />
+                                        </View>
                                     </TouchableOpacity>
 
-                                    {/* 10s Rewind */}
+                                    <Text style={{ fontSize: 10, fontWeight: '700', color: '#78350f', width: 30, textAlign: 'left', marginLeft: 6 }}>
+                                        {formatTime(playbackDuration)}
+                                    </Text>
+                                </View>
+
+                                {/* Secondary Controls: 10s Rewind, Replay, 10s Forward */}
+                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 }}>
                                     <TouchableOpacity
                                         onPress={() => handleSkip(-10000)}
                                         activeOpacity={0.7}
-                                        style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, height: 32, borderRadius: 8, backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a', marginRight: 6 }}
+                                        style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, height: 26, borderRadius: 6, backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a' }}
                                     >
-                                        <Ionicons name="play-back" size={12} color="#92400e" />
-                                        <Text style={{ fontSize: 10, fontWeight: '700', color: '#78350f', marginLeft: 2 }}>10s</Text>
+                                        <Ionicons name="play-back" size={11} color="#92400e" />
+                                        <Text style={{ fontSize: 10, fontWeight: '700', color: '#78350f', marginLeft: 3 }}>10s</Text>
                                     </TouchableOpacity>
 
-                                    {/* 10s Forward */}
+                                    <TouchableOpacity
+                                        onPress={handleReplay}
+                                        activeOpacity={0.7}
+                                        style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, height: 26, borderRadius: 6, backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a' }}
+                                    >
+                                        <Ionicons name="refresh" size={11} color="#92400e" />
+                                        <Text style={{ fontSize: 10, fontWeight: '700', color: '#78350f', marginLeft: 3 }}>Replay</Text>
+                                    </TouchableOpacity>
+
                                     <TouchableOpacity
                                         onPress={() => handleSkip(10000)}
                                         activeOpacity={0.7}
-                                        style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, height: 32, borderRadius: 8, backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a' }}
+                                        style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, height: 26, borderRadius: 6, backgroundColor: '#fef3c7', borderWidth: 1, borderColor: '#fde68a' }}
                                     >
-                                        <Text style={{ fontSize: 10, fontWeight: '700', color: '#78350f', marginRight: 2 }}>10s</Text>
-                                        <Ionicons name="play-forward" size={12} color="#92400e" />
+                                        <Text style={{ fontSize: 10, fontWeight: '700', color: '#78350f', marginRight: 3 }}>10s</Text>
+                                        <Ionicons name="play-forward" size={11} color="#92400e" />
                                     </TouchableOpacity>
                                 </View>
-
-                                {/* Speed Selector */}
-                                <TouchableOpacity
-                                    onPress={cyclePlaybackSpeed}
-                                    activeOpacity={0.7}
-                                    style={{ paddingHorizontal: 10, height: 32, borderRadius: 8, backgroundColor: '#ffffff', borderWidth: 1, borderColor: '#fcd34d', alignItems: 'center', justifyContent: 'center' }}
-                                >
-                                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#92400e' }}>
-                                        {playbackRate}x
-                                    </Text>
-                                </TouchableOpacity>
                             </View>
 
-                            {/* Bottom Row: Time & Touch-to-Seek Progress Bar */}
-                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                <Text style={{ fontSize: 11, fontWeight: '600', color: '#78350f', width: 34, textAlign: 'right', marginRight: 8 }}>
-                                    {formatTime(playbackPosition)}
-                                </Text>
-
-                                <TouchableOpacity
-                                    activeOpacity={0.8}
-                                    onPress={handleSeek}
-                                    onLayout={(e) => setBarWidth(e.nativeEvent.layout.width)}
-                                    style={{ flex: 1, height: 30, justifyContent: 'center' }}
-                                >
-                                    <View style={{ height: 6, backgroundColor: '#fde68a', borderRadius: 3, overflow: 'hidden' }}>
-                                        <View
-                                            style={{
-                                                height: 6,
-                                                backgroundColor: '#d97706',
-                                                borderRadius: 3,
-                                                width: `${Math.min(100, Math.max(0, (playbackPosition / (playbackDuration || 1)) * 100))}%`
-                                            }}
-                                        />
-                                    </View>
-                                </TouchableOpacity>
-
-                                <Text style={{ fontSize: 11, fontWeight: '600', color: '#78350f', width: 34, textAlign: 'left', marginLeft: 8 }}>
-                                    {formatTime(playbackDuration)}
-                                </Text>
-                            </View>
-                        </View>
-
-                        {/* Bullet points */}
-                        <View className="space-y-2 gap-2">
-                            {ca.content_data?.points && Array.isArray(ca.content_data.points) ? (
-                                ca.content_data.points.map((point, index) => (
-                                    <View key={index} className="flex-row items-start bg-slate-50/70 p-2.5 rounded-xl border border-slate-100">
-                                        <View className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-2 mr-2.5" />
-                                        <View className="flex-1">
-                                            <CleanRichText content={point} fontSize={13} color="#334155" />
+                            {/* Bullet points */}
+                            <View className="gap-1.5">
+                                {ca.content_data?.points && Array.isArray(ca.content_data.points) ? (
+                                    ca.content_data.points.map((point, index) => (
+                                        <View key={index} className="flex-row items-start bg-slate-50/70 p-2 rounded-xl border border-slate-100">
+                                            <View className="w-1.5 h-1.5 rounded-full bg-amber-500 mt-1.5 mr-2" />
+                                            <View className="flex-1">
+                                                <CleanRichText content={point} fontSize={12} color="#334155" />
+                                            </View>
                                         </View>
+                                    ))
+                                ) : null}
+                            </View>
+                        </View>
+                    ) : (
+                        <View className="p-6 text-center items-center">
+                            <Ionicons name="newspaper-outline" size={26} color="#94a3b8" />
+                            <Text className="text-xs text-slate-500 mt-2 font-medium">
+                                No Current Affairs briefing for this date.
+                            </Text>
+                        </View>
+                    )
+                )}
+
+                {/* My Revision Notebook Modal */}
+                <Modal
+                    visible={showBookmarksModal}
+                    animationType="slide"
+                    transparent={true}
+                    onRequestClose={() => setShowBookmarksModal(false)}
+                >
+                    <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.65)', justifyContent: 'flex-end' }}>
+                        <View style={{ backgroundColor: '#ffffff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 18, maxHeight: '80%' }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                    <View style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: '#fef3c7', alignItems: 'center', justifyContent: 'center', marginRight: 8 }}>
+                                        <Ionicons name="bookmark" size={15} color="#d97706" />
                                     </View>
-                                ))
-                            ) : null}
-                        </View>
-                    </View>
-                ) : (
-                    <View className="p-6 text-center items-center">
-                        <Ionicons name="newspaper-outline" size={28} color="#94a3b8" />
-                        <Text className="text-xs text-slate-600 mt-2 font-medium">
-                            No Current Affairs briefing for this date.
-                        </Text>
-                    </View>
-                )
-            )}
-
-            {/* P2: Bookmarked Revision Notes Modal */}
-            <Modal
-                visible={showBookmarksModal}
-                animationType="slide"
-                transparent={true}
-                onRequestClose={() => setShowBookmarksModal(false)}
-            >
-                <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.65)', justifyContent: 'flex-end' }}>
-                    <View style={{ backgroundColor: '#ffffff', borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 20, maxHeight: '80%' }}>
-                        {/* Modal Header */}
-                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-                                <View style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#fef3c7', alignItems: 'center', justifyContent: 'center', marginRight: 10 }}>
-                                    <Ionicons name="bookmark" size={16} color="#d97706" />
+                                    <View>
+                                        <Text style={{ fontSize: 15, fontWeight: '800', color: '#0f172a' }}>
+                                            My Revision Notebook
+                                        </Text>
+                                        <Text style={{ fontSize: 10, color: '#64748b' }}>
+                                            Saved questions & high-yield current affairs
+                                        </Text>
+                                    </View>
                                 </View>
-                                <View>
-                                    <Text style={{ fontSize: 16, fontWeight: '800', color: '#0f172a' }}>
-                                        My Revision Notebook
+
+                                <TouchableOpacity
+                                    onPress={() => setShowBookmarksModal(false)}
+                                    style={{ width: 30, height: 30, borderRadius: 15, backgroundColor: '#f1f5f9', alignItems: 'center', justifyContent: 'center' }}
+                                >
+                                    <Ionicons name="close" size={16} color="#475569" />
+                                </TouchableOpacity>
+                            </View>
+
+                            {loadingBookmarks ? (
+                                <View style={{ paddingVertical: 36, alignItems: 'center' }}>
+                                    <ActivityIndicator size="small" color="#4f46e5" />
+                                    <Text style={{ fontSize: 11, color: '#64748b', marginTop: 8 }}>Loading your bookmarks...</Text>
+                                </View>
+                            ) : savedBookmarks.length === 0 ? (
+                                <View style={{ paddingVertical: 36, alignItems: 'center' }}>
+                                    <Ionicons name="bookmark-outline" size={32} color="#cbd5e1" />
+                                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#475569', marginTop: 8 }}>
+                                        No Bookmarked Items Yet
                                     </Text>
-                                    <Text style={{ fontSize: 11, color: '#64748b' }}>
-                                        Saved questions & high-yield current affairs
+                                    <Text style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center', marginTop: 3, paddingHorizontal: 16 }}>
+                                        Tap the bookmark icon 🔖 on any Question of the Day or Current Affairs card to save it here for quick revision!
                                     </Text>
                                 </View>
-                            </View>
-
-                            <TouchableOpacity
-                                onPress={() => setShowBookmarksModal(false)}
-                                style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#f1f5f9', alignItems: 'center', justifyContent: 'center' }}
-                            >
-                                <Ionicons name="close" size={18} color="#475569" />
-                            </TouchableOpacity>
-                        </View>
-
-                        {loadingBookmarks ? (
-                            <View style={{ paddingVertical: 40, alignItems: 'center' }}>
-                                <ActivityIndicator size="small" color="#4f46e5" />
-                                <Text style={{ fontSize: 12, color: '#64748b', marginTop: 8 }}>Loading your bookmarks...</Text>
-                            </View>
-                        ) : savedBookmarks.length === 0 ? (
-                            <View style={{ paddingVertical: 40, alignItems: 'center' }}>
-                                <Ionicons name="bookmark-outline" size={36} color="#cbd5e1" />
-                                <Text style={{ fontSize: 14, fontWeight: '700', color: '#475569', marginTop: 10 }}>
-                                    No Bookmarked Items Yet
-                                </Text>
-                                <Text style={{ fontSize: 11, color: '#94a3b8', textAlign: 'center', marginTop: 4, paddingHorizontal: 20 }}>
-                                    Tap the bookmark icon 🔖 on any Question of the Day or Current Affairs card to save it here for quick revision!
-                                </Text>
-                            </View>
-                        ) : (
-                            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24, gap: 12 }}>
-                                {savedBookmarks.map((item, idx) => (
-                                    <View
-                                        key={item.bookmarkId || idx}
-                                        style={{ backgroundColor: '#f8fafc', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#e2e8f0' }}
-                                    >
-                                        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
-                                            <View style={{ backgroundColor: item.type === 'daily_mcq' ? '#e0e7ff' : '#fef3c7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 }}>
-                                                <Text style={{ fontSize: 10, fontWeight: '800', color: item.type === 'daily_mcq' ? '#3730a3' : '#92400e' }}>
-                                                    {item.type === 'daily_mcq' ? 'Question of the Day' : 'Current Affairs'}
+                            ) : (
+                                <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 20, gap: 10 }}>
+                                    {savedBookmarks.map((item, idx) => (
+                                        <View
+                                            key={item.bookmarkId || idx}
+                                            style={{ backgroundColor: '#f8fafc', borderRadius: 14, padding: 12, borderWidth: 1, borderColor: '#e2e8f0' }}
+                                        >
+                                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
+                                                <View style={{ backgroundColor: item.type === 'daily_mcq' ? '#e0e7ff' : '#fef3c7', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 5 }}>
+                                                    <Text style={{ fontSize: 9, fontWeight: '800', color: item.type === 'daily_mcq' ? '#3730a3' : '#92400e' }}>
+                                                        {item.type === 'daily_mcq' ? 'Question of the Day' : 'Current Affairs'}
+                                                    </Text>
+                                                </View>
+                                                <Text style={{ fontSize: 10, color: '#94a3b8' }}>
+                                                    📅 {item.publish_date}
                                                 </Text>
                                             </View>
-                                            <Text style={{ fontSize: 10, color: '#94a3b8' }}>
-                                                📅 {item.publish_date}
+
+                                            <Text style={{ fontSize: 12, fontWeight: '700', color: '#0f172a', marginBottom: 3 }}>
+                                                {item.title}
                                             </Text>
+
+                                            {item.content_data?.question_text && (
+                                                <CleanRichText content={item.content_data.question_text} fontSize={11} color="#334155" />
+                                            )}
+
+                                            {item.content_data?.explanation && (
+                                                <View style={{ marginTop: 6, padding: 8, backgroundColor: '#f0fdf4', borderRadius: 8, borderWidth: 1, borderColor: '#bbf7d0' }}>
+                                                    <Text style={{ fontSize: 10, fontWeight: '700', color: '#166534', marginBottom: 1 }}>💡 Key Takeaways:</Text>
+                                                    <CleanRichText content={item.content_data.explanation} fontSize={10} color="#166534" />
+                                                </View>
+                                            )}
                                         </View>
-
-                                        <Text style={{ fontSize: 13, fontWeight: '700', color: '#0f172a', marginBottom: 4 }}>
-                                            {item.title}
-                                        </Text>
-
-                                        {item.content_data?.question_text && (
-                                            <CleanRichText content={item.content_data.question_text} fontSize={12} color="#334155" />
-                                        )}
-
-                                        {item.content_data?.explanation && (
-                                            <View style={{ marginTop: 8, padding: 8, backgroundColor: '#f0fdf4', borderRadius: 8, borderWidth: 1, borderColor: '#bbf7d0' }}>
-                                                <Text style={{ fontSize: 10, fontWeight: '700', color: '#166534', marginBottom: 2 }}>💡 Key Takeaways:</Text>
-                                                <CleanRichText content={item.content_data.explanation} fontSize={11} color="#166534" />
-                                            </View>
-                                        )}
-                                    </View>
-                                ))}
-                            </ScrollView>
-                        )}
+                                    ))}
+                                </ScrollView>
+                            )}
+                        </View>
                     </View>
-                </View>
-            </Modal>
+                </Modal>
+            </View>
         </View>
     );
 }
