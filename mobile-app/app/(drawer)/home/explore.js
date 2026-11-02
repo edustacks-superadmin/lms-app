@@ -18,17 +18,48 @@ export default function Store() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
+    // Live Cart State & In-Cart Tracking
+    const [cartCount, setCartCount] = useState(0);
+    const [cartProductIds, setCartProductIds] = useState(new Set());
+
     // Filter states
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('all');
     const [filteredProducts, setFilteredProducts] = useState([]);
 
-    // Auto-refresh product prices and catalog every time the student visits or returns to the Store tab
+    const refreshCart = useCallback(async () => {
+        try {
+            const cart = await cartService.getCart();
+            setCartCount(cart?.count || 0);
+            const ids = new Set((cart?.items || []).map(i => i.product_id || i.id));
+            setCartProductIds(ids);
+        } catch (e) {
+            console.warn('[Store] Error refreshing cart:', e);
+        }
+    }, []);
+
+    // Auto-refresh product prices, catalog, and cart badge every time the student visits Store tab
     useFocusEffect(
         useCallback(() => {
             fetchStoreData(products.length > 0);
-        }, [products.length])
+            refreshCart();
+        }, [products.length, refreshCart])
     );
+
+    // Subscribe to live cart changes across the entire app
+    useEffect(() => {
+        refreshCart();
+        const unsubscribe = cartService.subscribeCart((count, cart) => {
+            setCartCount(count || 0);
+            if (cart && cart.items) {
+                const ids = new Set(cart.items.map(i => i.product_id || i.id));
+                setCartProductIds(ids);
+            } else {
+                refreshCart();
+            }
+        });
+        return unsubscribe;
+    }, [refreshCart]);
 
     useEffect(() => {
         filterProducts();
@@ -90,6 +121,7 @@ export default function Store() {
     const onRefresh = () => {
         setRefreshing(true);
         fetchStoreData(false);
+        refreshCart();
     };
 
     const filterProducts = () => {
@@ -115,15 +147,30 @@ export default function Store() {
     };
 
     const handleAddToCart = async (product) => {
+        // If already in cart, navigate to cart
+        if (cartProductIds.has(product.id)) {
+            router.push('/(drawer)/cart');
+            return;
+        }
+
         const res = await cartService.addToCart(product);
         if (res.success) {
+            // Optimistic update
+            setCartProductIds(prev => new Set([...prev, product.id]));
+            setCartCount(prev => prev + 1);
+
             if (Platform.OS === 'android') {
                 ToastAndroid.show(res.message, ToastAndroid.SHORT);
             } else {
                 Alert.alert('Success', res.message);
             }
         } else {
-            Alert.alert('Error', res.message);
+            if (res.message === 'Already in cart') {
+                setCartProductIds(prev => new Set([...prev, product.id]));
+                router.push('/(drawer)/cart');
+            } else {
+                Alert.alert('Error', res.message);
+            }
         }
     };
 
@@ -133,6 +180,7 @@ export default function Store() {
             : 0;
 
         const imageUrl = getImageUrl(item.image);
+        const isInCart = cartProductIds.has(item.id);
 
         return (
             <TouchableOpacity
@@ -183,10 +231,28 @@ export default function Store() {
                             )}
                         </View>
                         <TouchableOpacity
-                            onPress={() => handleAddToCart(item)}
-                            className="p-2 bg-blue-50 rounded-xl"
+                            onPress={() => {
+                                if (isInCart) {
+                                    router.push('/(drawer)/cart');
+                                } else {
+                                    handleAddToCart(item);
+                                }
+                            }}
+                            className={`px-2.5 py-1.5 rounded-xl flex-row items-center gap-1.5 ${
+                                isInCart
+                                    ? 'bg-emerald-50 border border-emerald-200'
+                                    : 'bg-blue-50 border border-blue-100'
+                            }`}
+                            activeOpacity={0.7}
                         >
-                            <Ionicons name="cart-outline" size={20} color="#2563EB" />
+                            <Ionicons
+                                name={isInCart ? "checkmark-circle" : "cart-outline"}
+                                size={18}
+                                color={isInCart ? "#059669" : "#2563EB"}
+                            />
+                            {isInCart && (
+                                <Text className="text-[11px] font-bold text-emerald-700">In Cart</Text>
+                            )}
                         </TouchableOpacity>
                     </View>
                 </View>
@@ -198,14 +264,31 @@ export default function Store() {
         <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
             <StatusBar style="dark" />
             <View className="bg-white px-5 pt-4 border-b border-gray-100">
-                <View className="flex-row items-center mb-4">
-                    <View className="w-12 h-12 bg-blue-50 rounded-2xl items-center justify-center mr-3">
+                {/* Header with Title and Cart Navigation Button */}
+                <View className="flex-row items-center justify-between mb-4">
+                    <View className="flex-row items-center">
+                        <View className="w-12 h-12 bg-blue-50 rounded-2xl items-center justify-center mr-3 border border-blue-100">
+                            <Ionicons name="cart" size={24} color="#2563EB" />
+                        </View>
+                        <View>
+                            <Text className="text-xl font-bold text-slate-900">Store</Text>
+                            <Text className="text-sm text-blue-600">Upgrade your skills today</Text>
+                        </View>
+                    </View>
+
+                    {/* Right: Cart Button with Live Badge */}
+                    <TouchableOpacity
+                        onPress={() => router.push('/(drawer)/cart')}
+                        className="w-11 h-11 bg-blue-50 rounded-2xl items-center justify-center relative border border-blue-100 shadow-sm"
+                        activeOpacity={0.7}
+                    >
                         <Ionicons name="cart" size={24} color="#2563EB" />
-                    </View>
-                    <View>
-                        <Text className="text-xl font-bold text-slate-900">Store</Text>
-                        <Text className="text-sm text-blue-600">Upgrade your skills today</Text>
-                    </View>
+                        {cartCount > 0 && (
+                            <View className="absolute -top-1.5 -right-1.5 bg-rose-500 min-w-[20px] h-5 rounded-full items-center justify-center px-1 border-2 border-white shadow-sm">
+                                <Text className="text-white text-[10px] font-black">{cartCount}</Text>
+                            </View>
+                        )}
+                    </TouchableOpacity>
                 </View>
 
                 <View className="flex-row items-center bg-gray-100 rounded-xl px-3 h-9 mb-2.5 border border-gray-200">
@@ -255,7 +338,7 @@ export default function Store() {
                     data={filteredProducts}
                     renderItem={renderProduct}
                     keyExtractor={item => item.id.toString()}
-                    contentContainerStyle={{ paddingBottom: 16 }}
+                    contentContainerStyle={{ paddingBottom: cartCount > 0 ? 80 : 16 }}
                     refreshControl={
                         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
                     }
@@ -267,6 +350,30 @@ export default function Store() {
                         </View>
                     }
                 />
+            )}
+
+            {/* Bottom Floating Cart Bar */}
+            {cartCount > 0 && (
+                <View className="px-4 py-2.5 bg-white border-t border-slate-200 shadow-md">
+                    <TouchableOpacity
+                        onPress={() => router.push('/(drawer)/cart')}
+                        activeOpacity={0.85}
+                        className="bg-blue-600 py-3 px-4 rounded-xl flex-row items-center justify-between shadow-sm"
+                    >
+                        <View className="flex-row items-center gap-2">
+                            <View className="w-7 h-7 rounded-full bg-blue-500 items-center justify-center">
+                                <Ionicons name="cart" size={16} color="white" />
+                            </View>
+                            <Text className="text-white font-bold text-sm">
+                                {cartCount} {cartCount === 1 ? 'course' : 'courses'} in cart
+                            </Text>
+                        </View>
+                        <View className="flex-row items-center gap-1">
+                            <Text className="text-white font-bold text-sm">View Cart</Text>
+                            <Ionicons name="arrow-forward" size={16} color="white" />
+                        </View>
+                    </TouchableOpacity>
+                </View>
             )}
         </SafeAreaView>
     );
