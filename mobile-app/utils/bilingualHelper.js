@@ -114,3 +114,24 @@ export const filterBilingualExplanation = (explanation, mode = 'both') => {
 
     return explanation;
 };
+
+/**
+ * Detect whether an exam contains bilingual content (Telugu text or bilingual split format)
+ */
+export const isExamBilingual = (questions) => {
+    if (!questions || !Array.isArray(questions) || questions.length === 0) return false;
+    return questions.some(q => {
+        if (!q) return false;
+        const qText = q.question || q.question_text || '';
+        if (hasTeluguText(qText)) return true;
+        const opts = q.options;
+        if (opts && Array.isArray(opts)) {
+            return opts.some(opt => {
+                const optText = typeof opt === 'string' ? opt : (opt.text || opt.option_text || '');
+                return hasTeluguText(optText);
+            });
+        }
+        return false;
+    });
+};
+

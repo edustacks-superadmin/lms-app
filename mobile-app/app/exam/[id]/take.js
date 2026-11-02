@@ -13,7 +13,7 @@ import * as ScreenCapture from 'expo-screen-capture';
 import { isScreenshotProtectionEnabled } from '../../../lib/configService';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { filterBilingualQuestion, filterBilingualOption, filterBilingualExplanation } from '../../../utils/bilingualHelper';
+import { filterBilingualQuestion, filterBilingualOption, filterBilingualExplanation, isExamBilingual, hasTeluguText } from '../../../utils/bilingualHelper';
 
 // Helper: Shuffle Array
 const shuffleArray = (array) => {
@@ -172,6 +172,17 @@ export default function NativeExamScreen() {
         try {
             await AsyncStorage.setItem('exam_bilingual_mode', nextMode);
         } catch (e) {}
+    };
+
+    // Auto-detect if current exam has any bilingual questions
+    const isBilingualExam = useMemo(() => isExamBilingual(questions), [questions]);
+
+    // Per-question language override: { [questionId]: 'both' | 'en' | 'te' }
+    const [questionLanguageOverrides, setQuestionLanguageOverrides] = useState({});
+
+    const toggleQuestionLanguage = (questionId, currentMode) => {
+        const next = currentMode === 'both' ? 'en' : (currentMode === 'en' ? 'te' : 'both');
+        setQuestionLanguageOverrides(prev => ({ ...prev, [questionId]: next }));
     };
 
     // Palette filter state: 'all' | 'answered' | 'review' | 'skipped'
@@ -1046,11 +1057,8 @@ export default function NativeExamScreen() {
 
     const renderQuestionItem = ({ item, index }) => {
         const isSelectedOption = answers[item.id];
-
-        // Pass handleOptionSelect directly (it's now stable)
-        // We need to wrap it to pass the correct answer index which is available here
-        // Wait, NO. OptionCard maps internal options.
-        // We pass the MAIN handleOptionSelect to OptionCard, and OptionCard calls it with args.
+        const effectiveMode = questionLanguageOverrides[item.id] || bilingualMode;
+        const itemHasTelugu = hasTeluguText(item.question) || (item.options && item.options.some(opt => hasTeluguText(opt)));
 
         return (
             <ScrollView
@@ -1061,7 +1069,20 @@ export default function NativeExamScreen() {
             >
                 {/* Question metadata */}
                 <View className="flex-row justify-between items-center mb-2 px-4">
-                    <Text className="text-gray-500 text-xs font-bold">Question {index + 1} of {questions.length}</Text>
+                    <View className="flex-row items-center gap-2">
+                        <Text className="text-gray-500 text-xs font-bold">Question {index + 1} of {questions.length}</Text>
+                        {itemHasTelugu && (
+                            <TouchableOpacity
+                                onPress={() => toggleQuestionLanguage(item.id, effectiveMode)}
+                                className="bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 flex-row items-center gap-1"
+                            >
+                                <Ionicons name="language" size={10} color="#2563EB" />
+                                <Text className="text-blue-700 font-bold text-[10px]">
+                                    {effectiveMode === 'both' ? 'Both' : (effectiveMode === 'en' ? 'Eng' : 'తెలుగు')}
+                                </Text>
+                            </TouchableOpacity>
+                        )}
+                    </View>
                     <View className="flex-row items-center gap-1.5">
                         <Text className="text-green-600 text-xs font-bold">+{item.marks} {item.marks === 1 ? 'Mark' : 'Marks'}</Text>
                         {exam?.negative_marking_enabled && (
@@ -1077,7 +1098,7 @@ export default function NativeExamScreen() {
                     {/* Question Section */}
                     <View className="px-4 py-3" pointerEvents="none">
                         <MathWebView
-                            content={filterBilingualQuestion(item.question, bilingualMode)}
+                            content={filterBilingualQuestion(item.question, effectiveMode)}
                             isQuestion={true}
                             fontSize={fontSizes.question}
                             style={{ minHeight: 24 }}
@@ -1103,7 +1124,7 @@ export default function NativeExamScreen() {
                                     quizMode={quizMode}
                                     isTablet={isTablet}
                                     fontSize={fontSizes.option}
-                                    bilingualMode={bilingualMode}
+                                    bilingualMode={effectiveMode}
                                 />
                             );
                         })}
@@ -1117,7 +1138,7 @@ export default function NativeExamScreen() {
                                 <Text className="text-blue-700 font-bold ml-1.5 text-xs uppercase tracking-wider">Explanation</Text>
                             </View>
                             <MathWebView
-                                content={filterBilingualExplanation(item.explanation, bilingualMode)}
+                                content={filterBilingualExplanation(item.explanation, effectiveMode)}
                                 fontSize={fontSizes.explanation}
                                 style={{ minHeight: 20, backgroundColor: 'transparent' }}
                                 onScrollStatusChange={handleMathScrollStatusChange}
@@ -1177,24 +1198,26 @@ export default function NativeExamScreen() {
                     </Text>
                 </View>
 
-                {/* Center: Bilingual Language Segmented Toggle */}
-                <View className="flex-row bg-white rounded-lg p-0.5 border border-blue-200 shadow-sm">
-                    {[
-                        { key: 'both', label: 'All' },
-                        { key: 'en', label: 'Eng' },
-                        { key: 'te', label: 'తె' }
-                    ].map(item => (
-                        <TouchableOpacity
-                            key={item.key}
-                            onPress={() => updateBilingualMode(item.key)}
-                            className={`px-2 py-0.5 rounded ${bilingualMode === item.key ? 'bg-blue-600' : 'bg-transparent'}`}
-                        >
-                            <Text className={`text-[11px] font-bold ${bilingualMode === item.key ? 'text-white' : 'text-slate-600'}`}>
-                                {item.label}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
-                </View>
+                {/* Center: Bilingual Language Segmented Toggle - Only shown for exams with bilingual questions */}
+                {isBilingualExam && (
+                    <View className="flex-row bg-white rounded-lg p-0.5 border border-blue-200 shadow-sm">
+                        {[
+                            { key: 'both', label: 'Both' },
+                            { key: 'en', label: 'Eng' },
+                            { key: 'te', label: 'తెలుగు' }
+                        ].map(item => (
+                            <TouchableOpacity
+                                key={item.key}
+                                onPress={() => updateBilingualMode(item.key)}
+                                className={`px-2.5 py-0.5 rounded ${bilingualMode === item.key ? 'bg-blue-600' : 'bg-transparent'}`}
+                            >
+                                <Text className={`text-[11px] font-bold ${bilingualMode === item.key ? 'text-white' : 'text-slate-600'}`}>
+                                    {item.label}
+                                </Text>
+                            </TouchableOpacity>
+                        ))}
+                    </View>
+                )}
 
                 <View className="flex-row items-center gap-2">
                     <TouchableOpacity

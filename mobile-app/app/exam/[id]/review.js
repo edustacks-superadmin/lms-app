@@ -9,7 +9,7 @@ import MathWebView from '../../../components/MathWebView';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ScreenCapture from 'expo-screen-capture';
 import { isScreenshotProtectionEnabled } from '../../../lib/configService';
-import { filterBilingualQuestion, filterBilingualOption, filterBilingualExplanation } from '../../../utils/bilingualHelper';
+import { filterBilingualQuestion, filterBilingualOption, filterBilingualExplanation, isExamBilingual, hasTeluguText } from '../../../utils/bilingualHelper';
 
 export default function ExamReviewScreen() {
     const { id } = useLocalSearchParams();
@@ -103,6 +103,17 @@ export default function ExamReviewScreen() {
         try {
             await AsyncStorage.setItem('exam_bilingual_mode', nextMode);
         } catch (e) {}
+    };
+
+    // Auto-detect if current exam has any bilingual questions
+    const isBilingualExam = useMemo(() => isExamBilingual(questions), [questions]);
+
+    // Per-question language override: { [questionId]: 'both' | 'en' | 'te' }
+    const [questionLanguageOverrides, setQuestionLanguageOverrides] = useState({});
+
+    const toggleQuestionLanguage = (questionId, currentMode) => {
+        const next = currentMode === 'both' ? 'en' : (currentMode === 'en' ? 'te' : 'both');
+        setQuestionLanguageOverrides(prev => ({ ...prev, [questionId]: next }));
     };
 
     // Palette filter state: 'all' | 'correct' | 'incorrect' | 'unattempted'
@@ -551,6 +562,8 @@ export default function ExamReviewScreen() {
         const selectedIndex = userAnswer?.selected_option_index;
         const isCorrect = userAnswer?.is_correct;
         const isBookmarked = bookmarks.has(item.id);
+        const effectiveMode = questionLanguageOverrides[item.id] || bilingualMode;
+        const itemHasTelugu = hasTeluguText(item.question) || (item.options && item.options.some(opt => hasTeluguText(opt.text || opt)));
 
         let statusColor = 'text-gray-500';
         let statusText = 'Not Attempted';
@@ -570,21 +583,34 @@ export default function ExamReviewScreen() {
 
                 {/* Metadata & Actions */}
                 <View className="flex-row justify-between items-center mb-2 px-4">
-                    <View>
-                        <Text className="text-gray-500 text-xs font-bold">Q {index + 1}</Text>
-                        <View className="flex-row items-center gap-1.5 mt-0.5">
-                            <Text className={`text-xs font-bold ${statusColor}`}>{statusText}</Text>
-                            {statusText === 'Correct' && (
-                                <Text className="text-green-600 text-[10px] font-bold bg-green-50 px-1.5 py-0.5 rounded border border-green-200">
-                                    +{item.marks}
-                                </Text>
-                            )}
-                            {statusText === 'Incorrect' && exam?.negative_marking_enabled && (
-                                <Text className="text-rose-600 text-[10px] font-bold bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
-                                    -{exam.negative_marks_per_question}
-                                </Text>
-                            )}
+                    <View className="flex-row items-center gap-2">
+                        <View>
+                            <Text className="text-gray-500 text-xs font-bold">Q {index + 1}</Text>
+                            <View className="flex-row items-center gap-1.5 mt-0.5">
+                                <Text className={`text-xs font-bold ${statusColor}`}>{statusText}</Text>
+                                {statusText === 'Correct' && (
+                                    <Text className="text-green-600 text-[10px] font-bold bg-green-50 px-1.5 py-0.5 rounded border border-green-200">
+                                        +{item.marks}
+                                    </Text>
+                                )}
+                                {statusText === 'Incorrect' && exam?.negative_marking_enabled && (
+                                    <Text className="text-rose-600 text-[10px] font-bold bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
+                                        -{exam.negative_marks_per_question}
+                                    </Text>
+                                )}
+                            </View>
                         </View>
+                        {itemHasTelugu && (
+                            <TouchableOpacity
+                                onPress={() => toggleQuestionLanguage(item.id, effectiveMode)}
+                                className="bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200 flex-row items-center gap-1 self-start mt-0.5"
+                            >
+                                <Ionicons name="language" size={10} color="#2563EB" />
+                                <Text className="text-blue-700 font-bold text-[10px]">
+                                    {effectiveMode === 'both' ? 'Both' : (effectiveMode === 'en' ? 'Eng' : 'తెలుగు')}
+                                </Text>
+                            </TouchableOpacity>
+                        )}
                     </View>
 
                     <View className="flex-row gap-4">
@@ -605,7 +631,7 @@ export default function ExamReviewScreen() {
                     {/* Question Section */}
                     <View className="px-4 py-3" pointerEvents="none">
                         <MathWebView
-                            content={filterBilingualQuestion(item.question, bilingualMode)}
+                            content={filterBilingualQuestion(item.question, effectiveMode)}
                             isQuestion={true}
                             fontSize={fontSizes.question}
                             style={{ minHeight: 24 }}
@@ -676,7 +702,7 @@ export default function ExamReviewScreen() {
                                     <View className="flex-1">
                                         <View pointerEvents="none">
                                             <MathWebView
-                                                content={filterBilingualOption(opt.text, bilingualMode)}
+                                                content={filterBilingualOption(opt.text, effectiveMode)}
                                                 fontSize={fontSizes.option}
                                                 style={{ minHeight: 20 }}
                                             />
@@ -696,7 +722,7 @@ export default function ExamReviewScreen() {
                                 <Text className="font-bold text-blue-800 ml-1.5 text-xs uppercase tracking-wider">Explanation</Text>
                             </View>
                             <MathWebView
-                                content={filterBilingualExplanation(item.explanation, bilingualMode)}
+                                content={filterBilingualExplanation(item.explanation, effectiveMode)}
                                 fontSize={fontSizes.explanation}
                                 style={{ minHeight: 20 }}
                                 onScrollStatusChange={handleMathScrollStatusChange}
@@ -760,40 +786,44 @@ export default function ExamReviewScreen() {
             </View>
 
             {/* Sub-Header: Bilingual Toggle & Practice Mistakes Action */}
-            <View className="bg-slate-50 border-b border-slate-200 px-4 py-2 flex-row justify-between items-center z-10">
-                {/* Bilingual Language Segmented Toggle */}
-                <View className="flex-row bg-white rounded-lg p-0.5 border border-slate-300 shadow-sm">
-                    {[
-                        { key: 'both', label: 'All' },
-                        { key: 'en', label: 'Eng' },
-                        { key: 'te', label: 'తె' }
-                    ].map(item => (
+            {(isBilingualExam || reviewStats.incorrect > 0) && (
+                <View className="bg-slate-50 border-b border-slate-200 px-4 py-2 flex-row justify-between items-center z-10">
+                    {/* Bilingual Language Segmented Toggle - Only shown for exams with bilingual questions */}
+                    {isBilingualExam ? (
+                        <View className="flex-row bg-white rounded-lg p-0.5 border border-slate-300 shadow-sm">
+                            {[
+                                { key: 'both', label: 'Both' },
+                                { key: 'en', label: 'Eng' },
+                                { key: 'te', label: 'తెలుగు' }
+                            ].map(item => (
+                                <TouchableOpacity
+                                    key={item.key}
+                                    onPress={() => updateBilingualMode(item.key)}
+                                    className={`px-2.5 py-1 rounded ${bilingualMode === item.key ? 'bg-blue-600' : 'bg-transparent'}`}
+                                >
+                                    <Text className={`text-[11px] font-bold ${bilingualMode === item.key ? 'text-white' : 'text-slate-600'}`}>
+                                        {item.label}
+                                    </Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+                    ) : <View />}
+
+                    {/* Practice Mistakes Button */}
+                    {reviewStats.incorrect > 0 && (
                         <TouchableOpacity
-                            key={item.key}
-                            onPress={() => updateBilingualMode(item.key)}
-                            className={`px-2.5 py-1 rounded ${bilingualMode === item.key ? 'bg-blue-600' : 'bg-transparent'}`}
+                            onPress={handlePracticeMistakes}
+                            activeOpacity={0.8}
+                            className="bg-amber-500 active:bg-amber-600 px-3 py-1.5 rounded-full flex-row items-center gap-1.5 shadow-sm border border-amber-600/20"
                         >
-                            <Text className={`text-[11px] font-bold ${bilingualMode === item.key ? 'text-white' : 'text-slate-600'}`}>
-                                {item.label}
+                            <Ionicons name="flash" size={13} color="white" />
+                            <Text className="text-white font-bold text-xs">
+                                Practice Mistakes ({reviewStats.incorrect})
                             </Text>
                         </TouchableOpacity>
-                    ))}
+                    )}
                 </View>
-
-                {/* Practice Mistakes Button */}
-                {reviewStats.incorrect > 0 && (
-                    <TouchableOpacity
-                        onPress={handlePracticeMistakes}
-                        activeOpacity={0.8}
-                        className="bg-amber-500 active:bg-amber-600 px-3 py-1.5 rounded-full flex-row items-center gap-1.5 shadow-sm border border-amber-600/20"
-                    >
-                        <Ionicons name="flash" size={13} color="white" />
-                        <Text className="text-white font-bold text-xs">
-                            Practice Mistakes ({reviewStats.incorrect})
-                        </Text>
-                    </TouchableOpacity>
-                )}
-            </View>
+            )}
 
             {/* List */}
             <FlatList
