@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ScreenCapture from 'expo-screen-capture';
 import { isScreenshotProtectionEnabled } from '../../../lib/configService';
 import { filterBilingualQuestion, filterBilingualOption, filterBilingualExplanation, isExamBilingual, hasTeluguText } from '../../../utils/bilingualHelper';
+import { getApiUrl } from '../../../config/organization';
 
 export default function ExamReviewScreen() {
     const { id } = useLocalSearchParams();
@@ -66,6 +67,8 @@ export default function ExamReviewScreen() {
     const [questions, setQuestions] = useState([]);
     const [attempt, setAttempt] = useState(null);
     const [userAnswers, setUserAnswers] = useState({}); // { questionId: { optionIndex, isCorrect } }
+    const [peerStats, setPeerStats] = useState({});
+    const [peerTotalAttempts, setPeerTotalAttempts] = useState(0);
 
     const reviewStats = useMemo(() => {
         let correct = 0;
@@ -405,6 +408,20 @@ export default function ExamReviewScreen() {
 
             setQuestions(formattedQuestions);
 
+            // Fetch live peer stats for this exam
+            try {
+                const peerRes = await fetch(getApiUrl(`/api/exams/${id}/peer-stats`));
+                if (peerRes.ok) {
+                    const peerJson = await peerRes.json();
+                    if (peerJson.success && peerJson.stats) {
+                        setPeerStats(peerJson.stats);
+                        setPeerTotalAttempts(peerJson.totalAttempts || 0);
+                    }
+                }
+            } catch (peerErr) {
+                console.warn('[Review] Failed to fetch peer statistics:', peerErr?.message);
+            }
+
         } catch (error) {
             console.error('Review Fetch Error FULL:', JSON.stringify(error, null, 2)); // Detailed Log
             console.error('Review Fetch Error Message:', error.message);
@@ -572,6 +589,14 @@ export default function ExamReviewScreen() {
             statusColor = isCorrect ? 'text-green-600' : 'text-red-600';
         }
 
+        // Live Peer Statistics & Diagnostics
+        const qStat = peerStats[item.id];
+        const hasPeerStats = !!(qStat && peerTotalAttempts > 0);
+        const isAttempted = selectedIndex !== undefined && selectedIndex !== null;
+        const isSillyMistake = hasPeerStats && isAttempted && !isCorrect && qStat.accuracyPct >= 70;
+        const isRankMaker = hasPeerStats && isAttempted && isCorrect && qStat.accuracyPct < 45;
+        const isMissedEasy = hasPeerStats && !isAttempted && qStat.accuracyPct >= 75;
+
         return (
             <ScrollView
                 className="flex-1 py-2"
@@ -582,7 +607,7 @@ export default function ExamReviewScreen() {
 
 
                 {/* Metadata & Actions */}
-                <View className="flex-row justify-between items-center mb-2 px-4">
+                <View className="flex-row justify-between items-center mb-1.5 px-4">
                     <View className="flex-row items-center gap-2">
                         <View>
                             <Text className="text-gray-500 text-xs font-bold">Q {index + 1}</Text>
@@ -616,6 +641,55 @@ export default function ExamReviewScreen() {
                     </View>
                 </View>
 
+                {/* Peer Accuracy Badge & Diagnostic Tags */}
+                {hasPeerStats && (
+                    <View className="flex-row flex-wrap items-center gap-1.5 px-4 mb-2">
+                        <View className={`flex-row items-center px-2 py-0.5 rounded-full border ${
+                            qStat.accuracyPct >= 70
+                                ? 'bg-emerald-50 border-emerald-200'
+                                : qStat.accuracyPct < 45
+                                    ? 'bg-purple-50 border-purple-200'
+                                    : 'bg-blue-50 border-blue-200'
+                        }`}>
+                            <Ionicons
+                                name={qStat.accuracyPct >= 70 ? 'people' : qStat.accuracyPct < 45 ? 'flame' : 'analytics'}
+                                size={12}
+                                color={qStat.accuracyPct >= 70 ? '#059669' : qStat.accuracyPct < 45 ? '#7c3aed' : '#2563eb'}
+                            />
+                            <Text className={`text-[11px] font-bold ml-1 ${
+                                qStat.accuracyPct >= 70
+                                    ? 'text-emerald-700'
+                                    : qStat.accuracyPct < 45
+                                        ? 'text-purple-700'
+                                        : 'text-blue-700'
+                            }`}>
+                                {qStat.accuracyPct}% Peer Accuracy
+                            </Text>
+                        </View>
+
+                        {isSillyMistake && (
+                            <View className="flex-row items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300">
+                                <Ionicons name="warning" size={12} color="#d97706" />
+                                <Text className="text-[11px] font-bold text-amber-800 ml-1">⚠️ Silly Mistake Alert</Text>
+                            </View>
+                        )}
+
+                        {isRankMaker && (
+                            <View className="flex-row items-center px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200">
+                                <Ionicons name="trophy" size={12} color="#4f46e5" />
+                                <Text className="text-[11px] font-bold text-indigo-800 ml-1">🏆 Rank Decider</Text>
+                            </View>
+                        )}
+
+                        {isMissedEasy && (
+                            <View className="flex-row items-center px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200">
+                                <Ionicons name="bulb-outline" size={12} color="#0284c7" />
+                                <Text className="text-[11px] font-bold text-sky-800 ml-1">💡 Missed Easy Q</Text>
+                            </View>
+                        )}
+                    </View>
+                )}
+
                 {/* Unified Question, Options & Explanation Container - Edge-to-edge */}
                 <View className="bg-white border-y border-slate-200">
                     {/* Question Section */}
@@ -644,6 +718,9 @@ export default function ExamReviewScreen() {
                             const hasExplanationBelow = !!item.explanation;
                             const optionLetter = String.fromCharCode(65 + idx);
 
+                            // Peer selection percentage for this option
+                            const optPct = (hasPeerStats && qStat.breakdown) ? qStat.breakdown[idx] : null;
+
                             let bgClass = 'bg-white';
                             let badgeBg = 'bg-slate-100 border-slate-300';
                             let badgeText = 'text-slate-700';
@@ -654,7 +731,7 @@ export default function ExamReviewScreen() {
                                 badgeBg = 'bg-emerald-600 border-emerald-600';
                                 badgeText = 'text-white';
                                 rightBadge = (
-                                    <View className="flex-row items-center bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-200 ml-2">
+                                    <View className="flex-row items-center bg-emerald-100 px-2 py-0.5 rounded-full border border-emerald-200">
                                         <Ionicons name="checkmark-circle" size={isTablet ? 16 : 14} color="#16a34a" />
                                         <Text className="text-[11px] font-bold text-emerald-800 ml-1">Correct</Text>
                                     </View>
@@ -671,7 +748,7 @@ export default function ExamReviewScreen() {
                                     badgeBg = 'bg-rose-600 border-rose-600';
                                     badgeText = 'text-white';
                                     rightBadge = (
-                                        <View className="flex-row items-center bg-rose-100 px-2 py-0.5 rounded-full border border-rose-200 ml-2">
+                                        <View className="flex-row items-center bg-rose-100 px-2 py-0.5 rounded-full border border-rose-200">
                                             <Ionicons name="close-circle" size={isTablet ? 16 : 14} color="#dc2626" />
                                             <Text className="text-[11px] font-bold text-rose-800 ml-1">Your Choice</Text>
                                         </View>
@@ -682,14 +759,31 @@ export default function ExamReviewScreen() {
                             return (
                                 <View
                                     key={idx}
+                                    style={{ position: 'relative', overflow: 'hidden' }}
                                     className={`flex-row items-center ${isTablet ? 'py-4 px-6' : 'py-3.5 px-4'} ${bgClass} ${(!hasExplanationBelow && isLast) ? '' : 'border-b border-slate-100'}`}
                                 >
-                                    <View className={`${isTablet ? 'w-8 h-8 mr-4' : 'w-7 h-7 mr-3.5'} rounded-full border items-center justify-center ${badgeBg}`}>
+                                    {/* Peer selection percentage visual fill bar */}
+                                    {optPct !== null && optPct > 0 && (
+                                        <View
+                                            style={{
+                                                position: 'absolute',
+                                                left: 0,
+                                                top: 0,
+                                                bottom: 0,
+                                                width: `${Math.min(100, Math.max(0, optPct))}%`,
+                                                backgroundColor: isTheCorrectAnswer ? '#10b981' : isSelectedByUser ? '#f43f5e' : '#64748b',
+                                                opacity: isTheCorrectAnswer ? 0.16 : isSelectedByUser ? 0.15 : 0.08,
+                                            }}
+                                            pointerEvents="none"
+                                        />
+                                    )}
+
+                                    <View className={`${isTablet ? 'w-8 h-8 mr-4' : 'w-7 h-7 mr-3.5'} rounded-full border items-center justify-center ${badgeBg} z-10`}>
                                         <Text className={`${isTablet ? 'text-sm' : 'text-xs'} font-bold ${badgeText}`}>
                                             {optionLetter}
                                         </Text>
                                     </View>
-                                    <View className="flex-1">
+                                    <View className="flex-1 z-10">
                                         <View pointerEvents="none">
                                             <MathWebView
                                                 content={filterBilingualOption(opt.text, effectiveMode)}
@@ -698,7 +792,25 @@ export default function ExamReviewScreen() {
                                             />
                                         </View>
                                     </View>
-                                    {rightBadge}
+
+                                    {/* Right status badge & Peer percentage */}
+                                    <View className="items-end justify-center ml-2 z-10">
+                                        {rightBadge}
+                                        {optPct !== null && (
+                                            <View className={`flex-row items-center ${rightBadge ? 'mt-1' : ''}`}>
+                                                <Text className="text-[10px] font-semibold text-slate-400 mr-1">Peers:</Text>
+                                                <Text className={`text-[11px] font-bold ${
+                                                    isTheCorrectAnswer
+                                                        ? 'text-emerald-700'
+                                                        : isSelectedByUser
+                                                            ? 'text-rose-700'
+                                                            : 'text-slate-600'
+                                                }`}>
+                                                    {optPct}%
+                                                </Text>
+                                            </View>
+                                        )}
+                                    </View>
                                 </View>
                             );
                         })}
@@ -717,6 +829,50 @@ export default function ExamReviewScreen() {
                                 style={{ minHeight: 20 }}
                                 onScrollStatusChange={handleMathScrollStatusChange}
                             />
+                        </View>
+                    )}
+
+                    {/* Cohort Insights Card */}
+                    {hasPeerStats && (
+                        <View className="bg-slate-50/90 border-t border-slate-200 px-4 py-3">
+                            <View className="flex-row items-center justify-between">
+                                <View className="flex-row items-center gap-1.5">
+                                    <Ionicons name="people" size={14} color="#475569" />
+                                    <Text className="text-xs font-bold text-slate-700">Peer Cohort Performance</Text>
+                                    <Text className="text-[10px] text-slate-400 font-medium">({qStat.totalAttempts} students)</Text>
+                                </View>
+                                <View className="flex-row items-center gap-1">
+                                    <Text className={`text-xs font-bold ${
+                                        qStat.accuracyPct >= 70 ? 'text-emerald-700' : qStat.accuracyPct < 45 ? 'text-purple-700' : 'text-blue-700'
+                                    }`}>
+                                        {qStat.accuracyPct}%
+                                    </Text>
+                                    <Text className="text-[10px] text-slate-500">got right</Text>
+                                </View>
+                            </View>
+
+                            {/* Accuracy Progress Track */}
+                            <View className="h-1.5 w-full bg-slate-200 rounded-full mt-2 overflow-hidden flex-row">
+                                <View
+                                    style={{ width: `${Math.min(100, Math.max(0, qStat.accuracyPct))}%` }}
+                                    className={`h-full rounded-full ${
+                                        qStat.accuracyPct >= 70 ? 'bg-emerald-500' : qStat.accuracyPct < 45 ? 'bg-purple-500' : 'bg-blue-500'
+                                    }`}
+                                />
+                            </View>
+
+                            {/* Dynamic Actionable Diagnostic Note */}
+                            <Text className="text-[11px] text-slate-600 mt-2 font-medium leading-4">
+                                {isSillyMistake
+                                    ? '⚠️ Silly Mistake Alert: Over ' + Math.round(qStat.accuracyPct) + '% of students solved this correctly. Revisit the concept to prevent lost marks in easy questions.'
+                                    : isRankMaker
+                                    ? '🏆 Rank Decider: Only ' + Math.round(qStat.accuracyPct) + '% of students solved this! Your correct answer gives you a huge competitive edge.'
+                                    : isMissedEasy
+                                    ? '💡 High-Scoring Question Missed: ' + Math.round(qStat.accuracyPct) + '% of students scored here. Practice pacing so you don\'t skip easy marks.'
+                                    : isCorrect
+                                    ? '✅ Solid Performance: You solved this correctly alongside ' + Math.round(qStat.accuracyPct) + '% of students.'
+                                    : '📖 Cohort Difficulty: ' + (100 - Math.round(qStat.accuracyPct)) + '% of students found this question challenging or got it wrong.'}
+                            </Text>
                         </View>
                     )}
                 </View>
