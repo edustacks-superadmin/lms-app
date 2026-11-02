@@ -1057,6 +1057,7 @@ export default function NativeExamScreen() {
                 className="flex-1 py-2"
                 contentContainerStyle={{ paddingBottom: 150 }} // Add extra padding for Bottom Bar
                 style={{ width: width }}
+                nestedScrollEnabled={true}
             >
                 {/* Question metadata */}
                 <View className="flex-row justify-between items-center mb-2 px-4">
@@ -1074,7 +1075,7 @@ export default function NativeExamScreen() {
                 {/* Unified Question & Options with dividing line - Edge-to-edge (no wasted surrounding padding) */}
                 <View className="bg-white border-y border-slate-200">
                     {/* Question Section */}
-                    <View className="px-4 py-3">
+                    <View className="px-4 py-3" pointerEvents="none">
                         <MathWebView
                             content={filterBilingualQuestion(item.question, bilingualMode)}
                             isQuestion={true}
@@ -1110,7 +1111,7 @@ export default function NativeExamScreen() {
 
                     {/* Explanation Box (Quiz Mode Only) - seamlessly attached inside container */}
                     {quizMode && isSelectedOption !== undefined && item.explanation && (
-                        <View className="bg-blue-50/60 px-4 py-3 border-t border-slate-100">
+                        <View className="bg-blue-50/60 px-4 py-3 border-t border-slate-100" pointerEvents="none">
                             <View className="flex-row items-center mb-1">
                                 <Ionicons name="information-circle" size={16} color="#2563EB" />
                                 <Text className="text-blue-700 font-bold ml-1.5 text-xs uppercase tracking-wider">Explanation</Text>

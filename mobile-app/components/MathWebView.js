@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { WebView } from 'react-native-webview';
 import { View, Platform, useWindowDimensions } from 'react-native';
 
-const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, fontSize, isQuestion = false, fontWeight }) => {
+const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, fontSize, isQuestion = false, fontWeight, pointerEvents = 'none' }) => {
     const { width: winWidth, height: winHeight } = useWindowDimensions();
     const isTablet = Math.min(winWidth, winHeight) >= 600 || winWidth >= 768;
     const defaultFontSize = isTablet ? 20 : 16;
@@ -94,6 +94,9 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
               word-wrap: break-word;
               overflow-wrap: break-word;
               overflow-x: hidden;
+              overflow-y: hidden !important;
+              height: auto !important;
+              touch-action: pan-y !important;
               -webkit-font-smoothing: antialiased;
             }
             #content {
@@ -415,13 +418,14 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
     }, [content, effectiveFontSize, isQuestion, fontWeight]);
 
     return (
-        <View style={{ width: '100%', overflow: 'hidden' }}>
+        <View pointerEvents={pointerEvents} style={{ width: '100%', overflow: 'hidden' }}>
             <WebView
                 source={{ html: katexHtml }}
                 onMessage={onMessage}
                 style={[{ width: '100%', height, backgroundColor: 'transparent' }, style]}
-                scrollEnabled={true}
-                nestedScrollEnabled={true}
+                scrollEnabled={false}
+                nestedScrollEnabled={false}
+                overScrollMode="never"
                 showsVerticalScrollIndicator={false}
                 showsHorizontalScrollIndicator={false}
                 originWhitelist={['*']}

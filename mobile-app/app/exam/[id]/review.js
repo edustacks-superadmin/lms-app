@@ -564,6 +564,7 @@ export default function ExamReviewScreen() {
                 className="flex-1 py-2"
                 contentContainerStyle={{ paddingBottom: 100 }}
                 style={{ width: width }}
+                nestedScrollEnabled={true}
             >
 
 
@@ -602,7 +603,7 @@ export default function ExamReviewScreen() {
                 {/* Unified Question, Options & Explanation Container - Edge-to-edge */}
                 <View className="bg-white border-y border-slate-200">
                     {/* Question Section */}
-                    <View className="px-4 py-3">
+                    <View className="px-4 py-3" pointerEvents="none">
                         <MathWebView
                             content={filterBilingualQuestion(item.question, bilingualMode)}
                             isQuestion={true}
@@ -689,7 +690,7 @@ export default function ExamReviewScreen() {
 
                     {/* Explanation Section - Seamlessly integrated directly under options with a dividing line */}
                     {item.explanation && (
-                        <View className="bg-blue-50/60 px-4 py-3">
+                        <View className="bg-blue-50/60 px-4 py-3" pointerEvents="none">
                             <View className="flex-row items-center mb-1">
                                 <Ionicons name="information-circle" size={16} color="#2563EB" />
                                 <Text className="font-bold text-blue-800 ml-1.5 text-xs uppercase tracking-wider">Explanation</Text>
