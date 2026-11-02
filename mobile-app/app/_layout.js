@@ -75,6 +75,10 @@ export default function RootLayout() {
                     const data = response.notification.request.content.data;
                     if (data?.url) {
                         router.push(data.url);
+                    } else if (data?.type === 'daily_current_affairs') {
+                        router.push('/(drawer)/home?dailyTab=ca');
+                    } else if (data?.type === 'daily_mcq') {
+                        router.push('/(drawer)/home?dailyTab=mcq');
                     }
                 });
 

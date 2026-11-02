@@ -1,8 +1,9 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Bell, Send, Clock, Settings, Plus, Mail, Smartphone, RefreshCw, CheckCircle, XCircle, AlertCircle } from 'lucide-react';
+import { Bell, Send, Clock, Settings, Plus, Mail, Smartphone, RefreshCw, CheckCircle, XCircle, AlertCircle, Sparkles } from 'lucide-react';
 import { supabase } from '../../../supabaseClient';
+import DailyAutomationTab from '../../../components/notifications/DailyAutomationTab';
 
 const NotificationsPage = () => {
     const [activeTab, setActiveTab] = useState('history');
@@ -121,7 +122,13 @@ const NotificationsPage = () => {
 
     const triggerCron = async (type) => {
         try {
-            const endpoint = type === 'abandoned-checkouts' ? '/api/cron/abandoned-checkouts' : `/api/cron/${type}-notifications`;
+            let endpoint = `/api/cron/${type}-notifications`;
+            if (type === 'abandoned-checkouts') {
+                endpoint = '/api/cron/abandoned-checkouts';
+            } else if (type.startsWith('daily')) {
+                const queryStr = type.includes('?') ? type.substring(type.indexOf('?')) : '';
+                endpoint = `/api/cron/daily-notifications${queryStr}`;
+            }
             const response = await fetch(endpoint);
             const result = await response.json();
             alert(result.message || `Cron executed! Sent: ${result.sent_count ?? result.total_found ?? 0}`);
@@ -175,6 +182,7 @@ const NotificationsPage = () => {
     const tabs = [
         { id: 'history', label: 'History', icon: Clock },
         { id: 'pending', label: 'Pending', icon: Bell },
+        { id: 'daily', label: 'Daily Automation', icon: Sparkles },
         { id: 'send', label: 'Send New', icon: Send },
         { id: 'settings', label: 'Settings', icon: Settings }
     ];
@@ -345,6 +353,11 @@ const NotificationsPage = () => {
                 </div>
             )}
 
+            {/* Daily Automation Tab */}
+            {activeTab === 'daily' && (
+                <DailyAutomationTab />
+            )}
+
             {/* Send New Tab */}
             {activeTab === 'send' && (
                 <div className="bg-white rounded-xl border border-slate-200 p-6 max-w-xl">
@@ -475,6 +488,38 @@ const NotificationsPage = () => {
                                     Run Now
                                 </button>
                                 <span className="text-emerald-600 text-sm font-medium">Active</span>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center justify-between p-4 bg-amber-50/50 border border-amber-200 rounded-lg">
+                            <div>
+                                <div className="font-medium text-slate-800">🌅 Daily Current Affairs (8:00 AM IST)</div>
+                                <div className="text-sm text-slate-500">Auto-dispatches morning current affairs notes/points</div>
+                            </div>
+                            <div className="flex items-center gap-3">
+                                <button
+                                    onClick={() => triggerCron('daily?type=current_affairs')}
+                                    className="text-xs font-semibold text-amber-800 hover:text-amber-900 bg-white hover:bg-amber-50 border border-amber-300 px-3 py-1.5 rounded-lg transition-colors shadow-sm"
+                                >
+                                    Run Now
+                                </button>
+                                <span className="text-amber-600 text-sm font-medium">Active</span>
+                            </div>
+                        </div>
+
+                        <div className="flex items-center justify-between p-4 bg-indigo-50/50 border border-indigo-200 rounded-lg">
+                            <div>
+                                <div className="font-medium text-slate-800">🎯 Question of the Day (6:00 PM IST)</div>
+                                <div className="text-sm text-slate-500">Auto-dispatches evening MCQ (auto-selects from bank)</div>
+                            </div>
+                            <div className="flex items-center gap-3">
+                                <button
+                                    onClick={() => triggerCron('daily?type=daily_mcq')}
+                                    className="text-xs font-semibold text-indigo-800 hover:text-indigo-900 bg-white hover:bg-indigo-50 border border-indigo-300 px-3 py-1.5 rounded-lg transition-colors shadow-sm"
+                                >
+                                    Run Now
+                                </button>
+                                <span className="text-indigo-600 text-sm font-medium">Active</span>
                             </div>
                         </div>
                     </div>

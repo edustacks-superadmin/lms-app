@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, Alert, ScrollView, RefreshControl, NativeModules } from 'react-native';
 import { Image } from 'expo-image';
-import { useRouter, useNavigation } from 'expo-router';
+import { useRouter, useNavigation, useLocalSearchParams } from 'expo-router';
 import { DrawerActions } from '@react-navigation/native';
 import { supabase } from '../../../lib/supabase';
 import { StatusBar } from 'expo-status-bar';
@@ -11,6 +11,7 @@ import HorizontalScrollSection from '../../../components/HorizontalScrollSection
 import ContentCard from '../../../components/ContentCard';
 import BannerCard from '../../../components/BannerCard';
 import SoftUpdateBanner from '../../../components/SoftUpdateBanner';
+import DailyPracticeSection from '../../../components/DailyPracticeSection';
 import { ORG_CONFIG, getApiUrl } from '../../../config/organization';
 import { fetchAppConfig } from '../../../lib/configService';
 import Constants from 'expo-constants';
@@ -18,6 +19,7 @@ import Constants from 'expo-constants';
 export default function Dashboard() {
     const router = useRouter();
     const navigation = useNavigation();
+    const { dailyTab } = useLocalSearchParams();
 
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -510,6 +512,9 @@ export default function Dashboard() {
                     <Text className="text-gray-500 text-[10px] font-medium text-center">My Rank</Text>
                 </TouchableOpacity>
             </View>
+
+            {/* Daily Practice & Current Affairs Section */}
+            <DailyPracticeSection initialTab={dailyTab === 'ca' ? 'current_affairs' : 'mcq'} />
 
             {/* Resume Your Study - Unified Section */}
             {pausedExams.length > 0 && (
