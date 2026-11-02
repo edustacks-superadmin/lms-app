@@ -758,22 +758,17 @@ export default function ExamReviewScreen() {
             <Stack.Screen options={{ headerShown: false }} />
 
             {/* Header */}
-            <View className="bg-white pt-12 pb-3 px-4 flex-row justify-between items-center shadow-sm z-10">
+            <View className="bg-white pt-12 pb-2.5 px-4 flex-row justify-between items-center shadow-sm z-10">
                 <TouchableOpacity onPress={() => router.back()} className="p-2">
                     <Ionicons name="arrow-back" size={24} color="#333" />
                 </TouchableOpacity>
-                <View>
-                    <Text className="font-bold text-lg text-center" numberOfLines={1} style={{ maxWidth: 200 }}>Review Result</Text>
+                <View className="items-center">
+                    <Text className="font-bold text-base text-center" numberOfLines={1} style={{ maxWidth: 220 }}>Review Result</Text>
                     {attempt && (
-                        <Text className="text-xs text-center text-gray-500">
+                        <Text className="text-xs text-center text-gray-500 font-medium">
                             Score: {parseFloat(Number(attempt.score || 0).toFixed(2))} / {attempt.total_marks}
                         </Text>
                     )}
-                    <View className="flex-row items-center justify-center gap-2 mt-1">
-                        <Text className="text-[11px] font-semibold text-emerald-600">✓ {reviewStats.correct}</Text>
-                        <Text className="text-[11px] font-semibold text-rose-500">✗ {reviewStats.incorrect}</Text>
-                        <Text className="text-[11px] font-semibold text-slate-500">○ {reviewStats.unattempted}</Text>
-                    </View>
                 </View>
                 <View className="flex-row items-center gap-1">
                     <TouchableOpacity onPress={() => setShowFontSizeModal(true)} className="px-2 py-1 bg-slate-100 rounded border border-slate-200">
