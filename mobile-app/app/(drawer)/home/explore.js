@@ -1,18 +1,20 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, FlatList, TextInput, TouchableOpacity, ActivityIndicator, ScrollView, RefreshControl, Image, ToastAndroid, Platform, Alert } from 'react-native';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import { View, Text, FlatList, TextInput, TouchableOpacity, ActivityIndicator, ScrollView, RefreshControl, Image } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
-import { DrawerActions, useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../../../lib/supabase';
-import { ORG_CONFIG, getApiUrl } from '../../../config/organization';
+import { ORG_CONFIG } from '../../../config/organization';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ProductCardSkeleton } from '../../../components/SkeletonLoader';
 import { cartService } from '../../../lib/cartService';
 
 export default function Store() {
     const router = useRouter();
     const navigation = useNavigation();
+    const insets = useSafeAreaInsets();
+
     const [products, setProducts] = useState([]);
     const [categories, setCategories] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -27,6 +29,27 @@ export default function Store() {
     const [selectedCategory, setSelectedCategory] = useState('all');
     const [filteredProducts, setFilteredProducts] = useState([]);
 
+    // Top Floating Toast state (never covers bottom cart buttons)
+    const [toast, setToast] = useState(null);
+    const toastTimerRef = useRef(null);
+
+    const showTopToast = useCallback((message, type = 'success') => {
+        if (toastTimerRef.current) {
+            clearTimeout(toastTimerRef.current);
+        }
+        setToast({ message, type });
+        toastTimerRef.current = setTimeout(() => {
+            setToast(null);
+            toastTimerRef.current = null;
+        }, 2500);
+    }, []);
+
+    useEffect(() => {
+        return () => {
+            if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+        };
+    }, []);
+
     const refreshCart = useCallback(async () => {
         try {
             const cart = await cartService.getCart();
@@ -38,7 +61,7 @@ export default function Store() {
         }
     }, []);
 
-    // Auto-refresh product prices, catalog, and cart badge every time the student visits Store tab
+    // Auto-refresh product prices, catalog, and cart badge every time student visits Store
     useFocusEffect(
         useCallback(() => {
             fetchStoreData(products.length > 0);
@@ -60,6 +83,14 @@ export default function Store() {
         });
         return unsubscribe;
     }, [refreshCart]);
+
+    const categoryMap = useMemo(() => {
+        const map = {};
+        (categories || []).forEach(c => {
+            if (c && c.id) map[c.id] = c.name;
+        });
+        return map;
+    }, [categories]);
 
     useEffect(() => {
         filterProducts();
@@ -146,49 +177,27 @@ export default function Store() {
         return `${ORG_CONFIG.supabase.url}/storage/v1/object/public/${cleanPath}`;
     };
 
-    const handleToggleCart = async (product) => {
+    const handleAddToCart = async (product) => {
         const isCurrentlyInCart = cartProductIds.has(product.id);
 
         if (isCurrentlyInCart) {
-            // Optimistically remove from cart
-            setCartProductIds(prev => {
-                const next = new Set(prev);
-                next.delete(product.id);
-                return next;
-            });
-            setCartCount(prev => Math.max(0, prev - 1));
+            // Already added -> Open cart directly
+            router.push('/(drawer)/cart');
+            return;
+        }
 
-            const res = await cartService.removeFromCart(product.id);
-            if (res.success) {
-                if (Platform.OS === 'android') {
-                    ToastAndroid.show(`${product.title} removed from cart`, ToastAndroid.SHORT);
-                } else {
-                    Alert.alert('Removed', `${product.title} removed from cart`);
-                }
-            } else {
-                refreshCart();
-                Alert.alert('Error', res.message || 'Failed to remove from cart');
-            }
-        } else {
-            // Optimistically add to cart
-            setCartProductIds(prev => new Set([...prev, product.id]));
-            setCartCount(prev => prev + 1);
+        // 1. Instantly update cart badge and in-cart button state (0ms latency)
+        setCartProductIds(prev => new Set([...prev, product.id]));
+        setCartCount(prev => prev + 1);
 
-            const res = await cartService.addToCart(product);
-            if (res.success) {
-                if (Platform.OS === 'android') {
-                    ToastAndroid.show(res.message, ToastAndroid.SHORT);
-                } else {
-                    Alert.alert('Success', res.message);
-                }
-            } else {
-                if (res.message === 'Already in cart') {
-                    setCartProductIds(prev => new Set([...prev, product.id]));
-                } else {
-                    refreshCart();
-                    Alert.alert('Error', res.message);
-                }
-            }
+        // 2. Show top toast notification (single instance, never covers bottom cart)
+        showTopToast(`${product.title} added to cart`);
+
+        // 3. Persist via cartService
+        const res = await cartService.addToCart(product);
+        if (!res.success && res.message !== 'Already in cart') {
+            refreshCart();
+            showTopToast(res.message || 'Failed to add to cart', 'error');
         }
     };
 
@@ -199,11 +208,12 @@ export default function Store() {
 
         const imageUrl = getImageUrl(item.image);
         const isInCart = cartProductIds.has(item.id);
+        const categoryName = categoryMap[item.category_id] || 'Digital Course';
 
         return (
             <TouchableOpacity
-                className="bg-white shadow-sm border-b border-gray-200 overflow-hidden flex-row h-28"
-                activeOpacity={0.7}
+                className="bg-white rounded-2xl mx-4 my-2 p-3.5 border border-slate-200/80 shadow-xs flex-row items-center"
+                activeOpacity={0.8}
                 onPress={() => {
                     if (item.id) {
                         router.push({
@@ -213,12 +223,8 @@ export default function Store() {
                     }
                 }}
             >
-                <View className="w-40 bg-white relative h-full p-2">
-                    {discount > 0 && (
-                        <View className="absolute top-1 right-1 z-10 bg-green-500 px-2 py-1 rounded-md shadow-md">
-                            <Text className="text-white font-black text-[10px]">{discount}% OFF</Text>
-                        </View>
-                    )}
+                {/* Product Image Thumbnail */}
+                <View className="w-24 h-24 rounded-xl bg-slate-50 border border-slate-100 overflow-hidden relative mr-3.5 shrink-0 items-center justify-center">
                     {imageUrl ? (
                         <Image
                             source={{ uri: imageUrl }}
@@ -226,20 +232,29 @@ export default function Store() {
                             resizeMode="contain"
                         />
                     ) : (
-                        <View className="flex-1 items-center justify-center">
-                            <Ionicons name="cart-outline" size={32} color="#9ca3af" />
+                        <Ionicons name="book-outline" size={28} color="#94a3b8" />
+                    )}
+                    {discount > 0 && (
+                        <View className="absolute top-1 left-1 bg-emerald-600 px-1.5 py-0.5 rounded-md shadow-xs">
+                            <Text className="text-white font-extrabold text-[9px]">{discount}% OFF</Text>
                         </View>
                     )}
                 </View>
 
-                <View className="flex-1 p-3 justify-center">
-                    <Text className="text-[15px] font-bold text-slate-900 mb-2 leading-snug" numberOfLines={2}>
-                        {item.title}
-                    </Text>
+                {/* Content */}
+                <View className="flex-1 justify-between py-0.5">
+                    <View>
+                        <Text className="text-[14px] font-bold text-slate-900 leading-snug" numberOfLines={2}>
+                            {item.title}
+                        </Text>
+                        <Text className="text-[11px] font-medium text-slate-500 mt-0.5" numberOfLines={1}>
+                            {categoryName}
+                        </Text>
+                    </View>
 
-                    <View className="flex-row items-center justify-between mt-1">
-                        <View className="flex-row items-center flex-wrap">
-                            <Text className="text-base font-bold text-slate-900 mr-2">
+                    <View className="flex-row items-center justify-between mt-2.5">
+                        <View className="flex-row items-baseline flex-wrap">
+                            <Text className="text-base font-extrabold text-slate-900 mr-1.5">
                                 {item.price > 0 ? `₹${item.price}` : 'Free'}
                             </Text>
                             {item.strikethrough_price && item.price < item.strikethrough_price && (
@@ -248,23 +263,30 @@ export default function Store() {
                                 </Text>
                             )}
                         </View>
+
+                        {/* Clear Add to Cart / In Cart Button */}
                         <TouchableOpacity
-                            onPress={() => handleToggleCart(item)}
-                            className={`px-2.5 py-1.5 rounded-xl flex-row items-center gap-1.5 ${
+                            onPress={(e) => {
+                                e.stopPropagation?.();
+                                handleAddToCart(item);
+                            }}
+                            className={`px-3 py-1.5 rounded-xl flex-row items-center gap-1.5 shadow-xs ${
                                 isInCart
-                                    ? 'bg-emerald-50 border border-emerald-200'
-                                    : 'bg-blue-50 border border-blue-100'
+                                    ? 'bg-emerald-50 border border-emerald-300'
+                                    : 'bg-blue-600 active:bg-blue-700'
                             }`}
-                            activeOpacity={0.7}
+                            activeOpacity={0.8}
                         >
                             <Ionicons
-                                name={isInCart ? "checkmark-circle" : "cart-outline"}
-                                size={18}
-                                color={isInCart ? "#059669" : "#2563EB"}
+                                name={isInCart ? "checkmark-circle" : "cart"}
+                                size={14}
+                                color={isInCart ? "#059669" : "#ffffff"}
                             />
-                            {isInCart && (
-                                <Text className="text-[11px] font-bold text-emerald-700">In Cart</Text>
-                            )}
+                            <Text className={`text-xs font-bold ${
+                                isInCart ? 'text-emerald-700' : 'text-white'
+                            }`}>
+                                {isInCart ? 'In Cart' : 'Add to Cart'}
+                            </Text>
                         </TouchableOpacity>
                     </View>
                 </View>
@@ -275,36 +297,68 @@ export default function Store() {
     return (
         <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
             <StatusBar style="dark" />
-            <View className="bg-white px-5 pt-4 border-b border-gray-100">
-                {/* Header with Title and Cart Navigation Button */}
-                <View className="flex-row items-center justify-between mb-4">
+
+            {/* Top Floating Toast Notification (Safe from overlapping bottom bar) */}
+            {toast && (
+                <View
+                    style={{ position: 'absolute', top: 12, left: 16, right: 16, zIndex: 9999 }}
+                    pointerEvents="box-none"
+                >
+                    <TouchableOpacity
+                        activeOpacity={0.9}
+                        onPress={() => {
+                            setToast(null);
+                            router.push('/(drawer)/cart');
+                        }}
+                        className="bg-slate-900/95 py-2.5 px-4 rounded-full flex-row items-center shadow-lg border border-slate-700/60"
+                    >
+                        <Ionicons
+                            name={toast.type === 'error' ? "alert-circle" : "checkmark-circle"}
+                            size={18}
+                            color={toast.type === 'error' ? "#ef4444" : "#10B981"}
+                            style={{ marginRight: 8 }}
+                        />
+                        <Text className="text-white text-xs font-semibold flex-1" numberOfLines={1}>
+                            {toast.message}
+                        </Text>
+                        <View className="bg-blue-600 px-2.5 py-1 rounded-full ml-2">
+                            <Text className="text-white text-[10px] font-bold">View Cart</Text>
+                        </View>
+                    </TouchableOpacity>
+                </View>
+            )}
+
+            <View className="bg-white px-5 pt-3 border-b border-gray-100">
+                {/* Header: Storefront icon on left, ONLY ONE shopping cart on right */}
+                <View className="flex-row items-center justify-between mb-3.5">
                     <View className="flex-row items-center">
-                        <View className="w-12 h-12 bg-blue-50 rounded-2xl items-center justify-center mr-3 border border-blue-100">
-                            <Ionicons name="cart" size={24} color="#2563EB" />
+                        <View className="w-11 h-11 bg-blue-50 rounded-2xl items-center justify-center mr-3 border border-blue-100">
+                            <Ionicons name="storefront" size={22} color="#2563EB" />
                         </View>
                         <View>
                             <Text className="text-xl font-bold text-slate-900">Store</Text>
-                            <Text className="text-sm text-blue-600">Upgrade your skills today</Text>
+                            <Text className="text-xs text-blue-600 font-medium">Upgrade your skills today</Text>
                         </View>
                     </View>
 
-                    {/* Right: Cart Button with Live Badge */}
+                    {/* Single Cart Button with Live Badge */}
                     <TouchableOpacity
                         onPress={() => router.push('/(drawer)/cart')}
-                        className="w-11 h-11 bg-blue-50 rounded-2xl items-center justify-center relative border border-blue-100 shadow-sm"
+                        className="w-11 h-11 bg-blue-50 rounded-2xl items-center justify-center relative border border-blue-100 shadow-xs"
                         activeOpacity={0.7}
                     >
-                        <Ionicons name="cart" size={24} color="#2563EB" />
+                        <Ionicons name="cart" size={22} color="#2563EB" />
                         {cartCount > 0 && (
-                            <View className="absolute -top-1.5 -right-1.5 bg-rose-500 min-w-[20px] h-5 rounded-full items-center justify-center px-1 border-2 border-white shadow-sm">
+                            <View className="absolute -top-1.5 -right-1.5 bg-rose-500 min-w-[20px] h-5 rounded-full items-center justify-center px-1 border-2 border-white shadow-xs">
                                 <Text className="text-white text-[10px] font-black">{cartCount}</Text>
                             </View>
                         )}
                     </TouchableOpacity>
                 </View>
 
-                <View className="flex-row items-center bg-gray-100 rounded-xl px-3 h-9 mb-2.5 border border-gray-200">
-                    <Ionicons name="search" size={15} color="#94a3b8" style={{ marginRight: 6 }} />
+                {/* Search Bar with clear button */}
+                <View className="flex-row items-center bg-slate-100/90 rounded-xl px-3.5 h-10 mb-3 border border-slate-200/70">
+                    <Ionicons name="search" size={16} color="#64748b" style={{ marginRight: 8 }} />
                     <TextInput
                         placeholder="Search courses..."
                         className="flex-1 text-slate-800 text-xs py-0"
@@ -315,25 +369,45 @@ export default function Store() {
                     />
                     {searchQuery.length > 0 && (
                         <TouchableOpacity onPress={() => setSearchQuery('')}>
-                            <Ionicons name="close-circle" size={15} color="#cbd5e1" />
+                            <Ionicons name="close-circle" size={16} color="#94a3b8" />
                         </TouchableOpacity>
                     )}
                 </View>
 
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} className="flex-row mb-3">
+                {/* Category Chips: Horizontally scrollable */}
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    className="flex-row mb-3"
+                    contentContainerStyle={{ paddingRight: 16 }}
+                >
                     <TouchableOpacity
                         onPress={() => setSelectedCategory('all')}
-                        className={`px-4 py-1.5 rounded-full mr-2 border ${selectedCategory === 'all' ? 'bg-blue-600 border-blue-600' : 'bg-white border-gray-200'}`}
+                        className={`px-4 py-1.5 rounded-full mr-2 border ${
+                            selectedCategory === 'all'
+                                ? 'bg-blue-600 border-blue-600'
+                                : 'bg-slate-100 border-slate-200/80'
+                        }`}
                     >
-                        <Text className={`text-xs font-semibold ${selectedCategory === 'all' ? 'text-white' : 'text-slate-600'}`}>All</Text>
+                        <Text className={`text-xs font-bold ${
+                            selectedCategory === 'all' ? 'text-white' : 'text-slate-600'
+                        }`}>
+                            All
+                        </Text>
                     </TouchableOpacity>
                     {categories.map(cat => (
                         <TouchableOpacity
                             key={cat.id}
                             onPress={() => setSelectedCategory(cat.id)}
-                            className={`px-4 py-1.5 rounded-full mr-2 border ${selectedCategory === cat.id ? 'bg-blue-600 border-blue-600' : 'bg-white border-gray-200'}`}
+                            className={`px-4 py-1.5 rounded-full mr-2 border ${
+                                selectedCategory === cat.id
+                                    ? 'bg-blue-600 border-blue-600'
+                                    : 'bg-slate-100 border-slate-200/80'
+                            }`}
                         >
-                            <Text className={`text-xs font-semibold ${selectedCategory === cat.id ? 'text-white' : 'text-slate-600'}`}>
+                            <Text className={`text-xs font-semibold ${
+                                selectedCategory === cat.id ? 'text-white' : 'text-slate-600'
+                            }`}>
                                 {cat.name}
                             </Text>
                         </TouchableOpacity>
@@ -350,7 +424,7 @@ export default function Store() {
                     data={filteredProducts}
                     renderItem={renderProduct}
                     keyExtractor={item => item.id.toString()}
-                    contentContainerStyle={{ paddingBottom: cartCount > 0 ? 80 : 16 }}
+                    contentContainerStyle={{ paddingBottom: cartCount > 0 ? 90 : 20, paddingTop: 6 }}
                     refreshControl={
                         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
                     }
