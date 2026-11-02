@@ -5,9 +5,10 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-
 export default function Ranking() {
     const [leaders, setLeaders] = useState([]);
+    const [currentUserRank, setCurrentUserRank] = useState(null);
+    const [currentMemberId, setCurrentMemberId] = useState(null);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
 
@@ -17,18 +18,53 @@ export default function Ranking() {
 
     const fetchLeaders = async () => {
         try {
-            // Fetch Overall Leaderboard (Top 100)
+            // 1. Get current member ID
+            let memberId = null;
+            const { data: { user } } = await supabase.auth.getUser();
+            if (user) {
+                let { data: memberData } = await supabase
+                    .from('members')
+                    .select('id, display_name, first_name, last_name')
+                    .eq('auth_user_id', user.id)
+                    .maybeSingle();
+
+                if (!memberData && user.email) {
+                    const { data: emailMember } = await supabase
+                        .from('members')
+                        .select('id, display_name, first_name, last_name')
+                        .ilike('email', user.email.trim())
+                        .maybeSingle();
+                    memberData = emailMember;
+                }
+
+                if (memberData) {
+                    memberId = memberData.id;
+                    setCurrentMemberId(memberId);
+                }
+            }
+
+            // 2. Fetch Leaderboard (All time)
             const { data, error } = await supabase.rpc('get_leaderboard', {
                 p_time_filter: 'all_time',
-                p_limit: 100
+                p_limit: 1000
             });
 
             if (error) throw error;
-            setLeaders(data || []);
+            const allLeaders = data || [];
+            setLeaders(allLeaders.slice(0, 100)); // Show top 100
+
+            // 3. Find current user's position
+            if (memberId && allLeaders.length > 0) {
+                const userRank = allLeaders.find(item => String(item.member_id) === String(memberId));
+                if (userRank) {
+                    setCurrentUserRank(userRank);
+                } else {
+                    setCurrentUserRank(null);
+                }
+            }
 
         } catch (error) {
             console.error('Leaderboard error:', error);
-            // Fallback to empty handling in UI
         } finally {
             setLoading(false);
             setRefreshing(false);
@@ -40,44 +76,11 @@ export default function Ranking() {
         fetchLeaders();
     };
 
-    const getRankIcon = (index) => {
-        if (index === 0) return { name: 'trophy', color: '#F59E0B' }; // Gold
-        if (index === 1) return { name: 'medal', color: '#94A3B8' }; // Silver
-        if (index === 2) return { name: 'medal', color: '#B45309' }; // Bronze
+    const getRankIcon = (rankNumber) => {
+        if (rankNumber === 1) return { name: 'trophy', color: '#F59E0B' }; // Gold
+        if (rankNumber === 2) return { name: 'medal', color: '#94A3B8' }; // Silver
+        if (rankNumber === 3) return { name: 'medal', color: '#B45309' }; // Bronze
         return null;
-    };
-
-    const renderLeaderItem = ({ item, index }) => {
-        const isTop3 = index < 3;
-        const icon = getRankIcon(index);
-
-        return (
-            <View className={`flex-row items-center p-4 mb-2 bg-white rounded-xl border ${isTop3 ? 'border-blue-100 bg-blue-50/30' : 'border-gray-100'}`}>
-                <View className="w-10 items-center justify-center mr-3">
-                    {icon ? (
-                        <Ionicons name={icon.name} size={28} color={icon.color} />
-                    ) : (
-                        <Text className="text-gray-500 font-bold text-lg">{index + 1}</Text>
-                    )}
-                </View>
-
-                <View className="flex-1 flex-row items-center">
-                    <View className={`w-10 h-10 rounded-full items-center justify-center mr-3 ${index === 0 ? 'bg-yellow-100' : index === 1 ? 'bg-gray-200' : index === 2 ? 'bg-orange-100' : 'bg-blue-100'}`}>
-                        <Text className={`font-bold ${index === 0 ? 'text-yellow-700' : index === 1 ? 'text-gray-700' : index === 2 ? 'text-orange-800' : 'text-blue-700'}`}>
-                            {item.name ? item.name.charAt(0).toUpperCase() : 'U'}
-                        </Text>
-                    </View>
-                    <Text className="font-bold text-slate-800 text-[15px] flex-1 mb-0.5" numberOfLines={1}>
-                        {item.name || 'Unknown User'}
-                    </Text>
-                </View>
-
-                <View className="items-end pl-2">
-                    <Text className="font-black text-lg text-blue-600 leading-none">{parseFloat(Number(item.total_score || 0).toFixed(2))}</Text>
-                    <Text className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">Points</Text>
-                </View>
-            </View>
-        );
     };
 
     if (loading && !refreshing) {
@@ -92,8 +95,8 @@ export default function Ranking() {
         <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
             <StatusBar style="dark" />
 
-            <View className="bg-white px-5 pt-4 border-b border-gray-100">
-                <View className="flex-row items-center mb-4">
+            <View className="bg-white px-5 pt-4 pb-2 border-b border-gray-100">
+                <View className="flex-row items-center mb-3">
                     <View className="w-12 h-12 bg-yellow-50 rounded-2xl items-center justify-center mr-3 border border-yellow-100">
                         <Ionicons name="trophy" size={24} color="#ca8a04" />
                     </View>
@@ -103,6 +106,32 @@ export default function Ranking() {
                     </View>
                 </View>
 
+                {/* Current User Rank Card */}
+                {currentUserRank ? (
+                    <View className="mb-2 p-3.5 bg-blue-600 rounded-xl flex-row items-center justify-between shadow-sm">
+                        <View className="flex-row items-center">
+                            <View className="w-9 h-9 rounded-full bg-white/20 items-center justify-center mr-3">
+                                <Ionicons name="medal" size={20} color="#ffffff" />
+                            </View>
+                            <View>
+                                <Text className="text-[10px] text-blue-100 font-bold uppercase tracking-wider">Your Position</Text>
+                                <Text className="text-white font-black text-lg">Rank #{currentUserRank.rank}</Text>
+                            </View>
+                        </View>
+                        <View className="items-end">
+                            <Text className="text-[10px] text-blue-100 font-bold uppercase tracking-wider">Total Score</Text>
+                            <Text className="text-white font-black text-lg">{currentUserRank.total_score} Pts</Text>
+                        </View>
+                    </View>
+                ) : (
+                    <View className="mb-2 p-3 bg-slate-50 border border-slate-200 rounded-xl flex-row items-center justify-between">
+                        <View className="flex-row items-center">
+                            <Ionicons name="information-circle-outline" size={18} color="#64748b" className="mr-2" />
+                            <Text className="text-xs text-slate-600 font-medium ml-2">Complete tests to earn points and get ranked!</Text>
+                        </View>
+                    </View>
+                )}
+
                 {/* Table Header */}
                 <View className="flex-row py-2 border-b-2 border-slate-100">
                     <Text className="w-14 text-center text-xs font-bold text-slate-500 uppercase">Rank</Text>
@@ -110,38 +139,68 @@ export default function Ranking() {
                     <Text className="w-20 text-center text-xs font-bold text-slate-500 uppercase">Points</Text>
                 </View>
             </View>
+
             {/* Leaderboard Section */}
             <View className="bg-white flex-1">
                 <FlatList
                     data={leaders}
-                    renderItem={({ item, index }) => (
-                        <View className={`flex-row items-center py-3 border-b border-slate-100 ${index % 2 === 0 ? 'bg-white' : 'bg-slate-50/50'}`}>
-                            <Text className={`w-14 text-center font-bold ${index < 3 ? 'text-yellow-600 text-lg' : 'text-slate-500'}`}>
-                                {index + 1}
-                            </Text>
-                            <View className="flex-1 px-3 flex-row items-center">
-                                {item.photo_url ? (
-                                    <Image
-                                        source={{ uri: item.photo_url }}
-                                        className="w-8 h-8 rounded-full bg-gray-200 mr-3"
-                                    />
-                                ) : (
-                                    <View className="w-8 h-8 rounded-full bg-blue-100 items-center justify-center mr-3">
-                                        <Text className="text-blue-700 font-bold text-xs">
-                                            {item.name ? item.name.charAt(0).toUpperCase() : 'U'}
+                    renderItem={({ item, index }) => {
+                        const rankNumber = item.rank || (index + 1);
+                        const isTop3 = rankNumber <= 3;
+                        const isMe = currentMemberId && String(item.member_id) === String(currentMemberId);
+                        const icon = getRankIcon(rankNumber);
+
+                        return (
+                            <View className={`flex-row items-center py-3 border-b border-slate-100 ${
+                                isMe 
+                                    ? 'bg-blue-50/90 border-l-4 border-l-blue-600' 
+                                    : (index % 2 === 0 ? 'bg-white' : 'bg-slate-50/50')
+                            }`}>
+                                <View className="w-14 items-center justify-center">
+                                    {icon ? (
+                                        <View className="flex-row items-center justify-center">
+                                            <Ionicons name={icon.name} size={18} color={icon.color} />
+                                            <Text className="font-bold text-yellow-600 text-sm ml-1">{rankNumber}</Text>
+                                        </View>
+                                    ) : (
+                                        <Text className={`font-bold ${isMe ? 'text-blue-700 text-base' : 'text-slate-600 text-sm'}`}>
+                                            {rankNumber}
                                         </Text>
+                                    )}
+                                </View>
+
+                                <View className="flex-1 px-3 flex-row items-center">
+                                    {item.photo_url ? (
+                                        <Image
+                                            source={{ uri: item.photo_url }}
+                                            className="w-8 h-8 rounded-full bg-gray-200 mr-3"
+                                        />
+                                    ) : (
+                                        <View className={`w-8 h-8 rounded-full items-center justify-center mr-3 ${isMe ? 'bg-blue-600' : 'bg-blue-100'}`}>
+                                            <Text className={`font-bold text-xs ${isMe ? 'text-white' : 'text-blue-700'}`}>
+                                                {item.name ? item.name.charAt(0).toUpperCase() : 'U'}
+                                            </Text>
+                                        </View>
+                                    )}
+                                    <View className="flex-1 flex-row items-center">
+                                        <Text className={`font-semibold text-sm ${isMe ? 'text-blue-900 font-bold' : 'text-slate-700'}`} numberOfLines={1}>
+                                            {item.name || 'Unknown User'}
+                                        </Text>
+                                        {isMe && (
+                                            <View className="ml-2 px-1.5 py-0.5 rounded bg-blue-600">
+                                                <Text className="text-[9px] font-black text-white">YOU</Text>
+                                            </View>
+                                        )}
                                     </View>
-                                )}
-                                <Text className="text-slate-700 font-semibold text-sm flex-1" numberOfLines={1}>
-                                    {item.name || 'Unknown User'}
+                                </View>
+
+                                <Text className={`w-20 text-center font-black text-sm ${isMe ? 'text-blue-700 text-base' : 'text-blue-600'}`}>
+                                    {item.total_score}
                                 </Text>
                             </View>
-                            <Text className="w-20 text-center font-bold text-blue-600 text-sm">
-                                {item.total_score}
-                            </Text>
-                        </View>
-                    )}
-                    keyExtractor={(item, index) => index.toString()}
+                        );
+                    }}
+                    keyExtractor={(item, index) => `${item.member_id || index}-${index}`}
                     contentContainerStyle={{ paddingBottom: 40 }}
                     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
                     ListEmptyComponent={

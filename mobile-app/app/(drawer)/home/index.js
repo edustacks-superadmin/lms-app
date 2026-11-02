@@ -59,13 +59,22 @@ export default function Dashboard() {
             let member = null;
             let memberId = null;
             try {
-                const { data: memberData, error: memberError } = await supabase
+                // Try auth_user_id first for guaranteed matching
+                let { data: memberData } = await supabase
                     .from('members')
-                    .select('id, first_name, last_name')
-                    .eq('email', user.email)
-                    .single();
+                    .select('id, first_name, last_name, display_name')
+                    .eq('auth_user_id', user.id)
+                    .maybeSingle();
 
-                if (memberError) throw memberError;
+                if (!memberData && user.email) {
+                    const { data: emailMember } = await supabase
+                        .from('members')
+                        .select('id, first_name, last_name, display_name')
+                        .ilike('email', user.email.trim())
+                        .maybeSingle();
+                    memberData = emailMember;
+                }
+
                 member = memberData;
             } catch (e) {
                 console.log('Error fetching member:', e);
@@ -73,7 +82,7 @@ export default function Dashboard() {
 
             if (member) {
                 memberId = member.id;
-                const fullName = [member.first_name, member.last_name].filter(Boolean).join(' ');
+                const fullName = member.display_name || [member.first_name, member.last_name].filter(Boolean).join(' ') || 'Student';
                 setUserName(fullName);
             }
 
@@ -184,12 +193,12 @@ export default function Dashboard() {
                             avgScore = Math.round(totalScore / completedExams);
                         }
 
-                        setStats({
+                        setStats(prev => ({
+                            ...prev,
                             activeCourses: totalActiveCourses,
                             completedExams: completedExams,
                             avgScore: avgScore,
-                            myRank: '-',
-                        });
+                        }));
 
                         // Auto-Fix Account Linkage (silent)
                         fetch(getApiUrl('/api/debug/fix-member'), {
@@ -353,12 +362,13 @@ export default function Dashboard() {
                             if (lbError) {
                                 console.log('[Dashboard] Leaderboard RPC error:', lbError);
                             } else if (fullLeaderboard && fullLeaderboard.length > 0) {
-                                // Use loose comparison (==) to handle type differences (bigint vs number/string)
                                 const userRankData = fullLeaderboard.find(item => String(item.member_id) === String(memberId));
                                 console.log('[Dashboard] Member ID:', memberId, 'Found rank:', userRankData?.rank);
 
                                 if (userRankData && userRankData.rank) {
-                                    setStats(prev => ({ ...prev, myRank: userRankData.rank }));
+                                    setStats(prev => ({ ...prev, myRank: `#${userRankData.rank}` }));
+                                } else {
+                                    setStats(prev => ({ ...prev, myRank: '-' }));
                                 }
                             }
                         }
@@ -487,13 +497,18 @@ export default function Dashboard() {
                     <Text className="text-gray-500 text-[10px] font-medium text-center">Avg Score</Text>
                 </View>
                 <View className="w-[1px] h-8 bg-gray-100" />
-                <View className="items-center flex-1">
+                <TouchableOpacity 
+                    onPress={() => navigation.navigate('Ranking')}
+                    className="items-center flex-1 active:opacity-70"
+                >
                     <View className="w-7 h-7 rounded-lg items-center justify-center mb-1 bg-purple-50">
                         <Ionicons name="medal" size={14} color="#8b5cf6" />
                     </View>
-                    <Text className="text-sm font-bold text-slate-800">{stats.myRank}</Text>
+                    <Text className="text-sm font-bold text-slate-800">
+                        {stats.myRank ? (String(stats.myRank).startsWith('#') || stats.myRank === '-' ? stats.myRank : `#${stats.myRank}`) : '-'}
+                    </Text>
                     <Text className="text-gray-500 text-[10px] font-medium text-center">My Rank</Text>
-                </View>
+                </TouchableOpacity>
             </View>
 
             {/* Resume Your Study - Unified Section */}

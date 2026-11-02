@@ -114,12 +114,12 @@ export default function Dashboard() {
                             avgScore = Math.round(totalScore / completedExams);
                         }
 
-                        setStats({
+                        setStats(prev => ({
+                            ...prev,
                             activeCourses: activeCount || 0,
                             completedExams: completedExams,
                             avgScore: avgScore,
-                            myRank: '-',
-                        });
+                        }));
                         // Auto-Fix Account Linkage
                         (async () => {
                             try {
@@ -294,8 +294,12 @@ export default function Dashboard() {
 
                         if (memberId) {
                             const { data: fullLeaderboard } = await supabase.rpc('get_leaderboard', { p_time_filter: 'all_time', p_limit: 1000 });
-                            const userRankData = fullLeaderboard?.find(item => item.member_id === memberId);
-                            if (userRankData) setStats(prev => ({ ...prev, myRank: userRankData.rank }));
+                            const userRankData = fullLeaderboard?.find(item => String(item.member_id) === String(memberId));
+                            if (userRankData && userRankData.rank) {
+                                setStats(prev => ({ ...prev, myRank: `#${userRankData.rank}` }));
+                            } else {
+                                setStats(prev => ({ ...prev, myRank: '-' }));
+                            }
                         }
                     } catch (e) { console.log('Leaderboard fetch error:', e); }
                 })(),
