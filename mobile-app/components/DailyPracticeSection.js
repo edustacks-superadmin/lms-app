@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
     View,
     Text,
@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Audio } from 'expo-av';
 import { supabase } from '../lib/supabase';
 import MathWebView from './MathWebView';
 import { getApiUrl, ORG_CONFIG } from '../config/organization';
@@ -45,6 +46,14 @@ function getTodayIST() {
     }
 }
 
+function formatTime(millis) {
+    if (!millis || isNaN(millis) || millis < 0) return '0:00';
+    const totalSecs = Math.floor(millis / 1000);
+    const mins = Math.floor(totalSecs / 60);
+    const secs = totalSecs % 60;
+    return `${mins}:${secs < 10 ? '0' : ''}${secs}`;
+}
+
 function CleanRichText({ content, fontSize = 13, isBold = false, color = '#1e293b' }) {
     if (!content) return null;
     const hasMath = content.includes('$') || content.includes('\\(') || content.includes('\\[') || content.includes('\\frac');
@@ -76,8 +85,21 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
     const [showExplanation, setShowExplanation] = useState(false);
     const [isAnswered, setIsAnswered] = useState(false);
 
+    // Audio player state
+    const soundRef = useRef(null);
+    const [isPlaying, setIsPlaying] = useState(false);
+    const [audioLoading, setAudioLoading] = useState(false);
+    const [playbackPosition, setPlaybackPosition] = useState(0);
+    const [playbackDuration, setPlaybackDuration] = useState(1);
+    const [playbackRate, setPlaybackRate] = useState(1.0);
+
     useEffect(() => {
         fetchTodayContent();
+        return () => {
+            if (soundRef.current) {
+                soundRef.current.unloadAsync().catch(() => {});
+            }
+        };
     }, []);
 
     const fetchTodayContent = async () => {
@@ -85,7 +107,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
             setLoading(true);
             const todayStr = getTodayIST();
 
-            // 1. First attempt: Direct Supabase query (instant, resilient, authenticated)
+            // 1. Direct Supabase query
             let items = null;
             try {
                 const { data, error } = await supabase
@@ -102,7 +124,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                 console.log('[DailyPracticeSection] Supabase direct query error:', sbErr);
             }
 
-            // 2. Fallback: API endpoint if Supabase direct didn't return
+            // 2. Fallback: API endpoint
             if (!items) {
                 try {
                     const apiUrl = getApiUrl(`/api/daily-content/today?instituteId=${ORG_CONFIG.id || 10}`);
@@ -120,7 +142,6 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
             }
 
             if (items && items.length > 0) {
-                // Find today's items or fallback to latest available
                 const todayMcq = items.find(i => i.type === 'daily_mcq' && i.publish_date === todayStr) 
                     || items.find(i => i.type === 'daily_mcq');
 
@@ -132,7 +153,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                     daily_mcq: todayMcq || null
                 });
 
-                // Check saved answer in AsyncStorage
+                // Check saved answer
                 if (todayMcq?.id) {
                     const storageKey = `@daily_mcq_ans_${todayMcq.id}_${todayMcq.publish_date}`;
                     const savedAns = await AsyncStorage.getItem(storageKey);
@@ -162,6 +183,79 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
         if (dailyData.daily_mcq?.id) {
             const storageKey = `@daily_mcq_ans_${dailyData.daily_mcq.id}_${dailyData.daily_mcq.publish_date}`;
             await AsyncStorage.setItem(storageKey, optionLabel);
+        }
+    };
+
+    // Audio Playback Handlers
+    const onPlaybackStatusUpdate = (status) => {
+        if (!status.isLoaded) {
+            if (status.error) {
+                console.log('[Audio Player] Playback error:', status.error);
+                setIsPlaying(false);
+            }
+            return;
+        }
+        setPlaybackPosition(status.positionMillis || 0);
+        if (status.durationMillis) {
+            setPlaybackDuration(status.durationMillis);
+        }
+        setIsPlaying(status.isPlaying);
+        if (status.didJustFinish) {
+            setIsPlaying(false);
+            setPlaybackPosition(0);
+        }
+    };
+
+    const toggleAudioPlay = async () => {
+        const ca = dailyData.current_affairs;
+        if (!ca?.id) return;
+
+        try {
+            if (soundRef.current) {
+                if (isPlaying) {
+                    await soundRef.current.pauseAsync();
+                    setIsPlaying(false);
+                } else {
+                    await soundRef.current.playAsync();
+                    setIsPlaying(true);
+                }
+                return;
+            }
+
+            setAudioLoading(true);
+            await Audio.setAudioModeAsync({
+                allowsRecordingIOS: false,
+                playsInSilentModeIOS: true,
+                staysActiveInBackground: false,
+                shouldDuckAndroid: true,
+            });
+
+            const audioUrl = getApiUrl(`/api/daily-content/audio?id=${ca.id}&t=${Date.now()}`);
+
+            const { sound } = await Audio.Sound.createAsync(
+                { uri: audioUrl },
+                { shouldPlay: true, rate: playbackRate, shouldCorrectPitch: true },
+                onPlaybackStatusUpdate
+            );
+
+            soundRef.current = sound;
+            setIsPlaying(true);
+        } catch (err) {
+            console.log('[Audio Player] Play error:', err?.message);
+        } finally {
+            setAudioLoading(false);
+        }
+    };
+
+    const cyclePlaybackSpeed = async () => {
+        const rates = [1.0, 1.25, 1.5];
+        const nextIdx = (rates.indexOf(playbackRate) + 1) % rates.length;
+        const newRate = rates[nextIdx];
+        setPlaybackRate(newRate);
+        if (soundRef.current) {
+            try {
+                await soundRef.current.setRateAsync(newRate, true);
+            } catch (e) {}
         }
     };
 
@@ -402,6 +496,63 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                                 {ca.summary}
                             </Text>
                         )}
+
+                        {/* 1-Minute Audio Brief Player */}
+                        <View className="mb-3.5 bg-amber-500/10 border border-amber-300/80 rounded-xl p-2.5">
+                            <View className="flex-row items-center justify-between">
+                                <View className="flex-row items-center gap-2.5 flex-1 mr-2">
+                                    <TouchableOpacity
+                                        onPress={toggleAudioPlay}
+                                        disabled={audioLoading}
+                                        activeOpacity={0.8}
+                                        className="w-9 h-9 rounded-full bg-amber-600 items-center justify-center shadow-xs"
+                                    >
+                                        {audioLoading ? (
+                                            <ActivityIndicator size="small" color="#ffffff" />
+                                        ) : (
+                                            <Ionicons
+                                                name={isPlaying ? "pause" : "play"}
+                                                size={18}
+                                                color="#ffffff"
+                                                style={{ marginLeft: isPlaying ? 0 : 2 }}
+                                            />
+                                        )}
+                                    </TouchableOpacity>
+                                    
+                                    <View className="flex-1">
+                                        <View className="flex-row items-center justify-between">
+                                            <Text className="text-[11px] font-bold text-amber-950">
+                                                {isPlaying ? 'Playing 1-Min Audio Brief' : 'Listen: 1-Min Audio Brief'}
+                                            </Text>
+                                            <Text className="text-[10px] font-medium text-amber-800">
+                                                {formatTime(playbackPosition)} / {formatTime(playbackDuration)}
+                                            </Text>
+                                        </View>
+                                        
+                                        {/* Progress Bar */}
+                                        <View className="h-1.5 bg-amber-200/80 rounded-full mt-1.5 overflow-hidden">
+                                            <View
+                                                className="h-full bg-amber-600 rounded-full"
+                                                style={{
+                                                    width: `${Math.min(100, Math.max(0, (playbackPosition / (playbackDuration || 1)) * 100))}%`
+                                                }}
+                                            />
+                                        </View>
+                                    </View>
+                                </View>
+
+                                {/* Speed Selector */}
+                                <TouchableOpacity
+                                    onPress={cyclePlaybackSpeed}
+                                    activeOpacity={0.7}
+                                    className="px-2 py-1 bg-white border border-amber-300 rounded-lg shadow-2xs items-center justify-center"
+                                >
+                                    <Text className="text-[10px] font-bold text-amber-900">
+                                        {playbackRate}x
+                                    </Text>
+                                </TouchableOpacity>
+                            </View>
+                        </View>
 
                         {/* Bullet points */}
                         <View className="space-y-2 gap-2">
