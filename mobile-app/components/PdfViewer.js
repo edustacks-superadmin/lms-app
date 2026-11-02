@@ -23,6 +23,9 @@ import { isScreenshotProtectionEnabled } from '../lib/configService';
 
 import Constants from 'expo-constants';
 import Pdf from 'react-native-pdf';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
+import * as Haptics from 'expo-haptics';
 
 export default function PdfViewer({ url, headers, ...props }) {
     // ====== ALL HOOKS AT THE TOP ======
@@ -41,6 +44,15 @@ export default function PdfViewer({ url, headers, ...props }) {
     const [renderError, setRenderError] = React.useState(null);
     const [isRendering, setIsRendering] = React.useState(true);
     const [retryCount, setRetryCount] = React.useState(0);
+
+    // ====== READING COMFORT SUITE STATES ======
+    const [readingMode, setReadingMode] = React.useState('day'); // 'day' | 'sepia' | 'night'
+    const [dimLevel, setDimLevel] = React.useState(0.48); // 0.30, 0.48, 0.65, 0.80
+    const [keepAwake, setKeepAwake] = React.useState(true);
+    const [isHorizontal, setIsHorizontal] = React.useState(false);
+    const [settingsModalVisible, setSettingsModalVisible] = React.useState(false);
+    const [bookmarkToast, setBookmarkToast] = React.useState(null);
+    const bookmarkCheckedRef = React.useRef(false);
 
     // Dynamic dimensions - updates automatically on rotation
     const { width, height } = useWindowDimensions();
@@ -201,6 +213,133 @@ export default function PdfViewer({ url, headers, ...props }) {
         return url.includes('?') ? `${url}&platform=mobile` : `${url}?platform=mobile`;
     }, [url]);
 
+    // Derive a stable cache & bookmark key
+    const fileKey = React.useMemo(() => {
+        if (!finalUrl) return 'doc';
+        if (finalUrl.includes('id=')) {
+            return finalUrl.split('id=')[1]?.split('&')[0];
+        }
+        const cleanPath = finalUrl.split('?')[0];
+        const lastPart = cleanPath.split('/').pop();
+        return lastPart ? lastPart.replace(/[^a-zA-Z0-9_-]/g, '_') : 'doc';
+    }, [finalUrl]);
+
+    // Load persisted reading preferences from AsyncStorage
+    React.useEffect(() => {
+        let isMounted = true;
+        const loadPreferences = async () => {
+            try {
+                const [savedMode, savedDim, savedAwake, savedHorizontal] = await Promise.all([
+                    AsyncStorage.getItem('pdf_reading_mode'),
+                    AsyncStorage.getItem('pdf_dim_level'),
+                    AsyncStorage.getItem('pdf_keep_awake'),
+                    AsyncStorage.getItem('pdf_is_horizontal'),
+                ]);
+                if (!isMounted) return;
+                if (savedMode && ['day', 'sepia', 'night'].includes(savedMode)) {
+                    setReadingMode(savedMode);
+                }
+                if (savedDim) {
+                    const parsed = parseFloat(savedDim);
+                    if (!isNaN(parsed) && parsed >= 0.1 && parsed <= 0.9) {
+                        setDimLevel(parsed);
+                    }
+                }
+                if (savedAwake !== null) {
+                    setKeepAwake(savedAwake === 'true');
+                }
+                if (savedHorizontal !== null) {
+                    setIsHorizontal(savedHorizontal === 'true');
+                }
+            } catch (e) {
+                console.warn('[PdfViewer] Could not load reading preferences:', e);
+            }
+        };
+        loadPreferences();
+        return () => {
+            isMounted = false;
+        };
+    }, []);
+
+    // Keep screen awake while reading
+    React.useEffect(() => {
+        if (keepAwake) {
+            activateKeepAwakeAsync('PdfReader').catch(() => {});
+        } else {
+            deactivateKeepAwake('PdfReader').catch(() => {});
+        }
+        return () => {
+            deactivateKeepAwake('PdfReader').catch(() => {});
+        };
+    }, [keepAwake]);
+
+    // Preference Update Handlers
+    const updateReadingMode = async (mode) => {
+        setReadingMode(mode);
+        try {
+            await AsyncStorage.setItem('pdf_reading_mode', mode);
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        } catch (e) {}
+    };
+
+    const updateDimLevel = async (level) => {
+        setDimLevel(level);
+        try {
+            await AsyncStorage.setItem('pdf_dim_level', String(level));
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        } catch (e) {}
+    };
+
+    const toggleKeepAwake = async () => {
+        const next = !keepAwake;
+        setKeepAwake(next);
+        try {
+            await AsyncStorage.setItem('pdf_keep_awake', String(next));
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        } catch (e) {}
+    };
+
+    const toggleLayoutDirection = async () => {
+        const next = !isHorizontal;
+        setIsHorizontal(next);
+        try {
+            await AsyncStorage.setItem('pdf_is_horizontal', String(next));
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+        } catch (e) {}
+    };
+
+    // Auto-Resume Bookmark Helpers
+    const checkBookmark = React.useCallback(async (numPages) => {
+        if (bookmarkCheckedRef.current || !fileKey) return;
+        bookmarkCheckedRef.current = true;
+        try {
+            if (!props.initialPage || props.initialPage <= 1) {
+                const savedStr = await AsyncStorage.getItem(`pdf_bookmark_${fileKey}`);
+                const savedPage = parseInt(savedStr, 10);
+                if (savedPage && savedPage > 1 && savedPage <= numPages) {
+                    console.log(`[PdfViewer] Auto-resuming saved bookmark: Page ${savedPage}`);
+                    setCurrentPage(savedPage);
+                    setScrubPage(savedPage);
+                    if (pdfRef.current) {
+                        lastCalledPageRef.current = savedPage;
+                        try {
+                            pdfRef.current.setPage(savedPage);
+                        } catch (e) {}
+                    }
+                    setBookmarkToast(`Resumed from page ${savedPage}`);
+                    setTimeout(() => setBookmarkToast(null), 3000);
+                }
+            }
+        } catch (e) {
+            console.warn('[PdfViewer] Check bookmark error:', e);
+        }
+    }, [fileKey, props.initialPage]);
+
+    const saveBookmark = React.useCallback((page) => {
+        if (!fileKey || page < 1) return;
+        AsyncStorage.setItem(`pdf_bookmark_${fileKey}`, String(page)).catch(() => {});
+    }, [fileKey]);
+
     // Download PDF to local cache first (avoids SSL/network issues with react-native-pdf)
     React.useEffect(() => {
         if (!isAndroidProd || !finalUrl) return;
@@ -213,18 +352,6 @@ export default function PdfViewer({ url, headers, ...props }) {
                 setDownloadError(null);
                 setRenderError(null);
                 setIsRendering(true);
-
-                // Derive a stable cache key
-                let fileKey = 'doc';
-                if (finalUrl.includes('id=')) {
-                    fileKey = finalUrl.split('id=')[1]?.split('&')[0];
-                } else {
-                    const cleanPath = finalUrl.split('?')[0];
-                    const lastPart = cleanPath.split('/').pop();
-                    if (lastPart) {
-                        fileKey = lastPart.replace(/[^a-zA-Z0-9_-]/g, '_');
-                    }
-                }
 
                 const filename = `pdf_${fileKey}.pdf`;
                 const fileUri = `${FileSystem.cacheDirectory}${filename}`;
@@ -463,14 +590,14 @@ export default function PdfViewer({ url, headers, ...props }) {
         const thumbTop = Math.max(0, Math.min(maxTravel, currentThumbProgress * maxTravel));
 
         return (
-            <View style={{ flex: 1, backgroundColor: '#0f172a' }}>
+            <View style={{ flex: 1, backgroundColor: readingMode === 'night' ? '#090d16' : readingMode === 'sepia' ? '#261c14' : '#0f172a' }}>
                 <StatusBar hidden={true} />
                 <Pdf
-                    key={localPdfPath}
+                    key={`${localPdfPath}_${isHorizontal ? 'h' : 'v'}`}
                     ref={pdfRef}
                     source={{ uri: localPdfPath }}
                     page={props.initialPage || 1}
-                    fitPolicy={0}
+                    fitPolicy={isHorizontal ? 2 : 0}
                     spacing={8}
                     singlePage={false}
                     trustAllCerts={false}
@@ -482,14 +609,21 @@ export default function PdfViewer({ url, headers, ...props }) {
                             setScrubPage(page);
                         }
                         setTotalPages(numberOfPages);
+                        saveBookmark(page);
                         if (props.onPageChanged) {
                             props.onPageChanged(page);
                         }
                     }}
-                    style={{ flex: 1, width: width, height: height, backgroundColor: '#0f172a' }}
-                    enablePaging={false}
-                    horizontal={false}
-                    showsVerticalScrollIndicator={true}
+                    style={{ 
+                        flex: 1, 
+                        width: width, 
+                        height: height, 
+                        backgroundColor: readingMode === 'night' ? '#090d16' : readingMode === 'sepia' ? '#261c14' : '#0f172a' 
+                    }}
+                    enablePaging={isHorizontal}
+                    horizontal={isHorizontal}
+                    showsVerticalScrollIndicator={!isHorizontal}
+                    showsHorizontalScrollIndicator={isHorizontal}
                     onLoadProgress={(percent) => {
                         console.log(`PDF Rendering: ${Math.round(percent * 100)}%`);
                         if (percent >= 1) {
@@ -500,6 +634,7 @@ export default function PdfViewer({ url, headers, ...props }) {
                         console.log(`PDF Rendered: ${numberOfPages} pages`);
                         setTotalPages(numberOfPages);
                         setIsRendering(false);
+                        checkBookmark(numberOfPages);
                     }}
                     onError={(error) => {
                         console.error('PDF Render Error:', error);
@@ -516,8 +651,36 @@ export default function PdfViewer({ url, headers, ...props }) {
                     }}
                 />
 
-                {/* Right-Side Fast-Scroller Track & Thumb */}
-                {totalPages > 1 && !isRendering && (
+                {/* Reading Comfort Ambient Filter Overlay (Non-blocking: touches pass through 100%) */}
+                {readingMode === 'night' && (
+                    <View 
+                        style={[
+                            StyleSheet.absoluteFillObject, 
+                            { backgroundColor: `rgba(9, 13, 22, ${dimLevel})` }
+                        ]} 
+                        pointerEvents="none" 
+                    />
+                )}
+                {readingMode === 'sepia' && (
+                    <View 
+                        style={[
+                            StyleSheet.absoluteFillObject, 
+                            { backgroundColor: 'rgba(244, 226, 198, 0.32)' }
+                        ]} 
+                        pointerEvents="none" 
+                    />
+                )}
+
+                {/* Auto-Resume Bookmark Toast Notification */}
+                {bookmarkToast && (
+                    <View style={styles.toastContainer} pointerEvents="none">
+                        <Ionicons name="bookmark" size={14} color="#60a5fa" />
+                        <Text style={styles.toastText}>{bookmarkToast}</Text>
+                    </View>
+                )}
+
+                {/* Right-Side Fast-Scroller Track & Thumb (Vertical continuous mode only) */}
+                {totalPages > 1 && !isRendering && !isHorizontal && (
                     <View 
                         style={[styles.scrubberContainer, { top: TRACK_TOP, height: trackHeight }]}
                         {...panResponder.panHandlers}
@@ -575,8 +738,260 @@ export default function PdfViewer({ url, headers, ...props }) {
                             <Text style={styles.navButtonSubText}>+5</Text>
                             <Ionicons name="play-forward" size={13} color="#94a3b8" />
                         </TouchableOpacity>
+
+                        {/* Reading Comfort & Settings Button */}
+                        <TouchableOpacity
+                            style={styles.navComfortButton}
+                            onPress={() => setSettingsModalVisible(true)}
+                            activeOpacity={0.7}
+                        >
+                            <Ionicons 
+                                name={readingMode === 'night' ? "moon" : readingMode === 'sepia' ? "book" : "sunny"} 
+                                size={14} 
+                                color={readingMode === 'night' ? "#c084fc" : readingMode === 'sepia' ? "#fbbf24" : "#94a3b8"} 
+                            />
+                        </TouchableOpacity>
                     </View>
                 )}
+
+                {/* Single Page Floating Comfort Button (for 1-page documents) */}
+                {totalPages <= 1 && !isRendering && (
+                    <TouchableOpacity
+                        style={styles.singlePageComfortButton}
+                        onPress={() => setSettingsModalVisible(true)}
+                        activeOpacity={0.8}
+                    >
+                        <Ionicons 
+                            name={readingMode === 'night' ? "moon" : readingMode === 'sepia' ? "book" : "sunny"} 
+                            size={16} 
+                            color={readingMode === 'night' ? "#c084fc" : readingMode === 'sepia' ? "#fbbf24" : "#e2e8f0"} 
+                        />
+                        <Text style={styles.singlePageComfortText}>Display</Text>
+                    </TouchableOpacity>
+                )}
+
+                {/* Reading Comfort & Eye Care Modal */}
+                <Modal
+                    visible={settingsModalVisible}
+                    transparent={true}
+                    animationType="fade"
+                    onRequestClose={() => setSettingsModalVisible(false)}
+                >
+                    <TouchableOpacity 
+                        style={styles.modalBackdrop} 
+                        activeOpacity={1} 
+                        onPress={() => setSettingsModalVisible(false)}
+                    >
+                        <View style={styles.settingsModalContent} onStartShouldSetResponder={() => true}>
+                            {/* Modal Header */}
+                            <View style={styles.settingsHeader}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                    <Ionicons name="eye-outline" size={20} color="#60a5fa" style={{ marginRight: 8 }} />
+                                    <Text style={styles.settingsTitle}>Reading Comfort</Text>
+                                </View>
+                                <TouchableOpacity 
+                                    onPress={() => setSettingsModalVisible(false)}
+                                    style={styles.settingsCloseButton}
+                                >
+                                    <Ionicons name="close" size={20} color="#94a3b8" />
+                                </TouchableOpacity>
+                            </View>
+
+                            {/* Section: Appearance Theme */}
+                            <Text style={styles.sectionLabel}>APPEARANCE MODE</Text>
+                            <View style={styles.modesRow}>
+                                <TouchableOpacity
+                                    style={[
+                                        styles.modeCard,
+                                        readingMode === 'day' && styles.modeCardActiveDay
+                                    ]}
+                                    onPress={() => updateReadingMode('day')}
+                                    activeOpacity={0.8}
+                                >
+                                    <Ionicons 
+                                        name="sunny" 
+                                        size={22} 
+                                        color={readingMode === 'day' ? '#3b82f6' : '#94a3b8'} 
+                                    />
+                                    <Text style={[
+                                        styles.modeCardTitle,
+                                        readingMode === 'day' && { color: '#60a5fa' }
+                                    ]}>Day</Text>
+                                    <Text style={styles.modeCardSub}>Natural</Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                    style={[
+                                        styles.modeCard,
+                                        readingMode === 'sepia' && styles.modeCardActiveSepia
+                                    ]}
+                                    onPress={() => updateReadingMode('sepia')}
+                                    activeOpacity={0.8}
+                                >
+                                    <Ionicons 
+                                        name="book" 
+                                        size={22} 
+                                        color={readingMode === 'sepia' ? '#f59e0b' : '#94a3b8'} 
+                                    />
+                                    <Text style={[
+                                        styles.modeCardTitle,
+                                        readingMode === 'sepia' && { color: '#fbbf24' }
+                                    ]}>Sepia</Text>
+                                    <Text style={styles.modeCardSub}>Warm Paper</Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                    style={[
+                                        styles.modeCard,
+                                        readingMode === 'night' && styles.modeCardActiveNight
+                                    ]}
+                                    onPress={() => updateReadingMode('night')}
+                                    activeOpacity={0.8}
+                                >
+                                    <Ionicons 
+                                        name="moon" 
+                                        size={22} 
+                                        color={readingMode === 'night' ? '#c084fc' : '#94a3b8'} 
+                                    />
+                                    <Text style={[
+                                        styles.modeCardTitle,
+                                        readingMode === 'night' && { color: '#c084fc' }
+                                    ]}>Night</Text>
+                                    <Text style={styles.modeCardSub}>Dimmed</Text>
+                                </TouchableOpacity>
+                            </View>
+
+                            {/* Section: Night Dimmer Intensity (when Night mode active) */}
+                            {readingMode === 'night' && (
+                                <View style={{ marginBottom: 12 }}>
+                                    <Text style={styles.sectionLabel}>NIGHT DIMMER INTENSITY</Text>
+                                    <View style={styles.dimRow}>
+                                        {[
+                                            { label: '30%', sub: 'Subtle', val: 0.30 },
+                                            { label: '50%', sub: 'Normal', val: 0.48 },
+                                            { label: '65%', sub: 'Deep', val: 0.65 },
+                                            { label: '80%', sub: 'Max', val: 0.80 },
+                                        ].map((item) => (
+                                            <TouchableOpacity
+                                                key={item.val}
+                                                style={[
+                                                    styles.dimPill,
+                                                    dimLevel === item.val && styles.dimPillActive
+                                                ]}
+                                                onPress={() => updateDimLevel(item.val)}
+                                                activeOpacity={0.8}
+                                            >
+                                                <Text style={[
+                                                    styles.dimPillText,
+                                                    dimLevel === item.val && styles.dimPillTextActive
+                                                ]}>
+                                                    {item.label}
+                                                </Text>
+                                                <Text style={[
+                                                    styles.dimPillSubText,
+                                                    dimLevel === item.val && styles.dimPillSubTextActive
+                                                ]}>
+                                                    {item.sub}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        ))}
+                                    </View>
+                                </View>
+                            )}
+
+                            {/* Section: Study Preferences */}
+                            <Text style={styles.sectionLabel}>STUDY PREFERENCES</Text>
+
+                            {/* Keep Screen Awake Toggle */}
+                            <TouchableOpacity
+                                style={styles.settingItemRow}
+                                onPress={toggleKeepAwake}
+                                activeOpacity={0.7}
+                            >
+                                <View style={styles.settingItemLeft}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                        <Ionicons 
+                                            name="bulb-outline" 
+                                            size={16} 
+                                            color={keepAwake ? '#fbbf24' : '#94a3b8'} 
+                                            style={{ marginRight: 6 }} 
+                                        />
+                                        <Text style={styles.settingItemTitle}>Keep Screen Awake</Text>
+                                    </View>
+                                    <Text style={styles.settingItemDesc}>
+                                        Prevents screen timeout during long study sessions
+                                    </Text>
+                                </View>
+                                <View style={[
+                                    styles.toggleBadge,
+                                    keepAwake && styles.toggleBadgeActive
+                                ]}>
+                                    <Text style={[
+                                        styles.toggleBadgeText,
+                                        keepAwake && styles.toggleBadgeTextActive
+                                    ]}>
+                                        {keepAwake ? 'ON' : 'OFF'}
+                                    </Text>
+                                </View>
+                            </TouchableOpacity>
+
+                            {/* Reading Layout Flow Toggle */}
+                            <View style={styles.settingItemRow}>
+                                <View style={styles.settingItemLeft}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                                        <Ionicons 
+                                            name="swap-horizontal-outline" 
+                                            size={16} 
+                                            color="#60a5fa" 
+                                            style={{ marginRight: 6 }} 
+                                        />
+                                        <Text style={styles.settingItemTitle}>Reading Flow</Text>
+                                    </View>
+                                    <Text style={styles.settingItemDesc}>
+                                        {isHorizontal ? 'Horizontal page-by-page book flip' : 'Continuous vertical scrolling'}
+                                    </Text>
+                                </View>
+                                <View style={styles.segmentRow}>
+                                    <TouchableOpacity
+                                        style={[
+                                            styles.segmentButton,
+                                            !isHorizontal && styles.segmentButtonActive
+                                        ]}
+                                        onPress={() => isHorizontal && toggleLayoutDirection()}
+                                        activeOpacity={0.8}
+                                    >
+                                        <Text style={[
+                                            styles.segmentText,
+                                            !isHorizontal && styles.segmentTextActive
+                                        ]}>Vertical</Text>
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        style={[
+                                            styles.segmentButton,
+                                            isHorizontal && styles.segmentButtonActive
+                                        ]}
+                                        onPress={() => !isHorizontal && toggleLayoutDirection()}
+                                        activeOpacity={0.8}
+                                    >
+                                        <Text style={[
+                                            styles.segmentText,
+                                            isHorizontal && styles.segmentTextActive
+                                        ]}>Flip</Text>
+                                    </TouchableOpacity>
+                                </View>
+                            </View>
+
+                            {/* Done Button */}
+                            <TouchableOpacity
+                                style={styles.doneButton}
+                                onPress={() => setSettingsModalVisible(false)}
+                                activeOpacity={0.8}
+                            >
+                                <Text style={styles.doneButtonText}>Done</Text>
+                            </TouchableOpacity>
+                        </View>
+                    </TouchableOpacity>
+                </Modal>
 
                 {/* Jump to Page Modal */}
                 <Modal
@@ -903,6 +1318,251 @@ const styles = StyleSheet.create({
         backgroundColor: '#2563eb',
     },
     modalJumpButtonText: {
+        color: '#ffffff',
+        fontWeight: 'bold',
+        fontSize: 14,
+    },
+    // Auto-Resume Toast
+    toastContainer: {
+        position: 'absolute',
+        top: 24,
+        alignSelf: 'center',
+        backgroundColor: 'rgba(15, 23, 42, 0.94)',
+        borderColor: 'rgba(59, 130, 246, 0.45)',
+        borderWidth: 1,
+        borderRadius: 20,
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 14,
+        paddingVertical: 7,
+        elevation: 10,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.35,
+        shadowRadius: 5,
+        zIndex: 60,
+        gap: 6,
+    },
+    toastText: {
+        color: '#f1f5f9',
+        fontSize: 12,
+        fontWeight: '600',
+    },
+    // Reading Comfort Button in Nav Pill
+    navComfortButton: {
+        marginLeft: 6,
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 12,
+        backgroundColor: 'rgba(255, 255, 255, 0.10)',
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    // Single Page Comfort Button
+    singlePageComfortButton: {
+        position: 'absolute',
+        bottom: 24,
+        alignSelf: 'center',
+        backgroundColor: 'rgba(15, 23, 42, 0.90)',
+        borderColor: 'rgba(148, 163, 184, 0.25)',
+        borderWidth: 1,
+        borderRadius: 20,
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        elevation: 8,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 4 },
+        shadowOpacity: 0.3,
+        shadowRadius: 6,
+        zIndex: 40,
+        gap: 6,
+    },
+    singlePageComfortText: {
+        color: '#e2e8f0',
+        fontSize: 13,
+        fontWeight: '600',
+    },
+    // Settings Modal
+    settingsModalContent: {
+        width: '100%',
+        maxWidth: 360,
+        backgroundColor: '#1e293b',
+        borderRadius: 20,
+        padding: 20,
+        borderWidth: 1,
+        borderColor: '#334155',
+        elevation: 16,
+    },
+    settingsHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: 16,
+    },
+    settingsTitle: {
+        fontSize: 17,
+        fontWeight: 'bold',
+        color: '#f8fafc',
+    },
+    settingsCloseButton: {
+        padding: 4,
+        borderRadius: 8,
+        backgroundColor: 'rgba(255, 255, 255, 0.05)',
+    },
+    sectionLabel: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: '#94a3b8',
+        letterSpacing: 0.8,
+        textTransform: 'uppercase',
+        marginBottom: 8,
+    },
+    modesRow: {
+        flexDirection: 'row',
+        gap: 10,
+        marginBottom: 16,
+    },
+    modeCard: {
+        flex: 1,
+        paddingVertical: 12,
+        paddingHorizontal: 6,
+        borderRadius: 12,
+        backgroundColor: 'rgba(255, 255, 255, 0.04)',
+        borderWidth: 1.5,
+        borderColor: '#334155',
+        alignItems: 'center',
+    },
+    modeCardActiveDay: {
+        borderColor: '#3b82f6',
+        backgroundColor: 'rgba(59, 130, 246, 0.14)',
+    },
+    modeCardActiveSepia: {
+        borderColor: '#f59e0b',
+        backgroundColor: 'rgba(245, 158, 11, 0.14)',
+    },
+    modeCardActiveNight: {
+        borderColor: '#a855f7',
+        backgroundColor: 'rgba(168, 85, 247, 0.16)',
+    },
+    modeCardTitle: {
+        fontSize: 13,
+        fontWeight: 'bold',
+        color: '#f8fafc',
+        marginTop: 6,
+    },
+    modeCardSub: {
+        fontSize: 10,
+        color: '#94a3b8',
+        marginTop: 2,
+    },
+    dimRow: {
+        flexDirection: 'row',
+        gap: 6,
+        marginBottom: 14,
+    },
+    dimPill: {
+        flex: 1,
+        paddingVertical: 8,
+        borderRadius: 8,
+        backgroundColor: 'rgba(255, 255, 255, 0.04)',
+        borderWidth: 1,
+        borderColor: '#334155',
+        alignItems: 'center',
+    },
+    dimPillActive: {
+        backgroundColor: '#7c3aed',
+        borderColor: '#c084fc',
+    },
+    dimPillText: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: '#cbd5e1',
+    },
+    dimPillTextActive: {
+        color: '#ffffff',
+    },
+    dimPillSubText: {
+        fontSize: 9,
+        color: '#94a3b8',
+        marginTop: 1,
+    },
+    dimPillSubTextActive: {
+        color: '#e9d5ff',
+    },
+    settingItemRow: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingVertical: 10,
+        borderTopWidth: 1,
+        borderTopColor: 'rgba(255, 255, 255, 0.06)',
+    },
+    settingItemLeft: {
+        flex: 1,
+        paddingRight: 10,
+    },
+    settingItemTitle: {
+        fontSize: 13,
+        fontWeight: '600',
+        color: '#f1f5f9',
+    },
+    settingItemDesc: {
+        fontSize: 10.5,
+        color: '#94a3b8',
+        marginTop: 2,
+    },
+    toggleBadge: {
+        paddingHorizontal: 12,
+        paddingVertical: 5,
+        borderRadius: 12,
+        backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    },
+    toggleBadgeActive: {
+        backgroundColor: '#10b981',
+    },
+    toggleBadgeText: {
+        fontSize: 11,
+        fontWeight: 'bold',
+        color: '#94a3b8',
+    },
+    toggleBadgeTextActive: {
+        color: '#ffffff',
+    },
+    segmentRow: {
+        flexDirection: 'row',
+        backgroundColor: '#0f172a',
+        borderRadius: 8,
+        padding: 3,
+        borderWidth: 1,
+        borderColor: '#334155',
+    },
+    segmentButton: {
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        borderRadius: 6,
+    },
+    segmentButtonActive: {
+        backgroundColor: '#2563eb',
+    },
+    segmentText: {
+        fontSize: 11,
+        fontWeight: '600',
+        color: '#94a3b8',
+    },
+    segmentTextActive: {
+        color: '#ffffff',
+        fontWeight: 'bold',
+    },
+    doneButton: {
+        marginTop: 14,
+        backgroundColor: '#2563eb',
+        paddingVertical: 11,
+        borderRadius: 10,
+        alignItems: 'center',
+    },
+    doneButtonText: {
         color: '#ffffff',
         fontWeight: 'bold',
         fontSize: 14,
