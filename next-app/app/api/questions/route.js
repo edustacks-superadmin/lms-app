@@ -98,7 +98,7 @@ export async function GET(request) {
 
         let query = supabaseAdmin
             .from('questions')
-            .select(selectQuery, { count: 'exact' });
+            .select(selectQuery, search ? {} : { count: 'exact' });
 
         if (!instituteId) {
             return NextResponse.json({
@@ -144,6 +144,16 @@ export async function GET(request) {
         if (error) {
             console.error('Supabase Error:', error);
             return NextResponse.json({ error: error.message }, { status: 500 });
+        }
+
+        let effectiveCount = count;
+        if (search) {
+            // Count was omitted to prevent Supabase statement timeouts (57014) on text search.
+            if (!questions || questions.length < perPage) {
+                effectiveCount = from + (questions ? questions.length : 0);
+            } else {
+                effectiveCount = from + questions.length + 1;
+            }
         }
 
         // Return early if no questions
@@ -207,12 +217,12 @@ export async function GET(request) {
         return NextResponse.json({
             success: true,
             data: processedQuestions,
-            count: count || 0,
+            count: effectiveCount ?? (count || 0),
             pagination: {
                 page,
                 perPage,
-                totalPages: Math.ceil((count || 0) / perPage),
-                total: count
+                totalPages: Math.ceil((effectiveCount ?? (count || 0)) / perPage),
+                total: effectiveCount ?? (count || 0)
             }
         });
 
