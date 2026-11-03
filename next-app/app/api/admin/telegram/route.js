@@ -198,15 +198,24 @@ export async function POST(req) {
             // Fetch product details
             const { data: product, error: pErr } = await supabaseAdmin
                 .from('products')
-                .select('*, categories(name)')
+                .select('*')
                 .eq('id', productId)
                 .single();
 
             if (pErr || !product) {
+                console.error('[Telegram Broadcast] Product fetch error:', pErr);
                 return NextResponse.json({ success: false, error: 'Product not found' }, { status: 404 });
             }
 
-            const categoryName = product.categories?.name || '';
+            let categoryName = '';
+            if (product.category_id) {
+                const { data: cat } = await supabaseAdmin
+                    .from('categories')
+                    .select('name')
+                    .eq('id', product.category_id)
+                    .maybeSingle();
+                categoryName = cat?.name || '';
+            }
             const baseUrl = (settings?.website || 'https://maheshiesacademy.edustacks.co.in').replace(/\/$/, '');
             const productUrl = `${baseUrl}/products/${product.slug || product.id}`;
             const btnText = customButtonText || '🚀 View & Enrol';
