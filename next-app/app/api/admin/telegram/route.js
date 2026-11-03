@@ -36,10 +36,11 @@ export async function GET(req) {
             history: []
         };
 
-        // 2. Fetch categories
+        // 2. Fetch product categories
         const { data: categories } = await supabaseAdmin
-            .from('categories')
+            .from('product_categories')
             .select('id, name')
+            .eq('institute_id', instituteId)
             .order('name', { ascending: true });
 
         // 3. Fetch active products
@@ -210,7 +211,7 @@ export async function POST(req) {
             let categoryName = '';
             if (product.category_id) {
                 const { data: cat } = await supabaseAdmin
-                    .from('categories')
+                    .from('product_categories')
                     .select('name')
                     .eq('id', product.category_id)
                     .maybeSingle();
