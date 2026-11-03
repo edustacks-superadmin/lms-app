@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Bell, Send, Clock, Settings, Plus, Mail, Smartphone, RefreshCw, CheckCircle, XCircle, AlertCircle, Sparkles } from 'lucide-react';
 import { supabase } from '../../../supabaseClient';
 import DailyAutomationTab from '../../../components/notifications/DailyAutomationTab';
+import TelegramBroadcastTab from '../../../components/notifications/TelegramBroadcastTab';
 
 const NotificationsPage = () => {
     const [activeTab, setActiveTab] = useState('history');
@@ -188,6 +189,7 @@ const NotificationsPage = () => {
         { id: 'history', label: 'History', icon: Clock },
         { id: 'pending', label: 'Pending', icon: Bell },
         { id: 'daily', label: 'Daily Automation', icon: Sparkles },
+        { id: 'telegram', label: 'Telegram Broadcast', icon: Send },
         { id: 'send', label: 'Send New', icon: Send },
         { id: 'settings', label: 'Settings', icon: Settings }
     ];
@@ -361,6 +363,11 @@ const NotificationsPage = () => {
             {/* Daily Automation Tab */}
             {activeTab === 'daily' && (
                 <DailyAutomationTab />
+            )}
+
+            {/* Telegram Broadcast Tab */}
+            {activeTab === 'telegram' && (
+                <TelegramBroadcastTab />
             )}
 
             {/* Send New Tab */}
