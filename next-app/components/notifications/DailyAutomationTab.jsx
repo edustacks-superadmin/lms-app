@@ -25,6 +25,7 @@ export default function DailyAutomationTab() {
     const [modalOpen, setModalOpen] = useState(false);
     const [previewItem, setPreviewItem] = useState(null);
     const [triggering, setTriggering] = useState(null); // 'morning' | 'evening' | itemId
+    const [generatingNews, setGeneratingNews] = useState(false);
 
     // Form state
     const [formType, setFormType] = useState('current_affairs'); // 'current_affairs' | 'daily_mcq'
@@ -62,6 +63,33 @@ export default function DailyAutomationTab() {
             console.error('Error fetching scheduled daily content:', err);
         }
         setLoading(false);
+    };
+
+    const handleAutoGenerateNews = async (targetDate = null) => {
+        setGeneratingNews(true);
+        try {
+            const dateToSend = targetDate || formDate || new Date().toISOString().split('T')[0];
+            const res = await fetch('/api/admin/daily-content/generate-news', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ publish_date: dateToSend, institute_id: 10 })
+            });
+            const data = await res.json();
+            if (data.success) {
+                alert(`Generated Current Affairs for ${dateToSend}!\nTitle: ${data.item?.title}`);
+                fetchScheduledItems();
+                if (modalOpen && formType === 'current_affairs') {
+                    setFormTitle(data.item?.title || '');
+                    setFormSummary(data.item?.summary || '');
+                    setFormPoints(data.item?.content_data?.points?.join('\n\n') || '');
+                }
+            } else {
+                alert('Generation failed: ' + (data.error || 'Unknown error'));
+            }
+        } catch (err) {
+            alert('Error generating news: ' + err.message);
+        }
+        setGeneratingNews(false);
     };
 
     const handleSave = async (e) => {
@@ -207,12 +235,21 @@ export default function DailyAutomationTab() {
                         </div>
                     </div>
 
-                    <div className="mt-4 pt-4 border-t border-amber-200/60 flex items-center justify-between">
+                    <div className="mt-4 pt-4 border-t border-amber-200/60 flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs text-slate-500 flex items-center gap-1.5">
-                            <Clock className="w-3.5 h-3.5 text-amber-600" />
-                            Automated Daily via Cron
+                            <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                            Auto-fetches daily news with Gemini AI if not queued
                         </span>
-                        <div className="flex gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <button
+                                onClick={() => handleAutoGenerateNews()}
+                                disabled={generatingNews}
+                                className="text-xs font-semibold px-2.5 py-1.5 bg-white border border-amber-300 text-amber-900 rounded-lg hover:bg-amber-100 transition flex items-center gap-1.5"
+                                title="Fetch Google News RSS & synthesize 4-5 exam points using Gemini AI"
+                            >
+                                <Sparkles className="w-3.5 h-3.5 text-amber-600" />
+                                {generatingNews ? 'Generating...' : 'AI Auto-Fetch'}
+                            </button>
                             <button
                                 onClick={() => triggerManualPush('current_affairs', false, true)}
                                 disabled={triggering === 'current_affairs'}
@@ -453,6 +490,23 @@ export default function DailyAutomationTab() {
                                     required
                                 />
                             </div>
+
+                            {formType === 'current_affairs' && (
+                                <div className="p-3 bg-amber-50 rounded-xl border border-amber-200 flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                        <Sparkles className="w-4 h-4 text-amber-600" />
+                                        <span className="text-xs text-amber-900 font-medium">Auto-fetch real news via Google RSS & Gemini</span>
+                                    </div>
+                                    <button
+                                        type="button"
+                                        onClick={() => handleAutoGenerateNews(formDate)}
+                                        disabled={generatingNews}
+                                        className="px-2.5 py-1 text-xs font-semibold bg-amber-600 text-white rounded-lg hover:bg-amber-700 transition shadow-sm"
+                                    >
+                                        {generatingNews ? 'Generating...' : 'Fill with AI'}
+                                    </button>
+                                </div>
+                            )}
 
                             <div>
                                 <label className="block text-xs font-semibold text-slate-700 mb-1">

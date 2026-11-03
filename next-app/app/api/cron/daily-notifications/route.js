@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { autoGenerateAndSaveDailyNews } from '@/lib/dailyNewsService';
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -154,7 +155,18 @@ async function handleDailyNotification(req) {
             }
         }
 
-        // If Current Affairs is missing and not queued
+        // Automated Fallback for Current Affairs if Admin hasn't queued one for today
+        if (!content && targetType === 'current_affairs') {
+            console.log('[Daily Dispatcher] No Current Affairs queued for today. Auto-fetching daily news with Gemini AI...');
+            try {
+                content = await autoGenerateAndSaveDailyNews(todayStr, instituteId, supabaseAdmin);
+                console.log('[Daily Dispatcher] Successfully generated Current Affairs for today:', content?.title);
+            } catch (autoErr) {
+                console.error('[Daily Dispatcher] Auto-generating news failed:', autoErr.message);
+            }
+        }
+
+        // If content is still missing
         if (!content) {
             return NextResponse.json({
                 success: false,
