@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { WebView } from 'react-native-webview';
 import { View, Platform, useWindowDimensions } from 'react-native';
 
-const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, fontSize, isQuestion = false, fontWeight, pointerEvents = 'none' }) => {
+const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, fontSize, isQuestion = false, isOption = false, align = 'left', fontWeight, pointerEvents = 'none' }) => {
     const { width: winWidth, height: winHeight } = useWindowDimensions();
     const isTablet = Math.min(winWidth, winHeight) >= 600 || winWidth >= 768;
     const defaultFontSize = isTablet ? 20 : 16;
@@ -98,11 +98,22 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
               height: auto !important;
               touch-action: pan-y !important;
               -webkit-font-smoothing: antialiased;
+              text-align: ${align === 'center' ? 'center' : 'left'} !important;
             }
             #content {
               width: 100%;
               max-width: 100%;
+              text-align: ${align === 'center' ? 'center' : 'left'} !important;
             }
+            #content, #content p, #content div {
+              text-align: ${align === 'center' ? 'center' : 'left'} !important;
+            }
+            ${isOption ? `
+            #content, #content p, #content div, center {
+              text-align: left !important;
+              margin: 0 !important;
+            }
+            ` : ''}
             ${isQuestion ? `
             #content, #content p, #content div, #content b, #content strong {
               font-weight: 600 !important;
@@ -155,13 +166,15 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
             /* Display equations (block formulas): smooth horizontal scroll with visible indicator */
             .katex-display {
               display: block !important;
-              margin: 0.75em 0 !important;
-              text-align: center !important;
+              margin: ${isOption ? '0.15em 0' : '0.5em 0'} !important;
+              text-align: ${align === 'center' ? 'center' : 'left'} !important;
+              margin-left: 0 !important;
+              margin-right: auto !important;
               max-width: 100% !important;
               overflow-x: auto !important;
               overflow-y: hidden !important;
               -webkit-overflow-scrolling: touch !important;
-              padding: 4px 0 !important;
+              padding: ${isOption ? '1px 0' : '3px 0'} !important;
               touch-action: pan-x !important;
               scrollbar-width: thin;
               scrollbar-color: rgba(37, 99, 235, 0.45) transparent;
@@ -169,13 +182,16 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
 
             .katex-display > .katex {
               display: inline-block !important;
-              text-align: center !important;
+              text-align: ${align === 'center' ? 'center' : 'left'} !important;
+              margin-left: 0 !important;
               white-space: nowrap !important;
             }
 
             .katex-display > .katex > .katex-html {
               display: inline-block !important;
               white-space: nowrap !important;
+              text-align: ${align === 'center' ? 'center' : 'left'} !important;
+              margin-left: 0 !important;
             }
 
             /* Scrollable wrapper for equations/formulas when they exceed container width */
@@ -191,11 +207,13 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
               scrollbar-color: rgba(37, 99, 235, 0.45) transparent;
               padding: 2px 2px !important;
               box-sizing: border-box !important;
+              text-align: ${align === 'center' ? 'center' : 'left'} !important;
             }
 
             .katex-scroll-wrapper > .katex {
               display: inline-block !important;
               white-space: normal !important;
+              text-align: ${align === 'center' ? 'center' : 'left'} !important;
             }
 
             /* Clean, visible horizontal scrollbars when equations overflow */
@@ -419,7 +437,7 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
         </body>
       </html>
     `;
-    }, [content, effectiveFontSize, isQuestion, fontWeight]);
+    }, [content, effectiveFontSize, isQuestion, isOption, align, effectiveWeight]);
 
     return (
         <View pointerEvents={pointerEvents} style={{ width: '100%', overflow: 'hidden' }}>

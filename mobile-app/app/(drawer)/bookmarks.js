@@ -249,7 +249,7 @@ export default function BookmarksScreen() {
                                 </View>
                                 <View className="flex-1">
                                     <View pointerEvents="none">
-                                        <MathWebView content={opt.option_text} style={{ minHeight: 20 }} />
+                                        <MathWebView content={opt.option_text} isOption={true} align="left" style={{ minHeight: 20 }} />
                                     </View>
                                 </View>
                                 {isCorrect && (

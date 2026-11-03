@@ -788,6 +788,8 @@ export default function ExamReviewScreen() {
                                             <MathWebView
                                                 content={filterBilingualOption(opt.text, effectiveMode)}
                                                 fontSize={fontSizes.option}
+                                                isOption={true}
+                                                align="left"
                                                 style={{ minHeight: 20 }}
                                             />
                                         </View>

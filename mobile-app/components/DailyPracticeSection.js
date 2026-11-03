@@ -76,7 +76,7 @@ function getPast7DaysList(todayStr) {
     return list;
 }
 
-function CleanRichText({ content, fontSize = 13, isBold = false, color = '#1e293b' }) {
+function CleanRichText({ content, fontSize = 13, isBold = false, color = '#1e293b', isOption = false, align = 'left' }) {
     if (!content) return null;
     const hasMath = content.includes('$') || 
                     content.includes('\\(') || 
@@ -88,7 +88,7 @@ function CleanRichText({ content, fontSize = 13, isBold = false, color = '#1e293
                     content.includes('\\pm') ||
                     content.includes('math-tex');
     if (hasMath) {
-        return <MathWebView content={content} fontSize={fontSize} isQuestion={isBold} />;
+        return <MathWebView content={content} fontSize={fontSize} isQuestion={isBold} isOption={isOption} align={align} />;
     }
 
     return (
@@ -120,7 +120,7 @@ function BilingualOptionText({ text, rawText, textColor = '#1e293b', isCorrect =
 
         return (
             <View style={{ flex: 1, paddingVertical: 1 }}>
-                <CleanRichText content={english} fontSize={13} isBold={false} color={textColor} />
+                <CleanRichText content={english} fontSize={13} isBold={false} color={textColor} isOption={true} align="left" />
                 <Text style={{ fontSize: 11, fontWeight: '500', color: isCorrect ? '#047857' : '#64748b', marginTop: 1, lineHeight: 16 }}>
                     {stripHtml(tamil)}
                 </Text>
@@ -130,7 +130,7 @@ function BilingualOptionText({ text, rawText, textColor = '#1e293b', isCorrect =
 
     return (
         <View style={{ flex: 1 }}>
-            <CleanRichText content={content} fontSize={13} color={textColor} />
+            <CleanRichText content={content} fontSize={13} color={textColor} isOption={true} align="left" />
         </View>
     );
 }

@@ -126,6 +126,8 @@ const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOp
                     <MathWebView
                         content={filterBilingualOption(item.options[index] || '', bilingualMode)}
                         fontSize={fontSize}
+                        isOption={true}
+                        align="left"
                         style={{ minHeight: 20 }}
                     />
                 </View>
