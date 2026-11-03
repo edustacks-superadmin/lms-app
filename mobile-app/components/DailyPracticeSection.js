@@ -268,11 +268,21 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
             try {
                 const { data: { user } } = await supabase.auth.getUser();
                 if (user) {
-                    const { data: m } = await supabase
+                    let { data: m } = await supabase
                         .from('members')
                         .select('id')
-                        .or(`user_id.eq.${user.id},email.eq.${user.email}`)
+                        .eq('auth_user_id', user.id)
                         .maybeSingle();
+
+                    if (!m && user.email) {
+                        const { data: emailMember } = await supabase
+                            .from('members')
+                            .select('id')
+                            .ilike('email', user.email.trim())
+                            .maybeSingle();
+                        m = emailMember;
+                    }
+
                     if (m?.id) {
                         currentMemberId = m.id;
                         setMemberId(m.id);
@@ -397,13 +407,37 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
         }));
 
         try {
+            let activeMemberId = memberId;
+            if (!activeMemberId) {
+                const { data: { user } } = await supabase.auth.getUser();
+                if (user) {
+                    let { data: m } = await supabase
+                        .from('members')
+                        .select('id')
+                        .eq('auth_user_id', user.id)
+                        .maybeSingle();
+                    if (!m && user.email) {
+                        const { data: emailM } = await supabase
+                            .from('members')
+                            .select('id')
+                            .ilike('email', user.email.trim())
+                            .maybeSingle();
+                        m = emailM;
+                    }
+                    if (m?.id) {
+                        activeMemberId = m.id;
+                        setMemberId(m.id);
+                    }
+                }
+            }
+
             const res = await fetch(getApiUrl('/api/daily-content/stats'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     contentId: mcq.id,
                     instituteId: ORG_CONFIG.id || 10,
-                    memberId: memberId,
+                    memberId: activeMemberId,
                     publishDate: mcq.publish_date,
                     selectedOption: optionLabel,
                     isCorrect: isCorrect
@@ -422,7 +456,33 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
     const handleToggleBookmark = async () => {
         const currentItem = activeTab === 'mcq' ? dailyData.daily_mcq : dailyData.current_affairs;
         if (!currentItem?.id) return;
-        if (!memberId) return;
+
+        let activeMemberId = memberId;
+        if (!activeMemberId) {
+            try {
+                const { data: { user } } = await supabase.auth.getUser();
+                if (user) {
+                    let { data: m } = await supabase
+                        .from('members')
+                        .select('id')
+                        .eq('auth_user_id', user.id)
+                        .maybeSingle();
+                    if (!m && user.email) {
+                        const { data: emailM } = await supabase
+                            .from('members')
+                            .select('id')
+                            .ilike('email', user.email.trim())
+                            .maybeSingle();
+                        m = emailM;
+                    }
+                    if (m?.id) {
+                        activeMemberId = m.id;
+                        setMemberId(m.id);
+                    }
+                }
+            } catch (err) {}
+        }
+        if (!activeMemberId) return;
 
         const nextState = !isBookmarked;
         setIsBookmarked(nextState);
@@ -433,7 +493,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     contentId: currentItem.id,
-                    memberId: memberId,
+                    memberId: activeMemberId,
                     instituteId: ORG_CONFIG.id || 10,
                     action: nextState ? 'add' : 'remove'
                 })
