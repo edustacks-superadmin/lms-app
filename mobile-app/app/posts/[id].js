@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { View, Text, ScrollView, ActivityIndicator, Image, TouchableOpacity, Share, useWindowDimensions } from 'react-native';
+import { View, Text, ScrollView, ActivityIndicator, Image, TouchableOpacity, Share, useWindowDimensions, Linking } from 'react-native';
 import RenderHtml from 'react-native-render-html';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -8,8 +8,14 @@ import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../../lib/supabase';
 import { ORG_CONFIG } from '../../config/organization';
+import PostHtmlView from '../../components/PostHtmlView';
 
 const VIEW_EXPIRY_HOURS = 12; // Match web (12 hours)
+
+const hasComplexHtml = (html) => {
+    if (!html) return false;
+    return /<table|<tbody|<tr|<th|<td|display:\s*(grid|flex)|linear-gradient|<iframe|<video/i.test(html);
+};
 
 const PostDetail = () => {
     const { id } = useLocalSearchParams();
@@ -328,38 +334,51 @@ const PostDetail = () => {
 
                     {/* Content */}
                     {post.content ? (
-                        <RenderHtml
-                            contentWidth={width - 40}
-                            source={{
-                                html: (post.content || '')
-                                    .replace(/\u00A0/g, ' ')
-                                    .replace(/&nbsp;/g, ' ')
-                                    // Hacky but effective for mobile: 
-                                    // Join <li> blocks that start with MCQ option patterns into the previous <li>
-                                    .replace(/<\/li>\s*<li>\s*(\([A-Da-d]\)|Answer:)/gi, '<br/>$1')
-                            }}
-                            enableExperimentalMarginCollapsing={true}
-                            tagsStyles={{
-                                body: { color: '#334155', fontSize: 16, lineHeight: 28, textAlign: 'left' },
-                                p: { marginBottom: 16, fontSize: 16, lineHeight: 28, textAlign: 'left' },
-                                ul: { marginBottom: 16, paddingLeft: 10 },
-                                ol: { marginBottom: 16, paddingLeft: 10 },
-                                li: { marginBottom: 8, fontSize: 16, lineHeight: 28 },
-                                h1: { fontSize: 26, fontWeight: 'bold', marginVertical: 18, color: '#1e293b', lineHeight: 32 },
-                                h2: { fontSize: 22, fontWeight: 'bold', marginTop: 16, marginBottom: 12, color: '#1e293b', lineHeight: 28 },
-                                h3: { fontSize: 20, fontWeight: 'bold', marginTop: 14, marginBottom: 10, color: '#334155', lineHeight: 26 },
-                                strong: { fontWeight: 'bold', color: '#0f172a' },
-                                img: { width: '100%', height: 'auto', borderRadius: 12, marginVertical: 15 },
-                                a: { color: '#2563eb', textDecorationLine: 'underline' },
-                                blockquote: {
-                                    borderLeftWidth: 4,
-                                    borderLeftColor: '#e2e8f0',
-                                    paddingLeft: 16,
-                                    fontStyle: 'italic',
-                                    marginVertical: 15
-                                }
-                            }}
-                        />
+                        hasComplexHtml(post.content) ? (
+                            <PostHtmlView
+                                content={post.content}
+                                onLinkPress={(url) => {
+                                    if (url && url.includes('/store')) {
+                                        router.push('/(drawer)/store');
+                                    } else if (url) {
+                                        Linking.openURL(url).catch(() => {});
+                                    }
+                                }}
+                            />
+                        ) : (
+                            <RenderHtml
+                                contentWidth={width - 40}
+                                source={{
+                                    html: (post.content || '')
+                                        .replace(/\u00A0/g, ' ')
+                                        .replace(/&nbsp;/g, ' ')
+                                        // Hacky but effective for mobile: 
+                                        // Join <li> blocks that start with MCQ option patterns into the previous <li>
+                                        .replace(/<\/li>\s*<li>\s*(\([A-Da-d]\)|Answer:)/gi, '<br/>$1')
+                                }}
+                                enableExperimentalMarginCollapsing={true}
+                                tagsStyles={{
+                                    body: { color: '#334155', fontSize: 16, lineHeight: 28, textAlign: 'left' },
+                                    p: { marginBottom: 16, fontSize: 16, lineHeight: 28, textAlign: 'left' },
+                                    ul: { marginBottom: 16, paddingLeft: 10 },
+                                    ol: { marginBottom: 16, paddingLeft: 10 },
+                                    li: { marginBottom: 8, fontSize: 16, lineHeight: 28 },
+                                    h1: { fontSize: 26, fontWeight: 'bold', marginVertical: 18, color: '#1e293b', lineHeight: 32 },
+                                    h2: { fontSize: 22, fontWeight: 'bold', marginTop: 16, marginBottom: 12, color: '#1e293b', lineHeight: 28 },
+                                    h3: { fontSize: 20, fontWeight: 'bold', marginTop: 14, marginBottom: 10, color: '#334155', lineHeight: 26 },
+                                    strong: { fontWeight: 'bold', color: '#0f172a' },
+                                    img: { width: '100%', height: 'auto', borderRadius: 12, marginVertical: 15 },
+                                    a: { color: '#2563eb', textDecorationLine: 'underline' },
+                                    blockquote: {
+                                        borderLeftWidth: 4,
+                                        borderLeftColor: '#e2e8f0',
+                                        paddingLeft: 16,
+                                        fontStyle: 'italic',
+                                        marginVertical: 15
+                                    }
+                                }}
+                            />
+                        )
                     ) : null}
 
                     {/* Related Posts */}

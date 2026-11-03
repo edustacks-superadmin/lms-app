@@ -8,6 +8,12 @@ import { getApiUrl } from '../../config/organization';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import PostHtmlView from '../../components/PostHtmlView';
+
+const hasComplexHtml = (html) => {
+    if (!html) return false;
+    return /<table|<tbody|<tr|<th|<td|display:\s*(grid|flex)|linear-gradient|<iframe|<video/i.test(html);
+};
 
 export default function ProductDetails() {
     const { id, from } = useLocalSearchParams();
@@ -302,20 +308,24 @@ export default function ProductDetails() {
                         <View className="mb-8">
                             <Text className="text-lg font-bold text-slate-800 mb-2">About this Course</Text>
                             {product.description || product.short_description ? (
-                                <RenderHtml
-                                    contentWidth={width - 40}
-                                    source={{ html: product.description || product.short_description }}
-                                    tagsStyles={{
-                                        body: { color: '#475569', fontSize: 16, lineHeight: 24 },
-                                        p: { marginBottom: 10 },
-                                        ul: { marginBottom: 10, paddingLeft: 20 },
-                                        ol: { marginBottom: 10, paddingLeft: 20 },
-                                        li: { marginBottom: 5 },
-                                        h1: { fontSize: 22, fontWeight: 'bold', marginBottom: 10, color: '#1e293b' },
-                                        h2: { fontSize: 20, fontWeight: 'bold', marginBottom: 8, color: '#334155' },
-                                        strong: { fontWeight: 'bold', color: '#0f172a' }
-                                    }}
-                                />
+                                hasComplexHtml(product.description || product.short_description) ? (
+                                    <PostHtmlView content={product.description || product.short_description} />
+                                ) : (
+                                    <RenderHtml
+                                        contentWidth={width - 40}
+                                        source={{ html: product.description || product.short_description }}
+                                        tagsStyles={{
+                                            body: { color: '#475569', fontSize: 16, lineHeight: 24 },
+                                            p: { marginBottom: 10 },
+                                            ul: { marginBottom: 10, paddingLeft: 20 },
+                                            ol: { marginBottom: 10, paddingLeft: 20 },
+                                            li: { marginBottom: 5 },
+                                            h1: { fontSize: 22, fontWeight: 'bold', marginBottom: 10, color: '#1e293b' },
+                                            h2: { fontSize: 20, fontWeight: 'bold', marginBottom: 8, color: '#334155' },
+                                            strong: { fontWeight: 'bold', color: '#0f172a' }
+                                        }}
+                                    />
+                                )
                             ) : (
                                 <Text className="text-slate-500 italic">No description available.</Text>
                             )}
