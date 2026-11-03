@@ -89,7 +89,7 @@ export async function GET(req) {
         }
 
         const baseUrl = (settings?.website || 'https://maheshiesacademy.edustacks.co.in').replace(/\/$/, '');
-        const productUrl = `${baseUrl}/products/${product.slug || product.id}`;
+        const productUrl = `${baseUrl}/store/product/${product.id}`;
 
         // 6. Build High-Converting Message Caption
         const parts = [];

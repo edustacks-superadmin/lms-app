@@ -221,7 +221,7 @@ export async function POST(req) {
                 categoryName = cat?.name || '';
             }
             const baseUrl = (settings?.website || 'https://maheshiesacademy.edustacks.co.in').replace(/\/$/, '');
-            const productUrl = `${baseUrl}/products/${product.slug || product.id}`;
+            const productUrl = `${baseUrl}/store/product/${product.id}`;
             const btnText = customButtonText || '🚀 View & Enrol';
 
             // Build Caption
