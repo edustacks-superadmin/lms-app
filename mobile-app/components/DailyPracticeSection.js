@@ -78,7 +78,15 @@ function getPast7DaysList(todayStr) {
 
 function CleanRichText({ content, fontSize = 13, isBold = false, color = '#1e293b' }) {
     if (!content) return null;
-    const hasMath = content.includes('$') || content.includes('\\(') || content.includes('\\[') || content.includes('\\frac');
+    const hasMath = content.includes('$') || 
+                    content.includes('\\(') || 
+                    content.includes('\\[') || 
+                    content.includes('\\frac') || 
+                    content.includes('\\dfrac') || 
+                    content.includes('\\Rightarrow') || 
+                    content.includes('\\times') ||
+                    content.includes('\\pm') ||
+                    content.includes('math-tex');
     if (hasMath) {
         return <MathWebView content={content} fontSize={fontSize} isQuestion={isBold} />;
     }
@@ -112,11 +120,9 @@ function BilingualOptionText({ text, rawText, textColor = '#1e293b', isCorrect =
 
         return (
             <View style={{ flex: 1, paddingVertical: 1 }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: textColor, lineHeight: 18 }}>
-                    {english}
-                </Text>
+                <CleanRichText content={english} fontSize={13} isBold={false} color={textColor} />
                 <Text style={{ fontSize: 11, fontWeight: '500', color: isCorrect ? '#047857' : '#64748b', marginTop: 1, lineHeight: 16 }}>
-                    {tamil}
+                    {stripHtml(tamil)}
                 </Text>
             </View>
         );
@@ -130,40 +136,55 @@ function BilingualOptionText({ text, rawText, textColor = '#1e293b', isCorrect =
 }
 
 /**
- * Split English explanation and highlighted Tamil key takeaways
+ * Split English explanation and highlighted Tamil key takeaways.
+ * Ensures LaTeX formulas and derivations are fully rendered via MathWebView.
  */
 function ExplanationBox({ content = '' }) {
     if (!content) return null;
-    const clean = stripHtml(content);
 
-    const marker = clean.includes('Key takeaways in Tamil:')
+    const marker = content.includes('Key takeaways in Tamil:')
         ? 'Key takeaways in Tamil:'
-        : clean.includes('முக்கியமான குறிப்புகள்:')
+        : content.includes('முக்கியமான குறிப்புகள்:')
             ? 'முக்கியமான குறிப்புகள்:'
             : null;
 
     if (marker) {
-        const [englishPart, tamilPart] = clean.split(marker);
+        const splitIdx = content.indexOf(marker);
+        const englishPart = content.substring(0, splitIdx).trim();
+        const tamilPart = content.substring(splitIdx + marker.length).trim();
+
         return (
             <View>
-                {englishPart.trim().length > 0 && (
-                    <Text style={{ fontSize: 12, color: '#334155', lineHeight: 18, marginBottom: 8 }}>
-                        {englishPart.trim()}
-                    </Text>
+                {englishPart.length > 0 && (
+                    <View style={{ marginBottom: 8 }}>
+                        <MathWebView
+                            content={englishPart}
+                            fontSize={12.5}
+                            style={{ minHeight: 24, backgroundColor: 'transparent' }}
+                        />
+                    </View>
                 )}
-                <View style={{ backgroundColor: '#ecfdf5', borderRadius: 8, padding: 10, borderWidth: 1, borderColor: '#a7f3d0' }}>
-                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#065f46', marginBottom: 3 }}>
-                        🇮🇳 தமிழ் முக்கியக் குறிப்புகள்:
-                    </Text>
-                    <Text style={{ fontSize: 11, color: '#047857', lineHeight: 16 }}>
-                        {tamilPart.trim()}
-                    </Text>
-                </View>
+                {tamilPart.length > 0 && (
+                    <View style={{ backgroundColor: '#ecfdf5', borderRadius: 8, padding: 10, borderWidth: 1, borderColor: '#a7f3d0' }}>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#065f46', marginBottom: 3 }}>
+                            🇮🇳 தமிழ் முக்கியக் குறிப்புகள்:
+                        </Text>
+                        <Text style={{ fontSize: 11.5, color: '#047857', lineHeight: 17 }}>
+                            {stripHtml(tamilPart)}
+                        </Text>
+                    </View>
+                )}
             </View>
         );
     }
 
-    return <CleanRichText content={content} fontSize={12} color="#334155" />;
+    return (
+        <MathWebView
+            content={content}
+            fontSize={12.5}
+            style={{ minHeight: 24, backgroundColor: 'transparent' }}
+        />
+    );
 }
 
 export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {

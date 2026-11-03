@@ -220,13 +220,17 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
           <script>
             function preprocessLatex(latex) {
               if (!latex) return '';
-              return latex.replace(/(?<!\\[a-zA-Z]*)\\b([a-zA-Z]{2,}\\s+[a-zA-Z]{2,}(?:\\s+[a-zA-Z]{2,})*)\\b/g, function(match, words, offset, fullStr) {
-                var preceding = fullStr.slice(0, offset);
-                if (/\\\\text\\s*\\{[^}]*$/.test(preceding)) {
-                  return match;
-                }
-                return '\\\\text{' + match + '}';
-              });
+              try {
+                return latex.replace(/(?<!\\[a-zA-Z]*)\\b([a-zA-Z]{2,}\\s+[a-zA-Z]{2,}(?:\\s+[a-zA-Z]{2,})*)\\b/g, function(match, words, offset, fullStr) {
+                  var preceding = fullStr.slice(0, offset);
+                  if (/\\\\text\\s*\\{[^}]*$/.test(preceding)) {
+                    return match;
+                  }
+                  return '\\\\text{' + match + '}';
+                });
+              } catch (e) {
+                return latex;
+              }
             }
 
             function renderKaTeX() {
