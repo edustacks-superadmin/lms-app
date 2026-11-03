@@ -505,7 +505,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                 shouldDuckAndroid: true,
             });
 
-            const audioUrl = getApiUrl(`/api/daily-content/audio?id=${ca.id}&t=${Date.now()}`);
+            const audioUrl = getApiUrl(`/api/daily-content/audio?id=${ca.id}`);
 
             const { sound } = await Audio.Sound.createAsync(
                 { uri: audioUrl },
