@@ -57,7 +57,10 @@ export async function GET(req) {
                 has_bot_token: !!telegramConfig.bot_token,
                 bot_token: telegramConfig.bot_token, // Provided so admin can edit if needed
                 channels: telegramConfig.channels || [],
-                auto_schedule: telegramConfig.auto_schedule || { enabled: false, frequency: 'weekly', time: '10:00' },
+                auto_schedule: telegramConfig.auto_schedule || { enabled: true, frequency: '3x_daily' },
+                last_loop_index: typeof telegramConfig.last_loop_index === 'number' ? telegramConfig.last_loop_index : -1,
+                last_loop_product_title: telegramConfig.last_loop_product_title || null,
+                last_loop_sent_at: telegramConfig.last_loop_sent_at || null,
                 history: (telegramConfig.history || []).slice(0, 30)
             },
             categories: categories || [],

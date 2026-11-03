@@ -15,7 +15,10 @@ import {
     EyeOff,
     Sparkles,
     ShieldCheck,
-    Radio
+    Radio,
+    Repeat,
+    Clock,
+    Play
 } from 'lucide-react';
 
 export default function TelegramBroadcastTab() {
@@ -32,6 +35,13 @@ export default function TelegramBroadcastTab() {
     const [products, setProducts] = useState([]);
     const [websiteUrl, setWebsiteUrl] = useState('https://maheshiesacademy.edustacks.co.in');
     const [history, setHistory] = useState([]);
+
+    // Loop mode scheduler state
+    const [autoSchedule, setAutoSchedule] = useState({ enabled: true, frequency: '3x_daily' });
+    const [lastLoopIndex, setLastLoopIndex] = useState(-1);
+    const [lastLoopProductTitle, setLastLoopProductTitle] = useState(null);
+    const [lastLoopSentAt, setLastLoopSentAt] = useState(null);
+    const [runningLoop, setRunningLoop] = useState(false);
 
     // Channel Form modal / state
     const [showChannelModal, setShowChannelModal] = useState(false);
@@ -67,6 +77,11 @@ export default function TelegramBroadcastTab() {
                 setCategories(data.categories || []);
                 setProducts(data.products || []);
                 if (data.websiteUrl) setWebsiteUrl(data.websiteUrl);
+
+                setAutoSchedule(data.config?.auto_schedule || { enabled: true, frequency: '3x_daily' });
+                setLastLoopIndex(typeof data.config?.last_loop_index === 'number' ? data.config.last_loop_index : -1);
+                setLastLoopProductTitle(data.config?.last_loop_product_title || null);
+                setLastLoopSentAt(data.config?.last_loop_sent_at || null);
 
                 // If token exists, test it
                 if (data.config?.bot_token) {
@@ -131,6 +146,54 @@ export default function TelegramBroadcastTab() {
             alert('Error saving token: ' + err.message);
         }
         setSavingConfig(false);
+    };
+
+    const handleToggleAutoSchedule = async () => {
+        const nextState = !autoSchedule.enabled;
+        const updated = { ...autoSchedule, enabled: nextState, frequency: '3x_daily' };
+        setAutoSchedule(updated);
+
+        try {
+            await fetch('/api/admin/telegram', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'save_config',
+                    instituteId: 10,
+                    bot_token: botToken,
+                    channels,
+                    auto_schedule: updated
+                })
+            });
+        } catch (err) {
+            console.error('Error toggling auto schedule:', err);
+        }
+    };
+
+    const handleTriggerLoopNow = async () => {
+        if (!botToken.trim()) {
+            alert('Please enter and save your Telegram Bot Token first.');
+            return;
+        }
+        if (channels.length === 0) {
+            alert('Please add at least one Telegram Channel first.');
+            return;
+        }
+
+        setRunningLoop(true);
+        try {
+            const res = await fetch('/api/cron/telegram-broadcast?force=true&instituteId=10');
+            const data = await res.json();
+            if (data.success) {
+                alert(`🎉 Loop Slot Dispatched!\n\nProduct: ${data.product?.title}\nTarget: ${data.channels?.map(c => `${c.channel_name} (${c.success ? 'Delivered' : c.error})`).join(', ')}`);
+                fetchInitialData();
+            } else {
+                alert('Loop execution failed: ' + (data.message || data.error));
+            }
+        } catch (err) {
+            alert('Error running loop: ' + err.message);
+        }
+        setRunningLoop(false);
     };
 
     const handleAddChannel = async (e) => {
@@ -492,6 +555,109 @@ export default function TelegramBroadcastTab() {
                                 })}
                             </div>
                         )}
+                    </div>
+                </div>
+            </div>
+
+            {/* 3. Automated 3x Daily Loop Scheduler Card */}
+            <div className="bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-rose-500/10 border border-amber-300/80 rounded-2xl p-5 shadow-sm">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
+                    <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-sm">
+                            <Repeat className="w-5 h-5" />
+                        </div>
+                        <div>
+                            <div className="flex items-center gap-2">
+                                <h3 className="font-bold text-slate-900 text-sm">
+                                    Automated 3x Daily Loop Scheduler
+                                </h3>
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${autoSchedule.enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
+                                    {autoSchedule.enabled ? '● Loop Active' : '○ Paused'}
+                                </span>
+                            </div>
+                            <p className="text-xs text-slate-600 mt-0.5">
+                                Automatically cycles through all {products.length} active products round-robin and posts to the matching Telegram channel.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                        {/* Run Now Test Button */}
+                        <button
+                            onClick={handleTriggerLoopNow}
+                            disabled={runningLoop || channels.length === 0}
+                            className="px-3.5 py-2 bg-white hover:bg-amber-50 text-amber-900 border border-amber-300 rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-1.5 disabled:opacity-50"
+                        >
+                            {runningLoop ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5 fill-amber-700" />}
+                            Run Next Slot Now
+                        </button>
+
+                        {/* Toggle Switch */}
+                        <button
+                            onClick={handleToggleAutoSchedule}
+                            className={`px-4 py-2 rounded-xl text-xs font-bold transition shadow-sm ${autoSchedule.enabled
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                : 'bg-slate-800 hover:bg-slate-900 text-white'
+                                }`}
+                        >
+                            {autoSchedule.enabled ? 'Enabled' : 'Enable Loop'}
+                        </button>
+                    </div>
+                </div>
+
+                {/* Schedule Slots & Next in Queue Stats */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-amber-200/60">
+                    <div className="bg-white/80 p-3 rounded-xl border border-amber-200/80">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1 flex items-center gap-1">
+                            <Clock className="w-3 h-3 text-amber-600" />
+                            Daily Automated Slots
+                        </div>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                            <span className="text-xs font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md">
+                                🌅 9:00 AM IST
+                            </span>
+                            <span className="text-xs font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md">
+                                ☀️ 4:00 PM IST
+                            </span>
+                            <span className="text-xs font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md">
+                                🌙 8:00 PM IST
+                            </span>
+                        </div>
+                    </div>
+
+                    <div className="bg-white/80 p-3 rounded-xl border border-amber-200/80">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1 flex items-center gap-1">
+                            <Sparkles className="w-3 h-3 text-emerald-600" />
+                            Next Up in Queue
+                        </div>
+                        <div className="text-xs font-bold text-slate-800 truncate">
+                            {products.length > 0 ? (
+                                `[#${((lastLoopIndex + 1) % products.length) + 1} of ${products.length}] ${products[(lastLoopIndex + 1) % products.length]?.title}`
+                            ) : (
+                                'No products found'
+                            )}
+                        </div>
+                    </div>
+
+                    <div className="bg-white/80 p-3 rounded-xl border border-amber-200/80">
+                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1 flex items-center gap-1">
+                            <CheckCircle className="w-3 h-3 text-blue-600" />
+                            Last Automated Dispatch
+                        </div>
+                        <div className="text-xs font-medium text-slate-700 truncate">
+                            {lastLoopProductTitle ? (
+                                <>
+                                    <span className="font-bold text-slate-900">{lastLoopProductTitle}</span>
+                                    {lastLoopSentAt && (
+                                        <span className="text-[10px] text-slate-400 block mt-0.5">
+                                            {new Date(lastLoopSentAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'short', timeStyle: 'short' })}
+                                        </span>
+                                    )}
+                                </>
+                            ) : (
+                                <span className="text-slate-400 italic">None yet (Click 'Run Next Slot Now')</span>
+                            )}
+                        </div>
                     </div>
                 </div>
             </div>

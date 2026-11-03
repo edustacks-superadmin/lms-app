@@ -11,6 +11,10 @@
         {
             "path": "/api/cron/daily-notifications?type=daily_mcq",
             "schedule": "30 12 * * *"
+        },
+        {
+            "path": "/api/cron/telegram-broadcast",
+            "schedule": "30 3,10,14 * * *"
         }
     ]
 }
