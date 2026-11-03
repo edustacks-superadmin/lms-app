@@ -99,7 +99,7 @@ export const ProductProvider = ({ children }) => {
             // Map frontend camelCase to backend snake_case
             const dbData = {
                 title: productData.title,
-                slug: productData.slug,
+                slug: (productData.slug && String(productData.slug).trim()) ? String(productData.slug).trim() : (productData.title ? generateSlug(productData.title) : null),
                 strikethrough_price: productData.strikethroughPrice || null,
                 parent_product_id: productData.parentProduct || null,
                 short_description: productData.shortDescription,
@@ -245,7 +245,7 @@ export const ProductProvider = ({ children }) => {
             // Map frontend camelCase to backend snake_case
             const dbData = {
                 title: productData.title,
-                slug: productData.slug,
+                slug: (productData.slug && String(productData.slug).trim()) ? String(productData.slug).trim() : (productData.title ? generateSlug(productData.title) : null),
                 strikethrough_price: productData.strikethroughPrice || null,
                 parent_product_id: productData.parentProduct || null,
                 short_description: productData.shortDescription,

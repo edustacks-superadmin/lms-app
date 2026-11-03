@@ -18,10 +18,31 @@ export async function POST(request) {
 
         const tagIds = rawTagIds || product_tags || [];
 
+        // Clean & ensure unique slug
+        let slug = rawBody.slug ? String(rawBody.slug).trim() : '';
+        if (!slug && rawBody.title) {
+            slug = rawBody.title
+                .toLowerCase()
+                .replace(/[^a-z0-9]+/g, '-')
+                .replace(/^-+|-+$/g, '');
+        }
+
+        if (slug) {
+            const existing = await prisma.products.findFirst({
+                where: { slug },
+                select: { id: true }
+            });
+            if (existing) {
+                slug = `${slug}-${Date.now().toString().slice(-4)}`;
+            }
+        } else {
+            slug = null;
+        }
+
         // Build clean data object containing only valid schema columns for Prisma
         const createData = {
             title: rawBody.title,
-            slug: rawBody.slug || null,
+            slug,
             price: rawBody.price !== '' && rawBody.price !== null ? parseFloat(rawBody.price) : 0,
             strikethrough_price: rawBody.strikethrough_price !== '' && rawBody.strikethrough_price !== null ? parseFloat(rawBody.strikethrough_price) : null,
             description: rawBody.description || '',

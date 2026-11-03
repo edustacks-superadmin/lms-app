@@ -143,14 +143,16 @@ const ProductForm = ({ id: propId }) => {
         return () => clearTimeout(delayDebounceFn);
     }, [searchTerm, id, institute?.id]);
 
-    // Auto-generate slug from title (Creation mode only by default or if not manually edited)
+    // Auto-generate slug from title if not manually edited or if currently empty
     useEffect(() => {
-        if (!isEdit && formData.title && !slugManuallyEdited) {
-            const slug = formData.title
-                .toLowerCase()
-                .replace(/[^a-z0-9]+/g, '-')
-                .replace(/(^-|-$)/g, '');
-            setFormData(prev => ({ ...prev, slug }));
+        if (formData.title && (!slugManuallyEdited || !formData.slug)) {
+            if (!isEdit || !formData.slug) {
+                const slug = formData.title
+                    .toLowerCase()
+                    .replace(/[^a-z0-9]+/g, '-')
+                    .replace(/(^-|-$)/g, '');
+                setFormData(prev => ({ ...prev, slug }));
+            }
         }
     }, [formData.title, slugManuallyEdited, isEdit]);
 
@@ -160,7 +162,7 @@ const ProductForm = ({ id: propId }) => {
             const product = result.data;
             setFormData({
                 title: product.title || '',
-                slug: product.slug || '',
+                slug: product.slug || (product.title ? product.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '') : ''),
                 strikethroughPrice: product.strikethrough_price || '',
                 parentProduct: product.parent_product_id || '',
                 shortDescription: product.short_description || '',
@@ -286,9 +288,13 @@ const ProductForm = ({ id: propId }) => {
 
         setUploading(true);
         try {
+            const sanitizedSlug = (formData.slug && formData.slug.trim())
+                ? formData.slug.trim()
+                : formData.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+            const submissionData = { ...formData, slug: sanitizedSlug };
             const res = isEdit
-                ? await updateProduct(id, formData, imageFile)
-                : await addProduct(formData, imageFile);
+                ? await updateProduct(id, submissionData, imageFile)
+                : await addProduct(submissionData, imageFile);
 
             if (res.success) {
                 const productId = isEdit ? id : res.data[0].id;
