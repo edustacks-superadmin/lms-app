@@ -82,8 +82,13 @@ export async function GET(request) {
 
         // Apply Search
         if (search) {
-            // Search in title or description (subtitle column does not exist)
-            query = query.or(`title.ilike.%${search}%,description.ilike.%${search}%`);
+            const cleanSearch = search.trim();
+            if (cleanSearch) {
+                // In PostgREST .or() syntax, parentheses (), commas, and colons are syntax operators.
+                // Wrapping the pattern in double quotes ensures PostgREST treats them as literal characters.
+                const escapedSearch = cleanSearch.replace(/"/g, '\\"');
+                query = query.or(`title.ilike."%${escapedSearch}%",description.ilike."%${escapedSearch}%"`);
+            }
         }
 
         // Apply Pagination & Ordering
