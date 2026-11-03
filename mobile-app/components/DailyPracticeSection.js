@@ -422,6 +422,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
     const handleToggleBookmark = async () => {
         const currentItem = activeTab === 'mcq' ? dailyData.daily_mcq : dailyData.current_affairs;
         if (!currentItem?.id) return;
+        if (!memberId) return;
 
         const nextState = !isBookmarked;
         setIsBookmarked(nextState);
@@ -432,7 +433,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     contentId: currentItem.id,
-                    memberId: memberId || 13962,
+                    memberId: memberId,
                     instituteId: ORG_CONFIG.id || 10,
                     action: nextState ? 'add' : 'remove'
                 })
@@ -450,7 +451,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
         setShowBookmarksModal(true);
         setLoadingBookmarks(true);
         try {
-            const res = await fetch(getApiUrl(`/api/daily-content/bookmark?memberId=${memberId || 13962}&instituteId=${ORG_CONFIG.id || 10}`));
+            const res = await fetch(getApiUrl(`/api/daily-content/bookmark?memberId=${memberId || ''}&instituteId=${ORG_CONFIG.id || 10}`));
             const data = await res.json();
             if (data.success) {
                 setSavedBookmarks(data.bookmarks || []);
