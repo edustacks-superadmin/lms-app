@@ -6,23 +6,44 @@ export async function POST(request) {
         const body = await request.json();
         console.log('API: Creating new product with body:', body);
 
-        // Extract tagIds separately as they're handled via junction table
-        const { id, product_tags: tagIds, ...rawBody } = body;
+        // Extract non-column fields separately
+        const {
+            id: _id,
+            product_tags,
+            tagIds: rawTagIds,
+            syncEnrollments: _sync,
+            courses: _courses,
+            ...rawBody
+        } = body;
 
-        // Proper type casting and cleaning for Prisma
+        const tagIds = rawTagIds || product_tags || [];
+
+        // Build clean data object containing only valid schema columns for Prisma
         const createData = {
-            ...rawBody,
-            category_id: rawBody.category_id ? parseInt(rawBody.category_id) : null,
-            parent_product_id: rawBody.parent_product_id ? parseInt(rawBody.parent_product_id) : null,
+            title: rawBody.title,
+            slug: rawBody.slug || null,
             price: rawBody.price !== '' && rawBody.price !== null ? parseFloat(rawBody.price) : 0,
             strikethrough_price: rawBody.strikethrough_price !== '' && rawBody.strikethrough_price !== null ? parseFloat(rawBody.strikethrough_price) : null,
-            // Handle dates: ensure they are null if empty string
-            start_date: rawBody.start_date || null,
-            end_date: rawBody.end_date || null,
-            pricing_start_date: rawBody.pricing_start_date || null,
-            pricing_end_date: rawBody.pricing_end_date || null,
-            // Handle email template id
-            email_template_id: rawBody.email_template_id ? parseInt(rawBody.email_template_id) : null,
+            description: rawBody.description || '',
+            short_description: rawBody.short_description || '',
+            image: rawBody.image || null,
+            category_id: rawBody.category_id ? parseInt(rawBody.category_id, 10) : null,
+            parent_product_id: rawBody.parent_product_id ? parseInt(rawBody.parent_product_id, 10) : null,
+            display_order: rawBody.display_order ? parseInt(rawBody.display_order, 10) : 0,
+            is_active: rawBody.is_active !== undefined ? Boolean(rawBody.is_active) : true,
+            enable_email_notification: Boolean(rawBody.enable_email_notification),
+            email_template_id: rawBody.email_template_id ? parseInt(rawBody.email_template_id, 10) : null,
+            offer_name: rawBody.offer_name || null,
+            validity_type: rawBody.validity_type || null,
+            validity: rawBody.validity ? String(rawBody.validity) : null,
+            start_date: rawBody.start_date ? new Date(rawBody.start_date) : null,
+            end_date: rawBody.end_date ? new Date(rawBody.end_date) : null,
+            pricing_start_date: rawBody.pricing_start_date ? new Date(rawBody.pricing_start_date) : null,
+            pricing_end_date: rawBody.pricing_end_date ? new Date(rawBody.pricing_end_date) : null,
+            meta_title: rawBody.meta_title || null,
+            meta_description: rawBody.meta_description || null,
+            meta_keywords: rawBody.meta_keywords || null,
+            institute_id: rawBody.institute_id ? BigInt(rawBody.institute_id) : 10n
         };
 
         // Remove NaN if parseInt failed
@@ -39,11 +60,13 @@ export async function POST(request) {
 
         // Handle product_tags junction table
         if (tagIds && tagIds.length > 0) {
-            // Insert tag associations using Raw SQL (standard pattern in this project)
-            const values = tagIds.map(tagId => `(${newId}, ${parseInt(tagId)})`).join(', ');
-            await prisma.$executeRawUnsafe(
-                `INSERT INTO "product_tags" ("product_id", "tag_id") VALUES ${values}`
-            );
+            const validTagIds = tagIds.map(t => parseInt(t, 10)).filter(t => !isNaN(t));
+            if (validTagIds.length > 0) {
+                const values = validTagIds.map(tagId => `(${newId}, ${tagId})`).join(', ');
+                await prisma.$executeRawUnsafe(
+                    `INSERT INTO "product_tags" ("product_id", "tag_id") VALUES ${values} ON CONFLICT DO NOTHING`
+                );
+            }
         }
 
         // Fetch back the product with tags for the response
