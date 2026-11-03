@@ -23,14 +23,18 @@ export async function GET(req) {
         }
 
         const now = new Date();
+        // Look back at most 2 hours so we don't scan historical exams
+        const twoHoursAgo = new Date(now.getTime() - 2 * 60 * 60 * 1000).toISOString();
 
-        // Find exams that have started (start_date <= now) but haven't been notified yet
+        // Find exams that have started recently but haven't been notified yet
         const { data: examsToNotify, error: fetchError } = await supabaseAdmin
             .from('exams')
             .select('id, title, start_date, course_id')
             .lte('start_date', now.toISOString())
+            .gte('start_date', twoHoursAgo)
             .eq('notification_sent', false)
-            .eq('is_active', true);
+            .eq('is_active', true)
+            .limit(10);
 
         if (fetchError) {
             console.error('Error fetching exams:', fetchError);
@@ -63,7 +67,8 @@ export async function GET(req) {
                 const courseName = courseInfo?.courses?.title || 'Course';
 
                 if (!courseId) {
-                    console.log(`Exam ${exam.id} not linked to any course, skipping`);
+                    console.log(`Exam ${exam.id} not linked to any course, marking notified to prevent retries`);
+                    await supabaseAdmin.from('exams').update({ notification_sent: true }).eq('id', exam.id);
                     continue;
                 }
 
@@ -75,7 +80,8 @@ export async function GET(req) {
                     .in('status', ['active', 'completed']);
 
                 if (!enrollments || enrollments.length === 0) {
-                    console.log(`No enrolled students for course ${courseId}`);
+                    console.log(`No enrolled students for course ${courseId}, marking notified`);
+                    await supabaseAdmin.from('exams').update({ notification_sent: true }).eq('id', exam.id);
                     continue;
                 }
 

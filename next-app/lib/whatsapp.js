@@ -171,7 +171,8 @@ export async function getWhatsAppSessions() {
             headers: {
                 'X-Api-Key': apiKey,
             },
-            cache: 'no-store'
+            cache: 'no-store',
+            signal: AbortSignal.timeout(6000)
         });
 
         if (!res.ok) {
@@ -252,6 +253,7 @@ export async function sendWhatsAppMessage({ to, message, sessionId }) {
                 chatId: chatId,
                 text: message,
             }),
+            signal: AbortSignal.timeout(6000),
         });
 
         let data = await res.json();
@@ -267,10 +269,11 @@ export async function sendWhatsAppMessage({ to, message, sessionId }) {
                         'X-Api-Key': config.apiKey,
                     },
                     body: JSON.stringify({ name: 'default' }),
+                    signal: AbortSignal.timeout(5000),
                 });
 
-                // Wait 2.5s for session to spin up
-                await new Promise(r => setTimeout(r, 2500));
+                // Wait 2s for session to spin up
+                await new Promise(r => setTimeout(r, 2000));
 
                 res = await fetch(url, {
                     method: 'POST',
@@ -282,6 +285,7 @@ export async function sendWhatsAppMessage({ to, message, sessionId }) {
                         chatId: chatId,
                         text: message,
                     }),
+                    signal: AbortSignal.timeout(6000),
                 });
                 data = await res.json();
             } catch (retryErr) {

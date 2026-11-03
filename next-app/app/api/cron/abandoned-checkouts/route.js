@@ -31,7 +31,7 @@ async function processAbandonedCheckouts(req) {
         }
 
         const force = searchParams.get('force') === 'true';
-        const limit = parseInt(searchParams.get('limit') || '10', 10);
+        const limit = parseInt(searchParams.get('limit') || '3', 10);
         const minutesAgoParam = parseInt(searchParams.get('minutesAgo') || '20', 10);
 
         const minCutoff = new Date(now.getTime() - minutesAgoParam * 60 * 1000).toISOString();
@@ -103,13 +103,19 @@ async function processAbandonedCheckouts(req) {
                 const productId = order.product_id || order.products?.id;
                 const productUrl = productId ? `${appUrl}/student/store/product/${productId}` : `${appUrl}/store`;
 
-                if (!studentPhone) {
-                    console.log(`[Abandoned Checkout Cron] Skipping order #${order.id} - no phone number found for ${order.user_email}`);
+                // Clean and validate Indian phone number
+                const cleanPhone = (studentPhone || '').toString().replace(/\D/g, '');
+                const isValidPhone = cleanPhone.length >= 10 && /^[6-9]\d{9}$/.test(cleanPhone.slice(-10));
+
+                if (!studentPhone || !isValidPhone) {
+                    console.log(`[Abandoned Checkout Cron] Skipping order #${order.id} - invalid or missing phone: "${studentPhone}"`);
                     // Mark recovery_sent to true so we don't query it continuously
                     await supabaseAdmin.from('orders').update({ recovery_sent: true }).eq('id', order.id);
-                    results.push({ orderId: order.id, status: 'skipped_no_phone' });
+                    results.push({ orderId: order.id, status: 'skipped_invalid_phone', phone: studentPhone });
                     continue;
                 }
+
+                const validRecipient = cleanPhone.slice(-10);
 
                 const recoveryMessage = renderWhatsAppTemplate(tplConfig.template, {
                     student_name: studentName,
@@ -121,35 +127,35 @@ async function processAbandonedCheckouts(req) {
                 });
 
                 const sendResult = await sendWhatsAppMessage({
-                    to: studentPhone,
+                    to: validRecipient,
                     message: recoveryMessage
                 });
 
+                // Mark order recovery_sent = true so it is not processed repeatedly
+                await supabaseAdmin
+                    .from('orders')
+                    .update({ recovery_sent: true })
+                    .eq('id', order.id);
+
                 if (sendResult.success) {
                     sentCount++;
-                    // Mark as recovery_sent so student is not notified again for this order
-                    await supabaseAdmin
-                        .from('orders')
-                        .update({ recovery_sent: true })
-                        .eq('id', order.id);
-
                     results.push({
                         orderId: order.id,
-                        phone: studentPhone,
+                        phone: validRecipient,
                         status: 'sent',
                         messageId: sendResult.messageId
                     });
                 } else {
                     results.push({
                         orderId: order.id,
-                        phone: studentPhone,
+                        phone: validRecipient,
                         status: 'failed',
                         error: sendResult.error
                     });
                 }
 
-                // Throttle 1.5 seconds between messages
-                await sleep(1500);
+                // Throttle 1 second between messages
+                await sleep(1000);
 
             } catch (orderErr) {
                 console.error(`[Abandoned Checkout Cron] Error processing order #${order.id}:`, orderErr);
