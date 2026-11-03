@@ -267,6 +267,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                     .from('daily_scheduled_content')
                     .select('*')
                     .eq('institute_id', ORG_CONFIG.id || 10)
+                    .lte('publish_date', todayStr)
                     .order('publish_date', { ascending: false })
                     .limit(20);
 
@@ -306,10 +307,10 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
 
     const updateContentForDate = async (targetDate, items, mid) => {
         const dayMcq = items.find(i => i.type === 'daily_mcq' && i.publish_date === targetDate) 
-            || (targetDate === todayStr ? items.find(i => i.type === 'daily_mcq') : null);
+            || (targetDate === todayStr ? items.find(i => i.type === 'daily_mcq' && i.publish_date <= todayStr) : null);
 
         const dayCa = items.find(i => i.type === 'current_affairs' && i.publish_date === targetDate)
-            || (targetDate === todayStr ? items.find(i => i.type === 'current_affairs') : null);
+            || (targetDate === todayStr ? items.find(i => i.type === 'current_affairs' && i.publish_date <= todayStr) : null);
 
         setDailyData({
             current_affairs: dayCa || null,
