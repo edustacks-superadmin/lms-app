@@ -240,7 +240,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
         }
     }, [selectedDate, allItems, memberId]);
 
-    const fetchPeerStats = async (contentId, mid) => {
+    const fetchPeerStats = async (contentId, mid, publishDate = null) => {
         try {
             const url = getApiUrl(`/api/daily-content/stats?contentId=${contentId}${mid ? `&memberId=${mid}` : ''}`);
             const res = await fetch(url);
@@ -253,6 +253,14 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                     setSelectedOption(data.userResponse.selectedOption);
                     setIsAnswered(true);
                     setShowExplanation(true);
+                } else if (mid && data.userResponse === null) {
+                    // Server has no recorded response (e.g. database was cleared by admin)
+                    // Sync phone with database: reset question to unanswered & clear device cache
+                    setSelectedOption(null);
+                    setIsAnswered(false);
+                    setShowExplanation(false);
+                    const targetDate = publishDate || selectedDate;
+                    AsyncStorage.removeItem(`@daily_mcq_ans_${contentId}_${targetDate}`).catch(() => {});
                 }
             }
         } catch (err) {
@@ -362,7 +370,7 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                 setShowExplanation(true);
             }
 
-            fetchPeerStats(dayMcq.id, mid);
+            fetchPeerStats(dayMcq.id, mid, dayMcq.publish_date);
         }
 
         if (onLoaded && targetDate === todayStr) {
