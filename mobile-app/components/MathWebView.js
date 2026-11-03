@@ -7,6 +7,7 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
     const isTablet = Math.min(winWidth, winHeight) >= 600 || winWidth >= 768;
     const defaultFontSize = isTablet ? 20 : 16;
     const effectiveFontSize = fontSize || defaultFontSize;
+    const effectiveWeight = isQuestion || fontWeight ? (fontWeight || 600) : 400;
 
     const minHeight = style?.minHeight || (isTablet ? 26 : 20);
     const [height, setHeight] = useState(minHeight);
@@ -39,8 +40,6 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
         safeContent = safeContent.replace(/<div(\s*[^>]*)>\s*(?:<span[^>]*class=["']math-tex["'][^>]*>)?\s*\\\(([\s\S]*?)\\\)\s*(?:<\/span>)?\s*<\/div>/gi, (match, attrs, formula) => {
             return `<div${attrs}>\\[ ${formula.trim()} \\]</div>`;
         });
-
-        const effectiveWeight = isQuestion || fontWeight ? (fontWeight || 600) : 400;
 
         return `
       <!DOCTYPE html>
