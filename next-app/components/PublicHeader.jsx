@@ -113,10 +113,10 @@ const PublicHeader = () => {
 
                 {/* Desktop Navigation */}
                 <div className="flex items-center gap-2 desktop-nav">
-                    <NavItem href="/">Home</NavItem>
-                    <NavItem href="/store">Store</NavItem>
-                    <NavItem href="/3d-lab">3D Lab</NavItem>
-                    <NavItem href="/posts">Posts</NavItem>
+                    {showHome && <NavItem href="/">Home</NavItem>}
+                    {showStore && <NavItem href="/store">Store</NavItem>}
+                    {show3dLab && <NavItem href="/3d-lab">3D Lab</NavItem>}
+                    {showPosts && <NavItem href="/posts">Posts</NavItem>}
 
                     {/* Success Stories Dropdown */}
                     {showSuccessStories && (
