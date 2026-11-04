@@ -293,6 +293,54 @@ async function handleBatches(chatId, instId, page = 0) {
     return sendMessage(chatId, text, { inline_keyboard: inlineButtons });
 }
 
+async function handleBatchSearch(chatId, instId, query) {
+    const cleanQ = (query || '').trim();
+    if (!cleanQ) {
+        return handleBatches(chatId, instId);
+    }
+
+    const { data: batches, error } = await supabaseAdmin
+        .from('batches')
+        .select('id, name, is_local')
+        .eq('institute_id', instId)
+        .ilike('name', `%${cleanQ}%`)
+        .order('id', { ascending: false })
+        .limit(10);
+
+    if (error || !batches || batches.length === 0) {
+        return sendMessage(chatId, `🔍 No batches found matching "<b>${cleanQ}</b>" in ${INSTITUTES[instId]?.name || 'current institute'}.`);
+    }
+
+    // Get count of students in each batch
+    const batchIds = batches.map(b => b.id);
+    const { data: membersCount } = await supabaseAdmin
+        .from('batch_members')
+        .select('batch_id')
+        .in('batch_id', batchIds);
+
+    const countMap = {};
+    for (const row of (membersCount || [])) {
+        countMap[row.batch_id] = (countMap[row.batch_id] || 0) + 1;
+    }
+
+    let text = `📚 <b>Batches Matching "${cleanQ}"</b> — <i>${INSTITUTES[instId]?.name}</i>\n━━━━━━━━━━━━━━━━━━━\n`;
+    const inlineButtons = [];
+
+    for (const b of batches) {
+        const count = countMap[b.id] || 0;
+        text += `• <b>${b.name}</b> (ID: <code>${b.id}</code>)\n  👥 <b>${count}</b> Students enrolled\n\n`;
+
+        inlineButtons.push([
+            { text: `👥 View (${b.id})`, callback_data: `batch_students_${b.id}` },
+            { text: `➕ Add Student`, callback_data: `batch_prompt_add_${b.id}` }
+        ]);
+    }
+
+    text += `━━━━━━━━━━━━━━━━━━━\n<i>Commands:</i>\n• <code>/add_to_batch &lt;phone/email&gt; &lt;batch_id&gt;</code>`;
+
+    return sendMessage(chatId, text, { inline_keyboard: inlineButtons });
+}
+
 async function handleBatchStudents(chatId, batchId) {
     const { data: batch } = await supabaseAdmin
         .from('batches')
@@ -471,6 +519,7 @@ You can tap the buttons below or send natural commands:
 
 // Next.js Route Handler
 export async function POST(req) {
+    let currentChatId = null;
     try {
         const update = await req.json();
 
@@ -478,6 +527,7 @@ export async function POST(req) {
         if (update.callback_query) {
             const cq = update.callback_query;
             const chatId = cq.message?.chat?.id;
+            currentChatId = chatId;
             const data = cq.data || '';
 
             if (data.startsWith('switch_to_')) {
@@ -517,6 +567,7 @@ export async function POST(req) {
         }
 
         const chatId = message.chat.id;
+        currentChatId = chatId;
         const text = message.text.trim();
         const activeInstId = getActiveInstitute(chatId);
 
@@ -613,7 +664,12 @@ export async function POST(req) {
         return NextResponse.json({ ok: true });
     } catch (err) {
         console.error('[Telegram Webhook Error]:', err);
-        return NextResponse.json({ ok: false, error: err.message }, { status: 500 });
+        try {
+            if (currentChatId) {
+                await sendMessage(currentChatId, `⚠️ <i>Oops, encountered an error processing your request:</i>\n<code>${err.message}</code>`);
+            }
+        } catch (_) {}
+        return NextResponse.json({ ok: true });
     }
 }
 
