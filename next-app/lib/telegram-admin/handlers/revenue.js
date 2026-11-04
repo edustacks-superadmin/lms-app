@@ -1,0 +1,57 @@
+import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { INSTITUTES } from '../config';
+import { sendMessage } from '../client';
+
+export async function handleRevenue(chatId, instId) {
+    const instName = INSTITUTES[instId]?.name || 'Institute';
+
+    // 1. Today's start in UTC
+    const todayStart = new Date();
+    todayStart.setHours(0, 0, 0, 0);
+
+    // 2. 7 Days ago
+    const weekStart = new Date();
+    weekStart.setDate(weekStart.getDate() - 7);
+    weekStart.setHours(0, 0, 0, 0);
+
+    const { data: todayOrders, error: err1 } = await supabaseAdmin
+        .from('orders')
+        .select('id, amount, status')
+        .eq('institute_id', instId)
+        .eq('status', 'SUCCESS')
+        .gte('created_at', todayStart.toISOString());
+
+    const { data: weekOrders, error: err2 } = await supabaseAdmin
+        .from('orders')
+        .select('id, amount, status')
+        .eq('institute_id', instId)
+        .eq('status', 'SUCCESS')
+        .gte('created_at', weekStart.toISOString());
+
+    if (err1 || err2) {
+        return sendMessage(chatId, `⚠️ Error fetching revenue: ${(err1 || err2).message}`);
+    }
+
+    const todayTotal = (todayOrders || []).reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+    const weekTotal = (weekOrders || []).reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+
+    const text = `
+💰 <b>Revenue Summary</b> — <i>${instName}</i>
+━━━━━━━━━━━━━━━━━━━
+📅 <b>Today:</b>
+• Total Collections: <b>₹${todayTotal.toLocaleString('en-IN')}</b>
+• Successful Admissions: <b>${todayOrders?.length || 0}</b>
+
+📈 <b>Last 7 Days:</b>
+• Total Collections: <b>₹${weekTotal.toLocaleString('en-IN')}</b>
+• Successful Admissions: <b>${weekOrders?.length || 0}</b>
+
+<i>Data synchronized in real-time with Razorpay & Supabase.</i>
+    `.trim();
+
+    return sendMessage(chatId, text, {
+        inline_keyboard: [
+            [{ text: '🔄 Refresh Revenue', callback_data: `refresh_revenue_${instId}` }]
+        ]
+    });
+}
