@@ -56,32 +56,86 @@ const ExamStatistics = ({ examId }) => {
             }
             console.log('Fetched attempts:', attemptsData);
 
-            // Fetch member details for these attempts
-            let attemptsWithMembers = [];
-            if (attemptsData && attemptsData.length > 0) {
-                const memberIds = [...new Set(attemptsData.map(a => a.member_id))];
+            // Helper to format member details with all possible fallbacks
+            const formatMember = (m) => {
+                if (!m) return { full_name: 'Unknown', email: 'N/A', username: 'N/A' };
+                const fullName = (m.display_name && m.display_name.trim()) ||
+                    [m.first_name, m.last_name].filter(Boolean).map(s => s.trim()).filter(Boolean).join(' ') ||
+                    (m.username && m.username.trim()) ||
+                    (m.email && m.email.trim()) ||
+                    'Student';
+                return {
+                    ...m,
+                    full_name: fullName,
+                    email: m.email || 'N/A',
+                    username: (m.username && m.username.trim()) || m.email || 'N/A'
+                };
+            };
 
-                const { data: membersData, error: membersError } = await supabase
-                    .from('members')
-                    .select('id, display_name, email')
-                    .in('id', memberIds);
+            // Collect all unique member IDs from attempts and live sessions
+            const attemptMemberIds = (attemptsData || []).map(a => a.member_id).filter(Boolean);
 
-                if (membersError) {
-                    console.error('Error fetching members:', membersError);
+            // Fetch active/live sessions for this exam
+            const { data: sessionsData, error: sessionsError } = await supabase
+                .from('exam_sessions')
+                .select('*')
+                .eq('exam_id', id)
+                .order('last_saved_at', { ascending: false });
+
+            if (sessionsError) {
+                console.error('Error fetching live sessions:', sessionsError);
+            }
+
+            const sessionMemberIds = (sessionsData || []).map(s => s.member_id).filter(Boolean);
+            const allMemberIds = [...new Set([...attemptMemberIds, ...sessionMemberIds])];
+
+            // Resolve member details
+            let memberMap = {};
+            if (allMemberIds.length > 0) {
+                try {
+                    const { data: membersData, error: membersError } = await supabase
+                        .from('members')
+                        .select('id, display_name, first_name, last_name, email, username')
+                        .in('id', allMemberIds);
+
+                    if (!membersError && membersData) {
+                        membersData.forEach(m => {
+                            memberMap[m.id] = formatMember(m);
+                        });
+                    }
+                } catch (e) {
+                    console.error('Client supabase members query error:', e);
                 }
 
-                attemptsWithMembers = attemptsData.map(attempt => {
-                    const member = membersData?.find(m => m.id === attempt.member_id);
-                    return {
-                        ...attempt,
-                        members: member ? {
-                            ...member,
-                            full_name: member.display_name, // Map display_name to full_name for UI compatibility
-                            username: member.email // Use email as fallback for username
-                        } : { full_name: 'Unknown', email: 'N/A', username: 'N/A' }
-                    };
-                });
+                // Check if any member was not found (e.g. cross-institute or RLS restriction)
+                const missingIds = allMemberIds.filter(mid => !memberMap[mid]);
+                if (missingIds.length > 0) {
+                    try {
+                        const res = await fetch('/api/admin/members/lookup', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ memberIds: missingIds })
+                        });
+                        if (res.ok) {
+                            const { members } = await res.json();
+                            if (members) {
+                                Object.assign(memberMap, members);
+                            }
+                        }
+                    } catch (e) {
+                        console.error('Admin member lookup fallback failed:', e);
+                    }
+                }
             }
+
+            // Map members to attempts
+            let attemptsWithMembers = (attemptsData || []).map(attempt => {
+                const member = memberMap[attempt.member_id] || formatMember(null);
+                return {
+                    ...attempt,
+                    members: member
+                };
+            });
 
             // For each attempt, fetch answer statistics
             const attemptsWithStats = await Promise.all(
@@ -112,39 +166,16 @@ const ExamStatistics = ({ examId }) => {
             setAttempts(attemptsWithStats);
             calculateStats(attemptsWithStats, examData);
 
-            // Fetch active/live sessions for this exam
-            const { data: sessionsData, error: sessionsError } = await supabase
-                .from('exam_sessions')
-                .select('*')
-                .eq('exam_id', id)
-                .order('last_saved_at', { ascending: false });
-
-            if (sessionsError) {
-                console.error('Error fetching live sessions:', sessionsError);
-            }
-
-            let sessionsWithMembers = [];
-            if (sessionsData && sessionsData.length > 0) {
-                const sMemberIds = [...new Set(sessionsData.map(s => s.member_id))];
-                const { data: sMembersData } = await supabase
-                    .from('members')
-                    .select('id, display_name, email')
-                    .in('id', sMemberIds);
-
-                sessionsWithMembers = sessionsData.map(session => {
-                    const member = sMembersData?.find(m => m.id === session.member_id);
-                    const answeredCount = Object.keys(session.answers || {}).length;
-                    return {
-                        ...session,
-                        answeredCount,
-                        members: member ? {
-                            full_name: member.display_name,
-                            username: member.email,
-                            email: member.email
-                        } : { full_name: 'Unknown', email: 'N/A', username: 'N/A' }
-                    };
-                });
-            }
+            // Map members to live sessions
+            const sessionsWithMembers = (sessionsData || []).map(session => {
+                const member = memberMap[session.member_id] || formatMember(null);
+                const answeredCount = Object.keys(session.answers || {}).length;
+                return {
+                    ...session,
+                    answeredCount,
+                    members: member
+                };
+            });
 
             setLiveSessions(sessionsWithMembers);
 

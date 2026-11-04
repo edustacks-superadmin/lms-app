@@ -1,5 +1,6 @@
 -- Function to get the monthly leaderboard based on the sum of BEST scores per exam
 -- This handles the "scale" issue by performing aggregation in the database.
+-- Fix: Use COALESCE with display_name and CONCAT_WS to prevent NULL concatenation rendering 'Unknown User'
 
 create or replace function get_monthly_leaderboard()
 returns table (
@@ -9,6 +10,7 @@ returns table (
   rank bigint
 ) 
 language plpgsql
+security definer
 as $$
 declare
   start_of_month timestamp;
@@ -37,7 +39,12 @@ begin
   )
   select 
     ut.member_id,
-    COALESCE(m.first_name || ' ' || m.last_name, 'Unknown User') as name,
+    COALESCE(
+      NULLIF(TRIM(m.display_name), ''), 
+      NULLIF(TRIM(CONCAT_WS(' ', m.first_name, m.last_name)), ''), 
+      NULLIF(TRIM(m.username), ''), 
+      'Student'
+    ) as name,
     ut.total_score::bigint,
     RANK() OVER (ORDER BY ut.total_score DESC)::bigint as rank
   from user_totals ut

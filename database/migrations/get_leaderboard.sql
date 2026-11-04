@@ -1,5 +1,6 @@
 -- Function to get the leaderboard with flexible filtering and limiting
 -- Added photo_url to return columns
+-- Fix: Use COALESCE with display_name and CONCAT_WS to prevent NULL concatenation rendering 'Unknown User'
 
 DROP FUNCTION IF EXISTS get_leaderboard(text);
 DROP FUNCTION IF EXISTS get_leaderboard(text, int);
@@ -47,7 +48,12 @@ begin
   )
   select 
     ut.member_id::bigint, 
-    COALESCE(m.first_name || ' ' || m.last_name, 'Unknown User') as name,
+    COALESCE(
+      NULLIF(TRIM(m.display_name), ''), 
+      NULLIF(TRIM(CONCAT_WS(' ', m.first_name, m.last_name)), ''), 
+      NULLIF(TRIM(m.username), ''), 
+      'Student'
+    ) as name,
     m.photo_url, -- return photo_url from members table
     ut.total_score::bigint,
     RANK() OVER (ORDER BY ut.total_score DESC)::bigint as rank
