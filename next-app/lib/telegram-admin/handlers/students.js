@@ -36,9 +36,41 @@ export async function handleStudentSearch(chatId, instId, query) {
             .eq('member_id', m.id);
 
         const batchNames = (bm || []).map(b => b.batches?.name).filter(Boolean);
+        const batchIds = (bm || []).map(b => b.batch_id).filter(Boolean);
         const batchesStr = batchNames.length > 0 
             ? batchNames.map(b => `  • <code>${b}</code>`).join('\n') 
             : '  <i>None (Unassigned)</i>';
+
+        // Fetch accessible courses (via batches + direct enrollments)
+        let courseList = [];
+        if (batchIds.length > 0) {
+            const { data: bc } = await supabaseAdmin
+                .from('batch_courses')
+                .select('course_id, courses(id, title)')
+                .in('batch_id', batchIds);
+
+            for (const row of (bc || [])) {
+                if (row.courses?.title) {
+                    courseList.push(row.courses.title);
+                }
+            }
+        }
+
+        const { data: directEnrollments } = await supabaseAdmin
+            .from('enrollments')
+            .select('course_id, courses(id, title)')
+            .eq('member_id', m.id);
+
+        for (const row of (directEnrollments || [])) {
+            if (row.courses?.title) {
+                courseList.push(row.courses.title);
+            }
+        }
+
+        courseList = [...new Set(courseList)];
+        const coursesStr = courseList.length > 0
+            ? courseList.slice(0, 6).map(c => `  • <code>${c}</code>`).join('\n') + (courseList.length > 6 ? `\n  <i>...and ${courseList.length - 6} more</i>` : '')
+            : '  <i>None</i>';
 
         const text = `
 👤 <b>Student Profile</b> — <i>${INSTITUTES[instId]?.name}</i>
@@ -50,8 +82,11 @@ export async function handleStudentSearch(chatId, instId, query) {
 📅 <b>Enrolled:</b> ${joinedDate}
 🔒 <b>Auth ID:</b> <code>${m.auth_user_id ? 'Active' : 'Unlinked'}</code>
 
-📚 <b>Active Batches:</b>
+📚 <b>Active Batches (${batchNames.length}):</b>
 ${batchesStr}
+
+📖 <b>Accessible Courses (${courseList.length}):</b>
+${coursesStr}
         `.trim();
 
         const buttons = [];

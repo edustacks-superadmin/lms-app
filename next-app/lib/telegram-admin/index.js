@@ -108,6 +108,12 @@ export async function processTelegramUpdate(update) {
         } else if (text.startsWith('/student ') || text.toLowerCase().startsWith('student ')) {
             const q = text.replace(/^(\/student|student)\s+/i, '');
             await handleStudentSearch(chatId, activeInstId, q);
+        } else if (/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(text) && /(batch|course|member|student|active|detail)/i.test(text)) {
+            const emailMatch = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/)[0];
+            await handleStudentSearch(chatId, activeInstId, emailMatch);
+        } else if (/\b\d{10}\b/.test(text) && /(batch|course|member|student|active|detail)/i.test(text)) {
+            const phoneMatch = text.match(/\b\d{10}\b/)[0];
+            await handleStudentSearch(chatId, activeInstId, phoneMatch);
         } else if (text.startsWith('/reset ') || text.toLowerCase().startsWith('reset ')) {
             const q = text.replace(/^(\/reset|reset)\s+/i, '');
             const { data: m } = await supabaseAdmin
