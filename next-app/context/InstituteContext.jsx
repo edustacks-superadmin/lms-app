@@ -33,19 +33,24 @@ export const InstituteProvider = ({ children, initialInstitute = null }) => {
                 }
 
                 // e.g. "school1.myapp.com" -> parts[0] = "school1"
+                // e.g. "learn.itstimefortnpsc.com" -> parts[1] = "itstimefortnpsc"
                 const parts = hostname.split('.');
                 if (parts.length > 2) {
-                    currentSlug = parts[0];
+                    if (['learn', 'app', 'lms'].includes(parts[0])) {
+                        currentSlug = parts[1];
+                    } else {
+                        currentSlug = parts[0];
+                    }
                 }
             }
 
-            console.log('Resolving Institute for Slug:', currentSlug);
+            console.log('Resolving Institute for Slug:', currentSlug, 'Hostname:', hostname);
 
             let { data, error } = await supabase
                 .from('institute_settings')
                 .select('*')
-                .eq('slug', currentSlug)
-                .single();
+                .or(`slug.eq.${currentSlug},website.ilike.%${hostname}%`)
+                .maybeSingle();
 
             // Fallback: If specific institute not found (e.g. invalid subdomain/typo), load the first/default one
             if (error || !data) {
@@ -93,7 +98,11 @@ export const InstituteProvider = ({ children, initialInstitute = null }) => {
             } else {
                 const parts = hostname.split('.');
                 if (parts.length > 2) {
-                    currentSlug = parts[0];
+                    if (['learn', 'app', 'lms'].includes(parts[0])) {
+                        currentSlug = parts[1];
+                    } else {
+                        currentSlug = parts[0];
+                    }
                 }
             }
 

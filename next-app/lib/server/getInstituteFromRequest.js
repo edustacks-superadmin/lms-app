@@ -40,15 +40,25 @@ export async function getInstituteFromRequest(request) {
 
             // e.g. "school1.myapp.com" -> parts[0] = "school1"
             // e.g. "maheshiesacademy.edustacks.co.in" -> parts[0] = "maheshiesacademy"
+            // e.g. "learn.itstimefortnpsc.com" -> parts[1] = "itstimefortnpsc"
             if (parts.length > 2) {
-                currentSlug = parts[0];
+                if (['learn', 'app', 'lms'].includes(parts[0])) {
+                    currentSlug = parts[1];
+                } else {
+                    currentSlug = parts[0];
+                }
             }
         }
 
         let settings = null;
         if (currentSlug && currentSlug !== "demo") {
             settings = await prisma.institute_settings.findFirst({
-                where: { slug: currentSlug }
+                where: {
+                    OR: [
+                        { slug: currentSlug },
+                        { website: { contains: hostname } }
+                    ]
+                }
             });
         }
 

@@ -26,8 +26,13 @@ export async function fetchInstituteServer() {
 
         // e.g. "school1.myapp.com" -> parts[0] = "school1"
         // e.g. "maheshiesacademy.edustacks.co.in" -> parts[0] = "maheshiesacademy"
+        // e.g. "learn.itstimefortnpsc.com" -> parts[1] = "itstimefortnpsc"
         if (parts.length > 2) {
-            currentSlug = parts[0];
+            if (['learn', 'app', 'lms'].includes(parts[0])) {
+                currentSlug = parts[1];
+            } else {
+                currentSlug = parts[0];
+            }
         }
     }
 
@@ -35,8 +40,8 @@ export async function fetchInstituteServer() {
         const { data } = await supabaseAdmin
             .from("institute_settings")
             .select("*")
-            .eq("slug", currentSlug)
-            .single();
+            .or(`slug.eq.${currentSlug},website.ilike.%${hostname}%`)
+            .maybeSingle();
 
         return data || null;
     } catch (error) {
