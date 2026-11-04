@@ -4,7 +4,7 @@ import React from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useHomeSettings } from '../context/HomeSettingsContext';
 import { useInstitute } from '../context/InstituteContext';
-import { Menu, X, ChevronDown, Search, Smartphone, ShoppingCart } from 'lucide-react';
+import { Menu, X, ChevronDown, Search, Smartphone, ShoppingCart, ExternalLink } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 
 const PublicHeader = () => {
@@ -16,14 +16,30 @@ const PublicHeader = () => {
     const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
 
     const flags = institute?.feature_flags || {};
-    // Default to true if undefined for backward compatibility, unless explicitly false
-    const showGallery = flags.galleryEnabled !== false;
-    const showResources = flags.resourcesEnabled !== false;
+    const headerMenu = flags.header_menu || {};
+    const isMaheshIES = Number(institute?.id) === 10 || institute?.slug === 'maheshiesacademy';
+
+    // Standard nav toggles (support both header_menu and feature_flags)
+    const showHome = headerMenu.showHome !== false;
+    const showStore = headerMenu.showStore !== false;
+    const show3dLab = headerMenu.show3dLab !== undefined
+        ? Boolean(headerMenu.show3dLab)
+        : (flags.threeDLabEnabled !== undefined ? Boolean(flags.threeDLabEnabled) : isMaheshIES);
+    const showPosts = headerMenu.showPosts !== undefined ? Boolean(headerMenu.showPosts) : (flags.postsEnabled !== false);
+    const showSuccessStories = headerMenu.showSuccessStories !== false;
+    const showGallery = headerMenu.showGallery !== undefined ? Boolean(headerMenu.showGallery) : (flags.galleryEnabled !== false);
+    const showResources = headerMenu.showResources !== undefined ? Boolean(headerMenu.showResources) : (flags.resourcesEnabled !== false);
     const showAbout = flags.aboutUsEnabled !== false;
     const showInstructors = flags.instructorsEnabled !== false;
     const showCareers = flags.careersEnabled !== false;
     const showFaq = flags.faqEnabled !== false;
-    const showCompany = showAbout || showInstructors || showCareers || showFaq;
+    const showCompany = headerMenu.showCompany !== undefined 
+        ? Boolean(headerMenu.showCompany) 
+        : (showAbout || showInstructors || showCareers || showFaq);
+
+    const customLinks = Array.isArray(headerMenu.customLinks) 
+        ? headerMenu.customLinks 
+        : (Array.isArray(flags.customNavLinks) ? flags.customNavLinks : []);
 
     // Dropdown states
     const [galleryDropdownOpen, setGalleryDropdownOpen] = React.useState(false);
@@ -103,25 +119,27 @@ const PublicHeader = () => {
                     <NavItem href="/posts">Posts</NavItem>
 
                     {/* Success Stories Dropdown */}
-                    <div
-                        className="relative"
-                        onMouseEnter={() => setSuccessDropdownOpen(true)}
-                        onMouseLeave={() => setSuccessDropdownOpen(false)}
-                    >
-                        <button
-                            className={`py-2 px-3 bg-transparent border-none text-sm font-medium cursor-pointer flex items-center gap-1 transition-colors ${isChildActive(['/achievers', '/results']) ? 'text-[var(--primary-color)] font-bold' : 'text-gray-700 hover:text-gray-900'
-                                }`}
+                    {showSuccessStories && (
+                        <div
+                            className="relative"
+                            onMouseEnter={() => setSuccessDropdownOpen(true)}
+                            onMouseLeave={() => setSuccessDropdownOpen(false)}
                         >
-                            Success Stories <ChevronDown size={14} />
-                        </button>
-                        {successDropdownOpen && (
-                            <div className="absolute top-full left-0 bg-white border border-gray-200 shadow-xl rounded-lg overflow-hidden min-w-[180px] z-50 flex flex-col py-1 animate-in fade-in zoom-in-95 duration-100">
-                                <button onClick={() => router.push('/achievers')} className="px-4 py-2.5 text-left hover:bg-gray-50 text-sm text-gray-700">Achievers</button>
-                                <button onClick={() => router.push('/results')} className="px-4 py-2.5 text-left hover:bg-gray-50 text-sm text-gray-700">Results</button>
-                                <button onClick={() => router.push('/selfie-booth')} className="px-4 py-2.5 text-left hover:bg-gray-50 text-sm text-gray-700 font-medium text-amber-600 flex items-center justify-between">Selfie Booth <span className="bg-amber-100 text-amber-800 text-[10px] px-1.5 py-0.5 rounded-full font-bold">New</span></button>
-                            </div>
-                        )}
-                    </div>
+                            <button
+                                className={`py-2 px-3 bg-transparent border-none text-sm font-medium cursor-pointer flex items-center gap-1 transition-colors ${isChildActive(['/achievers', '/results']) ? 'text-[var(--primary-color)] font-bold' : 'text-gray-700 hover:text-gray-900'
+                                    }`}
+                            >
+                                Success Stories <ChevronDown size={14} />
+                            </button>
+                            {successDropdownOpen && (
+                                <div className="absolute top-full left-0 bg-white border border-gray-200 shadow-xl rounded-lg overflow-hidden min-w-[180px] z-50 flex flex-col py-1 animate-in fade-in zoom-in-95 duration-100">
+                                    <button onClick={() => router.push('/achievers')} className="px-4 py-2.5 text-left hover:bg-gray-50 text-sm text-gray-700">Achievers</button>
+                                    <button onClick={() => router.push('/results')} className="px-4 py-2.5 text-left hover:bg-gray-50 text-sm text-gray-700">Results</button>
+                                    <button onClick={() => router.push('/selfie-booth')} className="px-4 py-2.5 text-left hover:bg-gray-50 text-sm text-gray-700 font-medium text-amber-600 flex items-center justify-between">Selfie Booth <span className="bg-amber-100 text-amber-800 text-[10px] px-1.5 py-0.5 rounded-full font-bold">New</span></button>
+                                </div>
+                            )}
+                        </div>
+                    )}
 
                     {showResources && (
                         <div
@@ -191,6 +209,29 @@ const PublicHeader = () => {
                         </div>
                     )}
 
+                    {/* Custom Menu Items */}
+                    {customLinks.filter(l => l && l.enabled !== false && l.label && l.url).map((link, idx) => {
+                        const isExternal = link.url.startsWith('http://') || link.url.startsWith('https://') || link.openNewTab;
+                        if (isExternal) {
+                            return (
+                                <a
+                                    key={link.id || idx}
+                                    href={link.url}
+                                    target={link.openNewTab ? '_blank' : '_self'}
+                                    rel="noopener noreferrer"
+                                    className="py-2 px-3 text-sm font-medium text-gray-700 hover:text-gray-900 transition-colors inline-flex items-center gap-1"
+                                >
+                                    {link.label}
+                                </a>
+                            );
+                        }
+                        return (
+                            <NavItem key={link.id || idx} href={link.url}>
+                                {link.label}
+                            </NavItem>
+                        );
+                    })}
+
                     <div className="w-px h-6 bg-gray-200 mx-2"></div>
 
                     {/* Search Button */}
@@ -252,10 +293,10 @@ const PublicHeader = () => {
             {/* Mobile Menu */}
             {mobileMenuOpen && (
                 <div className="mobile-menu hidden flex-col gap-2 py-4 px-4 border-t border-gray-200 bg-white max-h-[80vh] overflow-y-auto shadow-inner">
-                    <MobileNavItem href="/">Home</MobileNavItem>
-                    <MobileNavItem href="/store">Store</MobileNavItem>
-                    <MobileNavItem href="/3d-lab">3D Lab</MobileNavItem>
-                    <MobileNavItem href="/posts">Posts</MobileNavItem>
+                    {showHome && <MobileNavItem href="/">Home</MobileNavItem>}
+                    {showStore && <MobileNavItem href="/store">Store</MobileNavItem>}
+                    {show3dLab && <MobileNavItem href="/3d-lab">3D Lab</MobileNavItem>}
+                    {showPosts && <MobileNavItem href="/posts">Posts</MobileNavItem>}
                     {showResources && (
                         <div className="py-2 border-t border-gray-100">
                             <div className="px-2 pb-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">{institute?.label_resource_page_title || 'Resources'}</div>
@@ -267,14 +308,16 @@ const PublicHeader = () => {
                         </div>
                     )}
 
-                    <div className="py-2 border-t border-gray-100 mt-2">
-                        <div className="px-2 pb-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">Success Stories</div>
-                        <div className="flex flex-col gap-1 pl-2">
-                            <MobileNavItem href="/achievers">Achievers</MobileNavItem>
-                            <MobileNavItem href="/results">Results</MobileNavItem>
-                            <MobileNavItem href="/selfie-booth">Selfie Booth (Brand Ambassador)</MobileNavItem>
+                    {showSuccessStories && (
+                        <div className="py-2 border-t border-gray-100 mt-2">
+                            <div className="px-2 pb-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">Success Stories</div>
+                            <div className="flex flex-col gap-1 pl-2">
+                                <MobileNavItem href="/achievers">Achievers</MobileNavItem>
+                                <MobileNavItem href="/results">Results</MobileNavItem>
+                                <MobileNavItem href="/selfie-booth">Selfie Booth (Brand Ambassador)</MobileNavItem>
+                            </div>
                         </div>
-                    </div>
+                    )}
 
                     {showGallery && (
                         <div className="py-2 border-t border-gray-100">
@@ -294,6 +337,37 @@ const PublicHeader = () => {
                                 {showInstructors && <MobileNavItem href="/instructors">Instructors</MobileNavItem>}
                                 {showCareers && <MobileNavItem href="/careers">Careers</MobileNavItem>}
                                 {showFaq && <MobileNavItem href="/faq">FAQs</MobileNavItem>}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Custom Mobile Links */}
+                    {customLinks.filter(l => l && l.enabled !== false && l.label && l.url).length > 0 && (
+                        <div className="py-2 border-t border-gray-100">
+                            <div className="px-2 pb-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">Quick Links</div>
+                            <div className="flex flex-col gap-1">
+                                {customLinks.filter(l => l && l.enabled !== false && l.label && l.url).map((link, idx) => {
+                                    const isExternal = link.url.startsWith('http://') || link.url.startsWith('https://') || link.openNewTab;
+                                    if (isExternal) {
+                                        return (
+                                            <a
+                                                key={link.id || idx}
+                                                href={link.url}
+                                                target={link.openNewTab ? '_blank' : '_self'}
+                                                rel="noopener noreferrer"
+                                                className="p-3 bg-transparent border border-gray-100 rounded-lg text-sm font-medium cursor-pointer w-full flex items-center justify-between text-gray-700 hover:bg-gray-50 transition-all"
+                                            >
+                                                <span>{link.label}</span>
+                                                <ExternalLink size={14} className="opacity-50" />
+                                            </a>
+                                        );
+                                    }
+                                    return (
+                                        <MobileNavItem key={link.id || idx} href={link.url}>
+                                            {link.label}
+                                        </MobileNavItem>
+                                    );
+                                })}
                             </div>
                         </div>
                     )}

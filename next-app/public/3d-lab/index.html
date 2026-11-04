@@ -42,7 +42,20 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 </style>
 </head>
 <body>
-<header><h1>IES Academy<small>Civil engineering 3D lab</small></h1><div class="tabs" id="tabs" role="group" aria-label="Model"></div></header>
+<header><h1 id="lab-brand-title">Civil Engineering<small>3D Lab</small></h1><div class="tabs" id="tabs" role="group" aria-label="Model"></div></header>
+<script>
+(function() {
+    try {
+        var p = new URLSearchParams(window.location.search);
+        var n = p.get('name');
+        var el = document.getElementById('lab-brand-title');
+        if (n && el) {
+            el.innerHTML = decodeURIComponent(n) + '<small>Civil engineering 3D lab</small>';
+            document.title = decodeURIComponent(n) + ' – Civil Engineering 3D Lab';
+        }
+    } catch(e) {}
+})();
+</script>
 <main>
 <div id="stage"><div id="tag">Drag to rotate, scroll or pinch to zoom, tap a part to identify it</div></div>
 <aside>

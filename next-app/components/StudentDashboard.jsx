@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useInstitute } from '../context/InstituteContext';
 import { useFeatureFlags } from '../context/FeatureFlagsContext';
 import { supabase } from '../supabaseClient';
 import { BookOpen, CheckCircle, Clock, Award, PlayCircle, Trophy, ShoppingCart, MessageSquare, ArrowRight, Star, Medal, FileText, Video, Sparkles } from 'lucide-react';
@@ -10,6 +11,7 @@ import { useRouter } from 'next/navigation';
 const StudentDashboard = () => {
     const router = useRouter();
     const { user } = useAuth();
+    const { institute } = useInstitute();
     const { isFeatureEnabled } = useFeatureFlags();
 
     // Check if leaderboard names should be hidden (feature flag)
@@ -80,11 +82,16 @@ const StudentDashboard = () => {
     const fetchDashboardContent = async () => {
         try {
             // Fetch Banners
-            const { data: bannerData } = await supabase
+            let bannerQuery = supabase
                 .from('banner_ads')
                 .select('*')
-                .eq('status', 'Active')
-                .order('created_at', { ascending: false });
+                .eq('status', 'Active');
+
+            if (institute?.id) {
+                bannerQuery = bannerQuery.eq('institute_id', institute.id);
+            }
+
+            const { data: bannerData } = await bannerQuery.order('created_at', { ascending: false });
 
             if (bannerData && bannerData.length > 0) {
                 setBanners(bannerData.map(b => ({

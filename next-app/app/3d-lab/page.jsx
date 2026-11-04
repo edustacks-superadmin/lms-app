@@ -22,6 +22,13 @@ import Link from 'next/link';
 export default function ThreeDLabPage() {
     const { institute } = useInstitute();
     const [isFullscreen, setIsFullscreen] = useState(false);
+
+    const flags = institute?.feature_flags || {};
+    const headerMenu = flags.header_menu || {};
+    const isMaheshIES = Number(institute?.id) === 10 || institute?.slug === 'maheshiesacademy';
+    const isLabEnabled = headerMenu.show3dLab !== undefined
+        ? Boolean(headerMenu.show3dLab)
+        : (flags.threeDLabEnabled !== undefined ? Boolean(flags.threeDLabEnabled) : isMaheshIES);
     const [copied, setCopied] = useState(false);
     const containerRef = useRef(null);
 
@@ -96,6 +103,23 @@ export default function ThreeDLabPage() {
         }
     ];
 
+    if (institute && !isLabEnabled) {
+        return (
+            <div className="min-h-[70vh] flex flex-col items-center justify-center p-8 text-center bg-slate-50">
+                <div className="w-16 h-16 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-blue-100">
+                    <Box size={32} />
+                </div>
+                <h2 className="text-2xl font-bold text-slate-800 mb-2">3D Lab Not Available</h2>
+                <p className="text-slate-500 max-w-md mb-6 text-sm">
+                    This interactive 3D lab module is currently not enabled for {institute?.name || 'this portal'}.
+                </p>
+                <Link href="/" className="px-5 py-2.5 bg-blue-600 text-white rounded-xl text-sm font-medium hover:bg-blue-700 transition">
+                    Back to Home
+                </Link>
+            </div>
+        );
+    }
+
     return (
         <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
             
@@ -112,7 +136,7 @@ export default function ThreeDLabPage() {
                                 Civil Engineering <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-400 via-amber-300 to-yellow-400">3D Lab</span>
                             </h1>
                             <p className="mt-3 text-base sm:text-lg text-slate-300 max-w-3xl leading-relaxed">
-                                Rotate, zoom, explode, and slice through real reinforced concrete structures and surveying equipment. Built for civil engineering students preparing for <strong>TNPSC AE, TRB Poly, GATE, and IES</strong> examinations.
+                                Rotate, zoom, explode, and slice through real reinforced concrete structures and surveying equipment. Built for civil engineering students preparing for competitive examinations.
                             </p>
                         </div>
 
@@ -126,7 +150,7 @@ export default function ThreeDLabPage() {
                                 {copied ? 'Link Copied!' : 'Share Lab'}
                             </button>
                             <a
-                                href="/3d-lab/index.html"
+                                href={`/3d-lab/index.html?name=${encodeURIComponent(institute?.name || 'Civil Engineering')}`}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition-colors shadow-sm"
@@ -159,8 +183,8 @@ export default function ThreeDLabPage() {
                     {/* IFrame Viewer */}
                     <div className="w-full h-[620px] sm:h-[720px] lg:h-[800px] bg-slate-900">
                         <iframe
-                            src="/3d-lab/index.html"
-                            title="IES Academy Civil Engineering 3D Lab"
+                            src={`/3d-lab/index.html?name=${encodeURIComponent(institute?.name || 'Civil Engineering')}`}
+                            title={`${institute?.name || 'Civil Engineering'} 3D Lab`}
                             className="w-full h-full border-0"
                             allow="fullscreen"
                         />

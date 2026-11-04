@@ -5,7 +5,7 @@ import { useRouter, usePathname } from 'next/navigation';
 import {
     Home, User, Shield, Building, CreditCard, DollarSign, Users, List,
     Image, Quote, MessageSquare, BarChart2, Tag, Globe, Download,
-    Activity, Smartphone, Mail, Settings, Bell, KeyRound
+    Activity, Smartphone, Mail, Settings, Bell, KeyRound, Compass
 } from 'lucide-react';
 
 // NavLink Component
@@ -49,6 +49,7 @@ const SettingsSidebar = () => {
 
                 <nav className="space-y-1">
                     <NavLink to="/settings/home" icon={Home}>Home Page</NavLink>
+                    <NavLink to="/settings/navigation" icon={Compass}>Header & Navigation</NavLink>
                     <NavLink to="/settings/profile" icon={User}>Profile</NavLink>
                     <NavLink to="/settings/security" icon={KeyRound}>Two-Factor Auth (2FA)</NavLink>
                     <NavLink to="/settings/institute" icon={Building}>Institute</NavLink>

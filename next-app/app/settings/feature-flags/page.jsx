@@ -32,7 +32,8 @@ export default function FeatureFlagsPage() {
         resourcesEnabled: true,
         careersEnabled: true,
         instructorsEnabled: true,
-        faqEnabled: true
+        faqEnabled: true,
+        threeDLabEnabled: false
     });
 
     useEffect(() => {
@@ -120,7 +121,8 @@ export default function FeatureFlagsPage() {
                 { key: 'resourcesEnabled', icon: BookOpen, label: 'Free Resources', description: 'Show Free Resources section' },
                 { key: 'careersEnabled', icon: Users, label: 'Careers', description: 'Show Careers/Jobs page' },
                 { key: 'instructorsEnabled', icon: Users, label: 'Instructors', description: 'Show Instructors/Team page' },
-                { key: 'faqEnabled', icon: HelpCircle, label: 'FAQ', description: 'Show Frequently Asked Questions' }
+                { key: 'faqEnabled', icon: HelpCircle, label: 'FAQ', description: 'Show Frequently Asked Questions' },
+                { key: 'threeDLabEnabled', icon: Box, label: '3D Lab', description: 'Interactive Civil Engineering 3D model lab (/3d-lab)' }
             ]
         }
     ];

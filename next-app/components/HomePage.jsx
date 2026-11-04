@@ -13,21 +13,32 @@ import TestimonialsSection from './TestimonialsSection';
 const HomePage = () => {
     const router = useRouter();
     const { settings, loading: settingsLoading } = useHomeSettings();
-    const { institute } = useInstitute();
+    const { institute, loading: instituteLoading } = useInstitute();
     const { products, fetchProducts, loading: productsLoading } = useProducts();
     const [banners, setBanners] = useState([]);
     const [bannersLoading, setBannersLoading] = useState(true);
 
     useEffect(() => {
         fetchProducts();
-        fetchBanners();
     }, []);
+
+    useEffect(() => {
+        if (instituteLoading) return;
+        if (!institute?.id) {
+            setBanners([]);
+            setBannersLoading(false);
+            return;
+        }
+        fetchBanners();
+    }, [institute?.id, instituteLoading]);
 
     const fetchBanners = async () => {
         try {
+            setBannersLoading(true);
             const { data, error } = await supabase
                 .from('banner_ads')
                 .select('*')
+                .eq('institute_id', institute.id)
                 .eq('status', 'Active')
                 .order('created_at', { ascending: false });
 
@@ -35,6 +46,7 @@ const HomePage = () => {
             setBanners(data || []);
         } catch (error) {
             console.error('Error fetching banners:', error);
+            setBanners([]);
         } finally {
             setBannersLoading(false);
         }

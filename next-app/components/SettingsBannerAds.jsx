@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, Edit2, Image as ImageIcon, Save, X, EyeOff } from 'lucide-react';
 import { supabase } from '../supabaseClient';
+import { useInstitute } from '../context/InstituteContext';
 
 const SettingsBannerAds = () => {
+    const { institute } = useInstitute();
     const [banners, setBanners] = useState([]);
     const [loading, setLoading] = useState(true);
     const [isCreating, setIsCreating] = useState(false);
@@ -26,10 +28,13 @@ const SettingsBannerAds = () => {
     const fetchBanners = async () => {
         setLoading(true);
         try {
-            const { data, error } = await supabase
+            let query = supabase
                 .from('banner_ads')
-                .select('*')
-                .order('created_at', { ascending: false });
+                .select('*');
+            if (institute?.id) {
+                query = query.eq('institute_id', institute.id);
+            }
+            const { data, error } = await query.order('created_at', { ascending: false });
 
             if (error) throw error;
             setBanners(data || []);
@@ -109,9 +114,10 @@ const SettingsBannerAds = () => {
                 if (error) throw error;
             } else {
                 // Create
+                const insertPayload = { ...payload, institute_id: institute?.id || 10 };
                 const { error } = await supabase
                     .from('banner_ads')
-                    .insert([payload]);
+                    .insert([insertPayload]);
                 if (error) throw error;
             }
 
