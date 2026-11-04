@@ -22,6 +22,7 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
     const { user } = useAuth();
 
     const [loading, setLoading] = useState(true);
+    const [exam, setExam] = useState(null);
     const [resultData, setResultData] = useState(null);
     const [questions, setQuestions] = useState([]);
     const [filter, setFilter] = useState('all'); // all, correct, incorrect, unanswered
@@ -82,23 +83,23 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
 
                     // If exam details are joined, use them, otherwise fetch
                     if (!attempt.exams) {
-                        const { data: exam } = await supabase
+                        const { data: examData } = await supabase
                             .from('exams')
-                            .select('title, duration_minutes')
+                            .select('*')
                             .eq('id', currentExamId)
                             .single();
-                        currentAttempt.exams = exam;
+                        currentAttempt.exams = examData;
                     }
 
                 } else {
                     // Student Mode: Fetch Exam & Latest Attempt
-                    const { data: exam } = await supabase
+                    const { data: examData } = await supabase
                         .from('exams')
-                        .select('title, duration_minutes')
+                        .select('*')
                         .eq('id', id)
                         .single();
 
-                    if (!exam) throw new Error("Exam not found");
+                    if (!examData) throw new Error("Exam not found");
 
                     // Resolve member_id
                     const { data: memberData, error: memberError } = await supabase
@@ -121,11 +122,12 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
 
                     if (attemptError) throw attemptError;
                     currentAttempt = attempt;
-                    currentAttempt.exams = exam;
+                    currentAttempt.exams = examData;
                 }
 
                 const exam = currentAttempt.exams;
                 if (!exam) throw new Error("Exam details not found");
+                setExam(exam);
 
                 // Fetch Student Details (for Admin Mode or correct display)
                 let studentName = 'Student';
@@ -908,7 +910,7 @@ ${reviewUrl}`;
                     <button
                         onClick={() => {
                             const mistakeIds = questions.filter(q => q.status === 'incorrect').map(q => q.id);
-                            router.push(`/exams/${id}/take?mode=mistakes&mistakeIds=${mistakeIds.join(',')}`);
+                            router.push(`/exams/${exam?.id || resultData?.examId || id}/take?mode=mistakes&mistakeIds=${mistakeIds.join(',')}`);
                         }}
                         className="px-3.5 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors shadow-sm cursor-pointer"
                     >
