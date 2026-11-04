@@ -1,0 +1,367 @@
+import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import prisma from '@/lib/prisma';
+
+const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '9068613424:AAETQRtabJCKpEfd-vNY1cqjvzd3wuQDBv8';
+const TELEGRAM_API = `https://api.telegram.org/bot${BOT_TOKEN}`;
+
+const supabaseAdmin = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.SUPABASE_SERVICE_ROLE_KEY,
+    { auth: { autoRefreshToken: false, persistSession: false } }
+);
+
+// Memory state for user's selected institute (per chat ID)
+const userInstituteMap = new Map();
+
+const INSTITUTES = {
+    10: { name: 'Mahesh IES Academy', slug: 'maheshiesacademy', id: 10 },
+    13: { name: "It's Time For TNPSC", slug: 'itstimefortnpsc', id: 13 },
+};
+
+function getActiveInstitute(chatId) {
+    return userInstituteMap.get(chatId) || 10; // Default: Mahesh IES Academy
+}
+
+// Telegram API Helpers
+async function sendTelegram(method, payload) {
+    try {
+        const res = await fetch(`${TELEGRAM_API}/${method}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        return await res.json();
+    } catch (err) {
+        console.error(`[Telegram ${method}] Error:`, err);
+        return null;
+    }
+}
+
+async function sendMessage(chatId, text, replyMarkup = null) {
+    const payload = {
+        chat_id: chatId,
+        text,
+        parse_mode: 'HTML',
+        disable_web_page_preview: true
+    };
+    if (replyMarkup) payload.reply_markup = replyMarkup;
+    return sendTelegram('sendMessage', payload);
+}
+
+async function answerCallback(callbackQueryId, text = null) {
+    const payload = { callback_query_id: callbackQueryId };
+    if (text) payload.text = text;
+    return sendTelegram('answerCallbackQuery', payload);
+}
+
+// Main Persistent Menu Keyboard
+function getMainKeyboard(activeInstId) {
+    const instName = INSTITUTES[activeInstId]?.name || 'Mahesh IES';
+    return {
+        keyboard: [
+            [{ text: '📊 Today\'s Revenue' }, { text: '👥 Recent Students' }],
+            [{ text: '📝 Active Exams' }, { text: `🏛 ${instName} (Switch)` }],
+            [{ text: 'ℹ️ Help & Commands' }]
+        ],
+        resize_keyboard: true,
+        is_persistent: true
+    };
+}
+
+// Handlers
+async function handleRevenue(chatId, instId) {
+    const inst = INSTITUTES[instId] || INSTITUTES[10];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const weekAgo = new Date();
+    weekAgo.setDate(weekAgo.getDate() - 7);
+    weekAgo.setHours(0, 0, 0, 0);
+
+    // Fetch Today's Orders
+    const { data: todayOrders, error: tErr } = await supabaseAdmin
+        .from('orders')
+        .select('amount, status')
+        .eq('institute_id', instId)
+        .eq('status', 'completed')
+        .gte('created_at', today.toISOString());
+
+    // Fetch Last 7 Days Orders
+    const { data: weekOrders } = await supabaseAdmin
+        .from('orders')
+        .select('amount, status')
+        .eq('institute_id', instId)
+        .eq('status', 'completed')
+        .gte('created_at', weekAgo.toISOString());
+
+    const todayTotal = (todayOrders || []).reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+    const todayCount = (todayOrders || []).length;
+    const weekTotal = (weekOrders || []).reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+    const weekCount = (weekOrders || []).length;
+
+    const message = `
+💰 <b>Revenue Summary</b> — <i>${inst.name}</i>
+━━━━━━━━━━━━━━━━━━━
+📅 <b>Today:</b>
+• Total Collections: <b>₹${todayTotal.toLocaleString('en-IN')}</b>
+• Successful Admissions: <b>${todayCount}</b>
+
+📈 <b>Last 7 Days:</b>
+• Total Collections: <b>₹${weekTotal.toLocaleString('en-IN')}</b>
+• Successful Admissions: <b>${weekCount}</b>
+━━━━━━━━━━━━━━━━━━━
+<i>Data synchronized in real-time with Razorpay & Supabase.</i>
+    `.trim();
+
+    return sendMessage(chatId, message, {
+        inline_keyboard: [
+            [{ text: '🔄 Refresh Revenue', callback_data: `refresh_revenue_${instId}` }]
+        ]
+    });
+}
+
+async function handleStudentSearch(chatId, instId, query) {
+    const cleanQuery = query.trim();
+    if (!cleanQuery) {
+        return sendMessage(chatId, '⚠️ Please provide a name, email, or phone number.\nExample: <code>/student rahul</code> or <code>/student 9840123456</code>');
+    }
+
+    const { data: members, error } = await supabaseAdmin
+        .from('members')
+        .select('id, first_name, last_name, display_name, email, phone_number, auth_user_id, is_blocked, is_active')
+        .eq('institute_id', instId)
+        .or(`first_name.ilike.%${cleanQuery}%,last_name.ilike.%${cleanQuery}%,email.ilike.%${cleanQuery}%,phone_number.ilike.%${cleanQuery}%`)
+        .limit(5);
+
+    if (error || !members || members.length === 0) {
+        return sendMessage(chatId, `🔍 No students found matching "<b>${cleanQuery}</b>" in ${INSTITUTES[instId]?.name || 'current institute'}.`);
+    }
+
+    for (const m of members) {
+        const fullName = [m.first_name, m.last_name].filter(Boolean).join(' ') || m.display_name || 'Student';
+        const phone = m.phone_number || 'Not provided';
+        const email = m.email || 'N/A';
+        const status = m.is_blocked ? '🔴 Blocked' : (m.is_active !== false ? '🟢 Active' : '⚪ Inactive');
+
+        const card = `
+👤 <b>${fullName}</b> (${status})
+━━━━━━━━━━━━━━━━━━━
+📧 Email: <code>${email}</code>
+📱 Phone: <code>${phone}</code>
+🆔 Member ID: <code>${m.id}</code>
+━━━━━━━━━━━━━━━━━━━
+        `.trim();
+
+        const inlineButtons = [];
+        const actionRow = [];
+
+        if (m.auth_user_id) {
+            actionRow.push({
+                text: '🔄 Reset Device Lock',
+                callback_data: `reset_dev_${m.auth_user_id}_${m.id}`
+            });
+        }
+
+        if (m.phone_number && m.phone_number.length >= 10) {
+            const cleanPhone = m.phone_number.replace(/\D/g, '');
+            const waPhone = cleanPhone.startsWith('91') ? cleanPhone : `91${cleanPhone}`;
+            actionRow.push({
+                text: '💬 WhatsApp',
+                url: `https://wa.me/${waPhone}?text=Hi%20${encodeURIComponent(fullName)}%2C%20from%20${encodeURIComponent(INSTITUTES[instId]?.name || 'LMS')}`
+            });
+        }
+
+        if (actionRow.length > 0) inlineButtons.push(actionRow);
+
+        await sendMessage(chatId, card, inlineButtons.length > 0 ? { inline_keyboard: inlineButtons } : null);
+    }
+}
+
+async function handleRecentStudents(chatId, instId) {
+    const { data: members, error } = await supabaseAdmin
+        .from('members')
+        .select('id, first_name, last_name, display_name, email, phone_number, auth_user_id, created_at')
+        .eq('institute_id', instId)
+        .order('id', { ascending: false })
+        .limit(5);
+
+    if (error || !members || members.length === 0) {
+        return sendMessage(chatId, 'No students found.');
+    }
+
+    let text = `👥 <b>Recent Signups</b> — <i>${INSTITUTES[instId]?.name}</i>\n━━━━━━━━━━━━━━━━━━━\n`;
+    for (const m of members) {
+        const name = [m.first_name, m.last_name].filter(Boolean).join(' ') || m.display_name || m.email;
+        const phone = m.phone_number ? ` • 📱 <code>${m.phone_number}</code>` : '';
+        text += `• <b>${name}</b> (ID: ${m.id})${phone}\n  📧 <code>${m.email || 'N/A'}</code>\n\n`;
+    }
+    text += `<i>Type <code>/student &lt;name&gt;</code> to manage any student's device or access.</i>`;
+
+    return sendMessage(chatId, text);
+}
+
+async function handleExams(chatId, instId) {
+    const { data: exams, error } = await supabaseAdmin
+        .from('exams')
+        .select('id, title, duration_minutes, total_marks, is_active, created_at')
+        .eq('institute_id', instId)
+        .order('id', { ascending: false })
+        .limit(8);
+
+    if (error || !exams || exams.length === 0) {
+        return sendMessage(chatId, `No exams found for ${INSTITUTES[instId]?.name}.`);
+    }
+
+    let text = `📝 <b>Latest Exams & Test Series</b> — <i>${INSTITUTES[instId]?.name}</i>\n━━━━━━━━━━━━━━━━━━━\n`;
+    for (const ex of exams) {
+        const status = ex.is_active ? '🟢 Published' : '⚪ Draft';
+        text += `• <b>${ex.title}</b> (${status})\n  ⏱ ${ex.duration_minutes || 60} mins | 🎯 ${ex.total_marks || 100} Marks\n\n`;
+    }
+
+    return sendMessage(chatId, text);
+}
+
+async function handleResetDevice(chatId, authUserId, memberId = null) {
+    try {
+        if (!authUserId) {
+            return sendMessage(chatId, '❌ Student has no active auth ID.');
+        }
+
+        // Delete from auth.sessions via Prisma raw execute
+        await prisma.$executeRaw`
+            DELETE FROM auth.sessions WHERE user_id = ${authUserId}::uuid
+        `;
+
+        return sendMessage(chatId, `✅ <b>Device Lock Cleared Successfully!</b>\n\nAll existing login sessions for student ID <code>${memberId || authUserId}</code> have been terminated.\nThe student can now immediately log in on their new phone or browser!`);
+    } catch (err) {
+        console.error('Error resetting device sessions:', err);
+        return sendMessage(chatId, `⚠️ Failed to reset sessions: ${err.message}`);
+    }
+}
+
+async function handleSwitchMenu(chatId) {
+    const buttons = [
+        [{ text: '🏛 Mahesh IES Academy (ID 10)', callback_data: 'switch_to_10' }],
+        [{ text: '🏛 It\'s Time For TNPSC (ID 13)', callback_data: 'switch_to_13' }]
+    ];
+    return sendMessage(chatId, '🏛 <b>Select Active Institute:</b>\nAll subsequent commands (revenue, students, exams) will filter by your selection.', {
+        inline_keyboard: buttons
+    });
+}
+
+function sendWelcome(chatId, instId) {
+    const instName = INSTITUTES[instId]?.name || 'Mahesh IES Academy';
+    const text = `
+🤖 <b>Welcome, Director Mahesh!</b>
+━━━━━━━━━━━━━━━━━━━
+Active Institute: <b>${instName}</b>
+
+You can tap the buttons below or send natural commands:
+• <code>/revenue</code> — Today's and weekly collections
+• <code>/student rahul</code> — Lookup student details
+• <code>/reset 9840123456</code> — 1-Tap Device Lock Reset
+• <code>/exams</code> — Check active tests
+• <code>/switch</code> — Switch between IES Academy & TNPSC
+━━━━━━━━━━━━━━━━━━━
+<i>Type or use the persistent menu below to get started!</i>
+    `.trim();
+
+    return sendMessage(chatId, text, getMainKeyboard(instId));
+}
+
+// Next.js Route Handler
+export async function POST(req) {
+    try {
+        const update = await req.json();
+
+        // 1. Handle Inline Button Clicks (Callback Queries)
+        if (update.callback_query) {
+            const cq = update.callback_query;
+            const chatId = cq.message?.chat?.id;
+            const data = cq.data || '';
+
+            if (data.startsWith('switch_to_')) {
+                const targetId = parseInt(data.replace('switch_to_', ''), 10);
+                if (INSTITUTES[targetId]) {
+                    userInstituteMap.set(chatId, targetId);
+                    await answerCallback(cq.id, `Switched to ${INSTITUTES[targetId].name}`);
+                    await sendMessage(chatId, `✅ Switched active institute to <b>${INSTITUTES[targetId].name}</b>!`, getMainKeyboard(targetId));
+                }
+            } else if (data.startsWith('reset_dev_')) {
+                const parts = data.split('_');
+                const authUserId = parts[2];
+                const memberId = parts[3];
+                await answerCallback(cq.id, 'Resetting device...');
+                await handleResetDevice(chatId, authUserId, memberId);
+            } else if (data.startsWith('refresh_revenue_')) {
+                const instId = parseInt(data.replace('refresh_revenue_', ''), 10) || 10;
+                await answerCallback(cq.id, 'Refreshing...');
+                await handleRevenue(chatId, instId);
+            }
+
+            return NextResponse.json({ ok: true });
+        }
+
+        // 2. Handle Text Messages
+        const message = update.message;
+        if (!message || !message.text) {
+            return NextResponse.json({ ok: true });
+        }
+
+        const chatId = message.chat.id;
+        const text = message.text.trim();
+        const activeInstId = getActiveInstitute(chatId);
+
+        // Routing Commands
+        if (text === '/start' || text.toLowerCase() === 'hi' || text.toLowerCase() === 'help' || text === 'ℹ️ Help & Commands') {
+            await sendWelcome(chatId, activeInstId);
+        } else if (text === '📊 Today\'s Revenue' || text.startsWith('/revenue') || text.toLowerCase() === 'revenue') {
+            await handleRevenue(chatId, activeInstId);
+        } else if (text === '👥 Recent Students' || text === '/students') {
+            await handleRecentStudents(chatId, activeInstId);
+        } else if (text === '📝 Active Exams' || text === '/exams') {
+            await handleExams(chatId, activeInstId);
+        } else if (text.includes('Switch') || text === '/switch') {
+            await handleSwitchMenu(chatId);
+        } else if (text.startsWith('/student ') || text.toLowerCase().startsWith('student ')) {
+            const q = text.replace(/^(\/student|student)\s+/i, '');
+            await handleStudentSearch(chatId, activeInstId, q);
+        } else if (text.startsWith('/reset ') || text.toLowerCase().startsWith('reset ')) {
+            const q = text.replace(/^(\/reset|reset)\s+/i, '');
+            // Search student first, then reset
+            const { data: m } = await supabaseAdmin
+                .from('members')
+                .select('id, first_name, last_name, auth_user_id')
+                .eq('institute_id', activeInstId)
+                .or(`email.eq.${q},phone_number.eq.${q}`)
+                .maybeSingle();
+
+            if (m && m.auth_user_id) {
+                await handleResetDevice(chatId, m.auth_user_id, m.id);
+            } else {
+                await handleStudentSearch(chatId, activeInstId, q);
+            }
+        } else {
+            // General Search fallback (if user just types a phone number or student name)
+            if (/^\d{10}$/.test(text) || text.length >= 3) {
+                await handleStudentSearch(chatId, activeInstId, text);
+            } else {
+                await sendMessage(chatId, `❓ Command not recognized.\nTry tapping one of the menu buttons below or type <code>/help</code>.`, getMainKeyboard(activeInstId));
+            }
+        }
+
+        return NextResponse.json({ ok: true });
+    } catch (err) {
+        console.error('[Telegram Webhook Error]:', err);
+        return NextResponse.json({ ok: false, error: err.message }, { status: 500 });
+    }
+}
+
+export async function GET() {
+    return NextResponse.json({
+        status: 'online',
+        service: 'Mahesh LMS Telegram Agentic Admin',
+        timestamp: new Date().toISOString()
+    });
+}
