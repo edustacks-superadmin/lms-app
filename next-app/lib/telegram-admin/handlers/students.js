@@ -29,6 +29,17 @@ export async function handleStudentSearch(chatId, instId, query) {
         const email = m.email || 'N/A';
         const joinedDate = m.created_at ? new Date(m.created_at).toLocaleDateString('en-IN') : 'N/A';
 
+        // Fetch student's enrolled batches
+        const { data: bm } = await supabaseAdmin
+            .from('batch_members')
+            .select('batch_id, batches(id, name)')
+            .eq('member_id', m.id);
+
+        const batchNames = (bm || []).map(b => b.batches?.name).filter(Boolean);
+        const batchesStr = batchNames.length > 0 
+            ? batchNames.map(b => `  • <code>${b}</code>`).join('\n') 
+            : '  <i>None (Unassigned)</i>';
+
         const text = `
 👤 <b>Student Profile</b> — <i>${INSTITUTES[instId]?.name}</i>
 ━━━━━━━━━━━━━━━━━━━
@@ -38,6 +49,9 @@ export async function handleStudentSearch(chatId, instId, query) {
 📧 <b>Email:</b> <code>${email}</code>
 📅 <b>Enrolled:</b> ${joinedDate}
 🔒 <b>Auth ID:</b> <code>${m.auth_user_id ? 'Active' : 'Unlinked'}</code>
+
+📚 <b>Active Batches:</b>
+${batchesStr}
         `.trim();
 
         const buttons = [];
