@@ -9,6 +9,7 @@ import { handleStudentSearch, handleRecentStudents } from './handlers/students';
 import { handleResetDevice } from './handlers/device';
 import { handleBatches, handleBatchSearch, handleBatchStudents, handleCreateBatch, handleAssignStudentToBatch } from './handlers/batches';
 import { handleCourseSearch } from './handlers/courses';
+import { handleProductSearch } from './handlers/products';
 import { handleExams } from './handlers/exams';
 import { handleSwitchMenu, sendWelcome } from './handlers/menu';
 
@@ -97,6 +98,9 @@ export async function processTelegramUpdate(update) {
         } else if (text === '📖 Courses' || text.startsWith('/courses') || text.toLowerCase() === 'courses' || text.startsWith('/course ')) {
             const q = text.replace(/^(\/courses|\/course|courses)\s*/i, '').trim();
             await handleCourseSearch(chatId, activeInstId, q);
+        } else if (text === '🛍️ Products' || text.startsWith('/products') || text.toLowerCase() === 'products' || text.startsWith('/product ')) {
+            const q = text.replace(/^(\/products|\/product|products)\s*/i, '').trim();
+            await handleProductSearch(chatId, activeInstId, q);
         } else if (text === '📝 Active Exams' || text === '/exams') {
             await handleExams(chatId, activeInstId);
         } else if (text.includes('Switch') || text === '/switch') {
@@ -122,8 +126,10 @@ export async function processTelegramUpdate(update) {
             // Natural Language Processing via DeepSeek AI
             const ai = await parseIntentWithDeepSeek(text, INSTITUTES[activeInstId]?.name || 'LMS');
 
-            if (ai && ai.intent === 'search_courses') {
-                await handleCourseSearch(chatId, activeInstId, ai.query || text);
+            if (ai && ai.intent === 'search_products') {
+                await handleProductSearch(chatId, activeInstId, ai.query || text, ai.status || 'active');
+            } else if (ai && ai.intent === 'search_courses') {
+                await handleCourseSearch(chatId, activeInstId, ai.query || text, ai.visibility);
             } else if (ai && ai.intent === 'search_batches') {
                 await handleBatchSearch(chatId, activeInstId, ai.query || text);
             } else if (ai && ai.intent === 'search_students') {

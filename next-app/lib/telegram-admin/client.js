@@ -40,9 +40,9 @@ export function getMainKeyboard(activeInstId) {
     return {
         keyboard: [
             [{ text: "📊 Today's Revenue" }, { text: '👥 Recent Students' }],
-            [{ text: '📚 Batches' }, { text: '📖 Courses' }],
-            [{ text: '📝 Active Exams' }, { text: `🏛 ${instName} (Switch)` }],
-            [{ text: 'ℹ️ Help & Commands' }]
+            [{ text: '🛍️ Store Products' }, { text: '📖 Courses' }],
+            [{ text: '📚 Batches' }, { text: '📝 Active Exams' }],
+            [{ text: `🏛 ${instName} (Switch)` }, { text: 'ℹ️ Help & Commands' }]
         ],
         resize_keyboard: true,
         is_persistent: true,

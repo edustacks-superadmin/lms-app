@@ -22,7 +22,7 @@ Active Institute: <b>${instName}</b>
 
 You can tap the buttons below or send natural commands:
 • <code>/revenue</code> — Today's and weekly collections
-• <code>/student rahul</code> — Lookup student & reset device
+• <code>/products</code> — Storefront products & pricing
 • <code>/courses &lt;keyword&gt;</code> — Search courses & study material
 • <code>/batches</code> — View all batches & student counts
 • <code>/new_batch &lt;name&gt;</code> — Create a new cohort
