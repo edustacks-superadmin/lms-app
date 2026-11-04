@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Search, BarChart3, Download, Eye, ArrowUpDown, ArrowUp, ArrowDown, Trash2, RotateCw } from 'lucide-react';
+import { ArrowLeft, Search, BarChart3, Download, Eye, ArrowUpDown, ArrowUp, ArrowDown, Trash2, RotateCw, Radio, Clock, CheckCircle2, PauseCircle, Activity } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import DeleteConfirmationModal from './DeleteConfirmationModal';
 
@@ -14,6 +14,8 @@ const ExamStatistics = ({ examId }) => {
     const [loading, setLoading] = useState(true);
     const [exam, setExam] = useState(null);
     const [attempts, setAttempts] = useState([]);
+    const [liveSessions, setLiveSessions] = useState([]);
+    const [activeTab, setActiveTab] = useState('completed'); // 'completed' | 'live'
     const [searchQuery, setSearchQuery] = useState('');
     const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
     const [stats, setStats] = useState({
@@ -110,6 +112,47 @@ const ExamStatistics = ({ examId }) => {
             setAttempts(attemptsWithStats);
             calculateStats(attemptsWithStats, examData);
 
+            // Fetch active/live sessions for this exam
+            const { data: sessionsData, error: sessionsError } = await supabase
+                .from('exam_sessions')
+                .select('*')
+                .eq('exam_id', id)
+                .order('last_saved_at', { ascending: false });
+
+            if (sessionsError) {
+                console.error('Error fetching live sessions:', sessionsError);
+            }
+
+            let sessionsWithMembers = [];
+            if (sessionsData && sessionsData.length > 0) {
+                const sMemberIds = [...new Set(sessionsData.map(s => s.member_id))];
+                const { data: sMembersData } = await supabase
+                    .from('members')
+                    .select('id, display_name, email')
+                    .in('id', sMemberIds);
+
+                sessionsWithMembers = sessionsData.map(session => {
+                    const member = sMembersData?.find(m => m.id === session.member_id);
+                    const answeredCount = Object.keys(session.answers || {}).length;
+                    return {
+                        ...session,
+                        answeredCount,
+                        members: member ? {
+                            full_name: member.display_name,
+                            username: member.email,
+                            email: member.email
+                        } : { full_name: 'Unknown', email: 'N/A', username: 'N/A' }
+                    };
+                });
+            }
+
+            setLiveSessions(sessionsWithMembers);
+
+            // If there are 0 completed attempts but active sessions, default to live tab
+            if ((!attemptsData || attemptsData.length === 0) && sessionsWithMembers.length > 0) {
+                setActiveTab('live');
+            }
+
         } catch (error) {
             console.error('Error fetching exam statistics:', error);
         } finally {
@@ -178,6 +221,48 @@ const ExamStatistics = ({ examId }) => {
         }
     };
 
+    const handleDeleteSession = async (session) => {
+        const studentName = session.members?.full_name || 'this student';
+        if (!confirm(`Are you sure you want to end and delete ${studentName}'s active session?`)) {
+            return;
+        }
+
+        try {
+            const { error } = await supabase
+                .from('exam_sessions')
+                .delete()
+                .eq('id', session.id);
+
+            if (error) throw error;
+            setLiveSessions(prev => prev.filter(s => s.id !== session.id));
+        } catch (err) {
+            console.error('Error deleting session:', err);
+            alert('Failed to remove session.');
+        }
+    };
+
+    const formatTimeRemaining = (seconds) => {
+        if (seconds === null || seconds === undefined || seconds <= 0) return '0m';
+        const hrs = Math.floor(seconds / 3600);
+        const mins = Math.floor((seconds % 3600) / 60);
+        const secs = seconds % 60;
+        if (hrs > 0) return `${hrs}h ${mins}m`;
+        if (mins > 0) return `${mins}m ${secs}s`;
+        return `${secs}s`;
+    };
+
+    const formatRelativeTime = (timestamp) => {
+        if (!timestamp) return 'N/A';
+        const diffMs = Date.now() - new Date(timestamp).getTime();
+        const diffSec = Math.floor(diffMs / 1000);
+        if (diffSec < 45) return 'Just now';
+        const diffMin = Math.floor(diffSec / 60);
+        if (diffMin < 60) return `${diffMin}m ago`;
+        const diffHr = Math.floor(diffMin / 60);
+        if (diffHr < 24) return `${diffHr}h ago`;
+        return new Date(timestamp).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+    };
+
     const handleSort = (key) => {
         let direction = 'asc';
         if (sortConfig.key === key && sortConfig.direction === 'asc') {
@@ -199,6 +284,15 @@ const ExamStatistics = ({ examId }) => {
             attempt.members?.full_name?.toLowerCase().includes(searchLower) ||
             attempt.members?.email?.toLowerCase().includes(searchLower) ||
             attempt.members?.username?.toLowerCase().includes(searchLower)
+        );
+    });
+
+    const filteredLiveSessions = liveSessions.filter(session => {
+        const searchLower = searchQuery.toLowerCase();
+        return (
+            session.members?.full_name?.toLowerCase().includes(searchLower) ||
+            session.members?.email?.toLowerCase().includes(searchLower) ||
+            session.members?.username?.toLowerCase().includes(searchLower)
         );
     });
 
@@ -394,11 +488,49 @@ const ExamStatistics = ({ examId }) => {
             {/* Summary Statistics */}
             <div style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
                 gap: '16px',
                 marginBottom: '24px'
             }}>
-                <div style={{ background: 'white', padding: '20px', borderRadius: '8px', border: '1px solid #e0e0e0' }}>
+                <div
+                    onClick={() => setActiveTab('live')}
+                    style={{
+                        background: activeTab === 'live' ? '#f0fdf4' : 'white',
+                        padding: '20px',
+                        borderRadius: '8px',
+                        border: activeTab === 'live' ? '2px solid #22c55e' : '1px solid #e0e0e0',
+                        cursor: 'pointer',
+                        transition: 'all 0.2s',
+                        boxShadow: activeTab === 'live' ? '0 2px 8px rgba(34, 197, 94, 0.15)' : 'none'
+                    }}
+                    title="Click to view live test takers"
+                >
+                    <div style={{ fontSize: '12px', color: '#666', marginBottom: '8px', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                        <span style={{
+                            display: 'inline-block',
+                            width: '8px',
+                            height: '8px',
+                            borderRadius: '50%',
+                            backgroundColor: liveSessions.length > 0 ? '#16a34a' : '#9ca3af'
+                        }} />
+                        Live Test Takers
+                    </div>
+                    <div style={{ fontSize: '28px', fontWeight: '600', color: liveSessions.length > 0 ? '#16a34a' : '#64748b' }}>
+                        {liveSessions.length}
+                    </div>
+                </div>
+                <div
+                    onClick={() => setActiveTab('completed')}
+                    style={{
+                        background: activeTab === 'completed' ? '#f8fafc' : 'white',
+                        padding: '20px',
+                        borderRadius: '8px',
+                        border: activeTab === 'completed' ? '2px solid #3b82f6' : '1px solid #e0e0e0',
+                        cursor: 'pointer',
+                        transition: 'all 0.2s'
+                    }}
+                    title="Click to view completed attempts"
+                >
                     <div style={{ fontSize: '12px', color: '#666', marginBottom: '8px' }}>Total Attempts</div>
                     <div style={{ fontSize: '28px', fontWeight: '600', color: '#00bfa5' }}>{stats.totalAttempts}</div>
                 </div>
@@ -420,12 +552,61 @@ const ExamStatistics = ({ examId }) => {
                 </div>
             </div>
 
-            {/* Search Bar */}
+            {/* Tab Navigation */}
+            <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', borderBottom: '1px solid #e5e7eb' }}>
+                <button
+                    onClick={() => setActiveTab('completed')}
+                    style={{
+                        padding: '10px 20px',
+                        fontSize: '14px',
+                        fontWeight: '600',
+                        border: 'none',
+                        background: 'none',
+                        cursor: 'pointer',
+                        borderBottom: activeTab === 'completed' ? '2px solid #2563eb' : '2px solid transparent',
+                        color: activeTab === 'completed' ? '#2563eb' : '#6b7280',
+                        marginBottom: '-1px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px'
+                    }}
+                >
+                    <CheckCircle2 size={16} /> Completed Attempts ({attempts.length})
+                </button>
+                <button
+                    onClick={() => setActiveTab('live')}
+                    style={{
+                        padding: '10px 20px',
+                        fontSize: '14px',
+                        fontWeight: '600',
+                        border: 'none',
+                        background: 'none',
+                        cursor: 'pointer',
+                        borderBottom: activeTab === 'live' ? '2px solid #16a34a' : '2px solid transparent',
+                        color: activeTab === 'live' ? '#16a34a' : '#6b7280',
+                        marginBottom: '-1px',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px'
+                    }}
+                >
+                    <span style={{
+                        display: 'inline-block',
+                        width: '8px',
+                        height: '8px',
+                        borderRadius: '50%',
+                        backgroundColor: liveSessions.length > 0 ? '#16a34a' : '#9ca3af'
+                    }} />
+                    Live / Currently Attending ({liveSessions.length})
+                </button>
+            </div>
+
+            {/* Search Bar & Action Buttons */}
             <div style={{ marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <div className="input-group" style={{ width: '400px' }}>
                     <input
                         type="text"
-                        placeholder="Search by name, email, or username..."
+                        placeholder={activeTab === 'live' ? "Search live test takers by name or email..." : "Search by name, email, or username..."}
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                     />
@@ -440,17 +621,165 @@ const ExamStatistics = ({ examId }) => {
                     >
                         <RotateCw size={16} className={loading && "animate-spin"} /> Refresh
                     </button>
-                    <button
-                        className="btn btn-outline"
-                        style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
-                        onClick={handleExportCSV}
-                    >
-                        <Download size={16} /> Export to CSV
-                    </button>
+                    {activeTab === 'completed' && (
+                        <button
+                            className="btn btn-outline"
+                            style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+                            onClick={handleExportCSV}
+                        >
+                            <Download size={16} /> Export to CSV
+                        </button>
+                    )}
                 </div>
             </div>
 
-            {/* Attempts Table */}
+            {/* Content Table: Live Sessions vs Completed Attempts */}
+            {activeTab === 'live' ? (
+                <div style={{
+                    background: 'white',
+                    borderRadius: '8px',
+                    border: '1px solid #e0e0e0',
+                    overflowX: 'auto',
+                    width: '100%',
+                    boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
+                }}>
+                    <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+                        <thead>
+                            <tr style={{ background: '#f0fdf4', borderBottom: '2px solid #bbf7d0' }}>
+                                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: '600', color: '#166534' }}>S.no</th>
+                                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: '600', color: '#166534' }}>Name</th>
+                                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: '600', color: '#166534' }}>Username / Email</th>
+                                <th style={{ padding: '12px 16px', textAlign: 'center', fontSize: '13px', fontWeight: '600', color: '#166534' }}>Answered</th>
+                                <th style={{ padding: '12px 16px', textAlign: 'center', fontSize: '13px', fontWeight: '600', color: '#166534' }}>Time Remaining</th>
+                                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: '600', color: '#166534' }}>Started At</th>
+                                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: '600', color: '#166534' }}>Last Active</th>
+                                <th style={{ padding: '12px 16px', textAlign: 'center', fontSize: '13px', fontWeight: '600', color: '#166534' }}>Live Status</th>
+                                <th style={{ padding: '12px 16px', textAlign: 'center', fontSize: '13px', fontWeight: '600', color: '#166534' }}>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {filteredLiveSessions.length === 0 ? (
+                                <tr>
+                                    <td colSpan="9" style={{ padding: '40px', textAlign: 'center', color: '#666' }}>
+                                        {searchQuery ? 'No live sessions match your search.' : 'No students are currently taking this exam.'}
+                                    </td>
+                                </tr>
+                            ) : (
+                                filteredLiveSessions.map((session, index) => {
+                                    const totalQ = exam?.number_of_questions || 0;
+                                    const pct = totalQ > 0 ? Math.round((session.answeredCount / totalQ) * 100) : 0;
+                                    return (
+                                        <tr key={session.id} style={{ borderBottom: '1px solid #f0f0f0' }}>
+                                            <td style={{ padding: '12px 16px', fontSize: '14px', color: '#333' }}>{index + 1}</td>
+                                            <td style={{ padding: '12px 16px', fontSize: '14px', fontWeight: '500' }}>
+                                                {session.member_id ? (
+                                                    <Link
+                                                        href={'/members/' + session.member_id}
+                                                        style={{ color: '#007bff', textDecoration: 'none' }}
+                                                        className="hover:underline font-semibold"
+                                                        title="View member profile"
+                                                    >
+                                                        {session.members?.full_name || 'N/A'}
+                                                    </Link>
+                                                ) : (
+                                                    <span style={{ color: '#007bff' }}>{session.members?.full_name || 'N/A'}</span>
+                                                )}
+                                            </td>
+                                            <td style={{ padding: '12px 16px', fontSize: '14px', color: '#666' }}>
+                                                {session.members?.email || 'N/A'}
+                                            </td>
+                                            <td style={{ padding: '12px 16px', fontSize: '14px', textAlign: 'center' }}>
+                                                <span style={{ fontWeight: '600', color: '#16a34a' }}>
+                                                    {session.answeredCount} {totalQ > 0 ? `/ ${totalQ}` : ''}
+                                                </span>
+                                                {totalQ > 0 && (
+                                                    <span style={{ fontSize: '12px', color: '#666', marginLeft: '6px' }}>
+                                                        ({pct}%)
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td style={{ padding: '12px 16px', fontSize: '14px', textAlign: 'center', fontWeight: '500', color: '#d97706' }}>
+                                                {formatTimeRemaining(session.time_left)}
+                                            </td>
+                                            <td style={{ padding: '12px 16px', fontSize: '13px', color: '#666' }}>
+                                                {new Date(session.started_at).toLocaleString('en-GB', {
+                                                    day: '2-digit',
+                                                    month: 'short',
+                                                    hour: '2-digit',
+                                                    minute: '2-digit'
+                                                })}
+                                            </td>
+                                            <td style={{ padding: '12px 16px', fontSize: '13px', color: '#666' }}>
+                                                <span style={{
+                                                    padding: '2px 8px',
+                                                    borderRadius: '6px',
+                                                    background: '#f3f4f6',
+                                                    fontSize: '12px',
+                                                    color: '#374151'
+                                                }}>
+                                                    {formatRelativeTime(session.last_saved_at)}
+                                                </span>
+                                            </td>
+                                            <td style={{ padding: '12px 16px', textAlign: 'center' }}>
+                                                {session.is_paused ? (
+                                                    <span style={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '4px',
+                                                        padding: '4px 10px',
+                                                        borderRadius: '12px',
+                                                        fontSize: '12px',
+                                                        fontWeight: '500',
+                                                        background: '#fef3c7',
+                                                        color: '#b45309'
+                                                    }}>
+                                                        <PauseCircle size={12} /> Paused
+                                                    </span>
+                                                ) : (
+                                                    <span style={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '4px',
+                                                        padding: '4px 10px',
+                                                        borderRadius: '12px',
+                                                        fontSize: '12px',
+                                                        fontWeight: '500',
+                                                        background: '#dcfce7',
+                                                        color: '#15803d'
+                                                    }}>
+                                                        <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#16a34a' }} />
+                                                        Actively Writing
+                                                    </span>
+                                                )}
+                                            </td>
+                                            <td style={{ padding: '12px 16px', textAlign: 'center' }}>
+                                                <div style={{ display: 'flex', justifyContent: 'center', gap: '8px' }}>
+                                                    <button
+                                                        className="btn btn-outline"
+                                                        style={{ padding: '6px 12px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px' }}
+                                                        title="View Member"
+                                                        onClick={() => router.push(`/members/${session.member_id}`)}
+                                                    >
+                                                        <Eye size={14} /> Profile
+                                                    </button>
+                                                    <button
+                                                        className="btn btn-outline"
+                                                        style={{ padding: '6px 12px', fontSize: '12px', display: 'flex', alignItems: 'center', gap: '4px', color: '#dc2626', borderColor: '#fca5a5' }}
+                                                        title="End / Delete Session"
+                                                        onClick={() => handleDeleteSession(session)}
+                                                    >
+                                                        <Trash2 size={14} /> End Session
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            ) : (
             <div style={{
                 background: 'white',
                 borderRadius: '8px',
@@ -645,6 +974,7 @@ const ExamStatistics = ({ examId }) => {
                     </tbody>
                 </table>
             </div>
+            )}
 
 
             <DeleteConfirmationModal
