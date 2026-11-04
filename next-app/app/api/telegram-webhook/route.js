@@ -4,6 +4,7 @@ import prisma from '@/lib/prisma';
 
 const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '9068613424:AAETQRtabJCKpEfd-vNY1cqjvzd3wuQDBv8';
 const TELEGRAM_API = `https://api.telegram.org/bot${BOT_TOKEN}`;
+const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY || 'sk-170c8d86a2844112b5305f95b05c9d53';
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -21,6 +22,52 @@ const INSTITUTES = {
 
 function getActiveInstitute(chatId) {
     return userInstituteMap.get(chatId) || 10; // Default: Mahesh IES Academy
+}
+
+// DeepSeek AI Orchestration Layer
+async function parseIntentWithDeepSeek(userText, currentInstituteName) {
+    try {
+        const response = await fetch('https://api.deepseek.com/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${DEEPSEEK_API_KEY}`
+            },
+            body: JSON.stringify({
+                model: 'deepseek-chat',
+                messages: [
+                    {
+                        role: 'system',
+                        content: `You are an AI Orchestration Layer for an LMS Admin managing institutes including "${currentInstituteName}".
+Given a natural language user query, detect the exact admin intent and extract search parameters in JSON format.
+Valid intents:
+- "search_batches": user wants to list, filter, find, or search batches/cohorts (e.g. "batch names list needed with text 443", "find 2026 batches", "show me civil batch", "list batches") -> extract "query"
+- "search_students": user wants to lookup/find a student by name, phone, or email -> extract "query"
+- "get_revenue": user asks about revenue, collections, sales, admissions, money -> extract "period" ("today" or "week")
+- "get_exams": user asks about tests, exams, mock series, question papers
+- "reset_device": user wants to clear or reset a student's device lock or session -> extract "query" (student phone/name/email)
+- "create_batch": user wants to create a new batch -> extract "batch_name"
+- "add_to_batch": user wants to add/enroll a student into a batch -> extract "student_query" and "batch_id"
+- "switch_institute": user wants to switch between Mahesh IES Academy and TNPSC -> extract "target_id" (10 or 13)
+- "general_chat": general greetings or questions -> extract "reply"
+
+Output strictly valid JSON with no markdown wrapping:
+{"intent": "...", "query": "...", "batch_name": "...", "student_query": "...", "batch_id": "...", "target_id": 10, "reply": "..."}`
+                    },
+                    { role: 'user', content: userText }
+                ],
+                response_format: { type: 'json_object' }
+            })
+        });
+
+        if (!response.ok) return null;
+        const data = await response.json();
+        const content = data.choices?.[0]?.message?.content;
+        return JSON.parse(content);
+    } catch (err) {
+        console.error('[DeepSeek Intent Error]:', err);
+        return null;
+    }
 }
 
 // Telegram API Helpers
@@ -492,28 +539,7 @@ export async function POST(req) {
             await handleAssignStudentToBatch(chatId, activeInstId, studentQ, bId);
         } else if (text.startsWith('/batch ')) {
             const q = text.replace(/^\/batch\s+/i, '').trim();
-            // search batches by name
-            const { data: foundBatches } = await supabaseAdmin
-                .from('batches')
-                .select('id, name')
-                .eq('institute_id', activeInstId)
-                .ilike('name', `%${q}%`)
-                .limit(5);
-
-            if (!foundBatches || foundBatches.length === 0) {
-                await sendMessage(chatId, `🔍 No batches found matching "<b>${q}</b>".`);
-            } else {
-                let msg = `📚 Batches matching "<b>${q}</b>":\n━━━━━━━━━━━━━━━━━━━\n`;
-                const buttons = [];
-                for (const b of foundBatches) {
-                    msg += `• <b>${b.name}</b> (ID: <code>${b.id}</code>)\n`;
-                    buttons.push([
-                        { text: `👥 View (${b.id})`, callback_data: `batch_students_${b.id}` },
-                        { text: `➕ Add Student`, callback_data: `batch_prompt_add_${b.id}` }
-                    ]);
-                }
-                await sendMessage(chatId, msg, { inline_keyboard: buttons });
-            }
+            await handleBatchSearch(chatId, activeInstId, q);
         } else if (text === '📝 Active Exams' || text === '/exams') {
             await handleExams(chatId, activeInstId);
         } else if (text.includes('Switch') || text === '/switch') {
@@ -537,11 +563,50 @@ export async function POST(req) {
                 await handleStudentSearch(chatId, activeInstId, q);
             }
         } else {
-            // General Search fallback (if user just types a phone number or student name)
-            if (/^\d{10}$/.test(text) || text.length >= 3) {
-                await handleStudentSearch(chatId, activeInstId, text);
+            // AI Orchestration Layer with DeepSeek
+            const ai = await parseIntentWithDeepSeek(text, INSTITUTES[activeInstId]?.name || 'LMS');
+
+            if (ai && ai.intent === 'search_batches') {
+                await handleBatchSearch(chatId, activeInstId, ai.query || text);
+            } else if (ai && ai.intent === 'search_students') {
+                await handleStudentSearch(chatId, activeInstId, ai.query || text);
+            } else if (ai && ai.intent === 'get_revenue') {
+                await handleRevenue(chatId, activeInstId);
+            } else if (ai && ai.intent === 'get_exams') {
+                await handleExams(chatId, activeInstId);
+            } else if (ai && ai.intent === 'create_batch' && ai.batch_name) {
+                await handleCreateBatch(chatId, activeInstId, ai.batch_name);
+            } else if (ai && ai.intent === 'add_to_batch' && ai.student_query && ai.batch_id) {
+                await handleAssignStudentToBatch(chatId, activeInstId, ai.student_query, ai.batch_id);
+            } else if (ai && ai.intent === 'reset_device' && ai.query) {
+                const { data: m } = await supabaseAdmin
+                    .from('members')
+                    .select('id, first_name, last_name, auth_user_id')
+                    .eq('institute_id', activeInstId)
+                    .or(`email.eq.${ai.query},phone_number.eq.${ai.query}`)
+                    .maybeSingle();
+
+                if (m && m.auth_user_id) {
+                    await handleResetDevice(chatId, m.auth_user_id, m.id);
+                } else {
+                    await handleStudentSearch(chatId, activeInstId, ai.query);
+                }
+            } else if (ai && ai.intent === 'switch_institute' && ai.target_id) {
+                if (INSTITUTES[ai.target_id]) {
+                    userInstituteMap.set(chatId, ai.target_id);
+                    await sendMessage(chatId, `✅ Switched active institute to <b>${INSTITUTES[ai.target_id].name}</b>!`, getMainKeyboard(ai.target_id));
+                } else {
+                    await handleSwitchMenu(chatId);
+                }
+            } else if (ai && ai.reply) {
+                await sendMessage(chatId, ai.reply);
             } else {
-                await sendMessage(chatId, `❓ Command not recognized.\nTry tapping one of the menu buttons below or type <code>/help</code>.`, getMainKeyboard(activeInstId));
+                // Phone number or name fallback
+                if (/^\d{10}$/.test(text) || text.length >= 3) {
+                    await handleStudentSearch(chatId, activeInstId, text);
+                } else {
+                    await sendMessage(chatId, `❓ Command not recognized.\nTry asking: <i>"batch list with 443"</i> or tap one of the buttons below.`, getMainKeyboard(activeInstId));
+                }
             }
         }
 
