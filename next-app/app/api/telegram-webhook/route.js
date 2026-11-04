@@ -41,6 +41,7 @@ async function parseIntentWithDeepSeek(userText, currentInstituteName) {
                         content: `You are an AI Orchestration Layer for an LMS Admin managing institutes including "${currentInstituteName}".
 Given a natural language user query, detect the exact admin intent and extract search parameters in JSON format.
 Valid intents:
+- "search_courses": user wants to list, search, or view courses, study material, notes, or test packages (e.g. "List all the appsc enotes courses", "show courses with civil", "find test series courses", "courses list") -> extract "query"
 - "search_batches": user wants to list, filter, find, or search batches/cohorts (e.g. "batch names list needed with text 443", "find 2026 batches", "show me civil batch", "list batches") -> extract "query"
 - "search_students": user wants to lookup/find a student by name, phone, or email -> extract "query"
 - "get_revenue": user asks about revenue, collections, sales, admissions, money -> extract "period" ("today" or "week")
@@ -341,6 +342,62 @@ async function handleBatchSearch(chatId, instId, query) {
     return sendMessage(chatId, text, { inline_keyboard: inlineButtons });
 }
 
+async function handleCourseSearch(chatId, instId, query) {
+    const cleanQ = (query || '').trim();
+    if (!cleanQ) {
+        const { data: courses, error } = await supabaseAdmin
+            .from('courses')
+            .select('id, title, is_public')
+            .eq('institute_id', instId)
+            .order('id', { ascending: false })
+            .limit(10);
+
+        if (error || !courses || courses.length === 0) {
+            return sendMessage(chatId, `📖 No courses found in ${INSTITUTES[instId]?.name}.`);
+        }
+
+        let text = `📖 <b>Recent Courses</b> — <i>${INSTITUTES[instId]?.name}</i>\n━━━━━━━━━━━━━━━━━━━\n`;
+        for (const c of courses) {
+            const status = c.is_public ? '🟢 Public' : '🔒 Private';
+            text += `• <b>${c.title}</b> (ID: <code>${c.id}</code>)\n  Status: ${status}\n\n`;
+        }
+        return sendMessage(chatId, text);
+    }
+
+    const words = cleanQ.split(/\s+/).map(w => w.replace(/[^a-zA-Z0-9-]/g, '').toLowerCase()).filter(Boolean);
+
+    let dbQuery = supabaseAdmin
+        .from('courses')
+        .select('id, title, is_public')
+        .eq('institute_id', instId);
+
+    for (const w of words) {
+        if (w === 'enotes' || w === 'enote' || w === 'notes' || w === 'e-notes' || w === 'e-note') {
+            dbQuery = dbQuery.or('title.ilike.%enote%,title.ilike.%e-note%,title.ilike.%note%');
+        } else if (w !== 'courses' && w !== 'course') {
+            const root = w.endsWith('s') && w.length > 4 ? w.slice(0, -1) : w;
+            dbQuery = dbQuery.ilike('title', `%${root}%`);
+        }
+    }
+
+    const { data: courses, error } = await dbQuery
+        .order('id', { ascending: false })
+        .limit(15);
+
+    if (error || !courses || courses.length === 0) {
+        return sendMessage(chatId, `🔍 No courses found matching "<b>${cleanQ}</b>" in ${INSTITUTES[instId]?.name || 'current institute'}.`);
+    }
+
+    let text = `📖 <b>Courses Matching "${cleanQ}"</b> — <i>${INSTITUTES[instId]?.name}</i>\n━━━━━━━━━━━━━━━━━━━\n`;
+    for (const c of courses) {
+        const status = c.is_public ? '🟢 Public' : '🔒 Private';
+        text += `• <b>${c.title}</b> (ID: <code>${c.id}</code>)\n  Status: ${status}\n\n`;
+    }
+    text += `━━━━━━━━━━━━━━━━━━━\n<i>Showing ${courses.length} course(s)</i>`;
+
+    return sendMessage(chatId, text);
+}
+
 async function handleBatchStudents(chatId, batchId) {
     const { data: batch } = await supabaseAdmin
         .from('batches')
@@ -505,6 +562,7 @@ Active Institute: <b>${instName}</b>
 You can tap the buttons below or send natural commands:
 • <code>/revenue</code> — Today's and weekly collections
 • <code>/student rahul</code> — Lookup student & reset device
+• <code>/courses &lt;query&gt;</code> — Search courses & study material
 • <code>/batches</code> — View all batches & student counts
 • <code>/new_batch &lt;name&gt;</code> — Create a new cohort
 • <code>/add_to_batch &lt;phone&gt; &lt;batch_id&gt;</code> — Enroll student into batch
@@ -591,6 +649,9 @@ export async function POST(req) {
         } else if (text.startsWith('/batch ')) {
             const q = text.replace(/^\/batch\s+/i, '').trim();
             await handleBatchSearch(chatId, activeInstId, q);
+        } else if (text === '📖 Courses' || text.startsWith('/courses') || text.toLowerCase() === 'courses' || text.startsWith('/course ')) {
+            const q = text.replace(/^(\/courses|\/course|courses)\s*/i, '').trim();
+            await handleCourseSearch(chatId, activeInstId, q);
         } else if (text === '📝 Active Exams' || text === '/exams') {
             await handleExams(chatId, activeInstId);
         } else if (text.includes('Switch') || text === '/switch') {
@@ -617,7 +678,9 @@ export async function POST(req) {
             // AI Orchestration Layer with DeepSeek
             const ai = await parseIntentWithDeepSeek(text, INSTITUTES[activeInstId]?.name || 'LMS');
 
-            if (ai && ai.intent === 'search_batches') {
+            if (ai && ai.intent === 'search_courses') {
+                await handleCourseSearch(chatId, activeInstId, ai.query || text);
+            } else if (ai && ai.intent === 'search_batches') {
                 await handleBatchSearch(chatId, activeInstId, ai.query || text);
             } else if (ai && ai.intent === 'search_students') {
                 await handleStudentSearch(chatId, activeInstId, ai.query || text);
