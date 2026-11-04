@@ -61,8 +61,8 @@ function getMainKeyboard(activeInstId) {
     return {
         keyboard: [
             [{ text: '📊 Today\'s Revenue' }, { text: '👥 Recent Students' }],
-            [{ text: '📝 Active Exams' }, { text: `🏛 ${instName} (Switch)` }],
-            [{ text: 'ℹ️ Help & Commands' }]
+            [{ text: '📚 Batches' }, { text: '📝 Active Exams' }],
+            [{ text: `🏛 ${instName} (Switch)` }, { text: 'ℹ️ Help & Commands' }]
         ],
         resize_keyboard: true,
         is_persistent: true
@@ -201,6 +201,156 @@ async function handleRecentStudents(chatId, instId) {
     return sendMessage(chatId, text);
 }
 
+async function handleBatches(chatId, instId, page = 0) {
+    const limit = 6;
+    const offset = page * limit;
+
+    const { data: batches, error } = await supabaseAdmin
+        .from('batches')
+        .select('id, name, created_at')
+        .eq('institute_id', instId)
+        .order('id', { ascending: false })
+        .range(offset, offset + limit - 1);
+
+    if (error || !batches || batches.length === 0) {
+        return sendMessage(chatId, `📚 No batches found for <b>${INSTITUTES[instId]?.name}</b>.\n\nTo create one, type:\n<code>/new_batch &lt;Batch Name&gt;</code>\nExample: <code>/new_batch TNPSC Group II 2026</code>`);
+    }
+
+    // Get member counts for these batches
+    const batchIds = batches.map(b => b.id);
+    const { data: memberCounts } = await supabaseAdmin
+        .from('batch_members')
+        .select('batch_id')
+        .in('batch_id', batchIds);
+
+    const countMap = {};
+    (memberCounts || []).forEach(m => {
+        countMap[m.batch_id] = (countMap[m.batch_id] || 0) + 1;
+    });
+
+    let text = `📚 <b>Batches & Cohorts</b> — <i>${INSTITUTES[instId]?.name}</i>\n━━━━━━━━━━━━━━━━━━━\n`;
+    const inlineButtons = [];
+
+    for (const b of batches) {
+        const count = countMap[b.id] || 0;
+        text += `• <b>${b.name}</b> (ID: <code>${b.id}</code>)\n  👥 <b>${count}</b> Students enrolled\n\n`;
+
+        inlineButtons.push([
+            { text: `👥 View Students (${b.id})`, callback_data: `batch_students_${b.id}` },
+            { text: `➕ Add Student`, callback_data: `batch_prompt_add_${b.id}` }
+        ]);
+    }
+
+    text += `━━━━━━━━━━━━━━━━━━━\n<i>Commands:</i>\n• <code>/new_batch &lt;name&gt;</code> — Create a new batch\n• <code>/add_to_batch &lt;phone/email&gt; &lt;batch_id&gt;</code>`;
+
+    return sendMessage(chatId, text, { inline_keyboard: inlineButtons });
+}
+
+async function handleBatchStudents(chatId, batchId) {
+    const { data: batch } = await supabaseAdmin
+        .from('batches')
+        .select('id, name')
+        .eq('id', batchId)
+        .maybeSingle();
+
+    if (!batch) return sendMessage(chatId, '❌ Batch not found.');
+
+    const { data: bm, error } = await supabaseAdmin
+        .from('batch_members')
+        .select('member_id')
+        .eq('batch_id', batchId)
+        .limit(10);
+
+    if (error || !bm || bm.length === 0) {
+        return sendMessage(chatId, `📚 Batch: <b>${batch.name}</b>\n━━━━━━━━━━━━━━━━━━━\nNo students enrolled in this batch yet.\n\nTo add a student, use:\n<code>/add_to_batch &lt;phone&gt; ${batchId}</code>`);
+    }
+
+    const memberIds = bm.map(b => b.member_id);
+    const { data: members } = await supabaseAdmin
+        .from('members')
+        .select('id, first_name, last_name, display_name, email, phone_number')
+        .in('id', memberIds);
+
+    let text = `📚 Batch: <b>${batch.name}</b> (ID: ${batch.id})\n👥 Enrolled Students (Showing first ${members?.length || 0}):\n━━━━━━━━━━━━━━━━━━━\n`;
+    for (const m of (members || [])) {
+        const name = [m.first_name, m.last_name].filter(Boolean).join(' ') || m.display_name || m.email;
+        const phone = m.phone_number ? ` • 📱 <code>${m.phone_number}</code>` : '';
+        text += `• <b>${name}</b> (ID: ${m.id})${phone}\n  📧 <code>${m.email || 'N/A'}</code>\n`;
+    }
+
+    return sendMessage(chatId, text);
+}
+
+async function handleCreateBatch(chatId, instId, batchName) {
+    const cleanName = (batchName || '').trim();
+    if (!cleanName) {
+        return sendMessage(chatId, '⚠️ Please specify a batch name.\nExample: <code>/new_batch TNPSC Group II 2026 Batch</code>');
+    }
+
+    const { data: newBatch, error } = await supabaseAdmin
+        .from('batches')
+        .insert({
+            name: cleanName,
+            institute_id: instId,
+            is_local: true
+        })
+        .select('id, name')
+        .single();
+
+    if (error) {
+        return sendMessage(chatId, `❌ Error creating batch: ${error.message}`);
+    }
+
+    return sendMessage(chatId, `✅ <b>Batch Created Successfully!</b>\n━━━━━━━━━━━━━━━━━━━\n📚 Name: <b>${newBatch.name}</b>\n🆔 Batch ID: <code>${newBatch.id}</code>\n🏛 Institute: <b>${INSTITUTES[instId]?.name}</b>\n\nTo enroll a student into this batch, use:\n<code>/add_to_batch &lt;phone/email&gt; ${newBatch.id}</code>`);
+}
+
+async function handleAssignStudentToBatch(chatId, instId, studentQuery, batchId) {
+    if (!studentQuery || !batchId) {
+        return sendMessage(chatId, '⚠️ Format: <code>/add_to_batch &lt;phone/email&gt; &lt;batch_id&gt;</code>\nExample: <code>/add_to_batch 9840123456 1</code>');
+    }
+
+    const cleanQ = studentQuery.trim();
+    const cleanBatchId = parseInt(batchId, 10);
+
+    // 1. Verify batch exists
+    const { data: batch, error: bErr } = await supabaseAdmin
+        .from('batches')
+        .select('id, name')
+        .eq('id', cleanBatchId)
+        .maybeSingle();
+
+    if (bErr || !batch) {
+        return sendMessage(chatId, `❌ Batch ID <code>${cleanBatchId}</code> not found.`);
+    }
+
+    // 2. Find student
+    const { data: student, error: sErr } = await supabaseAdmin
+        .from('members')
+        .select('id, first_name, last_name, display_name, email, phone_number')
+        .eq('institute_id', instId)
+        .or(`email.eq.${cleanQ},phone_number.eq.${cleanQ},id.eq.${parseInt(cleanQ, 10) || 0}`)
+        .maybeSingle();
+
+    if (sErr || !student) {
+        return sendMessage(chatId, `❌ Student "<b>${cleanQ}</b>" not found in ${INSTITUTES[instId]?.name}.`);
+    }
+
+    // 3. Add to batch_members (ignore duplicate if already present)
+    const { error: insErr } = await supabaseAdmin
+        .from('batch_members')
+        .upsert({
+            batch_id: cleanBatchId,
+            member_id: student.id
+        }, { onConflict: 'batch_id,member_id' });
+
+    if (insErr) {
+        return sendMessage(chatId, `❌ Failed to assign: ${insErr.message}`);
+    }
+
+    const name = [student.first_name, student.last_name].filter(Boolean).join(' ') || student.display_name || student.email;
+    return sendMessage(chatId, `✅ <b>Student Enrolled in Batch!</b>\n━━━━━━━━━━━━━━━━━━━\n👤 Student: <b>${name}</b> (ID: ${student.id})\n📚 Batch: <b>${batch.name}</b> (ID: ${batch.id})\n🏛 Institute: <b>${INSTITUTES[instId]?.name}</b>`);
+}
+
 async function handleExams(chatId, instId) {
     const { data: exams, error } = await supabaseAdmin
         .from('exams')
@@ -259,8 +409,10 @@ Active Institute: <b>${instName}</b>
 
 You can tap the buttons below or send natural commands:
 • <code>/revenue</code> — Today's and weekly collections
-• <code>/student rahul</code> — Lookup student details
-• <code>/reset 9840123456</code> — 1-Tap Device Lock Reset
+• <code>/student rahul</code> — Lookup student & reset device
+• <code>/batches</code> — View all batches & student counts
+• <code>/new_batch &lt;name&gt;</code> — Create a new cohort
+• <code>/add_to_batch &lt;phone&gt; &lt;batch_id&gt;</code> — Enroll student into batch
 • <code>/exams</code> — Check active tests
 • <code>/switch</code> — Switch between IES Academy & TNPSC
 ━━━━━━━━━━━━━━━━━━━
@@ -298,6 +450,14 @@ export async function POST(req) {
                 const instId = parseInt(data.replace('refresh_revenue_', ''), 10) || 10;
                 await answerCallback(cq.id, 'Refreshing...');
                 await handleRevenue(chatId, instId);
+            } else if (data.startsWith('batch_students_')) {
+                const batchId = parseInt(data.replace('batch_students_', ''), 10);
+                await answerCallback(cq.id);
+                await handleBatchStudents(chatId, batchId);
+            } else if (data.startsWith('batch_prompt_add_')) {
+                const batchId = parseInt(data.replace('batch_prompt_add_', ''), 10);
+                await answerCallback(cq.id);
+                await sendMessage(chatId, `📝 To add a student to Batch <code>${batchId}</code>, send:\n<code>/add_to_batch &lt;phone or email&gt; ${batchId}</code>\n\nExample: <code>/add_to_batch 9840123456 ${batchId}</code>`);
             }
 
             return NextResponse.json({ ok: true });
@@ -320,6 +480,40 @@ export async function POST(req) {
             await handleRevenue(chatId, activeInstId);
         } else if (text === '👥 Recent Students' || text === '/students') {
             await handleRecentStudents(chatId, activeInstId);
+        } else if (text === '📚 Batches' || text.startsWith('/batches') || text.toLowerCase() === 'batches') {
+            await handleBatches(chatId, activeInstId);
+        } else if (text.startsWith('/new_batch ') || text.toLowerCase().startsWith('new batch ') || text.toLowerCase().startsWith('create batch ')) {
+            const bName = text.replace(/^(\/new_batch|new batch|create batch)\s+/i, '');
+            await handleCreateBatch(chatId, activeInstId, bName);
+        } else if (text.startsWith('/add_to_batch ') || text.toLowerCase().startsWith('add to batch ')) {
+            const parts = text.replace(/^(\/add_to_batch|add to batch)\s+/i, '').split(/\s+/);
+            const studentQ = parts[0];
+            const bId = parts[1];
+            await handleAssignStudentToBatch(chatId, activeInstId, studentQ, bId);
+        } else if (text.startsWith('/batch ')) {
+            const q = text.replace(/^\/batch\s+/i, '').trim();
+            // search batches by name
+            const { data: foundBatches } = await supabaseAdmin
+                .from('batches')
+                .select('id, name')
+                .eq('institute_id', activeInstId)
+                .ilike('name', `%${q}%`)
+                .limit(5);
+
+            if (!foundBatches || foundBatches.length === 0) {
+                await sendMessage(chatId, `🔍 No batches found matching "<b>${q}</b>".`);
+            } else {
+                let msg = `📚 Batches matching "<b>${q}</b>":\n━━━━━━━━━━━━━━━━━━━\n`;
+                const buttons = [];
+                for (const b of foundBatches) {
+                    msg += `• <b>${b.name}</b> (ID: <code>${b.id}</code>)\n`;
+                    buttons.push([
+                        { text: `👥 View (${b.id})`, callback_data: `batch_students_${b.id}` },
+                        { text: `➕ Add Student`, callback_data: `batch_prompt_add_${b.id}` }
+                    ]);
+                }
+                await sendMessage(chatId, msg, { inline_keyboard: buttons });
+            }
         } else if (text === '📝 Active Exams' || text === '/exams') {
             await handleExams(chatId, activeInstId);
         } else if (text.includes('Switch') || text === '/switch') {
