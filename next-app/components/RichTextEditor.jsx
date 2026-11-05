@@ -41,7 +41,7 @@ const ReactQuill = dynamic(async () => {
     return ({ forwardedRef, ...props }) => <RQ ref={forwardedRef} {...props} />;
 }, {
     ssr: false,
-    loading: () => <div className="h-24 w-full bg-gray-50 animate-pulse rounded-md" />
+    loading: () => <div className="h-20 w-full bg-gray-50 animate-pulse rounded-md" />
 });
 
 // --- Math Modal Component ---
@@ -108,22 +108,18 @@ const MathModal = ({ isOpen, onClose, onSave, initialValue }) => {
 };
 
 const TOOLBAR_CONFIG = [
-    [{ 'header': [1, 2, 3, 4, 5, 6, false] }],
+    [{ 'header': [1, 2, 3, false] }],
     [{ 'font': [] }],
-    [{ 'size': ['small', false, 'large', 'huge'] }],
     ['bold', 'italic', 'underline', 'strike'],
     [{ 'color': [] }, { 'background': [] }],
     [{ 'script': 'sub' }, { 'script': 'super' }],
-    ['blockquote', 'code-block'],
     [{ 'list': 'ordered' }, { 'list': 'bullet' }],
-    [{ 'indent': '-1' }, { 'indent': '+1' }],
-    [{ 'direction': 'rtl' }],
     [{ 'align': [] }],
-    ['link', 'image', 'video', 'formula'],
+    ['link', 'image', 'formula'],
     ['clean']
 ];
 
-const RichTextEditor = ({ value, onChange, placeholder }) => {
+const RichTextEditor = ({ value, onChange, placeholder, height = '120px' }) => {
     const [viewMode, setViewMode] = useState('visual');
     const quillRef = useRef(null);
     const [modalOpen, setModalOpen] = useState(false);
@@ -204,20 +200,23 @@ const RichTextEditor = ({ value, onChange, placeholder }) => {
     }, []);
 
     return (
-        <div className="h-auto flex flex-col rich-text-editor-wrapper border border-gray-200 rounded-lg overflow-hidden bg-white shadow-sm">
+        <div
+            className="h-auto flex flex-col rich-text-editor-wrapper border border-gray-200 rounded-lg overflow-hidden bg-white shadow-sm"
+            style={{ '--editor-min-height': height }}
+        >
             {/* Mode Toggle Header */}
-            <div className="bg-slate-50 border-b border-gray-200 px-3 py-1.5 flex justify-between items-center gap-2">
-                <div className="flex bg-slate-200/50 p-1 rounded-lg gap-1">
+            <div className="bg-slate-50 border-b border-gray-200 px-2.5 py-1 flex justify-between items-center gap-2">
+                <div className="flex bg-slate-200/50 p-0.5 rounded-lg gap-1">
                     {[
-                        { id: 'visual', label: 'Visual', icon: <Eye size={14} /> },
-                        { id: 'source', label: 'HTML Source', icon: <Code size={14} /> },
-                        { id: 'preview', label: 'Live Preview', icon: <FileText size={14} /> }
+                        { id: 'visual', label: 'Visual', icon: <Eye size={12} /> },
+                        { id: 'source', label: 'HTML', icon: <Code size={12} /> },
+                        { id: 'preview', label: 'Preview', icon: <FileText size={12} /> }
                     ].map((mode) => (
                         <button
                             key={mode.id}
                             type="button"
                             onClick={() => setViewMode(mode.id)}
-                            className={`flex items-center gap-2 px-3 py-1.5 rounded-md text-[11px] font-black uppercase tracking-wider transition-all
+                            className={`flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider transition-all
                                 ${viewMode === mode.id ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/80'}
                             `}
                         >
@@ -228,7 +227,10 @@ const RichTextEditor = ({ value, onChange, placeholder }) => {
                 </div>
             </div>
 
-            <div className="editor-content-area flex-1 flex flex-col min-h-[500px] bg-white">
+            <div
+                className="editor-content-area flex-1 flex flex-col bg-white"
+                style={{ minHeight: height }}
+            >
                 {/* Visual Editor */}
                 {viewMode === 'visual' && (
                     <div className="quill-container-wrapper flex-1 flex flex-col animate-in fade-in duration-300">
@@ -245,11 +247,14 @@ const RichTextEditor = ({ value, onChange, placeholder }) => {
 
                 {/* Source Mode */}
                 {viewMode === 'source' && (
-                    <div className="source-editor-wrapper h-[500px] animate-in fade-in duration-300">
+                    <div
+                        className="source-editor-wrapper animate-in fade-in duration-300"
+                        style={{ height: height.endsWith('px') && parseInt(height) < 120 ? '120px' : height }}
+                    >
                         <textarea
                             value={value || ''}
                             onChange={(e) => onChange(e.target.value)}
-                            className="w-full h-full p-6 font-mono text-[13px] leading-relaxed focus:outline-none bg-slate-900 text-blue-100 selection:bg-blue-500/30 border-none resize-none"
+                            className="w-full h-full p-3 font-mono text-[12px] leading-relaxed focus:outline-none bg-slate-900 text-blue-100 selection:bg-blue-500/30 border-none resize-none"
                             placeholder="Write or paste your custom HTML here..."
                             spellCheck={false}
                         />
@@ -258,9 +263,12 @@ const RichTextEditor = ({ value, onChange, placeholder }) => {
 
                 {/* Preview Mode */}
                 {viewMode === 'preview' && (
-                    <div className="preview-mode-wrapper p-8 bg-white overflow-auto animate-in slide-in-from-bottom-2 duration-300 h-[500px]">
+                    <div
+                        className="preview-mode-wrapper p-3 bg-white overflow-auto animate-in slide-in-from-bottom-2 duration-300"
+                        style={{ minHeight: height, maxHeight: '300px' }}
+                    >
                         <div
-                            className="prose prose-lg max-w-none prose-headings:text-gray-900 prose-a:text-blue-600"
+                            className="prose prose-sm max-w-none prose-headings:text-gray-900 prose-a:text-blue-600 text-sm"
                             dangerouslySetInnerHTML={{ __html: value || '<p class="text-slate-400 italic">No content to preview</p>' }}
                         />
                     </div>
@@ -282,18 +290,29 @@ const RichTextEditor = ({ value, onChange, placeholder }) => {
                 }
                 .rich-text-editor-wrapper .ql-toolbar.ql-snow {
                     border: none;
-                    border-bottom: 1px solid #e2e8f0;
+                    border-bottom: 1px solid #f1f5f9;
                     background: #f8fafc;
-                    padding: 8px;
+                    padding: 3px 6px;
+                }
+                .rich-text-editor-wrapper .ql-toolbar.ql-snow .ql-formats {
+                    margin-right: 6px;
+                    margin-bottom: 2px;
+                }
+                .rich-text-editor-wrapper .ql-toolbar.ql-snow button {
+                    padding: 2px 4px;
+                    width: 24px;
+                    height: 24px;
                 }
                 .rich-text-editor-wrapper .ql-container.ql-snow {
                     border: none;
                     flex: 1;
-                    min-height: 400px;
-                    font-size: 16px;
+                    min-height: var(--editor-min-height, 80px);
+                    font-size: 14.5px;
                 }
                 .rich-text-editor-wrapper .ql-editor {
-                    min-height: 400px;
+                    min-height: var(--editor-min-height, 80px);
+                    padding: 8px 12px;
+                    line-height: 1.5;
                 }
                 .ql-formula {
                     cursor: pointer;
@@ -316,7 +335,7 @@ const RichTextEditor = ({ value, onChange, placeholder }) => {
                     scrollbar-color: #475569 #0f172a;
                 }
                 .source-editor-wrapper textarea::-webkit-scrollbar {
-                    width: 8px;
+                    width: 6px;
                 }
                 .source-editor-wrapper textarea::-webkit-scrollbar-track {
                     background: #0f172a;
@@ -324,7 +343,7 @@ const RichTextEditor = ({ value, onChange, placeholder }) => {
                 .source-editor-wrapper textarea::-webkit-scrollbar-thumb {
                     background-color: #475569;
                     border-radius: 20px;
-                    border: 2px solid #0f172a;
+                    border: 1px solid #0f172a;
                 }
             `}</style>
         </div>

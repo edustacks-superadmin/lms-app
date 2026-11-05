@@ -94,10 +94,35 @@ const CreateQuestion = () => {
     const handleOptionChange = (index, field, value) => {
         const newOptions = [...options];
         if (field === 'is_correct' && value) {
-            newOptions.forEach(opt => opt.is_correct = false);
+            const isMultiple = formData.question_type?.toLowerCase().includes('multiple');
+            if (!isMultiple) {
+                newOptions.forEach(opt => opt.is_correct = false);
+            }
         }
         newOptions[index][field] = value;
         setOptions(newOptions);
+    };
+
+    const addOption = () => {
+        const nextCharCode = 97 + options.length;
+        const nextLabel = String.fromCharCode(nextCharCode);
+        setOptions([
+            ...options,
+            { option_label: nextLabel, option_text: '', is_correct: false }
+        ]);
+    };
+
+    const removeOption = (indexToRemove) => {
+        if (options.length <= 2) {
+            setError('A question must have at least 2 options.');
+            return;
+        }
+        const filtered = options.filter((_, idx) => idx !== indexToRemove);
+        const reindexed = filtered.map((opt, idx) => ({
+            ...opt,
+            option_label: String.fromCharCode(97 + idx)
+        }));
+        setOptions(reindexed);
     };
 
     const addTag = () => {
@@ -384,12 +409,40 @@ const CreateQuestion = () => {
                                             )}
                                         </div>
                                         {option.is_correct && <CheckCircle size={20} color="var(--secondary-color)" style={{ marginTop: '10px' }} />}
+                                        {options.length > 2 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => removeOption(index)}
+                                                style={{
+                                                    background: 'none',
+                                                    border: 'none',
+                                                    color: '#94a3b8',
+                                                    cursor: 'pointer',
+                                                    padding: '6px',
+                                                    marginTop: '6px'
+                                                }}
+                                                title={`Delete Option ${option.option_label.toUpperCase()}`}
+                                            >
+                                                <X size={16} />
+                                            </button>
+                                        )}
                                     </div>
                                 </div>
                             ))}
-                            <p style={{ fontSize: '13px', color: 'var(--text-light)', marginTop: '12px', marginLeft: '52px' }}>
-                                Click on the circle (A, B, C, D) to mark the correct answer.
-                            </p>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '16px', marginLeft: '52px' }}>
+                                <p style={{ fontSize: '13px', color: 'var(--text-light)', margin: 0 }}>
+                                    Click on the circle to mark the correct answer.
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={addOption}
+                                    className="btn btn-outline"
+                                    style={{ padding: '6px 14px', fontSize: '13px', display: 'flex', alignItems: 'center', gap: '6px' }}
+                                >
+                                    <Plus size={16} />
+                                    Add Option ({String.fromCharCode(65 + options.length)})
+                                </button>
+                            </div>
                         </div>
 
                         {/* Explanation */}

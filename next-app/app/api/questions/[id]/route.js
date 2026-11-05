@@ -39,9 +39,9 @@ export async function GET(request, { params }) {
             supabaseAdmin.from('question_tags').select('*').eq('question_id', id)
         ]);
 
-        // Sort options by label
+        // Sort options by order or label
         const options = (optionsResult.data || []).sort((a, b) =>
-            (a.option_label || '').localeCompare(b.option_label || '')
+            (a.option_order ?? 0) - (b.option_order ?? 0) || (a.option_label || '').localeCompare(b.option_label || '')
         );
 
         // Combine data
@@ -70,36 +70,61 @@ export async function PUT(request, { params }) {
 
         if (!id) return NextResponse.json({ error: 'Question ID required' }, { status: 400 });
 
-        // 1. Update Question
+        // 1. Prepare Question update payload
+        const updatePayload = {
+            ...questionData,
+            updated_at: new Date()
+        };
+
+        // Determine correct answer label and formatted options json
+        if (options && Array.isArray(options)) {
+            const correctOpt = options.find(o => o.is_correct);
+            if (correctOpt) {
+                updatePayload.answer = (correctOpt.option_label || '').toUpperCase();
+            }
+            updatePayload.options = options.map((opt, idx) => ({
+                label: (opt.option_label || String.fromCharCode(65 + idx)).toUpperCase(),
+                text: opt.option_text || ''
+            }));
+        }
+
         const { error: matchError } = await supabaseAdmin
             .from('questions')
-            .update({
-                ...questionData,
-                updated_at: new Date()
-            })
+            .update(updatePayload)
             .eq('id', id);
 
         if (matchError) throw matchError;
 
-        // 2. Upsert Options
-        // Ensure question_id is present
-        const optionsWithId = options.map(opt => ({
-            ...opt,
-            question_id: id
-        }));
+        // 2. Options Update (Delete & Insert cleanly to support adding E, F, etc. or removing options)
+        if (options && Array.isArray(options)) {
+            const { error: delError } = await supabaseAdmin
+                .from('question_options')
+                .delete()
+                .eq('question_id', id);
 
-        const { error: optError } = await supabaseAdmin
-            .from('question_options')
-            .upsert(optionsWithId);
+            if (delError) throw delError;
 
-        if (optError) throw optError;
+            const optionsToInsert = options.map((opt, idx) => ({
+                question_id: parseInt(id, 10),
+                option_label: (opt.option_label || String.fromCharCode(97 + idx)).toLowerCase(),
+                option_text: opt.option_text || '',
+                is_correct: Boolean(opt.is_correct),
+                option_order: idx + 1
+            }));
 
-        // 3. Update Tags (Delete & Re-insert as tags are simple strings)
+            const { error: optError } = await supabaseAdmin
+                .from('question_options')
+                .insert(optionsToInsert);
+
+            if (optError) throw optError;
+        }
+
+        // 3. Update Tags (Delete & Re-insert)
         await supabaseAdmin.from('question_tags').delete().eq('question_id', id);
 
         if (tags && tags.length > 0) {
             const tagRows = tags.map(t => ({
-                question_id: id,
+                question_id: parseInt(id, 10),
                 tag_name: t
             }));
             const { error: tagError } = await supabaseAdmin
