@@ -99,8 +99,8 @@ export async function executeTool(toolName, args, context) {
                 let cleanQ = (args?.query || '').trim();
                 const status = args?.status || 'active';
 
-                // Strip generic filler words
-                cleanQ = cleanQ.replace(/\b(all|the|published|active|inactive|products|product|list|show|get)\b/gi, '').trim();
+                // Strip generic filler words so "list all active products" becomes empty → list all
+                cleanQ = cleanQ.replace(/\b(all|the|a|an|or|and|of|in|on|for|to|is|are|my|our|published|unpublished|active|inactive|available|products|product|items|item|list|show|get|display|view|find|search|recent|latest|current|store|storefront|merchandise|packages|package)\b/gi, '').trim();
 
                 let dbQuery = supabaseAdmin
                     .from('products')
@@ -154,12 +154,13 @@ export async function executeTool(toolName, args, context) {
                 const lower = cleanQ.toLowerCase();
                 if (lower.includes('public')) {
                     visibility = 'public';
-                    cleanQ = cleanQ.replace(/\bpublic\b|\baccessed\b/gi, '').trim();
-                } else if (lower.includes('private')) {
-                    visibility = 'private';
-                    cleanQ = cleanQ.replace(/\bprivate\b/gi, '').trim();
                 }
-                cleanQ = cleanQ.replace(/\b(all|courses|course|list|show|get)\b/gi, '').trim();
+                if (lower.includes('private')) {
+                    visibility = 'private';
+                }
+
+                // Strip generic filler words so "list all public accessed courses" becomes empty → list all
+                cleanQ = cleanQ.replace(/\b(all|the|a|an|or|and|of|in|on|for|to|is|are|my|our|public|publicly|private|accessed|accessible|available|published|unpublished|courses|course|material|materials|list|show|get|display|view|find|search|recent|latest|current|curriculum|study|internal)\b/gi, '').trim();
 
                 let dbQuery = supabaseAdmin
                     .from('courses')

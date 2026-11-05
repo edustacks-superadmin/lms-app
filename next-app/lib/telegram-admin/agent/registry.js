@@ -5,7 +5,7 @@ export const LMS_TOOLS = [
         type: "function",
         function: {
             name: "lookup_student",
-            description: "Look up a student's profile, enrolled batches, accessible courses, and status using their email, phone number, or name. Use this to find student details or courses. Do NOT use this tool if the admin asks to enroll or add a student to a batch, or unlock/reset their device lock.",
+            description: "Look up a student's profile, enrolled batches, accessible courses, and status using their email, phone number, or name. Use this tool whenever the admin asks about a SPECIFIC student — their courses, batches, subscription, status, or profile. Also use when admin says 'this member active courses', 'show courses for <email>', or asks what courses/batches a particular student has access to. Do NOT use this tool if the admin asks to enroll/add a student to a batch, or to unlock/reset their device lock.",
             parameters: {
                 type: "object",
                 properties: {
@@ -22,7 +22,7 @@ export const LMS_TOOLS = [
         type: "function",
         function: {
             name: "search_store_products",
-            description: "Search or list storefront commercial packages, combos, test series products, and merchandise with prices available for purchase. For curriculum, syllabus, or study courses, use search_courses instead.",
+            description: "Search or list ALL storefront commercial packages, combos, test series products, and merchandise with prices available for purchase. Use when admin asks to list, show, or browse products in the store — even without a specific keyword. For curriculum, syllabus, or study courses, use search_courses instead. Do NOT use when admin asks about a specific student's courses or purchases — use lookup_student for that.",
             parameters: {
                 type: "object",
                 properties: {
@@ -43,7 +43,7 @@ export const LMS_TOOLS = [
         type: "function",
         function: {
             name: "search_courses",
-            description: "Search or list internal LMS curriculum courses, study material, question banks, or e-booklets by keyword or visibility (public vs private).",
+            description: "Search or list ALL internal LMS curriculum courses, study material, question banks, or e-booklets by keyword or visibility (public vs private). Use when admin asks to list/show/browse courses in the institute — even without a keyword. Do NOT use when admin asks about a SPECIFIC student's courses — use lookup_student for that instead.",
             parameters: {
                 type: "object",
                 properties: {

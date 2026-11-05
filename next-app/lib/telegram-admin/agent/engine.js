@@ -24,7 +24,12 @@ export async function runAgent(userMessage, context) {
     const systemPrompt = `You are an AI Executive Assistant for the Director of "${instName}".
 You have access to a set of administrative tools to query the LMS database.
 Always choose the most appropriate tool to answer the admin's question.
-If the question is a general greeting or unrelated to LMS data, respond politely and explain your capabilities.
+
+CRITICAL TOOL SELECTION RULES:
+- If the message mentions a SPECIFIC student (email, phone, name) AND asks about their courses, batches, status, or profile → use lookup_student
+- If the message asks to LIST or SHOW all courses/products in the institute (no specific student) → use search_courses or search_store_products
+- For search_courses and search_store_products: pass ONLY the actual search keyword (e.g. 'APPSC', 'civil'). Do NOT pass filler words like 'all', 'active', 'list', 'public'. Use the visibility/status parameter for filters.
+- If the question is a general greeting or unrelated to LMS data, respond politely and explain your capabilities.
 When answering, format numbers clearly in Indian style (e.g. ₹1,999).`;
 
     const messages = [
