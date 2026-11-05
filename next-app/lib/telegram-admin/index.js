@@ -2,7 +2,7 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { INSTITUTES, getActiveInstitute, setActiveInstitute } from './config';
 import { sendMessage, answerCallback, getMainKeyboard } from './client';
 import { checkAuthorization } from './auth';
-import { parseIntentWithDeepSeek } from './ai';
+import { runAgent } from './agent/engine';
 
 import { handleRevenue } from './handlers/revenue';
 import { handleStudentSearch, handleRecentStudents } from './handlers/students';
@@ -129,55 +129,10 @@ export async function processTelegramUpdate(update) {
                 await handleStudentSearch(chatId, activeInstId, q);
             }
         } else {
-            // Natural Language Processing via DeepSeek AI
-            const ai = await parseIntentWithDeepSeek(text, INSTITUTES[activeInstId]?.name || 'LMS');
-
-            if (ai && ai.intent === 'search_products') {
-                await handleProductSearch(chatId, activeInstId, ai.query || text, ai.status || 'active');
-            } else if (ai && ai.intent === 'search_courses') {
-                await handleCourseSearch(chatId, activeInstId, ai.query || text, ai.visibility);
-            } else if (ai && ai.intent === 'search_batches') {
-                await handleBatchSearch(chatId, activeInstId, ai.query || text);
-            } else if (ai && ai.intent === 'search_students') {
-                await handleStudentSearch(chatId, activeInstId, ai.query || text);
-            } else if (ai && ai.intent === 'get_revenue') {
-                await handleRevenue(chatId, activeInstId);
-            } else if (ai && ai.intent === 'get_exams') {
-                await handleExams(chatId, activeInstId);
-            } else if (ai && ai.intent === 'create_batch' && ai.batch_name) {
-                await handleCreateBatch(chatId, activeInstId, ai.batch_name);
-            } else if (ai && ai.intent === 'add_to_batch' && ai.student_query && ai.batch_id) {
-                await handleAssignStudentToBatch(chatId, activeInstId, ai.student_query, ai.batch_id);
-            } else if (ai && ai.intent === 'reset_device' && ai.query) {
-                const { data: m } = await supabaseAdmin
-                    .from('members')
-                    .select('id, first_name, last_name, auth_user_id')
-                    .eq('institute_id', activeInstId)
-                    .or(`email.eq.${ai.query},phone_number.eq.${ai.query}`)
-                    .maybeSingle();
-
-                if (m && m.auth_user_id) {
-                    await handleResetDevice(chatId, m.auth_user_id, m.id);
-                } else {
-                    await handleStudentSearch(chatId, activeInstId, ai.query);
-                }
-            } else if (ai && ai.intent === 'switch_institute' && ai.target_id) {
-                if (INSTITUTES[ai.target_id]) {
-                    setActiveInstitute(chatId, ai.target_id);
-                    await sendMessage(chatId, `✅ Switched active institute to <b>${INSTITUTES[ai.target_id].name}</b>!`, getMainKeyboard(ai.target_id));
-                } else {
-                    await handleSwitchMenu(chatId);
-                }
-            } else if (ai && ai.reply) {
-                await sendMessage(chatId, ai.reply);
-            } else {
-                // Fallback: direct phone or name search
-                if (/^\d{10}$/.test(text) || text.length >= 3) {
-                    await handleStudentSearch(chatId, activeInstId, text);
-                } else {
-                    await sendMessage(chatId, `❓ Command not recognized.\nTry asking: <i>"List all the appsc enotes courses"</i> or tap one of the buttons below.`, getMainKeyboard(activeInstId));
-                }
-            }
+            // Autonomous AI Agent via DeepSeek Native Tool Calling
+            const context = { instituteId: activeInstId, chatId };
+            const agentResponse = await runAgent(text, context);
+            await sendMessage(chatId, agentResponse.text, agentResponse.replyMarkup || getMainKeyboard(activeInstId));
         }
     } catch (err) {
         console.error('[Telegram Admin Error]:', err);
