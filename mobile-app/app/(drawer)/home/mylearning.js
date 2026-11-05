@@ -1,5 +1,5 @@
-import React, { useEffect, useState, useCallback } from 'react';
-import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, RefreshControl, Image, Alert } from 'react-native';
+import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import { View, Text, FlatList, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, RefreshControl, Image, Alert } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
 import { DrawerActions, useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../../../lib/supabase';
@@ -14,6 +14,8 @@ export default function MyLearning() {
     const [courses, setCourses] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const [searchQuery, setSearchQuery] = useState('');
+    const [activeFilter, setActiveFilter] = useState('all');
 
     // Helper to check if course allows mobile
     const isMobileAllowed = (course) => {
@@ -233,6 +235,83 @@ export default function MyLearning() {
         return `${ORG_CONFIG.supabase.url}/storage/v1/object/public/${cleanPath}`;
     };
 
+    // Filter & search calculations
+    const counts = useMemo(() => {
+        let active = 0;
+        let expired = 0;
+        courses.forEach(item => {
+            if (item.isExpired) {
+                expired++;
+            } else {
+                active++;
+            }
+        });
+        return {
+            all: courses.length,
+            active,
+            expired,
+        };
+    }, [courses]);
+
+    // Dynamic categories extracted from user's enrolled courses
+    const categories = useMemo(() => {
+        const catMap = new Map();
+        courses.forEach(item => {
+            const course = item.courses || item;
+            const cat = course?.category?.trim();
+            if (cat && cat.toLowerCase() !== 'general') {
+                catMap.set(cat, (catMap.get(cat) || 0) + 1);
+            }
+        });
+        return Array.from(catMap.entries()).map(([name, count]) => ({
+            key: `cat:${name}`,
+            label: name,
+            count,
+        }));
+    }, [courses]);
+
+    const filterTabs = useMemo(() => {
+        const tabs = [
+            { key: 'all', label: 'All', count: counts.all },
+            { key: 'active', label: 'Active', count: counts.active },
+        ];
+        if (counts.expired > 0) {
+            tabs.push({ key: 'expired', label: 'Expired', count: counts.expired });
+        }
+        return [...tabs, ...categories];
+    }, [counts, categories]);
+
+    const filteredCourses = useMemo(() => {
+        let result = courses;
+
+        // Apply tab filter
+        if (activeFilter === 'active') {
+            result = result.filter(item => !item.isExpired);
+        } else if (activeFilter === 'expired') {
+            result = result.filter(item => item.isExpired);
+        } else if (activeFilter.startsWith('cat:')) {
+            const targetCat = activeFilter.slice(4).toLowerCase();
+            result = result.filter(item => {
+                const c = item.courses || item;
+                return (c?.category || '').trim().toLowerCase() === targetCat;
+            });
+        }
+
+        // Apply search query
+        const query = searchQuery.trim().toLowerCase();
+        if (query) {
+            result = result.filter(item => {
+                const c = item.courses || item;
+                const titleMatch = (c?.title || '').toLowerCase().includes(query);
+                const catMatch = (c?.category || '').toLowerCase().includes(query);
+                const descMatch = (c?.description || '').toLowerCase().includes(query);
+                return titleMatch || catMatch || descMatch;
+            });
+        }
+
+        return result;
+    }, [courses, activeFilter, searchQuery]);
+
     const renderCourseItem = ({ item }) => {
         const course = item.courses || item;
         const chapCount = course.chapters?.length || 0;
@@ -295,6 +374,13 @@ export default function MyLearning() {
                                 {isExpired ? 'EXPIRED' : (course.is_public ? 'FREE' : 'PAID')}
                             </Text>
                         </View>
+                        {course.category ? (
+                            <View className="bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded mr-2 max-w-[120px]">
+                                <Text className="text-[10px] text-slate-600 font-medium" numberOfLines={1}>
+                                    {course.category}
+                                </Text>
+                            </View>
+                        ) : null}
                         <Text className="text-xs text-slate-400 font-medium">
                             {chapCount} {chapCount === 1 ? 'Chapter' : 'Chapters'}
                         </Text>
@@ -326,20 +412,92 @@ export default function MyLearning() {
             <StatusBar style="dark" />
 
             {/* Header Section */}
-            <View className="bg-white px-5 pt-4 border-b border-gray-100">
-                <View className="flex-row items-center mb-3">
-                    <View className="w-12 h-12 bg-blue-50 rounded-2xl items-center justify-center mr-3">
-                        <Ionicons name="book" size={24} color="#2563EB" />
+            <View className="bg-white px-4 pt-3 pb-2.5 border-b border-slate-100">
+                <View className="flex-row items-center justify-between mb-2.5">
+                    <View className="flex-row items-center flex-1">
+                        <TouchableOpacity
+                            activeOpacity={0.7}
+                            onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
+                            className="w-9 h-9 rounded-xl bg-slate-100 items-center justify-center mr-2.5"
+                        >
+                            <Ionicons name="menu" size={20} color="#1e293b" />
+                        </TouchableOpacity>
+                        <View className="flex-1">
+                            <Text className="text-lg font-bold text-slate-900 leading-tight">My Courses</Text>
+                            <Text className="text-[11px] text-blue-600 font-medium">Continue your learning journey</Text>
+                        </View>
                     </View>
-                    <View className="flex-1">
-                        <Text className="text-xl font-bold text-slate-900">My Courses</Text>
-                        <Text className="text-sm text-blue-600">Continue your learning journey</Text>
+                    <View className="bg-blue-50 px-2.5 py-1 rounded-full">
+                        <Text className="text-[11px] font-bold text-blue-600">
+                            {courses.length} {courses.length === 1 ? 'Course' : 'Courses'}
+                        </Text>
                     </View>
                 </View>
+
+                {/* Compact Search Bar */}
+                <View className="flex-row items-center bg-slate-100 rounded-xl px-3 py-1.5 mb-2">
+                    <Ionicons name="search" size={15} color="#94a3b8" />
+                    <TextInput
+                        value={searchQuery}
+                        onChangeText={setSearchQuery}
+                        placeholder="Search courses by title or category..."
+                        placeholderTextColor="#94a3b8"
+                        className="flex-1 text-xs text-slate-800 ml-2 py-0"
+                    />
+                    {searchQuery.length > 0 && (
+                        <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                            <Ionicons name="close-circle" size={16} color="#94a3b8" />
+                        </TouchableOpacity>
+                    )}
+                </View>
+
+                {/* Filter Tabs / Pills */}
+                {filterTabs.length > 1 && (
+                    <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={{ paddingRight: 8, gap: 6 }}
+                    >
+                        {filterTabs.map(tab => {
+                            const isActive = activeFilter === tab.key;
+                            return (
+                                <TouchableOpacity
+                                    key={tab.key}
+                                    activeOpacity={0.8}
+                                    onPress={() => setActiveFilter(tab.key)}
+                                    className={`flex-row items-center py-1 px-2.5 rounded-full ${
+                                        isActive ? 'bg-blue-600' : 'bg-slate-100'
+                                    }`}
+                                >
+                                    <Text
+                                        className={`text-[11px] font-semibold ${
+                                            isActive ? 'text-white' : 'text-slate-600'
+                                        }`}
+                                    >
+                                        {tab.label}
+                                    </Text>
+                                    <View
+                                        className={`ml-1 px-1.5 py-0.2 rounded-full ${
+                                            isActive ? 'bg-blue-500' : 'bg-slate-200'
+                                        }`}
+                                    >
+                                        <Text
+                                            className={`text-[9px] font-bold ${
+                                                isActive ? 'text-white' : 'text-slate-600'
+                                            }`}
+                                        >
+                                            {tab.count}
+                                        </Text>
+                                    </View>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </ScrollView>
+                )}
             </View>
 
             <FlatList
-                data={courses}
+                data={filteredCourses}
                 renderItem={renderCourseItem}
                 keyExtractor={item => (item.id || item.course_id).toString()}
                 contentContainerStyle={{ paddingBottom: 16 }}
@@ -347,13 +505,34 @@ export default function MyLearning() {
                     <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
                 }
                 ListEmptyComponent={
-                    <View className="flex-1 justify-center items-center mt-20 px-8 opacity-60">
-                        <Ionicons name="library-outline" size={64} color="#94a3b8" />
-                        <Text className="text-slate-500 text-center mt-4 font-medium">No courses found.</Text>
-                        <Text className="text-slate-400 text-center text-xs mt-1">
-                            Your enrolled courses will appear here.
-                        </Text>
-                    </View>
+                    courses.length === 0 ? (
+                        <View className="flex-1 justify-center items-center mt-20 px-8 opacity-60">
+                            <Ionicons name="library-outline" size={64} color="#94a3b8" />
+                            <Text className="text-slate-500 text-center mt-4 font-medium">No courses found.</Text>
+                            <Text className="text-slate-400 text-center text-xs mt-1">
+                                Your enrolled courses will appear here.
+                            </Text>
+                        </View>
+                    ) : (
+                        <View className="flex-1 justify-center items-center mt-16 px-8">
+                            <View className="w-12 h-12 rounded-full bg-slate-100 items-center justify-center mb-3">
+                                <Ionicons name="search" size={24} color="#94a3b8" />
+                            </View>
+                            <Text className="text-slate-800 text-sm font-semibold">No matching courses</Text>
+                            <Text className="text-slate-400 text-center text-xs mt-1 mb-3">
+                                {searchQuery ? `No courses found matching "${searchQuery}"` : 'No courses found in this category'}
+                            </Text>
+                            <TouchableOpacity
+                                onPress={() => {
+                                    setSearchQuery('');
+                                    setActiveFilter('all');
+                                }}
+                                className="bg-blue-50 px-3 py-1.5 rounded-lg border border-blue-200"
+                            >
+                                <Text className="text-xs font-semibold text-blue-600">Clear filters</Text>
+                            </TouchableOpacity>
+                        </View>
+                    )
                 }
             />
         </SafeAreaView>
