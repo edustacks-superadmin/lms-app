@@ -1,4 +1,5 @@
 // Telegram Admin Configuration & Multi-Tenant Context
+import { supabaseAdmin } from '@/lib/supabaseAdmin';
 
 export const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '9068613424:AAETQRtabJCKpEfd-vNY1cqjvzd3wuQDBv8';
 export const TELEGRAM_API = `https://api.telegram.org/bot${BOT_TOKEN}`;
@@ -9,15 +10,43 @@ export const INSTITUTES = {
     13: { name: "It's Time For TNPSC", slug: 'itstimefortnpsc', id: 13 },
 };
 
-// In-memory tenant map (fallback for active institute per chat ID)
-const userInstituteMap = new Map();
+// In-memory cache for ultra-fast lookup (0ms) backed by Supabase DB persistence
+const userInstituteCache = new Map();
 
-export function getActiveInstitute(chatId) {
-    return userInstituteMap.get(chatId) || 10;
+export async function getActiveInstitute(chatId) {
+    if (userInstituteCache.has(chatId)) {
+        return userInstituteCache.get(chatId);
+    }
+    try {
+        const { data, error } = await supabaseAdmin
+            .from('admin_preferences')
+            .select('active_institute_id')
+            .eq('chat_id', chatId)
+            .maybeSingle();
+
+        if (data && data.active_institute_id && INSTITUTES[data.active_institute_id]) {
+            userInstituteCache.set(chatId, data.active_institute_id);
+            return data.active_institute_id;
+        }
+    } catch (err) {
+        console.error('[Config] Failed to fetch admin preference from DB:', err.message);
+    }
+    return 10; // Default to Mahesh IES Academy
 }
 
-export function setActiveInstitute(chatId, instId) {
-    userInstituteMap.set(chatId, instId);
+export async function setActiveInstitute(chatId, instId) {
+    userInstituteCache.set(chatId, instId);
+    try {
+        await supabaseAdmin
+            .from('admin_preferences')
+            .upsert({
+                chat_id: chatId,
+                active_institute_id: instId,
+                updated_at: new Date().toISOString()
+            }, { onConflict: 'chat_id' });
+    } catch (err) {
+        console.error('[Config] Failed to persist admin preference to DB:', err.message);
+    }
 }
 
 // Whitelist of authorized Telegram Chat IDs

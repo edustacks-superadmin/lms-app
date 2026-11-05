@@ -228,6 +228,86 @@ ${coursesList}${extraCourses}
             };
         }
 
+        case 'get_student_performance': {
+            if (!result.found || !result.student) {
+                return { text: result.message || `🔍 No student found in ${instName}.` };
+            }
+
+            const s = result.student;
+            const stats = result.stats;
+            const attemptsList = (result.recent_attempts || []).map(a => {
+                const markStr = a.score !== 'Pending' ? `<b>${a.score}/${a.total_marks}</b>` : '<i>Pending</i>';
+                return `• <b>${a.exam_title}</b>: ${markStr} (${a.date})`;
+            }).join('\n') || '  <i>No exams taken yet</i>';
+
+            const text = `
+📊 <b>Student Performance</b> — <i>${instName}</i>
+━━━━━━━━━━━━━━━━━━━
+👤 <b>Name:</b> ${s.name}
+🆔 <b>ID:</b> <code>${s.id}</code>
+📧 <b>Email:</b> <code>${s.email || 'N/A'}</code>
+📱 <b>Phone:</b> <code>${s.phone || 'N/A'}</code>
+
+📈 <b>Performance Overview:</b>
+• Total Tests Taken: <b>${stats.total_attempts}</b>
+• Tests Completed: <b>${stats.completed_tests}</b>
+• Average Score: <b>${stats.average_percentage}%</b>
+• Highest Score: <b>${stats.highest_score}</b>
+
+📝 <b>Recent Test Scores:</b>
+${attemptsList}
+            `.trim();
+
+            const actionRow = [];
+            if (s.phone && s.phone.length >= 10) {
+                const cleanPhone = s.phone.replace(/\D/g, '').slice(-10);
+                actionRow.push({ text: '💬 WhatsApp Student', url: `https://wa.me/91${cleanPhone}` });
+            }
+
+            return {
+                text,
+                replyMarkup: actionRow.length > 0 ? { inline_keyboard: [actionRow] } : undefined
+            };
+        }
+
+        case 'get_pending_payments': {
+            if (result.total_count === 0) {
+                return { text: `🎉 No pending or abandoned payments in the last ${result.days} days for ${instName}!` };
+            }
+
+            const totalAmt = (result.total_amount || 0).toLocaleString('en-IN');
+            let text = `⏳ <b>Pending / Abandoned Checkouts</b> — <i>${instName}</i>\n━━━━━━━━━━━━━━━━━━━\n`;
+            text += `💰 <b>Total Pending Amount:</b> ₹${totalAmt}\n`;
+            text += `👥 <b>Pending Students:</b> ${result.total_count}\n\n`;
+
+            for (const o of result.orders.slice(0, 6)) {
+                const amt = `₹${o.amount.toLocaleString('en-IN')}`;
+                text += `• <b>${o.student_name}</b> (Order #${o.id})\n  📦 ${o.product_title} | <b>${amt}</b>\n  📅 ${o.date} | <code>${o.student_phone || o.student_email}</code>\n\n`;
+            }
+
+            text += `━━━━━━━━━━━━━━━━━━━\n<i>Showing top ${Math.min(result.total_count, 6)} pending order(s)</i>`;
+            return { text };
+        }
+
+        case 'search_exams': {
+            if (result.total_found === 0) {
+                const qLabel = result.query ? ` matching "${result.query}"` : '';
+                return { text: `📝 No exams found${qLabel} in ${instName}.` };
+            }
+
+            const qLabel = result.query ? ` matching "${result.query}"` : '';
+            const statusLabel = result.status_filter === 'published' ? 'Published ' : result.status_filter === 'draft' ? 'Draft ' : '';
+            let text = `📝 <b>${statusLabel}Exams & Tests${qLabel}</b> — <i>${instName}</i>\n━━━━━━━━━━━━━━━━━━━\n`;
+
+            for (const e of result.exams.slice(0, 10)) {
+                const status = e.is_published ? '🟢 Published' : '🔒 Draft';
+                text += `• <b>${e.title}</b> (ID: <code>${e.id}</code>)\n  Marks: <b>${e.total_marks || 'N/A'}</b> | ${status}\n\n`;
+            }
+
+            text += `━━━━━━━━━━━━━━━━━━━\n<i>Showing ${Math.min(result.total_found, 10)} of ${result.total_found} exam(s)</i>`;
+            return { text };
+        }
+
         default:
             return { text: `✅ Completed action <code>${toolName}</code>.` };
     }

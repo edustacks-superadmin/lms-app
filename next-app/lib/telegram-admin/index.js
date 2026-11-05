@@ -33,7 +33,7 @@ export async function processTelegramUpdate(update) {
             if (data.startsWith('switch_to_')) {
                 const targetId = parseInt(data.replace('switch_to_', ''), 10);
                 if (INSTITUTES[targetId]) {
-                    setActiveInstitute(chatId, targetId);
+                    await setActiveInstitute(chatId, targetId);
                     await answerCallback(cq.id, `Switched to ${INSTITUTES[targetId].name}`);
                     await sendMessage(chatId, `✅ Switched active institute to <b>${INSTITUTES[targetId].name}</b>!`, getMainKeyboard(targetId));
                 }
@@ -73,49 +73,35 @@ export async function processTelegramUpdate(update) {
         }
 
         const text = message.text.trim();
-        const activeInstId = getActiveInstitute(chatId);
+        const activeInstId = await getActiveInstitute(chatId);
 
-        // Fast Regex & Direct Command Routing (Zero AI latency)
+        // Fast Direct Commands & Keyboard Buttons (Bypass AI for zero latency)
         if (text === '/start' || text.toLowerCase() === 'hi' || text.toLowerCase() === 'help' || text === 'ℹ️ Help & Commands') {
             await sendWelcome(chatId, activeInstId);
-        } else if (text === "📊 Today's Revenue" || text.startsWith('/revenue') || text.toLowerCase() === 'revenue') {
+        } else if (text === "📊 Today's Revenue" || text === '/revenue') {
             await handleRevenue(chatId, activeInstId);
         } else if (text === '👥 Recent Students' || text === '/students') {
             await handleRecentStudents(chatId, activeInstId);
-        } else if (text === '📚 Batches' || text.startsWith('/batches') || text.toLowerCase() === 'batches') {
+        } else if (text === '📚 Batches' || text === '/batches') {
             await handleBatches(chatId, activeInstId);
-        } else if (text.startsWith('/new_batch ') || text.toLowerCase().startsWith('new batch ') || text.toLowerCase().startsWith('create batch ')) {
-            const bName = text.replace(/^(\/new_batch|new batch|create batch)\s+/i, '');
-            await handleCreateBatch(chatId, activeInstId, bName);
-        } else if (text.startsWith('/add_to_batch ') || text.toLowerCase().startsWith('add to batch ')) {
-            const parts = text.replace(/^(\/add_to_batch|add to batch)\s+/i, '').split(/\s+/);
-            const studentQ = parts[0];
-            const bId = parts[1];
-            await handleAssignStudentToBatch(chatId, activeInstId, studentQ, bId);
-        } else if (text.startsWith('/batch ')) {
-            const q = text.replace(/^\/batch\s+/i, '').trim();
-            await handleBatchSearch(chatId, activeInstId, q);
-        } else if (text === '📖 Courses' || text.startsWith('/courses') || text.toLowerCase() === 'courses' || text.startsWith('/course ')) {
-            const q = text.replace(/^(\/courses|\/course|courses)\s*/i, '').trim();
-            await handleCourseSearch(chatId, activeInstId, q);
-        } else if (text === '🛍️ Products' || text.startsWith('/products') || text.toLowerCase() === 'products' || text.startsWith('/product ')) {
-            const q = text.replace(/^(\/products|\/product|products)\s*/i, '').trim();
-            await handleProductSearch(chatId, activeInstId, q);
+        } else if (text === '📖 Courses' || text === '/courses') {
+            await handleCourseSearch(chatId, activeInstId, '');
+        } else if (text === '🛍️ Products' || text === '/products') {
+            await handleProductSearch(chatId, activeInstId, '');
         } else if (text === '📝 Active Exams' || text === '/exams') {
             await handleExams(chatId, activeInstId);
         } else if (text.includes('Switch') || text === '/switch') {
             await handleSwitchMenu(chatId);
-        } else if (text.startsWith('/student ') || text.toLowerCase().startsWith('student ')) {
-            const q = text.replace(/^(\/student|student)\s+/i, '');
-            await handleStudentSearch(chatId, activeInstId, q);
-        } else if (/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/.test(text) && /(batch|course|member|student|active|detail)/i.test(text)) {
-            const emailMatch = text.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/)[0];
-            await handleStudentSearch(chatId, activeInstId, emailMatch);
-        } else if (/\b\d{10}\b/.test(text) && /(batch|course|member|student|active|detail)/i.test(text)) {
-            const phoneMatch = text.match(/\b\d{10}\b/)[0];
-            await handleStudentSearch(chatId, activeInstId, phoneMatch);
-        } else if (text.startsWith('/reset ') || text.toLowerCase().startsWith('reset ')) {
-            const q = text.replace(/^(\/reset|reset)\s+/i, '');
+        } else if (text.startsWith('/new_batch ')) {
+            const bName = text.replace(/^\/new_batch\s+/i, '').trim();
+            await handleCreateBatch(chatId, activeInstId, bName);
+        } else if (text.startsWith('/add_to_batch ')) {
+            const parts = text.replace(/^\/add_to_batch\s+/i, '').split(/\s+/);
+            const studentQ = parts[0];
+            const bId = parts[1];
+            await handleAssignStudentToBatch(chatId, activeInstId, studentQ, bId);
+        } else if (text.startsWith('/reset ')) {
+            const q = text.replace(/^\/reset\s+/i, '').trim();
             const { data: m } = await supabaseAdmin
                 .from('members')
                 .select('id, first_name, last_name, auth_user_id')
@@ -130,6 +116,7 @@ export async function processTelegramUpdate(update) {
             }
         } else {
             // Autonomous AI Agent via DeepSeek Native Tool Calling
+            // Handles ALL natural-language inquiries, questions, student lookups, course searches, etc.
             const context = { instituteId: activeInstId, chatId };
             const agentResponse = await runAgent(text, context);
             await sendMessage(chatId, agentResponse.text, agentResponse.replyMarkup || getMainKeyboard(activeInstId));

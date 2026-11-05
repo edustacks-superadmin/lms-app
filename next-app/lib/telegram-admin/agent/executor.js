@@ -288,6 +288,163 @@ export async function executeTool(toolName, args, context) {
                 };
             }
 
+            case 'get_student_performance': {
+                const cleanQ = (args?.query || '').trim();
+                if (!cleanQ) {
+                    return { error: 'Please provide a student name, phone number, or email.' };
+                }
+
+                // 1. Find student
+                const { data: members, error: memErr } = await supabaseAdmin
+                    .from('members')
+                    .select('id, first_name, last_name, display_name, email, phone_number')
+                    .eq('institute_id', instituteId)
+                    .or(`email.ilike.%${cleanQ}%,phone_number.ilike.%${cleanQ}%,first_name.ilike.%${cleanQ}%,last_name.ilike.%${cleanQ}%,display_name.ilike.%${cleanQ}%`)
+                    .limit(1);
+
+                if (memErr) return { error: `Database error: ${memErr.message}` };
+                if (!members || members.length === 0) {
+                    return { found: false, message: `No student found matching "${cleanQ}" in ${instName}.` };
+                }
+
+                const m = members[0];
+                const fullName = [m.first_name, m.last_name].filter(Boolean).join(' ') || m.display_name || 'Student';
+
+                // 2. Fetch exam attempts
+                const { data: attempts, error: attErr } = await supabaseAdmin
+                    .from('exam_attempts')
+                    .select('id, score, total_marks, status, submitted_at, started_at, exams(id, title, total_marks)')
+                    .eq('member_id', m.id)
+                    .order('id', { ascending: false })
+                    .limit(10);
+
+                if (attErr) return { error: `Error fetching attempts: ${attErr.message}` };
+
+                const totalAttempts = attempts?.length || 0;
+                const completed = (attempts || []).filter(a => a.status === 'submitted' || a.score !== null);
+
+                let avgPercentage = 0;
+                let highestScore = 0;
+                if (completed.length > 0) {
+                    let totalPerc = 0;
+                    for (const a of completed) {
+                        const s = Number(a.score) || 0;
+                        const t = Number(a.total_marks || a.exams?.total_marks) || 100;
+                        const perc = (s / t) * 100;
+                        totalPerc += perc;
+                        if (s > highestScore) highestScore = s;
+                    }
+                    avgPercentage = Math.round(totalPerc / completed.length);
+                }
+
+                return {
+                    found: true,
+                    student: {
+                        id: m.id,
+                        name: fullName,
+                        email: m.email,
+                        phone: m.phone_number,
+                    },
+                    institute: instName,
+                    stats: {
+                        total_attempts: totalAttempts,
+                        completed_tests: completed.length,
+                        average_percentage: avgPercentage,
+                        highest_score: highestScore
+                    },
+                    recent_attempts: (attempts || []).slice(0, 5).map(a => ({
+                        exam_title: a.exams?.title || `Exam #${a.exams?.id || 'N/A'}`,
+                        score: a.score !== null ? Number(a.score) : 'Pending',
+                        total_marks: Number(a.total_marks || a.exams?.total_marks) || 100,
+                        status: a.status || 'in_progress',
+                        date: a.submitted_at || a.started_at ? new Date(a.submitted_at || a.started_at).toLocaleDateString('en-IN') : 'N/A'
+                    }))
+                };
+            }
+
+            case 'get_pending_payments': {
+                const days = Number(args?.days) || 7;
+                const sinceDate = new Date();
+                sinceDate.setDate(sinceDate.getDate() - days);
+                sinceDate.setHours(0, 0, 0, 0);
+
+                const { data: pendingOrders, error } = await supabaseAdmin
+                    .from('orders')
+                    .select('id, amount, status, created_at, user_email, members(id, first_name, last_name, phone_number, email), products(id, title)')
+                    .eq('institute_id', instituteId)
+                    .in('status', ['pending', 'failed', 'PENDING', 'FAILED'])
+                    .gte('created_at', sinceDate.toISOString())
+                    .order('created_at', { ascending: false })
+                    .limit(10);
+
+                if (error) return { error: `Database error: ${error.message}` };
+
+                const totalPendingAmount = (pendingOrders || []).reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+
+                return {
+                    institute: instName,
+                    days: days,
+                    total_count: pendingOrders?.length || 0,
+                    total_amount: totalPendingAmount,
+                    orders: (pendingOrders || []).map(o => {
+                        const m = o.members;
+                        const name = m ? [m.first_name, m.last_name].filter(Boolean).join(' ') : 'Unknown Student';
+                        return {
+                            id: o.id,
+                            amount: Number(o.amount) || 0,
+                            status: o.status,
+                            date: o.created_at ? new Date(o.created_at).toLocaleDateString('en-IN') : 'N/A',
+                            product_title: o.products?.title || 'Course/Product',
+                            student_name: name,
+                            student_email: m?.email || o.user_email || 'N/A',
+                            student_phone: m?.phone_number || null
+                        };
+                    })
+                };
+            }
+
+            case 'search_exams': {
+                const cleanQ = (args?.query || '').trim();
+                const status = args?.status || 'all';
+
+                let dbQuery = supabaseAdmin
+                    .from('exams')
+                    .select('id, title, is_published, total_marks')
+                    .eq('institute_id', instituteId);
+
+                if (status === 'published') {
+                    dbQuery = dbQuery.eq('is_published', true);
+                } else if (status === 'draft') {
+                    dbQuery = dbQuery.eq('is_published', false);
+                }
+
+                if (cleanQ) {
+                    dbQuery = dbQuery.ilike('title', `%${cleanQ}%`);
+                }
+
+                const { data: exams, error } = await dbQuery
+                    .order('id', { ascending: false })
+                    .limit(12);
+
+                if (error) return { error: `Database error: ${error.message}` };
+                if (!exams || exams.length === 0) {
+                    return { total_found: 0, exams: [] };
+                }
+
+                return {
+                    institute: instName,
+                    query: cleanQ,
+                    status_filter: status,
+                    total_found: exams.length,
+                    exams: exams.map(e => ({
+                        id: e.id,
+                        title: e.title,
+                        is_published: e.is_published,
+                        total_marks: e.total_marks
+                    }))
+                };
+            }
+
             default:
                 return { error: `Unknown tool: "${toolName}"` };
         }

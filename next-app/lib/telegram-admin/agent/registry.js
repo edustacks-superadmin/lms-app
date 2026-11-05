@@ -92,5 +92,59 @@ export const LMS_TOOLS = [
                 }
             }
         }
+    },
+    {
+        type: "function",
+        function: {
+            name: "get_student_performance",
+            description: "Check a student's exam/mock test performance, marks, test history, and average score using their email, phone number, or name. Use whenever the admin asks how a student is performing or about their test results.",
+            parameters: {
+                type: "object",
+                properties: {
+                    query: {
+                        type: "string",
+                        description: "Student's email address, phone number, or name."
+                    }
+                },
+                required: ["query"]
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "get_pending_payments",
+            description: "Retrieve pending or abandoned checkout orders from students who attempted payment but have not completed it yet. Useful for following up on pending fees and lost sales.",
+            parameters: {
+                type: "object",
+                properties: {
+                    days: {
+                        type: "number",
+                        description: "Number of past days to check for pending orders (default is 7)."
+                    }
+                }
+            }
+        }
+    },
+    {
+        type: "function",
+        function: {
+            name: "search_exams",
+            description: "Search or list mock tests, online exams, test series, and quizzes with total marks and published status.",
+            parameters: {
+                type: "object",
+                properties: {
+                    query: {
+                        type: "string",
+                        description: "Optional exam title keyword (e.g. 'APPSC', 'General Studies', 'Full Mock')."
+                    },
+                    status: {
+                        type: "string",
+                        enum: ["all", "published", "draft"],
+                        description: "Filter by published or draft exams. Default is 'all'."
+                    }
+                }
+            }
+        }
     }
 ];
