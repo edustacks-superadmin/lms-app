@@ -308,6 +308,70 @@ ${attemptsList}
             return { text };
         }
 
+        case 'get_batch_students': {
+            if (!result.found || !result.batch) {
+                return { text: result.message || `🔍 No batch found in ${instName}.` };
+            }
+
+            if (result.total_students === 0) {
+                return {
+                    text: `📚 Batch: <b>${result.batch.name}</b> (ID: <code>${result.batch.id}</code>)\n━━━━━━━━━━━━━━━━━━━\nNo students enrolled in this cohort yet.`
+                };
+            }
+
+            let text = `📚 Batch: <b>${result.batch.name}</b> (ID: <code>${result.batch.id}</code>)\n👥 <b>Enrolled Students (${result.total_students}):</b>\n━━━━━━━━━━━━━━━━━━━\n`;
+            for (const s of result.students) {
+                const phone = s.phone ? ` • 📱 <code>${s.phone}</code>` : '';
+                text += `• <b>${s.name}</b> (ID: <code>${s.id}</code>)${phone}\n  📧 <code>${s.email || 'N/A'}</code>\n\n`;
+            }
+
+            if (result.total_students > result.students.length) {
+                text += `<i>...and ${result.total_students - result.students.length} more students.</i>\n`;
+            }
+            text += `━━━━━━━━━━━━━━━━━━━`;
+            return { text };
+        }
+
+        case 'create_batch': {
+            if (!result.success) {
+                return { text: `❌ Failed to create batch: ${result.error || 'Unknown error'}` };
+            }
+            return {
+                text: `✅ <b>Batch Created Successfully!</b>\n━━━━━━━━━━━━━━━━━━━\n📚 <b>Name:</b> ${result.batch.name}\n🆔 <b>Batch ID:</b> <code>${result.batch.id}</code>\n🏛 <b>Institute:</b> ${instName}\n\n<i>Students can now be enrolled into this cohort.</i>`
+            };
+        }
+
+        case 'enroll_student_in_batch': {
+            if (!result.success) {
+                return { text: `❌ ${result.error || 'Failed to enroll student'}` };
+            }
+            return {
+                text: `✅ <b>Student Successfully Enrolled!</b>\n━━━━━━━━━━━━━━━━━━━\n👤 <b>Student:</b> ${result.student.name} (ID: <code>${result.student.id}</code>)\n📚 <b>Batch:</b> ${result.batch.name} (ID: <code>${result.batch.id}</code>)\n🏛 <b>Institute:</b> ${instName}\n\n<i>The student now has immediate access to all courses linked to this batch.</i>`
+            };
+        }
+
+        case 'reset_student_device': {
+            if (!result.success) {
+                return { text: result.message || `⚠️ Could not reset device: ${result.error || 'Unknown error'}` };
+            }
+            return {
+                text: `🔓 <b>Device Lock Cleared Successfully!</b>\n━━━━━━━━━━━━━━━━━━━\n👤 <b>Student:</b> ${result.student.name} (ID: <code>${result.student.id}</code>)\n📱 <b>Phone:</b> <code>${result.student.phone || 'N/A'}</code>\n📧 <b>Email:</b> <code>${result.student.email || 'N/A'}</code>\n\n✅ <i>All previous device sessions have been terminated. The student can now log in freely on their new phone or browser!</i>`
+            };
+        }
+
+        case 'get_recent_admissions': {
+            if (!result.students || result.students.length === 0) {
+                return { text: `👥 No recent signups found in ${instName}.` };
+            }
+            let text = `👥 <b>Recent Signups & Admissions</b> — <i>${instName}</i>\n━━━━━━━━━━━━━━━━━━━\n`;
+            for (const s of result.students) {
+                const phone = s.phone ? ` • 📱 <code>${s.phone}</code>` : '';
+                text += `• <b>${s.name}</b> (ID: <code>${s.id}</code>)${phone}\n  📧 <code>${s.email || 'N/A'}</code> | 📅 ${s.joined_date}\n\n`;
+            }
+            text += `━━━━━━━━━━━━━━━━━━━\n<i>Showing latest ${result.students.length} student(s)</i>`;
+            return { text };
+        }
+
         default:
             return { text: `✅ Completed action <code>${toolName}</code>.` };
     }

@@ -1,4 +1,5 @@
 import { supabaseAdmin } from '../../supabaseAdmin.js';
+import prisma from '../../prisma.js';
 import { INSTITUTES } from '../config.js';
 
 /**
@@ -441,6 +442,229 @@ export async function executeTool(toolName, args, context) {
                         title: e.title,
                         is_published: e.is_published,
                         total_marks: e.total_marks
+                    }))
+                };
+            }
+
+            case 'get_batch_students': {
+                const batchQ = (args?.batch || '').trim();
+                if (!batchQ) {
+                    return { error: 'Please specify a batch name or batch ID.' };
+                }
+
+                // Resolve batch
+                let batchQuery = supabaseAdmin
+                    .from('batches')
+                    .select('id, name')
+                    .eq('institute_id', instituteId);
+
+                const numericId = parseInt(batchQ, 10);
+                if (!isNaN(numericId) && String(numericId) === batchQ) {
+                    batchQuery = batchQuery.eq('id', numericId);
+                } else {
+                    batchQuery = batchQuery.ilike('name', `%${batchQ}%`);
+                }
+
+                const { data: batches, error: bErr } = await batchQuery.limit(1);
+                if (bErr) return { error: `Database error: ${bErr.message}` };
+                if (!batches || batches.length === 0) {
+                    return { found: false, message: `No batch found matching "${batchQ}" in ${instName}.` };
+                }
+
+                const batch = batches[0];
+
+                // Query members in this batch
+                const { data: bm, error: bmErr } = await supabaseAdmin
+                    .from('batch_members')
+                    .select('member_id')
+                    .eq('batch_id', batch.id);
+
+                if (bmErr) return { error: `Error fetching batch members: ${bmErr.message}` };
+                const memberIds = (bm || []).map(b => b.member_id);
+
+                if (memberIds.length === 0) {
+                    return {
+                        found: true,
+                        batch: { id: batch.id, name: batch.name },
+                        institute: instName,
+                        total_students: 0,
+                        students: []
+                    };
+                }
+
+                const { data: members, error: mErr } = await supabaseAdmin
+                    .from('members')
+                    .select('id, first_name, last_name, display_name, email, phone_number')
+                    .in('id', memberIds)
+                    .limit(20);
+
+                if (mErr) return { error: `Error fetching student details: ${mErr.message}` };
+
+                return {
+                    found: true,
+                    batch: { id: batch.id, name: batch.name },
+                    institute: instName,
+                    total_students: memberIds.length,
+                    students: (members || []).map(m => ({
+                        id: m.id,
+                        name: [m.first_name, m.last_name].filter(Boolean).join(' ') || m.display_name || m.email,
+                        email: m.email,
+                        phone: m.phone_number
+                    }))
+                };
+            }
+
+            case 'create_batch': {
+                const batchName = (args?.name || '').trim();
+                if (!batchName) {
+                    return { error: 'Please specify a name for the new batch.' };
+                }
+
+                const { data: newBatch, error: createErr } = await supabaseAdmin
+                    .from('batches')
+                    .insert({
+                        name: batchName,
+                        institute_id: instituteId,
+                        is_local: true
+                    })
+                    .select('id, name')
+                    .single();
+
+                if (createErr) return { error: `Error creating batch: ${createErr.message}` };
+
+                return {
+                    success: true,
+                    institute: instName,
+                    batch: { id: newBatch.id, name: newBatch.name }
+                };
+            }
+
+            case 'enroll_student_in_batch': {
+                const studentQ = (args?.student_query || '').trim();
+                const batchQ = (args?.batch || '').trim();
+
+                if (!studentQ || !batchQ) {
+                    return { error: 'Both student query (email/phone) and batch name/ID are required.' };
+                }
+
+                // 1. Resolve batch
+                let batchQuery = supabaseAdmin
+                    .from('batches')
+                    .select('id, name')
+                    .eq('institute_id', instituteId);
+
+                const numericBatchId = parseInt(batchQ, 10);
+                if (!isNaN(numericBatchId) && String(numericBatchId) === batchQ) {
+                    batchQuery = batchQuery.eq('id', numericBatchId);
+                } else {
+                    batchQuery = batchQuery.ilike('name', `%${batchQ}%`);
+                }
+
+                const { data: batches } = await batchQuery.limit(1);
+                if (!batches || batches.length === 0) {
+                    return { error: `Batch "${batchQ}" not found in ${instName}.` };
+                }
+                const batch = batches[0];
+
+                // 2. Resolve student
+                const { data: members } = await supabaseAdmin
+                    .from('members')
+                    .select('id, first_name, last_name, display_name, email, phone_number')
+                    .eq('institute_id', instituteId)
+                    .or(`email.ilike.%${studentQ}%,phone_number.ilike.%${studentQ}%`)
+                    .limit(1);
+
+                if (!members || members.length === 0) {
+                    return { error: `Student "${studentQ}" not found in ${instName}.` };
+                }
+                const student = members[0];
+                const studentName = [student.first_name, student.last_name].filter(Boolean).join(' ') || student.display_name || student.email;
+
+                // 3. Upsert into batch_members
+                const { error: enrollErr } = await supabaseAdmin
+                    .from('batch_members')
+                    .upsert({
+                        batch_id: batch.id,
+                        member_id: student.id
+                    }, { onConflict: 'batch_id, member_id' });
+
+                if (enrollErr) return { error: `Enrollment error: ${enrollErr.message}` };
+
+                return {
+                    success: true,
+                    institute: instName,
+                    student: { id: student.id, name: studentName, email: student.email, phone: student.phone_number },
+                    batch: { id: batch.id, name: batch.name }
+                };
+            }
+
+            case 'reset_student_device': {
+                const cleanQ = (args?.query || '').trim();
+                if (!cleanQ) {
+                    return { error: 'Please provide a student name, phone number, or email.' };
+                }
+
+                const { data: members, error: mErr } = await supabaseAdmin
+                    .from('members')
+                    .select('id, first_name, last_name, display_name, email, phone_number, auth_user_id')
+                    .eq('institute_id', instituteId)
+                    .or(`email.ilike.%${cleanQ}%,phone_number.ilike.%${cleanQ}%,first_name.ilike.%${cleanQ}%,last_name.ilike.%${cleanQ}%`)
+                    .limit(1);
+
+                if (mErr) return { error: `Database error: ${mErr.message}` };
+                if (!members || members.length === 0) {
+                    return { found: false, message: `No student found matching "${cleanQ}" in ${instName}.` };
+                }
+
+                const student = members[0];
+                const studentName = [student.first_name, student.last_name].filter(Boolean).join(' ') || student.display_name || student.email;
+
+                if (!student.auth_user_id) {
+                    return {
+                        success: false,
+                        message: `Student <b>${studentName}</b> (ID: <code>${student.id}</code>) does not have an active login account (unlinked auth ID).`
+                    };
+                }
+
+                // Delete active sessions
+                await prisma.$executeRaw`
+                    DELETE FROM auth.sessions WHERE user_id = ${student.auth_user_id}::uuid
+                `;
+
+                return {
+                    success: true,
+                    institute: instName,
+                    student: {
+                        id: student.id,
+                        name: studentName,
+                        phone: student.phone_number,
+                        email: student.email,
+                        auth_user_id: student.auth_user_id
+                    }
+                };
+            }
+
+            case 'get_recent_admissions': {
+                const limit = Math.min(Math.max(Number(args?.limit) || 6, 1), 15);
+
+                const { data: members, error: mErr } = await supabaseAdmin
+                    .from('members')
+                    .select('id, first_name, last_name, display_name, email, phone_number, created_at')
+                    .eq('institute_id', instituteId)
+                    .order('id', { ascending: false })
+                    .limit(limit);
+
+                if (mErr) return { error: `Database error: ${mErr.message}` };
+
+                return {
+                    institute: instName,
+                    total_count: members?.length || 0,
+                    students: (members || []).map(m => ({
+                        id: m.id,
+                        name: [m.first_name, m.last_name].filter(Boolean).join(' ') || m.display_name || m.email,
+                        phone: m.phone_number,
+                        email: m.email,
+                        joined_date: m.created_at ? new Date(m.created_at).toLocaleDateString('en-IN') : 'N/A'
                     }))
                 };
             }
