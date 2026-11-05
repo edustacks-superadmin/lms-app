@@ -216,28 +216,42 @@ export default function ExamReviewScreen() {
 
     const fetchReviewData = async () => {
         try {
-            const { data: { user } } = await supabase.auth.getUser();
+            // 1. Fetch User, Exam Details, and Question Links IN PARALLEL
+            const [userRes, examRes, qLinksRes] = await Promise.all([
+                supabase.auth.getUser(),
+                supabase.from('exams').select('*').eq('id', id).single(),
+                supabase.from('exam_questions')
+                    .select('question_id, marks, section_id, is_mandatory')
+                    .eq('exam_id', id)
+                    .order('id', { ascending: true })
+            ]);
+
+            const user = userRes?.data?.user;
             if (!user) throw new Error("User not found");
 
-            // 1. Fetch Member Data (Needed for everything)
+            if (examRes.error) throw examRes.error;
+            setExam(examRes.data);
+
+            if (qLinksRes.error) throw qLinksRes.error;
+            const qLinks = qLinksRes.data || [];
+
+            if (qLinks.length === 0) {
+                setQuestions([]);
+                setLoading(false);
+                return;
+            }
+
+            const questionIds = qLinks.map(link => link.question_id);
+
+            // 2. Fetch Member Data
             let { data: memberData } = await supabase.from('members').select('id').eq('auth_user_id', user.id).single();
             if (!memberData) {
                 const { data: emailMember } = await supabase.from('members').select('id').eq('email', user.email).single();
                 memberData = emailMember;
             }
 
-            // 2. Fetch Exam Details
-            const { data: examData, error: examError } = await supabase
-                .from('exams')
-                .select('*')
-                .eq('id', id)
-                .single();
-            if (examError) throw examError;
-            setExam(examData);
-
             // 3. Fetch Attempt
             let attemptData;
-
             if (attemptId) {
                 // Fetch specific attempt
                 const { data, error } = await supabase
@@ -273,67 +287,49 @@ export default function ExamReviewScreen() {
 
             setAttempt(attemptData);
 
-            // 3. Fetch Detailed Answers
-            const { data: answerData, error: ansError } = await supabase
-                .from('exam_answers')
-                .select('*')
-                .eq('attempt_id', attemptData.id);
+            // 4. Fetch Answers, Questions, Options, and Bookmarks ALL IN PARALLEL!
+            const [answersRes, questionsRes, optionsRes, bookmarkRes] = await Promise.all([
+                supabase
+                    .from('exam_answers')
+                    .select('question_id, selected_option_index, is_correct')
+                    .eq('attempt_id', attemptData.id),
+                supabase
+                    .from('questions')
+                    .select('id, question_text, question_type, explanation, subject_id')
+                    .in('id', questionIds),
+                supabase
+                    .from('question_options')
+                    .select('id, question_id, option_text, option_label, is_correct')
+                    .in('question_id', questionIds),
+                memberData ? supabase
+                    .from('bookmarks')
+                    .select('question_id')
+                    .eq('member_id', memberData.id)
+                    .in('question_id', questionIds) : Promise.resolve({ data: [] })
+            ]);
 
-            if (ansError) throw ansError;
+            if (answersRes.error) throw answersRes.error;
+            if (questionsRes.error) throw questionsRes.error;
+            if (optionsRes.error) throw optionsRes.error;
+
+            const answerData = answersRes.data || [];
+            const questionsData = questionsRes.data || [];
+            const optionsData = optionsRes.data || [];
+            const bookmarkData = bookmarkRes?.data || [];
+
+            if (bookmarkData && bookmarkData.length > 0) {
+                setBookmarks(new Set(bookmarkData.map(b => b.question_id)));
+            }
 
             // Map answers for easy lookup
             const answerMap = {};
             answerData.forEach(ans => {
                 answerMap[ans.question_id] = {
-                    selected_option_index: ans.selected_option_index, // Note: DB uses 0-index from our logic
+                    selected_option_index: ans.selected_option_index,
                     is_correct: ans.is_correct
                 };
             });
             setUserAnswers(answerMap);
-
-            // 4. Fetch Questions (Same logic as take.js to get texts)
-            // A. Get links
-            const { data: qLinks, error: linkError } = await supabase
-                .from('exam_questions')
-                .select('*')
-                .eq('exam_id', id)
-                .order('id', { ascending: true });
-
-            if (linkError) throw linkError;
-
-            if (!qLinks || qLinks.length === 0) {
-                setQuestions([]);
-                setLoading(false);
-                return;
-            }
-
-            // B. Get actual questions
-            const questionIds = qLinks.map(link => link.question_id);
-            const { data: questionsData, error: qError } = await supabase
-                .from('questions')
-                .select('id, question_text, question_type, explanation, subject_id')
-                .in('id', questionIds);
-
-            if (qError) throw qError;
-
-            // C. Fetch Options
-            const { data: optionsData, error: optError } = await supabase
-                .from('question_options')
-                .select('id, question_id, option_text, option_label, is_correct')
-                .in('question_id', questionIds);
-
-            if (optError) throw optError;
-
-            // D. Fetch Bookmarks
-            const { data: bookmarkData } = await supabase
-                .from('bookmarks')
-                .select('question_id')
-                .eq('member_id', memberData.id)
-                .in('question_id', questionIds);
-
-            if (bookmarkData) {
-                setBookmarks(new Set(bookmarkData.map(b => b.question_id)));
-            }
 
             // D. Map options
             const optionsMap = {};

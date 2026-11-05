@@ -24,18 +24,23 @@ model audit_log_entries {
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model flow_state {
-  id                     String                @id @db.Uuid
-  user_id                String?               @db.Uuid
-  auth_code              String
-  code_challenge_method  code_challenge_method
-  code_challenge         String
+  id                     String                 @id @db.Uuid
+  user_id                String?                @db.Uuid
+  auth_code              String?
+  code_challenge_method  code_challenge_method?
+  code_challenge         String?
   provider_type          String
   provider_access_token  String?
   provider_refresh_token String?
-  created_at             DateTime?             @db.Timestamptz(6)
-  updated_at             DateTime?             @db.Timestamptz(6)
+  created_at             DateTime?              @db.Timestamptz(6)
+  updated_at             DateTime?              @db.Timestamptz(6)
   authentication_method  String
-  auth_code_issued_at    DateTime?             @db.Timestamptz(6)
+  auth_code_issued_at    DateTime?              @db.Timestamptz(6)
+  invite_token           String?
+  referrer               String?
+  oauth_client_state_id  String?                @db.Uuid
+  linking_target_id      String?                @db.Uuid
+  email_optional         Boolean                @default(false)
   saml_relay_states      saml_relay_states[]
 
   @@index([created_at(sort: Desc)])
@@ -109,21 +114,22 @@ model mfa_challenges {
 /// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model mfa_factors {
-  id                           String           @id @db.Uuid
-  user_id                      String           @db.Uuid
+  id                           String                  @id @db.Uuid
+  user_id                      String                  @db.Uuid
   friendly_name                String?
   factor_type                  factor_type
   status                       factor_status
-  created_at                   DateTime         @db.Timestamptz(6)
-  updated_at                   DateTime         @db.Timestamptz(6)
+  created_at                   DateTime                @db.Timestamptz(6)
+  updated_at                   DateTime                @db.Timestamptz(6)
   secret                       String?
   phone                        String?
-  last_challenged_at           DateTime?        @unique @db.Timestamptz(6)
+  last_challenged_at           DateTime?               @unique @db.Timestamptz(6)
   web_authn_credential         Json?
-  web_authn_aaguid             String?          @db.Uuid
+  web_authn_aaguid             String?                 @db.Uuid
   last_webauthn_challenge_data Json?
   mfa_challenges               mfa_challenges[]
-  users                        users            @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users                        users                   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  mfa_recovery_code_sets       mfa_recovery_code_sets?
 
   @@unique([user_id, phone], map: "unique_phone_factor_per_user")
   @@index([user_id, created_at], map: "factor_id_created_at_idx")
@@ -169,21 +175,22 @@ model oauth_client_states {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model oauth_clients {
-  id                   String                  @id @db.Uuid
-  client_secret_hash   String?
-  registration_type    oauth_registration_type
-  redirect_uris        String
-  grant_types          String
-  client_name          String?
-  client_uri           String?
-  logo_uri             String?
-  created_at           DateTime                @default(now()) @db.Timestamptz(6)
-  updated_at           DateTime                @default(now()) @db.Timestamptz(6)
-  deleted_at           DateTime?               @db.Timestamptz(6)
-  client_type          oauth_client_type       @default(confidential)
-  oauth_authorizations oauth_authorizations[]
-  oauth_consents       oauth_consents[]
-  sessions             sessions[]
+  id                         String                  @id @db.Uuid
+  client_secret_hash         String?
+  registration_type          oauth_registration_type
+  redirect_uris              String
+  grant_types                String
+  client_name                String?
+  client_uri                 String?
+  logo_uri                   String?
+  created_at                 DateTime                @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime                @default(now()) @db.Timestamptz(6)
+  deleted_at                 DateTime?               @db.Timestamptz(6)
+  client_type                oauth_client_type       @default(confidential)
+  token_endpoint_auth_method String
+  oauth_authorizations       oauth_authorizations[]
+  oauth_consents             oauth_consents[]
+  sessions                   sessions[]
 
   @@index([deleted_at])
   @@schema("auth")
@@ -215,6 +222,7 @@ model one_time_tokens {
   relates_to String
   created_at DateTime            @default(now()) @db.Timestamp(6)
   updated_at DateTime            @default(now()) @db.Timestamp(6)
+  expires_at DateTime?           @db.Timestamptz(6)
   users      users               @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@unique([user_id, token_type])
@@ -352,6 +360,8 @@ model sso_providers {
   disabled          Boolean?
   saml_providers    saml_providers[]
   saml_relay_states saml_relay_states[]
+  scim_tokens       scim_tokens[]
+  scim_users        scim_users[]
   sso_domains       sso_domains[]
 
   @@index([resource_id], map: "sso_providers_resource_id_pattern_idx")
@@ -363,47 +373,51 @@ model sso_providers {
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model users {
-  instance_id                 String?                @db.Uuid
-  id                          String                 @id @db.Uuid
-  aud                         String?                @db.VarChar(255)
-  role                        String?                @db.VarChar(255)
-  email                       String?                @db.VarChar(255)
-  encrypted_password          String?                @db.VarChar(255)
-  email_confirmed_at          DateTime?              @db.Timestamptz(6)
-  invited_at                  DateTime?              @db.Timestamptz(6)
-  confirmation_token          String?                @db.VarChar(255)
-  confirmation_sent_at        DateTime?              @db.Timestamptz(6)
-  recovery_token              String?                @db.VarChar(255)
-  recovery_sent_at            DateTime?              @db.Timestamptz(6)
-  email_change_token_new      String?                @db.VarChar(255)
-  email_change                String?                @db.VarChar(255)
-  email_change_sent_at        DateTime?              @db.Timestamptz(6)
-  last_sign_in_at             DateTime?              @db.Timestamptz(6)
+  instance_id                 String?                 @db.Uuid
+  id                          String                  @id @db.Uuid
+  aud                         String?                 @db.VarChar(255)
+  role                        String?                 @db.VarChar(255)
+  email                       String?                 @db.VarChar(255)
+  encrypted_password          String?                 @db.VarChar(255)
+  email_confirmed_at          DateTime?               @db.Timestamptz(6)
+  invited_at                  DateTime?               @db.Timestamptz(6)
+  confirmation_token          String?                 @db.VarChar(255)
+  confirmation_sent_at        DateTime?               @db.Timestamptz(6)
+  recovery_token              String?                 @db.VarChar(255)
+  recovery_sent_at            DateTime?               @db.Timestamptz(6)
+  email_change_token_new      String?                 @db.VarChar(255)
+  email_change                String?                 @db.VarChar(255)
+  email_change_sent_at        DateTime?               @db.Timestamptz(6)
+  last_sign_in_at             DateTime?               @db.Timestamptz(6)
   raw_app_meta_data           Json?
   raw_user_meta_data          Json?
   is_super_admin              Boolean?
-  created_at                  DateTime?              @db.Timestamptz(6)
-  updated_at                  DateTime?              @db.Timestamptz(6)
-  phone                       String?                @unique
-  phone_confirmed_at          DateTime?              @db.Timestamptz(6)
-  phone_change                String?                @default("")
-  phone_change_token          String?                @default("") @db.VarChar(255)
-  phone_change_sent_at        DateTime?              @db.Timestamptz(6)
-  confirmed_at                DateTime?              @default(dbgenerated("LEAST(email_confirmed_at, phone_confirmed_at)")) @db.Timestamptz(6)
-  email_change_token_current  String?                @default("") @db.VarChar(255)
-  email_change_confirm_status Int?                   @default(0) @db.SmallInt
-  banned_until                DateTime?              @db.Timestamptz(6)
-  reauthentication_token      String?                @default("") @db.VarChar(255)
-  reauthentication_sent_at    DateTime?              @db.Timestamptz(6)
-  is_sso_user                 Boolean                @default(false)
-  deleted_at                  DateTime?              @db.Timestamptz(6)
-  is_anonymous                Boolean                @default(false)
+  created_at                  DateTime?               @db.Timestamptz(6)
+  updated_at                  DateTime?               @db.Timestamptz(6)
+  phone                       String?                 @unique
+  phone_confirmed_at          DateTime?               @db.Timestamptz(6)
+  phone_change                String?                 @default("")
+  phone_change_token          String?                 @default("") @db.VarChar(255)
+  phone_change_sent_at        DateTime?               @db.Timestamptz(6)
+  confirmed_at                DateTime?               @default(dbgenerated("LEAST(email_confirmed_at, phone_confirmed_at)")) @db.Timestamptz(6)
+  email_change_token_current  String?                 @default("") @db.VarChar(255)
+  email_change_confirm_status Int?                    @default(0) @db.SmallInt
+  banned_until                DateTime?               @db.Timestamptz(6)
+  reauthentication_token      String?                 @default("") @db.VarChar(255)
+  reauthentication_sent_at    DateTime?               @db.Timestamptz(6)
+  is_sso_user                 Boolean                 @default(false)
+  deleted_at                  DateTime?               @db.Timestamptz(6)
+  is_anonymous                Boolean                 @default(false)
   identities                  identities[]
   mfa_factors                 mfa_factors[]
+  mfa_recovery_code_sets      mfa_recovery_code_sets?
   oauth_authorizations        oauth_authorizations[]
   oauth_consents              oauth_consents[]
   one_time_tokens             one_time_tokens[]
+  scim_users                  scim_users[]
   sessions                    sessions[]
+  webauthn_challenges         webauthn_challenges[]
+  webauthn_credentials        webauthn_credentials[]
   subscriptions               subscriptions[]
   user_sessions               user_sessions[]
 
@@ -419,9 +433,9 @@ model banner_ads {
   image_url          String?
   link_url           String?
   status             String?             @default("Active")
-  hide_title         Boolean?            @default(false)
   created_at         DateTime            @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
   institute_id       BigInt?             @default(10)
+  hide_title         Boolean?            @default(false)
   institute_settings institute_settings? @relation(fields: [institute_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@schema("public")
@@ -503,6 +517,7 @@ model categories {
   created_at   DateTime? @default(now()) @db.Timestamptz(6)
   institute_id BigInt?   @default(10)
   for_forum    Boolean?  @default(false)
+  posts        posts[]
 
   @@schema("public")
 }
@@ -650,6 +665,7 @@ model courses {
   course_tags            course_tags[]
   institute_settings     institute_settings?      @relation(fields: [institute_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   enrollments            enrollments[]
+  exam_attempts          exam_attempts[]
   exams                  exams[]
   member_video_overrides member_video_overrides[]
   notification_logs      notification_logs[]
@@ -674,6 +690,8 @@ model enrollments {
   last_accessed_content_id Int?
   institute_id             BigInt?           @default(10)
   member_id                Int?
+  expires_at               DateTime?         @db.Timestamptz(6)
+  cycle_number             Int?              @default(1)
   chapters                 chapters?         @relation(fields: [last_accessed_chapter_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_enrollments_chapter")
   chapter_contents         chapter_contents? @relation(fields: [last_accessed_content_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_enrollments_content")
   courses                  courses?          @relation(fields: [course_id], references: [id], onDelete: NoAction, onUpdate: NoAction, map: "fk_enrollments_course")
@@ -695,6 +713,8 @@ model exam_answers {
   question_id           Int?
   institute_id          BigInt?   @default(10)
 
+  @@index([attempt_id], map: "idx_exam_answers_attempt_id")
+  @@index([attempt_id, question_id], map: "idx_exam_answers_attempt_question")
   @@schema("public")
 }
 
@@ -714,6 +734,8 @@ model exam_attempts {
   is_auto_submitted  Boolean?            @default(false)
   attempt_number     Int?                @default(1)
   is_quiz_mode       Boolean?            @default(false)
+  course_id          Int?
+  courses            courses?            @relation(fields: [course_id], references: [id], onUpdate: NoAction)
   exams              exams?              @relation(fields: [exam_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   institute_settings institute_settings? @relation(fields: [institute_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   members            members?            @relation(fields: [member_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -721,6 +743,7 @@ model exam_attempts {
   @@index([exam_id], map: "idx_exam_attempts_exam_id")
   @@index([member_id], map: "idx_exam_attempts_member_id")
   @@index([member_id, exam_id], map: "idx_exam_attempts_member_exam")
+  @@index([course_id], map: "idx_exam_attempts_course_id")
   @@schema("public")
 }
 
@@ -738,6 +761,9 @@ model exam_questions {
   question_id   Int?
   institute_id  BigInt?   @default(10)
 
+  @@index([exam_id], map: "idx_exam_questions_exam_id")
+  @@index([exam_id, question_id], map: "idx_exam_questions_exam_question")
+  @@index([question_id], map: "idx_exam_questions_question_id")
   @@schema("public")
 }
 
@@ -809,6 +835,7 @@ model exams {
   notification_sent           Boolean?            @default(false)
   is_public_result            Boolean?            @default(false)
   result_publish_date         DateTime?           @db.Timestamptz(6)
+  allow_mistake_practice      Boolean?            @default(true)
   chapter_contents            chapter_contents[]
   course_exams                course_exams[]
   exam_attempts               exam_attempts[]
@@ -1126,10 +1153,10 @@ model offers {
   influencer_name     String?
   usage_count         Int?      @default(0)
   is_renewal_offer    Boolean?  @default(false)
-  show_on_checkout    Boolean?  @default(false)
   commission_percent  Decimal?  @default(0) @db.Decimal(5, 2)
   commission_fixed    Decimal?  @default(0) @db.Decimal(10, 2)
   influencer_id       Int?
+  show_on_checkout    Boolean?  @default(false)
 
   @@schema("public")
 }
@@ -1155,6 +1182,7 @@ model orders {
   user_email          String?
   institute_id        BigInt?   @default(10)
   payment_notes       String?
+  recovery_sent       Boolean?  @default(false)
   members             members?  @relation(fields: [member_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   products            products? @relation(fields: [product_id], references: [id], onUpdate: NoAction)
 
@@ -1218,6 +1246,7 @@ model posts {
   status             String?             @default("published")
   post_batches       post_batches[]
   post_tags          post_tags[]
+  categories         categories?         @relation(fields: [category_id], references: [id], onUpdate: NoAction)
   institute_settings institute_settings? @relation(fields: [institute_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
 
   @@index([slug], map: "idx_posts_slug")
@@ -1307,11 +1336,12 @@ model post_tags {
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model question_bookmarks {
-  id           Int      @id(map: "question_bookmarks_new_pkey") @default(autoincrement())
+  id           Int       @id(map: "question_bookmarks_new_pkey") @default(autoincrement())
   user_id      Int
   question_id  Int
-  created_at   DateTime @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
-  institute_id BigInt?  @default(10)
+  created_at   DateTime  @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
+  institute_id BigInt?   @default(10)
+  questions    questions @relation(fields: [question_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@schema("public")
 }
@@ -1363,14 +1393,15 @@ model question_options {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model question_reports {
-  id           Int      @id(map: "question_reports_new_pkey") @default(autoincrement())
+  id           Int       @id(map: "question_reports_new_pkey") @default(autoincrement())
   user_id      Int
   question_id  Int
   report_type  String
   comment      String?
-  status       String   @default("open")
-  created_at   DateTime @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
-  institute_id BigInt?  @default(10)
+  status       String    @default("open")
+  created_at   DateTime  @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
+  institute_id BigInt?   @default(10)
+  questions    questions @relation(fields: [question_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@schema("public")
 }
@@ -1405,8 +1436,10 @@ model questions {
   hint2                 String?
   question_type         String?                 @db.VarChar(50)
   bookmarks             bookmarks[]
+  question_bookmarks    question_bookmarks[]
   question_folder_items question_folder_items[]
   question_options      question_options[]
+  question_reports      question_reports[]
   question_tags         question_tags[]
   institute_settings    institute_settings?     @relation(fields: [institute_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   subjects              subjects?               @relation(fields: [subject_id], references: [id], onUpdate: NoAction)
@@ -1982,6 +2015,204 @@ model post_vacancies {
   @@schema("public")
 }
 
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model custom_oauth_providers {
+  id                      String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  provider_type           String
+  identifier              String    @unique
+  name                    String
+  client_id               String
+  client_secret           String
+  acceptable_client_ids   String[]  @default([])
+  scopes                  String[]  @default([])
+  pkce_enabled            Boolean   @default(true)
+  attribute_mapping       Json      @default("{}")
+  authorization_params    Json      @default("{}")
+  enabled                 Boolean   @default(true)
+  email_optional          Boolean   @default(false)
+  issuer                  String?
+  discovery_url           String?
+  skip_nonce_check        Boolean   @default(false)
+  cached_discovery        Json?
+  discovery_cached_at     DateTime? @db.Timestamptz(6)
+  authorization_url       String?
+  token_url               String?
+  userinfo_url            String?
+  jwks_uri                String?
+  created_at              DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at              DateTime  @default(now()) @db.Timestamptz(6)
+  custom_claims_allowlist String[]  @default([])
+
+  @@index([created_at])
+  @@index([enabled])
+  @@index([identifier])
+  @@index([provider_type])
+  @@schema("auth")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model mfa_recovery_code_sets {
+  id                        String               @id @db.Uuid
+  user_id                   String               @unique @db.Uuid
+  mfa_factor_id             String               @unique @db.Uuid
+  failed_verification_count Int                  @default(0)
+  verification_locked_until DateTime?            @db.Timestamptz(6)
+  created_at                DateTime             @default(now()) @db.Timestamptz(6)
+  updated_at                DateTime             @default(now()) @db.Timestamptz(6)
+  mfa_factors               mfa_factors          @relation(fields: [mfa_factor_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users                     users                @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  mfa_recovery_codes        mfa_recovery_codes[]
+
+  @@schema("auth")
+}
+
+model mfa_recovery_codes {
+  id                       String                 @id @db.Uuid
+  mfa_recovery_code_set_id String                 @db.Uuid
+  code_hash                String
+  consumed_at              DateTime?              @db.Timestamptz(6)
+  created_at               DateTime               @default(now()) @db.Timestamptz(6)
+  mfa_recovery_code_sets   mfa_recovery_code_sets @relation(fields: [mfa_recovery_code_set_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([mfa_recovery_code_set_id], map: "mfa_recovery_codes_set_id_idx")
+  @@schema("auth")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model scim_tokens {
+  id              String        @id @db.Uuid
+  sso_provider_id String        @db.Uuid
+  token_hash      String        @unique
+  prefix          String
+  created_at      DateTime      @default(now()) @db.Timestamptz(6)
+  expires_at      DateTime?     @db.Timestamptz(6)
+  revoked_at      DateTime?     @db.Timestamptz(6)
+  last_used_at    DateTime?     @db.Timestamptz(6)
+  sso_providers   sso_providers @relation(fields: [sso_provider_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([expires_at])
+  @@index([revoked_at])
+  @@index([sso_provider_id])
+  @@schema("auth")
+}
+
+model scim_users {
+  id              String        @id @db.Uuid
+  sso_provider_id String        @db.Uuid
+  user_id         String?       @db.Uuid
+  resource        Json
+  user_name       String        @default(dbgenerated("lower((resource ->> 'userName'::text))"))
+  external_id     String?       @default(dbgenerated("(resource ->> 'externalId'::text)"))
+  active          Boolean       @default(dbgenerated("COALESCE(((resource ->> 'active'::text))::boolean, true)"))
+  created_at      DateTime      @default(now()) @db.Timestamptz(6)
+  updated_at      DateTime      @default(now()) @db.Timestamptz(6)
+  deleted_at      DateTime?     @db.Timestamptz(6)
+  sso_providers   sso_providers @relation(fields: [sso_provider_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users           users?        @relation(fields: [user_id], references: [id], onUpdate: NoAction)
+
+  @@index([deleted_at])
+  @@index([sso_provider_id])
+  @@index([user_id])
+  @@schema("auth")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model webauthn_challenges {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id        String?  @db.Uuid
+  challenge_type String
+  session_data   Json
+  created_at     DateTime @default(now()) @db.Timestamptz(6)
+  expires_at     DateTime @db.Timestamptz(6)
+  users          users?   @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([expires_at])
+  @@index([user_id])
+  @@schema("auth")
+}
+
+model webauthn_credentials {
+  id               String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  user_id          String    @db.Uuid
+  credential_id    Bytes     @unique
+  public_key       Bytes
+  attestation_type String    @default("")
+  aaguid           String?   @db.Uuid
+  sign_count       BigInt    @default(0)
+  transports       Json      @default("[]")
+  backup_eligible  Boolean   @default(false)
+  backed_up        Boolean   @default(false)
+  friendly_name    String    @default("")
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime  @default(now()) @db.Timestamptz(6)
+  last_used_at     DateTime? @db.Timestamptz(6)
+  users            users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id])
+  @@schema("auth")
+}
+
+model admin_preferences {
+  chat_id             BigInt   @id
+  active_institute_id Int      @default(10)
+  updated_at          DateTime @default(now()) @db.Timestamptz(6)
+
+  @@schema("public")
+}
+
+model daily_practice_bookmarks {
+  id                      BigInt                   @id @default(autoincrement())
+  institute_id            BigInt?                  @default(10)
+  member_id               BigInt
+  content_id              BigInt?
+  created_at              DateTime?                @default(now()) @db.Timestamptz(6)
+  daily_scheduled_content daily_scheduled_content? @relation(fields: [content_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([member_id, content_id], map: "unique_member_content_bookmark")
+  @@index([member_id], map: "idx_daily_bookmarks_member")
+  @@schema("public")
+}
+
+model daily_practice_responses {
+  id                      BigInt                   @id @default(autoincrement())
+  content_id              BigInt?
+  institute_id            BigInt?                  @default(10)
+  member_id               BigInt?
+  publish_date            DateTime                 @db.Date
+  selected_option         String
+  is_correct              Boolean
+  created_at              DateTime?                @default(now()) @db.Timestamptz(6)
+  daily_scheduled_content daily_scheduled_content? @relation(fields: [content_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([publish_date, member_id, content_id], map: "unique_daily_member_response")
+  @@index([content_id], map: "idx_daily_responses_content")
+  @@index([publish_date, institute_id], map: "idx_daily_responses_date")
+  @@schema("public")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model daily_scheduled_content {
+  id                       BigInt                     @id @default(autoincrement())
+  institute_id             Int?                       @default(10)
+  publish_date             DateTime                   @db.Date
+  type                     String                     @db.VarChar(30)
+  title                    String                     @db.VarChar(255)
+  summary                  String?
+  content_data             Json                       @default("{}")
+  is_published             Boolean?                   @default(false)
+  published_at             DateTime?                  @db.Timestamptz(6)
+  push_sent                Boolean?                   @default(false)
+  push_sent_count          Int?                       @default(0)
+  created_at               DateTime?                  @default(now()) @db.Timestamptz(6)
+  updated_at               DateTime?                  @default(now()) @db.Timestamptz(6)
+  daily_practice_bookmarks daily_practice_bookmarks[]
+  daily_practice_responses daily_practice_responses[]
+
+  @@index([publish_date, type, is_published], map: "idx_daily_scheduled_content_date_type")
+  @@index([institute_id], map: "idx_daily_scheduled_content_institute")
+  @@schema("public")
+}
+
 enum aal_level {
   aal1
   aal2
@@ -2008,6 +2239,7 @@ enum factor_type {
   totp
   webauthn
   phone
+  recovery_code
 
   @@schema("auth")
 }

@@ -425,20 +425,20 @@ export default function NativeExamScreen() {
                             onPress: async () => {
                                 await deleteSession(member.id);
                                 const shouldSkip = quizModeParam !== undefined;
-                                fetchExamData(shouldSkip);
+                                fetchExamData(shouldSkip, currentUser, member);
                             },
                             style: 'destructive'
                         },
                         {
                             text: 'Resume',
-                            onPress: () => restoreSession(session)
+                            onPress: () => restoreSession(session, currentUser, member)
                         }
                     ],
                     { cancelable: false }
                 );
             } else {
                 const shouldSkip = quizModeParam !== undefined;
-                fetchExamData(shouldSkip);
+                fetchExamData(shouldSkip, currentUser, member);
             }
         } catch (error) {
             console.error('Error checking session:', error);
@@ -476,7 +476,7 @@ export default function NativeExamScreen() {
         }
     };
 
-    const restoreSession = async (session) => {
+    const restoreSession = async (session, existingUser = null, existingMember = null) => {
         try {
             // Restore state
             setAnswers(session.answers || {});
@@ -492,13 +492,13 @@ export default function NativeExamScreen() {
             }
 
             // Fetch exam data
-            await fetchExamData(true);
+            await fetchExamData(true, existingUser, existingMember);
 
             console.log('✅ Session restored');
         } catch (error) {
             console.error('Error restoring session:', error);
             Alert.alert('Error', 'Failed to restore session. Starting fresh.');
-            fetchExamData();
+            fetchExamData(false, existingUser, existingMember);
         }
     };
 
@@ -548,12 +548,16 @@ export default function NativeExamScreen() {
 
     // ===== END SESSION FUNCTIONS =====
 
-    const fetchExamData = async (skipModeSelect = false) => {
+    const fetchExamData = async (skipModeSelect = false, existingUser = null, existingMember = null) => {
         try {
-            // 1. Get User
-            const { data: { user: currentUser } } = await supabase.auth.getUser();
+            // 1. Get User (reuse if passed from checkExistingSession)
+            let currentUser = existingUser || user;
+            if (!currentUser) {
+                const { data: { user: fetchedUser } } = await supabase.auth.getUser();
+                currentUser = fetchedUser;
+            }
             if (!currentUser) throw new Error("User not found");
-            setUser(currentUser);
+            if (!user) setUser(currentUser);
 
             // 2. Fetch Exam Details
             const { data: examData, error: examError } = await supabase
@@ -578,24 +582,31 @@ export default function NativeExamScreen() {
             }
 
             // 2.5 Check Attempt Limit
-            // Get student's member_id first
-            let { data: memberData } = await supabase
-                .from('members')
-                .select('id')
-                .eq('auth_user_id', currentUser.id)
-                .single();
-
-            if (!memberData) {
-                // Fallback by email
-                const { data: emailMember } = await supabase
+            // Get student's member_id (reuse if passed from checkExistingSession)
+            let activeMember = existingMember || memberData;
+            if (!activeMember) {
+                const { data: mData } = await supabase
                     .from('members')
                     .select('id')
-                    .eq('email', currentUser.email)
-                    .single();
-                memberData = emailMember;
+                    .eq('auth_user_id', currentUser.id)
+                    .maybeSingle();
+                activeMember = mData;
+
+                if (!activeMember && currentUser.email) {
+                    const { data: emailMember } = await supabase
+                        .from('members')
+                        .select('id')
+                        .eq('email', currentUser.email)
+                        .maybeSingle();
+                    activeMember = emailMember;
+                }
             }
 
-            if (memberData) {
+            if (activeMember && !memberData) {
+                setMemberData(activeMember);
+            }
+
+            if (activeMember) {
                 // Fetch enrollment to verify access validity and enable cycle-aware attempt counting
                 let activeCourseId = courseId;
                 if (!activeCourseId) {
@@ -612,7 +623,7 @@ export default function NativeExamScreen() {
                     const { data: enrollData } = await supabase
                         .from('enrollments')
                         .select('id, enrolled_at, expires_at, status')
-                        .eq('member_id', memberData.id)
+                        .eq('member_id', activeMember.id)
                         .eq('course_id', activeCourseId)
                         .maybeSingle();
                     enrollment = enrollData;
@@ -636,7 +647,7 @@ export default function NativeExamScreen() {
                     .from('exam_attempts')
                     .select('*', { count: 'exact', head: true })
                     .eq('exam_id', id)
-                    .eq('member_id', memberData.id)
+                    .eq('member_id', activeMember.id)
                     .not('submitted_at', 'is', null);
 
                 if (enrollment?.enrolled_at) {
@@ -665,10 +676,10 @@ export default function NativeExamScreen() {
 
 
             // 3. Fetch Questions (Application-side Join)
-            // A. Get links
+            // A. Get links (select only required columns)
             const { data: qLinks, error: linkError } = await supabase
                 .from('exam_questions')
-                .select('*')
+                .select('question_id, marks, section_id, is_mandatory')
                 .eq('exam_id', id)
                 .order('id', { ascending: true });
 
@@ -680,22 +691,24 @@ export default function NativeExamScreen() {
                 return;
             }
 
-            // B. Get actual questions
+            // B & C. Fetch actual questions & options IN PARALLEL
             const questionIds = qLinks.map(link => link.question_id);
-            const { data: questionsData, error: qError } = await supabase
-                .from('questions')
-                .select('id, question_text, question_type, explanation')
-                .in('id', questionIds);
+            const [questionsRes, optionsRes] = await Promise.all([
+                supabase
+                    .from('questions')
+                    .select('id, question_text, question_type, explanation')
+                    .in('id', questionIds),
+                supabase
+                    .from('question_options')
+                    .select('id, question_id, option_text, option_label, is_correct')
+                    .in('question_id', questionIds)
+            ]);
 
-            if (qError) throw qError;
+            if (questionsRes.error) throw questionsRes.error;
+            if (optionsRes.error) throw optionsRes.error;
 
-            // C. Fetch Options separately (to avoid relationship errors)
-            const { data: optionsData, error: optError } = await supabase
-                .from('question_options')
-                .select('id, question_id, option_text, option_label, is_correct')
-                .in('question_id', questionIds);
-
-            if (optError) throw optError;
+            const questionsData = questionsRes.data || [];
+            const optionsData = optionsRes.data || [];
 
             // D. Map options to questions
             const optionsMap = {}; // question_id -> [options]

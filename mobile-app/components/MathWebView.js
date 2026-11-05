@@ -32,6 +32,9 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
     const katexHtml = useMemo(() => {
         let safeContent = content || '';
 
+        // Check if content actually contains math/LaTeX notation
+        const hasMath = /\\\(|\\\[|\$\$|\\frac|\\sqrt|\\sum|\\int|<span[^>]*class=["']math-tex["']|<math/i.test(safeContent);
+
         // Promote standalone paragraph formulas (<p>\( ... \)</p> or <div>\( ... \)</div>)
         // to display equations (\[ ... \]) so they get proper block display and dedicated horizontal scrolling.
         safeContent = safeContent.replace(/<p(\s*[^>]*)>\s*(?:<span[^>]*class=["']math-tex["'][^>]*>)?\s*\\\(([\s\S]*?)\\\)\s*(?:<\/span>)?\s*<\/p>/gi, (match, attrs, formula) => {
@@ -49,29 +52,14 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
           <meta name="color-scheme" content="light">
           
-          <!-- Inter Font -->
-          <link rel="preconnect" href="https://fonts.googleapis.com">
-          <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-          <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-          <link rel="stylesheet" href="https://rsms.me/inter/inter.css">
-
-          <!-- KaTeX CSS with CDN fallback -->
+          ${hasMath ? `
+          <!-- KaTeX CSS -->
           <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
-          <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.css" crossorigin="anonymous">
           
-          <!-- KaTeX JS & Auto-render extension with CDN fallback -->
+          <!-- KaTeX JS & Auto-render extension -->
           <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
           <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
-          <script>
-            if (typeof katex === 'undefined') {
-              document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/katex.min.js" crossorigin="anonymous"><\\/script>');
-            }
-          </script>
-          <script>
-            if (typeof renderMathInElement === 'undefined') {
-              document.write('<script src="https://cdnjs.cloudflare.com/ajax/libs/KaTeX/0.16.11/contrib/auto-render.min.js" crossorigin="anonymous"><\\/script>');
-            }
-          </script>
+          ` : ''}
 
           <style>
             :root {
@@ -85,7 +73,7 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
               padding: 0;
               background-color: transparent;
               color: ${isQuestion ? '#0f172a' : '#1e293b'} !important;
-              font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+              font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
               font-size: ${effectiveFontSize}px !important;
               font-weight: ${effectiveWeight};
               line-height: ${isQuestion ? 1.55 : 1.5};
@@ -452,6 +440,8 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
                 originWhitelist={['*']}
                 javaScriptEnabled={true}
                 domStorageEnabled={true}
+                cacheEnabled={true}
+                cacheMode={Platform.OS === 'android' ? 'LOAD_CACHE_ELSE_NETWORK' : undefined}
                 androidLayerType={Platform.OS === 'android' ? 'software' : 'hardware'}
             />
         </View>
