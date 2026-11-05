@@ -973,18 +973,11 @@ export default function NativeExamScreen() {
         if (index < 0 || index >= questions.length) return;
         setCurrentIndex(index);
         try {
-            if (animated) {
-                flatListRef.current?.scrollToIndex({ index, animated: true });
-            } else {
-                flatListRef.current?.scrollToOffset({
-                    offset: index * width,
-                    animated: false
-                });
-            }
+            flatListRef.current?.scrollToIndex({ index, animated });
         } catch (e) {
             flatListRef.current?.scrollToOffset({
                 offset: index * width,
-                animated: false
+                animated
             });
         }
     };
@@ -1089,23 +1082,6 @@ export default function NativeExamScreen() {
 
 
     const renderQuestionItem = ({ item, index }) => {
-        // Performance: Only render heavy questions for the current question and immediate neighbors (for swiping)
-        // Questions farther away render as lightweight placeholders to eliminate WebView/layout overhead
-        const isCurrent = index === currentIndex;
-        const isAdjacent = Math.abs(index - currentIndex) === 1;
-        if (!isCurrent && !isAdjacent) {
-            return (
-                <View
-                    style={{ width: width }}
-                    className="flex-1 py-2 bg-gray-50"
-                >
-                    <View className="flex-row justify-between items-center mb-2 px-4">
-                        <Text className="text-gray-400 text-xs font-bold">Question {index + 1} of {questions.length}</Text>
-                    </View>
-                </View>
-            );
-        }
-
         const isSelectedOption = answers[item.id];
         const effectiveMode = questionLanguageOverrides[item.id] || bilingualMode;
         const itemHasTelugu = hasTeluguText(item.question) || (item.options && item.options.some(opt => hasTeluguText(opt)));
@@ -1312,16 +1288,18 @@ export default function NativeExamScreen() {
                 pagingEnabled
                 scrollEnabled={!isMathScrolling}
                 showsHorizontalScrollIndicator={false}
-                initialNumToRender={2}
-                maxToRenderPerBatch={2}
-                windowSize={5}
-                updateCellsBatchingPeriod={30}
+                initialNumToRender={3}
+                maxToRenderPerBatch={3}
+                windowSize={7}
                 onMomentumScrollEnd={onScrollEnd}
                 getItemLayout={(data, index) => ({ length: width, offset: width * index, index })}
-                removeClippedSubviews={Platform.OS === 'android'}
+                removeClippedSubviews={false}
                 onScrollToIndexFailed={(info) => {
                     const offset = info.index * width;
                     flatListRef.current?.scrollToOffset({ offset, animated: false });
+                    setTimeout(() => {
+                        flatListRef.current?.scrollToIndex({ index: info.index, animated: false });
+                    }, 50);
                 }}
             />
 
@@ -1555,7 +1533,9 @@ export default function NativeExamScreen() {
                                         key={idx}
                                         onPress={() => {
                                             setShowPalette(false);
-                                            scrollToQuestion(idx, false);
+                                            setTimeout(() => {
+                                                scrollToQuestion(idx, false);
+                                            }, 50);
                                         }}
                                         className={`w-12 h-12 rounded-xl items-center justify-center border-2 ${bgColor} ${borderColor}`}
                                     >

@@ -480,7 +480,7 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
 
     // Fast-path: When there is no math, tables, images, or complex tags, render lightning-fast native Text
     // This avoids spawning costly Chromium WebView instances for simple text options and questions.
-    if (!needsWebView) {
+    if (!needsWebView && plainText && plainText.length > 0) {
         const textContent = (
             <Text
                 style={{
