@@ -131,11 +131,14 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px' }) => {
         if (!quill || !editRange) return;
 
         if (editRange.length > 0) {
-            quill.deleteText(editRange.index, editRange.length);
+            quill.deleteText(editRange.index, editRange.length, 'user');
         }
 
-        quill.insertEmbed(editRange.index, 'formula', latex);
+        quill.insertEmbed(editRange.index, 'formula', latex, 'user');
         quill.setSelection(editRange.index + 1);
+        if (onChange) {
+            onChange(quill.root.innerHTML);
+        }
         setModalOpen(false);
     };
 
@@ -238,7 +241,11 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px' }) => {
                             forwardedRef={quillRef}
                             theme="snow"
                             value={value || ''}
-                            onChange={onChange}
+                            onChange={(content, delta, source) => {
+                                if (source === 'user' && onChange) {
+                                    onChange(content);
+                                }
+                            }}
                             modules={modules}
                             placeholder={placeholder}
                         />

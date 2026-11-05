@@ -104,37 +104,46 @@ const CreateQuestion = ({ questionId }) => {
     }, [id]);
 
     const handleOptionChange = (index, field, value) => {
-        const newOptions = [...options];
-        if (field === 'is_correct' && value) {
-            const isMultiple = formData.question_type?.toLowerCase().includes('multiple');
-            if (!isMultiple) {
-                newOptions.forEach(opt => opt.is_correct = false);
+        setOptions(prevOptions => {
+            if (prevOptions[index] && prevOptions[index][field] === value) {
+                return prevOptions;
             }
-        }
-        newOptions[index][field] = value;
-        setOptions(newOptions);
+            const isMultiple = formData.question_type?.toLowerCase().includes('multiple');
+            return prevOptions.map((opt, i) => {
+                if (i !== index) {
+                    if (field === 'is_correct' && value && !isMultiple) {
+                        return { ...opt, is_correct: false };
+                    }
+                    return opt;
+                }
+                return { ...opt, [field]: value };
+            });
+        });
     };
 
     const addOption = () => {
-        const nextCharCode = 97 + options.length;
-        const nextLabel = String.fromCharCode(nextCharCode);
-        setOptions([
-            ...options,
-            { option_label: nextLabel, option_text: '', is_correct: false }
-        ]);
+        setOptions(prevOptions => {
+            const nextCharCode = 97 + prevOptions.length;
+            const nextLabel = String.fromCharCode(nextCharCode);
+            return [
+                ...prevOptions,
+                { option_label: nextLabel, option_text: '', is_correct: false }
+            ];
+        });
     };
 
     const removeOption = (indexToRemove) => {
-        if (options.length <= 2) {
-            setError('A question must have at least 2 options.');
-            return;
-        }
-        const filtered = options.filter((_, idx) => idx !== indexToRemove);
-        const reindexed = filtered.map((opt, idx) => ({
-            ...opt,
-            option_label: String.fromCharCode(97 + idx)
-        }));
-        setOptions(reindexed);
+        setOptions(prevOptions => {
+            if (prevOptions.length <= 2) {
+                setError('A question must have at least 2 options.');
+                return prevOptions;
+            }
+            const filtered = prevOptions.filter((_, idx) => idx !== indexToRemove);
+            return filtered.map((opt, idx) => ({
+                ...opt,
+                option_label: String.fromCharCode(97 + idx)
+            }));
+        });
     };
 
     const addTag = () => {
@@ -186,7 +195,7 @@ const CreateQuestion = ({ questionId }) => {
     const handleApplyAiChanges = (rectified) => {
         if (!rectified) return;
 
-        if (rectified.question_text) {
+        if (rectified.question_text !== undefined) {
             setFormData(prev => ({
                 ...prev,
                 question_text: rectified.question_text,
@@ -195,12 +204,25 @@ const CreateQuestion = ({ questionId }) => {
         }
 
         if (rectified.options && rectified.options.length > 0) {
-            setOptions(rectified.options.map((opt, idx) => ({
-                option_label: opt.option_label || String.fromCharCode(97 + idx),
-                option_text: opt.option_text || '',
-                is_correct: Boolean(opt.is_correct),
-                id: options[idx]?.id
-            })));
+            const correctTarget = rectified.correct_answer
+                ? String(rectified.correct_answer).toLowerCase().trim()
+                : null;
+
+            setOptions(prevOptions => {
+                return rectified.options.map((opt, idx) => {
+                    const label = (opt.option_label || String.fromCharCode(97 + idx)).toLowerCase().trim();
+                    const isCorrect = correctTarget
+                        ? (label === correctTarget || opt.is_correct === true)
+                        : Boolean(opt.is_correct);
+
+                    return {
+                        option_label: label,
+                        option_text: opt.option_text || '',
+                        is_correct: isCorrect,
+                        id: prevOptions[idx]?.id
+                    };
+                });
+            });
         }
 
         setAiSuccessMessage('AI rectifications applied to editor! Review your fields below and click "Save Question" to save.');
@@ -341,7 +363,7 @@ const CreateQuestion = ({ questionId }) => {
                             <div className="border border-gray-200 rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 transition-all">
                                 <RichTextEditor
                                     value={formData.question_text}
-                                    onChange={(content) => setFormData({ ...formData, question_text: content })}
+                                    onChange={(content) => setFormData(prev => ({ ...prev, question_text: content }))}
                                     placeholder="Enter your question here..."
                                     height="110px"
                                 />
@@ -357,7 +379,7 @@ const CreateQuestion = ({ questionId }) => {
                                 <select
                                     className="w-full p-2.5 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
                                     value={formData.question_type}
-                                    onChange={(e) => setFormData({ ...formData, question_type: e.target.value })}
+                                    onChange={(e) => setFormData(prev => ({ ...prev, question_type: e.target.value }))}
                                 >
                                     <option value="MCQ, Single Correct Question">MCQ, Single Correct Question</option>
                                     <option value="MCQ, Multiple Correct Questions">MCQ, Multiple Correct Questions</option>
@@ -372,7 +394,7 @@ const CreateQuestion = ({ questionId }) => {
                                 <select
                                     className="w-full p-2.5 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
                                     value={formData.difficulty_level}
-                                    onChange={(e) => setFormData({ ...formData, difficulty_level: e.target.value })}
+                                    onChange={(e) => setFormData(prev => ({ ...prev, difficulty_level: e.target.value }))}
                                 >
                                     <option value="">Select difficulty</option>
                                     <option value="Easy">Easy</option>
@@ -390,7 +412,7 @@ const CreateQuestion = ({ questionId }) => {
                             <select
                                 className="w-full md:w-1/2 p-2.5 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
                                 value={formData.subject_id}
-                                onChange={(e) => setFormData({ ...formData, subject_id: e.target.value })}
+                                onChange={(e) => setFormData(prev => ({ ...prev, subject_id: e.target.value }))}
                             >
                                 <option value="">Select a subject</option>
                                 {subjects.map(subject => (
@@ -487,7 +509,7 @@ const CreateQuestion = ({ questionId }) => {
                             <div className="border border-gray-200 rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:border-blue-500 transition-all">
                                 <RichTextEditor
                                     value={formData.explanation}
-                                    onChange={(content) => setFormData({ ...formData, explanation: content })}
+                                    onChange={(content) => setFormData(prev => ({ ...prev, explanation: content }))}
                                     placeholder="Explain why the answer is correct..."
                                     height="90px"
                                 />
