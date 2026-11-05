@@ -1,6 +1,52 @@
 import React, { useState, useMemo } from 'react';
 import { WebView } from 'react-native-webview';
-import { View, Platform, useWindowDimensions } from 'react-native';
+import { View, Text, TouchableOpacity, Platform, useWindowDimensions } from 'react-native';
+
+// Fast check to see if content requires KaTeX or rich WebView rendering
+const requiresWebView = (str) => {
+    if (!str || typeof str !== 'string') return false;
+
+    // 1. Math formulas & LaTeX commands/delimiters
+    if (/\\\(|\\\[|\$\$|\\frac|\\sqrt|\\sum|\\int|\\begin|\\partial|\\Delta|\\nabla|\\times|\\pm|\\leq|\\geq|\\neq|\\approx|\\infty|\\alpha|\\beta|\\gamma|\\theta|\\pi|\\sigma|\\tau|\\mu|\\rho|\\lambda|\\omega|<math|<span[^>]*class=["'][^"']*math-tex/i.test(str)) {
+        return true;
+    }
+
+    // 2. Single dollar inline math: $...$ (ensure not standalone currency like $50)
+    if (/\$(?!\d+(?:\.\d+)?(?:\s|$))[^\$]+\$/i.test(str)) {
+        return true;
+    }
+
+    // 3. Complex HTML structures (tables, images, media, code)
+    if (/<(table|thead|tbody|tr|th|td|img|svg|canvas|iframe|video|audio|code|pre|blockquote|ul|ol|li)/i.test(str)) {
+        return true;
+    }
+
+    // 4. Superscript/subscript tags
+    if (/<(sup|sub)/i.test(str)) {
+        return true;
+    }
+
+    return false;
+};
+
+// Strips basic HTML formatting tags to extract clean text for native Text component
+const stripSimpleHtml = (html) => {
+    if (!html || typeof html !== 'string') return '';
+    return html
+        .replace(/<br\s*\/?>/gi, '\n')
+        .replace(/<\/p>\s*<p[^>]*>/gi, '\n')
+        .replace(/<\/div>\s*<div[^>]*>/gi, '\n')
+        .replace(/<[^>]+>/g, '')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&amp;/g, '&')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&quot;/g, '"')
+        .replace(/&#39;/g, "'")
+        .replace(/\r\n/g, ' ')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+};
 
 const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, fontSize, isQuestion = false, isOption = false, align = 'left', fontWeight, pointerEvents = 'none' }) => {
     const { width: winWidth, height: winHeight } = useWindowDimensions();
@@ -8,6 +54,12 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
     const defaultFontSize = isTablet ? 20 : 16;
     const effectiveFontSize = fontSize || defaultFontSize;
     const effectiveWeight = isQuestion || fontWeight ? (fontWeight || 600) : 400;
+
+    const needsWebView = useMemo(() => requiresWebView(content), [content]);
+    const plainText = useMemo(() => {
+        if (needsWebView) return '';
+        return stripSimpleHtml(content);
+    }, [content, needsWebView]);
 
     const minHeight = style?.minHeight || (isTablet ? 26 : 20);
     const [height, setHeight] = useState(minHeight);
@@ -425,6 +477,38 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
       </html>
     `;
     }, [content, effectiveFontSize, isQuestion, isOption, align, effectiveWeight]);
+
+    // Fast-path: When there is no math, tables, images, or complex tags, render lightning-fast native Text
+    // This avoids spawning costly Chromium WebView instances for simple text options and questions.
+    if (!needsWebView) {
+        const textContent = (
+            <Text
+                style={{
+                    color: isQuestion ? '#0f172a' : '#1e293b',
+                    fontSize: effectiveFontSize,
+                    fontWeight: String(effectiveWeight),
+                    lineHeight: Math.round(effectiveFontSize * (isQuestion ? 1.55 : 1.45)),
+                    textAlign: align === 'center' ? 'center' : 'left'
+                }}
+            >
+                {plainText}
+            </Text>
+        );
+
+        if (onOptionPress) {
+            return (
+                <TouchableOpacity onPress={onOptionPress} activeOpacity={0.7} style={[{ width: '100%', justifyContent: 'center' }, style]}>
+                    {textContent}
+                </TouchableOpacity>
+            );
+        }
+
+        return (
+            <View pointerEvents={pointerEvents} style={[{ width: '100%', justifyContent: 'center' }, style]}>
+                {textContent}
+            </View>
+        );
+    }
 
     return (
         <View pointerEvents={pointerEvents} style={{ width: '100%', overflow: 'hidden' }}>

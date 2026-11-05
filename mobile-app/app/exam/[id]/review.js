@@ -440,11 +440,18 @@ export default function ExamReviewScreen() {
         if (index < 0 || index >= questions.length) return;
         setCurrentIndex(index);
         try {
-            flatListRef.current?.scrollToIndex({ index, animated });
+            if (animated) {
+                flatListRef.current?.scrollToIndex({ index, animated: true });
+            } else {
+                flatListRef.current?.scrollToOffset({
+                    offset: index * width,
+                    animated: false
+                });
+            }
         } catch (e) {
             flatListRef.current?.scrollToOffset({
                 offset: index * width,
-                animated
+                animated: false
             });
         }
     };
@@ -571,6 +578,23 @@ export default function ExamReviewScreen() {
     };
 
     const renderQuestionItem = ({ item, index }) => {
+        // Performance: Only render heavy questions for the current question and immediate neighbors (for swiping)
+        // Questions farther away render as lightweight placeholders to eliminate WebView/layout overhead
+        const isCurrent = index === currentIndex;
+        const isAdjacent = Math.abs(index - currentIndex) === 1;
+        if (!isCurrent && !isAdjacent) {
+            return (
+                <View
+                    style={{ width: width }}
+                    className="flex-1 py-2 bg-gray-50"
+                >
+                    <View className="flex-row justify-between items-center mb-2 px-4">
+                        <Text className="text-gray-400 text-xs font-bold">Question {index + 1} of {questions.length}</Text>
+                    </View>
+                </View>
+            );
+        }
+
         const userAnswer = userAnswers[item.id];
         const selectedIndex = userAnswer?.selected_option_index;
         const isCorrect = userAnswer?.is_correct;
@@ -967,18 +991,16 @@ export default function ExamReviewScreen() {
                 pagingEnabled
                 scrollEnabled={!isMathScrolling}
                 showsHorizontalScrollIndicator={false}
-                initialNumToRender={3}
-                maxToRenderPerBatch={3}
-                windowSize={7}
-                removeClippedSubviews={false}
+                initialNumToRender={2}
+                maxToRenderPerBatch={2}
+                windowSize={5}
+                updateCellsBatchingPeriod={30}
+                removeClippedSubviews={Platform.OS === 'android'}
                 onMomentumScrollEnd={onScrollEnd}
                 getItemLayout={(data, index) => ({ length: width, offset: width * index, index })}
                 onScrollToIndexFailed={(info) => {
                     const offset = info.index * width;
                     flatListRef.current?.scrollToOffset({ offset, animated: false });
-                    setTimeout(() => {
-                        flatListRef.current?.scrollToIndex({ index: info.index, animated: false });
-                    }, 50);
                 }}
             />
 
@@ -1077,7 +1099,7 @@ export default function ExamReviewScreen() {
             {/* Palette */}
             <Modal
                 visible={showPalette}
-                animationType="slide"
+                animationType="fade"
                 presentationStyle="pageSheet"
                 onRequestClose={() => setShowPalette(false)}
             >
@@ -1141,9 +1163,7 @@ export default function ExamReviewScreen() {
                                         key={idx}
                                         onPress={() => {
                                             setShowPalette(false);
-                                            setTimeout(() => {
-                                                scrollToQuestion(idx, false);
-                                            }, 50);
+                                            scrollToQuestion(idx, false);
                                         }}
                                         className={`w-12 h-12 rounded-xl items-center justify-center border-2 ${isCurrent ? 'border-blue-600' : 'border-transparent'} ${bgColor}`}
                                     >
