@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Plus, X, Save, CheckCircle, Eye, Code, Tag, Trash2 } from 'lucide-react';
+import { ArrowLeft, Plus, X, Save, CheckCircle, Eye, Code, Tag, Trash2, Sparkles, Loader2 } from 'lucide-react';
 import { useQuestions } from '../context/QuestionContext';
 import { useSubjects } from '../context/SubjectContext';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
@@ -10,6 +10,7 @@ import MathText from './MathText';
 import RichTextEditor from './RichTextEditor';
 import TagSelector from './TagSelector';
 import { useTags } from '../context/TagContext';
+import AiRectifyModal from './AiRectifyModal';
 
 const CreateQuestion = ({ questionId }) => {
     const params = useParams();
@@ -44,6 +45,12 @@ const CreateQuestion = ({ questionId }) => {
     const [error, setError] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     const [loading, setLoading] = useState(() => Boolean(questionId || params?.id));
+
+    // AI Rectify States
+    const [isAiAnalyzing, setIsAiAnalyzing] = useState(false);
+    const [aiModalOpen, setAiModalOpen] = useState(false);
+    const [aiResult, setAiResult] = useState(null);
+    const [aiSuccessMessage, setAiSuccessMessage] = useState(null);
 
     useEffect(() => {
         fetchSubjects();
@@ -141,6 +148,65 @@ const CreateQuestion = ({ questionId }) => {
         setTags(tags.filter(tag => tag !== tagToRemove));
     };
 
+    const handleAiRectify = async () => {
+        setIsAiAnalyzing(true);
+        setError(null);
+        setAiSuccessMessage(null);
+        try {
+            const selectedSubject = subjects?.find(s => s.id == formData.subject_id);
+            const payload = {
+                question_text: formData.question_text,
+                question_type: formData.question_type,
+                subject: selectedSubject ? selectedSubject.name : '',
+                options: options,
+                explanation: formData.explanation
+            };
+
+            const res = await fetch('/api/admin/questions/ai-rectify', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Failed to rectify question with AI');
+            }
+
+            setAiResult(data);
+            setAiModalOpen(true);
+        } catch (err) {
+            console.error('AI rectify error:', err);
+            setError(err.message || 'AI rectification failed. Please try again.');
+        } finally {
+            setIsAiAnalyzing(false);
+        }
+    };
+
+    const handleApplyAiChanges = (rectified) => {
+        if (!rectified) return;
+
+        if (rectified.question_text) {
+            setFormData(prev => ({
+                ...prev,
+                question_text: rectified.question_text,
+                explanation: rectified.explanation !== undefined ? rectified.explanation : prev.explanation
+            }));
+        }
+
+        if (rectified.options && rectified.options.length > 0) {
+            setOptions(rectified.options.map((opt, idx) => ({
+                option_label: opt.option_label || String.fromCharCode(97 + idx),
+                option_text: opt.option_text || '',
+                is_correct: Boolean(opt.is_correct),
+                id: options[idx]?.id
+            })));
+        }
+
+        setAiSuccessMessage('AI rectifications applied to editor! Review your fields below and click "Save Question" to save.');
+        setTimeout(() => setAiSuccessMessage(null), 8000);
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError(null);
@@ -211,18 +277,55 @@ const CreateQuestion = ({ questionId }) => {
                 <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 m-0">
                     {id ? 'Edit Question' : 'Add New Question'}
                 </h1>
-                <button
-                    onClick={handleSubmit}
-                    disabled={submitting}
-                    className="px-6 py-2.5 bg-blue-600 text-white rounded-lg font-medium shadow-lg shadow-blue-600/20 hover:bg-blue-700 active:scale-[0.98] transition-all disabled:opacity-70 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
-                >
-                    <Save size={18} />
-                    {submitting ? 'Saving...' : 'Save Question'}
-                </button>
+                <div className="flex items-center gap-3">
+                    <button
+                        type="button"
+                        onClick={handleAiRectify}
+                        disabled={isAiAnalyzing || submitting}
+                        className="px-4 py-2.5 bg-gradient-to-r from-purple-600 via-indigo-600 to-blue-600 text-white rounded-lg font-medium shadow-md shadow-indigo-600/20 hover:from-purple-700 hover:to-blue-700 active:scale-[0.98] transition-all disabled:opacity-70 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
+                        title="Audit, detect issues, and polish with AI"
+                    >
+                        {isAiAnalyzing ? (
+                            <>
+                                <Loader2 size={18} className="animate-spin" />
+                                <span>Analyzing with AI...</span>
+                            </>
+                        ) : (
+                            <>
+                                <Sparkles size={18} className="text-yellow-300" />
+                                <span>AI Rectify</span>
+                            </>
+                        )}
+                    </button>
+                    <button
+                        onClick={handleSubmit}
+                        disabled={submitting || isAiAnalyzing}
+                        className="px-6 py-2.5 bg-blue-600 text-white rounded-lg font-medium shadow-lg shadow-blue-600/20 hover:bg-blue-700 active:scale-[0.98] transition-all disabled:opacity-70 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer"
+                    >
+                        <Save size={18} />
+                        {submitting ? 'Saving...' : 'Save Question'}
+                    </button>
+                </div>
             </div>
 
             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                 <div className="p-6 sm:p-8">
+                    {aiSuccessMessage && (
+                        <div className="p-4 mb-6 bg-emerald-50 text-emerald-800 rounded-lg border border-emerald-200 text-sm flex items-center justify-between shadow-sm">
+                            <div className="flex items-center gap-2">
+                                <CheckCircle size={18} className="text-emerald-600" />
+                                <span>{aiSuccessMessage}</span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setAiSuccessMessage(null)}
+                                className="text-emerald-500 hover:text-emerald-700 p-1"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+                    )}
+
                     {error && (
                         <div className="p-4 mb-6 bg-red-50 text-red-700 rounded-lg border border-red-100 text-sm flex items-center gap-2">
                             <X size={16} /> {error}
@@ -488,6 +591,18 @@ const CreateQuestion = ({ questionId }) => {
                     </form>
                 </div>
             </div>
+
+            <AiRectifyModal
+                isOpen={aiModalOpen}
+                onClose={() => setAiModalOpen(false)}
+                onApply={handleApplyAiChanges}
+                currentData={{
+                    question_text: formData.question_text,
+                    options: options,
+                    explanation: formData.explanation
+                }}
+                aiResult={aiResult}
+            />
         </div>
     );
 };
