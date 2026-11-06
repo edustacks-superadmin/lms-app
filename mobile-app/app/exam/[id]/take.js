@@ -34,7 +34,7 @@ const formatTime = (seconds) => {
 };
 
 // Helper: Option Card Component with Animation and Haptics
-const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOptionSelect, quizMode, isTablet, fontSize, bilingualMode }) => {
+const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOptionSelect, quizMode, isTablet, fontSize, bilingualMode, disabled }) => {
     const scale = useSharedValue(1);
     const translateX = useSharedValue(0);
 
@@ -115,7 +115,8 @@ const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOp
                 activeOpacity={0.7}
                 delayPressIn={0}
                 onPress={selectOption}
-                className={`flex-row items-center ${isTablet ? 'py-4 px-6' : 'py-3.5 px-4'} ${bgColor} ${!isLast ? 'border-b border-slate-100' : ''}`}
+                disabled={disabled}
+                className={`flex-row items-center ${isTablet ? 'py-4 px-6' : 'py-3.5 px-4'} ${bgColor} ${!isLast ? 'border-b border-slate-100' : ''} ${disabled ? 'opacity-70' : ''}`}
             >
                 <View className={`${isTablet ? 'w-8 h-8 mr-4' : 'w-7 h-7 mr-3.5'} rounded-full border items-center justify-center ${badgeBorder} ${badgeBg}`}>
                     <Text className={`${isTablet ? 'text-sm' : 'text-xs'} font-bold ${badgeTextColor}`}>
@@ -144,7 +145,8 @@ const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOp
         prevProps.isLast === nextProps.isLast &&
         prevProps.fontSize === nextProps.fontSize &&
         prevProps.isTablet === nextProps.isTablet &&
-        prevProps.bilingualMode === nextProps.bilingualMode
+        prevProps.bilingualMode === nextProps.bilingualMode &&
+        prevProps.disabled === nextProps.disabled
     );
 });
 
@@ -250,6 +252,7 @@ export default function NativeExamScreen() {
     const [isPaused, setIsPaused] = useState(false);
     const lastTapRef = useRef({ time: 0, questionId: null, optionIndex: null });
     const enrollmentCycleRef = useRef(null);
+    const hasAutoSubmittedRef = useRef(false);
 
     // Math Equation Horizontal Scroll Locking
     const [isMathScrolling, setIsMathScrolling] = useState(false);
@@ -347,13 +350,18 @@ export default function NativeExamScreen() {
 
     // Timer Logic with Pause Support
     useEffect(() => {
-        if (!exam || timeLeft <= 0 || isPaused) return;
+        if (!exam || isPaused) return;
 
         const timer = setInterval(() => {
             setTimeLeft((prev) => {
                 if (prev <= 1) {
                     clearInterval(timer);
-                    handleSubmit(true); // Auto submit
+                    if (!hasAutoSubmittedRef.current) {
+                        hasAutoSubmittedRef.current = true;
+                        setTimeout(() => {
+                            handleSubmit(true); // Auto submit
+                        }, 0);
+                    }
                     return 0;
                 }
                 return prev - 1;
@@ -361,7 +369,17 @@ export default function NativeExamScreen() {
         }, 1000);
 
         return () => clearInterval(timer);
-    }, [exam, timeLeft, isPaused]);
+    }, [exam, isPaused]);
+
+    // Fallback: If time expired (e.g. restored session with 0s remaining), auto submit
+    useEffect(() => {
+        if (exam && timeLeft <= 0 && examStartTime && !hasAutoSubmittedRef.current && !submitting && !showSuccessModal) {
+            hasAutoSubmittedRef.current = true;
+            setTimeout(() => {
+                handleSubmit(true);
+            }, 100);
+        }
+    }, [exam, timeLeft, examStartTime, submitting, showSuccessModal]);
 
     // ===== SESSION PERSISTENCE FUNCTIONS =====
 
@@ -869,11 +887,12 @@ export default function NativeExamScreen() {
             const currentAttemptNumber = (previousAttempts || 0) + 1;
 
             // 3. Create Attempt
-            const targetCourseId = courseId ? parseInt(courseId) : (exam?.course_id ? parseInt(exam.course_id) : null);
+            const examIdNum = parseInt(id, 10);
+            const targetCourseId = courseId ? parseInt(courseId, 10) : (exam?.course_id ? parseInt(exam.course_id, 10) : null);
             const { data: attempt, error: attemptError } = await supabase
                 .from('exam_attempts')
                 .insert([{
-                    exam_id: id,
+                    exam_id: !isNaN(examIdNum) ? examIdNum : id,
                     course_id: targetCourseId && !isNaN(targetCourseId) ? targetCourseId : null,
                     member_id: memberData.id,
                     attempt_number: currentAttemptNumber,
@@ -929,7 +948,25 @@ export default function NativeExamScreen() {
 
         } catch (error) {
             console.error(error);
-            Alert.alert("Submission Failed", error.message);
+            const isFkError = error?.message?.includes('foreign key constraint') || error?.code === '23503';
+            const friendlyMsg = isFkError
+                ? "This exam is no longer available on the server or was updated by the instructor."
+                : (error.message || "An unexpected error occurred during submission.");
+
+            Alert.alert(
+                "Submission Failed",
+                friendlyMsg,
+                [
+                    {
+                        text: "Exit Exam",
+                        onPress: () => router.back()
+                    },
+                    {
+                        text: "Try Again",
+                        onPress: () => setSubmitting(false)
+                    }
+                ]
+            );
             setSubmitting(false); // Only reset if failed
         }
     };
@@ -1000,6 +1037,11 @@ export default function NativeExamScreen() {
     };
 
     const handleOptionSelect = React.useCallback((questionId, optionIndex, correctAnswerIndex) => {
+        // Prevent answering if time is up or exam is submitting
+        if (timeLeft <= 0 || submitting) {
+            return;
+        }
+
         // If Instant Feedback is enabled, prevent changing answer after selection
         if (quizMode && answers[questionId] !== undefined) {
             return;
@@ -1058,7 +1100,7 @@ export default function NativeExamScreen() {
 
             return { ...prev, [questionId]: optionIndex };
         });
-    }, [quizMode, answers]);
+    }, [quizMode, answers, timeLeft, submitting]);
 
     const toggleMarkReview = () => {
         setMarked(prev => {
@@ -1141,6 +1183,7 @@ export default function NativeExamScreen() {
                                     isTablet={isTablet}
                                     fontSize={fontSizes.option}
                                     bilingualMode={effectiveMode}
+                                    disabled={timeLeft <= 0 || submitting}
                                 />
                             );
                         })}
@@ -1547,6 +1590,21 @@ export default function NativeExamScreen() {
                     </ScrollView>
                 </View>
             </Modal>
+            {/* Submitting / Time's Up Loading Overlay */}
+            <Modal visible={submitting && !showSuccessModal} transparent={true} animationType="fade">
+                <View className="flex-1 justify-center items-center px-6" style={{ backgroundColor: 'rgba(15, 23, 42, 0.75)' }}>
+                    <View className="bg-white rounded-2xl p-6 items-center shadow-2xl w-full max-w-xs">
+                        <ActivityIndicator size="large" color="#2563EB" />
+                        <Text className="text-slate-800 font-bold text-base mt-4 text-center">
+                            {timeLeft <= 0 ? "Time's Up!" : "Submitting Exam..."}
+                        </Text>
+                        <Text className="text-slate-500 text-xs text-center mt-1 leading-relaxed">
+                            Please wait while we evaluate your answers and prepare your score card...
+                        </Text>
+                    </View>
+                </View>
+            </Modal>
+
             {/* Confirmation Modal */}
             <ConfirmationModal
                 visible={confirmVisible}
