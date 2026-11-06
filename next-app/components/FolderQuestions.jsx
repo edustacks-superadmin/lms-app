@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Search, Trash2, Plus, X, Edit, Upload, Info, CheckCircle, FileQuestion, Filter } from 'lucide-react';
+import { ArrowLeft, Search, Trash2, Plus, X, Edit2, Upload, CheckCircle, FileQuestion, Filter } from 'lucide-react';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
 import { useQuestions } from '../context/QuestionContext';
 import MathText from './MathText';
@@ -154,78 +154,82 @@ const FolderQuestions = () => {
     };
 
     return (
-        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-5 duration-300">
+        <div className="space-y-4 sm:space-y-6 animate-in fade-in slide-in-from-bottom-5 duration-300 w-full min-w-0">
             {/* Header Section */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="flex items-center gap-4">
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-3.5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 w-full">
+                <div className="flex items-start sm:items-center gap-3">
                     <button
                         onClick={() => router.push('/questions/folders')}
-                        className="p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-500 hover:text-slate-700"
+                        className="p-1.5 sm:p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-500 hover:text-slate-700 shrink-0 mt-0.5 sm:mt-0"
                     >
-                        <ArrowLeft size={24} />
+                        <ArrowLeft size={20} className="sm:w-6 sm:h-6" />
                     </button>
-                    <div>
-                        <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-3">
-                            {folder ? folder.name : 'Loading...'}
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h1 className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight break-words">
+                                {folder ? folder.name : 'Loading...'}
+                            </h1>
                             {!loading && totalQuestions > 0 && (
-                                <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100">
+                                <span className="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100 shrink-0">
                                     {totalQuestions} Qns
                                 </span>
                             )}
-                        </h1>
-                        <p className="text-sm text-slate-500 mt-1">Manage questions within this folder</p>
+                        </div>
+                        <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Manage questions within this folder</p>
                     </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
                     {selectedQuestionIds.size > 0 && (
                         <button
                             onClick={handleBulkDelete}
-                            className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white text-sm font-medium rounded-lg hover:bg-red-700 transition-colors shadow-sm"
+                            className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 bg-red-600 text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-red-700 transition-colors shadow-sm cursor-pointer"
                         >
-                            <Trash2 size={16} />
-                            Delete Selected ({selectedQuestionIds.size})
+                            <Trash2 size={15} />
+                            <span>Delete ({selectedQuestionIds.size})</span>
                         </button>
                     )}
-                    <button
-                        onClick={() => router.push(`/questions/folders/${id}/bulk-upload`)}
-                        className="flex items-center gap-2 px-4 py-2 bg-amber-500 text-white text-sm font-medium rounded-lg hover:bg-amber-600 transition-colors shadow-sm"
-                    >
-                        <Upload size={16} />
-                        Bulk Upload
-                    </button>
-                    <button
-                        onClick={() => setShowAddModal(true)}
-                        className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors shadow-sm"
-                    >
-                        <Plus size={16} />
-                        Add Existing
-                    </button>
-                    <button
-                        onClick={() => router.push(`/questions/create?folderId=${id}&returnUrl=${encodeURIComponent(currentUrl)}`)}
-                        className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors shadow-sm"
-                    >
-                        <Plus size={16} />
-                        Create New
-                    </button>
+                    <div className="grid grid-cols-3 sm:flex items-center gap-2 w-full sm:w-auto">
+                        <button
+                            onClick={() => router.push(`/questions/folders/${id}/bulk-upload`)}
+                            className="flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2 bg-amber-500 text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-amber-600 transition-colors shadow-sm cursor-pointer"
+                        >
+                            <Upload size={15} />
+                            <span className="truncate">Bulk Upload</span>
+                        </button>
+                        <button
+                            onClick={() => setShowAddModal(true)}
+                            className="flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2 bg-white border border-slate-300 text-slate-700 text-xs sm:text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
+                        >
+                            <Plus size={15} />
+                            <span className="truncate">Add Existing</span>
+                        </button>
+                        <button
+                            onClick={() => router.push(`/questions/create?folderId=${id}&returnUrl=${encodeURIComponent(currentUrl)}`)}
+                            className="flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2 bg-blue-600 text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors shadow-sm cursor-pointer"
+                        >
+                            <Plus size={15} />
+                            <span className="truncate">Create New</span>
+                        </button>
+                    </div>
                 </div>
             </div>
 
             {/* Search and Filters */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <div className="relative flex-1 max-w-md">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 w-full">
+                <div className="relative flex-1 w-full max-w-md">
+                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
                     <input
                         type="text"
                         placeholder="Search questions in this folder..."
                         value={searchTerm}
                         onChange={(e) => setSearchTerm(e.target.value)}
-                        className="w-full pl-10 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-sm text-slate-600 placeholder:text-slate-400 transition-all"
+                        className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-xs sm:text-sm text-slate-600 placeholder:text-slate-400 transition-all"
                     />
                 </div>
 
                 {folderQuestions.length > 0 && (
-                    <div className="flex items-center gap-2 px-3 py-2 bg-slate-50 rounded-lg border border-slate-200">
+                    <div className="flex items-center gap-2 px-3 py-1.5 sm:py-2 bg-slate-50 rounded-lg border border-slate-200 self-start md:self-auto">
                         <input
                             type="checkbox"
                             checked={selectedQuestionIds.size === folderQuestions.length && folderQuestions.length > 0}
@@ -233,7 +237,7 @@ const FolderQuestions = () => {
                             id="select-all"
                             className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 transition-all cursor-pointer accent-blue-600"
                         />
-                        <label htmlFor="select-all" className="text-sm font-medium text-slate-700 cursor-pointer select-none">
+                        <label htmlFor="select-all" className="text-xs sm:text-sm font-medium text-slate-700 cursor-pointer select-none">
                             Select All Questions
                         </label>
                     </div>
@@ -274,113 +278,113 @@ const FolderQuestions = () => {
                                     />
                                 )}
 
-                                <div className="p-6">
-                                    <div className="flex items-start justify-between gap-4 mb-4">
-                                        <div className="flex items-center gap-3">
-                                            <div className="flex items-center gap-3">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={isSelected}
-                                                    onChange={() => toggleSelectQuestion(item.question_id)}
-                                                    className="w-5 h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 transition-all cursor-pointer accent-blue-600 mt-0.5"
-                                                />
-                                                <span className="text-sm font-bold text-slate-900 bg-slate-100 px-2.5 py-1 rounded-md min-w-[32px] text-center">
-                                                    {index + 1 + (currentPage - 1) * perPage}
-                                                </span>
-                                            </div>
-
-                                            <div className="flex flex-wrap gap-2">
-                                                <a
-                                                    href={`/questions/edit/${item.question_id}?returnUrl=${encodeURIComponent(currentUrl)}`}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-mono font-bold bg-slate-100 text-slate-700 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-colors"
-                                                    title="Click to edit Question"
-                                                >
-                                                    ID: #{item.question_id}
-                                                </a>
-                                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100 uppercase tracking-wide">
-                                                    {question?.question_type?.split(',')[0] || 'MCQ'}
-                                                </span>
-                                                {(question?.subjects || question?.subject) && (
-                                                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
-                                                        {question.subjects?.name || question.subject}
-                                                    </span>
-                                                )}
-                                            </div>
+                                <div className="p-3.5 sm:p-6 min-w-0">
+                                    {/* Header Row */}
+                                    <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-3 sm:mb-4">
+                                        <div className="flex items-center gap-2 shrink-0">
+                                            <input
+                                                type="checkbox"
+                                                checked={isSelected}
+                                                onChange={() => toggleSelectQuestion(item.question_id)}
+                                                className="w-4 h-4 sm:w-5 sm:h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 transition-all cursor-pointer accent-blue-600"
+                                            />
+                                            <span className="text-xs sm:text-sm font-bold text-slate-900 bg-slate-100 px-2 sm:px-2.5 py-0.5 rounded-md min-w-[32px] text-center border border-slate-200">
+                                                {index + 1 + (currentPage - 1) * perPage}
+                                            </span>
                                         </div>
 
-                                        <div className="flex items-center gap-2">
-                                            <button
-                                                onClick={() => router.push(`/questions/edit/${item.question_id}?returnUrl=${encodeURIComponent(currentUrl)}`)}
-                                                className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                                                title="Edit Question"
+                                        <a
+                                            href={`/questions/edit/${item.question_id}?returnUrl=${encodeURIComponent(currentUrl)}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs font-mono font-bold bg-slate-100 text-slate-700 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-colors shrink-0"
+                                            title="Click to edit Question"
+                                        >
+                                            ID: #{item.question_id}
+                                        </a>
+                                        <span className="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100 uppercase tracking-wide shrink-0">
+                                            {question?.question_type?.split(',')[0] || 'MCQ'}
+                                        </span>
+                                        {(question?.subjects || question?.subject) && (
+                                            <span
+                                                className="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100 max-w-full sm:max-w-md truncate shrink-0"
+                                                title={question.subjects?.name || question.subject}
                                             >
-                                                <Edit size={16} />
-                                            </button>
-                                            <button
-                                                onClick={() => handleRemoveQuestion(item.question_id)}
-                                                className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                                                title="Remove from Folder"
-                                            >
-                                                <Trash2 size={16} />
-                                            </button>
-                                        </div>
+                                                {question.subjects?.name || question.subject}
+                                            </span>
+                                        )}
                                     </div>
 
-                                    <div className="text-base font-medium text-slate-800 mb-6 leading-relaxed">
+                                    {/* Question Text */}
+                                    <div className="text-sm sm:text-base font-medium text-slate-800 mb-3 sm:mb-4 leading-relaxed min-w-0 break-words overflow-x-auto">
                                         <MathText>{question?.question_text}</MathText>
                                     </div>
 
-                                    <div className="space-y-3 mb-6">
+                                    {/* Options Grid */}
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 mb-3 sm:mb-4">
                                         {question?.options?.map((option) => (
                                             <div
                                                 key={option.id}
                                                 className={`
-                                                    flex items-center gap-3 p-3 rounded-lg border transition-colors
+                                                    flex items-center gap-2.5 sm:gap-3 p-2.5 rounded-lg border text-xs sm:text-sm min-w-0 transition-colors
                                                     ${option.is_correct
-                                                        ? 'bg-green-50/50 border-green-200 hover:bg-green-50'
-                                                        : 'bg-white border-slate-200 hover:bg-slate-50'}
+                                                        ? 'bg-emerald-50 border-emerald-200'
+                                                        : 'bg-white border-slate-200 hover:border-slate-300'}
                                                 `}
                                             >
                                                 <div className={`
                                                     w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0
-                                                    ${option.is_correct ? 'bg-green-600 text-white' : 'bg-slate-100 text-slate-500'}
+                                                    ${option.is_correct ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'}
                                                 `}>
                                                     {option.option_label}
                                                 </div>
-                                                <div className="flex-1 text-sm text-slate-700">
+                                                <div className={`flex-1 min-w-0 break-words overflow-hidden ${option.is_correct ? 'text-emerald-800 font-medium' : 'text-slate-600'}`}>
                                                     <MathText>{option.option_text}</MathText>
                                                 </div>
-                                                {option.is_correct && <CheckCircle size={18} className="text-green-600 shrink-0" />}
+                                                {option.is_correct && <CheckCircle size={15} className="text-emerald-600 shrink-0" />}
                                             </div>
                                         ))}
                                     </div>
 
                                     {/* Explanation Section */}
                                     {question?.explanation && (
-                                        <div className="mb-6 p-4 bg-slate-50 border border-slate-100 rounded-lg text-sm text-slate-700 leading-relaxed min-w-0 break-words overflow-hidden">
+                                        <div className="mb-3 sm:mb-4 p-3 sm:p-4 bg-slate-50 border border-slate-100 rounded-lg text-xs sm:text-sm text-slate-700 leading-relaxed min-w-0 break-words overflow-hidden">
                                             <span className="font-semibold text-slate-900 block mb-1">Explanation:</span>
                                             <MathText>{question.explanation}</MathText>
                                         </div>
                                     )}
 
-                                    <div className="flex items-center justify-between pt-4 border-t border-slate-100">
-                                        <div className="flex items-center gap-4 text-xs text-slate-500 font-medium">
-                                            <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded">
-                                                <span className="text-slate-400">Marks:</span>
-                                                <span className="text-slate-700">{question.marks || '1.00'}</span>
+                                    {/* Footer Bar */}
+                                    <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 pt-3 border-t border-slate-100 text-xs sm:text-sm">
+                                        <div className="flex flex-wrap items-center gap-2.5 sm:gap-4 text-slate-500">
+                                            <div className="flex items-center gap-1">
+                                                <span className="font-semibold text-slate-600">Marks:</span>
+                                                <span>{question?.marks || '1.00'}</span>
                                             </div>
-                                            {question?.percentage_correct !== null && (
-                                                <div className="flex items-center gap-1.5 text-green-600 bg-green-50 px-2.5 py-1 rounded">
-                                                    <CheckCircle size={12} />
-                                                    {question.percentage_correct}% Accuracy
+                                            {question?.percentage_correct !== null && question?.percentage_correct !== undefined && (
+                                                <div className="flex items-center gap-1 text-emerald-600 font-semibold">
+                                                    <CheckCircle size={13} />
+                                                    <span>{question.percentage_correct}% Accuracy</span>
                                                 </div>
                                             )}
+                                            <QuestionUsages usages={questionUsage[item.question_id] || []} />
                                         </div>
 
-                                        <div className="text-xs">
-                                            <QuestionUsages usages={questionUsage[item.question_id] || []} />
+                                        <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
+                                            <button
+                                                onClick={() => router.push(`/questions/edit/${item.question_id}?returnUrl=${encodeURIComponent(currentUrl)}`)}
+                                                className="flex items-center gap-1 px-2.5 py-1.5 text-xs sm:text-sm text-blue-600 font-medium rounded-lg hover:bg-blue-50 transition-colors cursor-pointer"
+                                                title="Edit Question"
+                                            >
+                                                <Edit2 size={13} /> <span>Edit</span>
+                                            </button>
+                                            <button
+                                                onClick={() => handleRemoveQuestion(item.question_id)}
+                                                className="flex items-center gap-1 px-2.5 py-1.5 text-xs sm:text-sm text-red-600 font-medium rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
+                                                title="Remove from Folder"
+                                            >
+                                                <Trash2 size={13} /> <span>Delete</span>
+                                            </button>
                                         </div>
                                     </div>
                                 </div>
