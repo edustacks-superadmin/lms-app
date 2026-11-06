@@ -50,7 +50,7 @@ const CoursesPage = () => {
                 accessFilter={accessFilter}
                 onAccessChange={handleAccessChange}
             />
-            <main className="lg:ml-64 p-8">
+            <main className="lg:ml-64 p-3.5 sm:p-6 lg:p-8">
                 <CourseList
                     sortBy={sortBy}
                     accessFilter={accessFilter}

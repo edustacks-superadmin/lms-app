@@ -278,15 +278,15 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
             {/* Unified Card Container */}
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col mt-6">
                 {/* Header / Top Controls */}
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 border-b border-slate-100 bg-white first:rounded-t-xl">
-                    <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 p-3.5 sm:p-4 border-b border-slate-100 bg-white first:rounded-t-xl">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
                         <div>
-                            <h2 className="text-xl font-bold text-slate-800">Course Management</h2>
+                            <h2 className="text-lg sm:text-xl font-bold text-slate-800">Course Management</h2>
                             <p className="text-slate-500 text-xs mt-0.5">Manage your courses, chapters, and content efficiently.</p>
                         </div>
 
                         {/* Quick Access Filter Tabs */}
-                        <div className="inline-flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs self-start sm:self-center">
+                        <div className="inline-flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200 text-xs self-start sm:self-center overflow-x-auto max-w-full">
                             <button
                                 type="button"
                                 onClick={() => onAccessChange && onAccessChange('all')}
@@ -325,8 +325,8 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3 w-full md:w-auto">
-                        <div className="relative flex-1 md:w-64 group flex items-center gap-2">
+                    <div className="flex items-center gap-2 sm:gap-3 w-full lg:w-auto">
+                        <div className="relative flex-1 lg:w-64 group flex items-center gap-2">
                             <div className="relative flex-1">
                                 <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-blue-500 transition-colors" />
                                 <input
@@ -347,7 +347,7 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                 <button
                                     type="button"
                                     onClick={handleClearSearch}
-                                    className="text-[10px] font-bold text-slate-400 hover:text-blue-500 uppercase tracking-widest px-2 whitespace-nowrap"
+                                    className="text-[10px] font-bold text-slate-400 hover:text-blue-500 uppercase tracking-widest px-2 whitespace-nowrap cursor-pointer"
                                 >
                                     Clear
                                 </button>
@@ -357,17 +357,17 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                         <button
                             type="button"
                             onClick={handleRefresh}
-                            className="p-2 text-slate-500 hover:text-blue-600 hover:bg-slate-50 rounded-lg transition-colors"
+                            className="p-2 text-slate-500 hover:text-blue-600 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer shrink-0"
                             title="Refresh List"
                         >
                             <RefreshCw size={18} className={loading ? 'animate-spin' : ''} />
                         </button>
 
                         <button
-                            className="px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 shadow-sm transition-all flex items-center gap-2 text-sm font-medium"
+                            className="px-3.5 sm:px-4 py-2 bg-slate-900 text-white rounded-lg hover:bg-slate-800 shadow-sm transition-all flex items-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-medium cursor-pointer shrink-0"
                             onClick={() => router.push('/courses/create')}
                         >
-                            <Plus size={16} /> <span className="hidden sm:inline">New Course</span>
+                            <Plus size={16} /> <span>New Course</span>
                         </button>
                     </div>
                 </div>
@@ -399,7 +399,7 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                     <div
                                                         ref={provided.innerRef}
                                                         {...provided.draggableProps}
-                                                        className={`flex items-center gap-4 p-4 hover:bg-slate-50 transition-colors group ${snapshot.isDragging ? 'bg-blue-50 shadow-lg ring-1 ring-blue-200' : ''}`}
+                                                        className={`flex items-center gap-3 sm:gap-4 p-3 sm:p-4 hover:bg-slate-50 transition-colors group ${snapshot.isDragging ? 'bg-blue-50 shadow-lg ring-1 ring-blue-200' : ''}`}
                                                         style={{
                                                             ...provided.draggableProps.style,
                                                             zIndex: activeMenuId === course.id ? 50 : (snapshot.isDragging ? 50 : 1),
@@ -409,23 +409,23 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                         {/* Drag Handle & Index */}
                                                         <div
                                                             {...provided.dragHandleProps}
-                                                            className="flex items-center gap-3 w-12 shrink-0 text-slate-400 cursor-grab active:cursor-grabbing"
+                                                            className="flex items-center gap-1.5 sm:gap-3 w-7 sm:w-12 shrink-0 text-slate-400 cursor-grab active:cursor-grabbing"
                                                         >
-                                                            <GripVertical size={16} className="hover:text-slate-600" />
+                                                            <GripVertical size={16} className="hover:text-slate-600 hidden sm:block" />
                                                             <span className="text-xs font-mono w-4">{index + 1}</span>
                                                         </div>
 
                                                         {/* Thumbnail */}
                                                         <Link
                                                             href={`/courses/${course.id}/chapters`}
-                                                            className="w-12 h-12 rounded-full bg-slate-100 border border-slate-200 overflow-hidden shrink-0 relative block hover:ring-2 hover:ring-blue-400/50 transition-all cursor-pointer"
+                                                            className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-slate-100 border border-slate-200 overflow-hidden shrink-0 relative block hover:ring-2 hover:ring-blue-400/50 transition-all cursor-pointer"
                                                             title="Open Chapters"
                                                         >
                                                             {course.thumbnail || course.image ? (
                                                                 <img src={course.thumbnail || course.image} alt="" className="w-full h-full object-cover" />
                                                             ) : (
                                                                 <div className="w-full h-full flex items-center justify-center text-slate-300">
-                                                                    <BookOpen size={20} />
+                                                                    <BookOpen size={18} className="sm:w-5 sm:h-5" />
                                                                 </div>
                                                             )}
                                                         </Link>
@@ -435,7 +435,7 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                             <div className="flex items-center gap-2 mb-0.5">
                                                                 <Link
                                                                     href={`/courses/${course.id}/chapters`}
-                                                                    className="font-semibold text-slate-900 truncate hover:text-blue-600 transition-colors"
+                                                                    className="font-semibold text-slate-900 truncate hover:text-blue-600 transition-colors text-sm sm:text-base block"
                                                                     title="Open Chapters"
                                                                 >
                                                                     {course.title}
@@ -445,7 +445,7 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                                         e.stopPropagation();
                                                                         toggleCoursePublicStatus(course.id);
                                                                     }}
-                                                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-widest border transition-all hover:scale-105 active:scale-95 shrink-0 ${course.is_public
+                                                                    className={`px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-bold uppercase tracking-widest border transition-all hover:scale-105 active:scale-95 shrink-0 cursor-pointer ${course.is_public
                                                                         ? 'bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100'
                                                                         : 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100'
                                                                         }`}
@@ -454,7 +454,7 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                                     {course.is_public ? 'Public' : 'Private'}
                                                                 </button>
                                                             </div>
-                                                            <div className="flex items-center gap-3 text-xs text-slate-500">
+                                                            <div className="flex items-center gap-2 sm:gap-3 text-xs text-slate-500 flex-wrap">
                                                                 <Link
                                                                     href={`/courses/${course.id}/learners`}
                                                                     onClick={(e) => e.stopPropagation()}
@@ -478,46 +478,109 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                             </div>
                                                         </div>
 
-                                                        {/* Actions - All Inline */}
-                                                        <div className="flex items-center gap-1 ml-4">
+                                                        {/* Mobile Actions Dropdown (sm:hidden) */}
+                                                        <div className="relative shrink-0 sm:hidden">
+                                                            <button
+                                                                type="button"
+                                                                onClick={(e) => toggleMenu(e, course.id)}
+                                                                className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                                                                title="More Actions"
+                                                            >
+                                                                <MoreVertical size={18} />
+                                                            </button>
+
+                                                            {activeMenuId === course.id && (
+                                                                <>
+                                                                    <div
+                                                                        className="fixed inset-0 z-40"
+                                                                        onClick={(e) => {
+                                                                            e.stopPropagation();
+                                                                            setActiveMenuId(null);
+                                                                        }}
+                                                                    />
+                                                                    <div className="absolute right-0 top-full mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-xl z-50 py-1.5 text-xs animate-in fade-in zoom-in-95 duration-100">
+                                                                        <button
+                                                                            onClick={() => router.push(`/courses/${course.id}/chapters`)}
+                                                                            className="flex items-center gap-2.5 px-3.5 py-2 w-full text-left text-slate-700 hover:bg-slate-50 hover:text-purple-600 cursor-pointer"
+                                                                        >
+                                                                            <Layers size={14} className="text-purple-500" /> Manage Chapters
+                                                                        </button>
+                                                                        <button
+                                                                            onClick={() => router.push(`/courses/${course.id}/settings`)}
+                                                                            className="flex items-center gap-2.5 px-3.5 py-2 w-full text-left text-slate-700 hover:bg-slate-50 hover:text-blue-600 cursor-pointer"
+                                                                        >
+                                                                            <Edit size={14} className="text-blue-500" /> Course Settings
+                                                                        </button>
+                                                                        <button
+                                                                            onClick={() => router.push(`/courses/${course.id}/learners`)}
+                                                                            className="flex items-center gap-2.5 px-3.5 py-2 w-full text-left text-slate-700 hover:bg-slate-50 hover:text-emerald-600 cursor-pointer"
+                                                                        >
+                                                                            <GraduationCap size={14} className="text-emerald-500" /> Enrolled Learners
+                                                                        </button>
+                                                                        <button
+                                                                            onClick={() => router.push(`/courses/${course.id}/clone`)}
+                                                                            className="flex items-center gap-2.5 px-3.5 py-2 w-full text-left text-slate-700 hover:bg-slate-50 hover:text-green-600 cursor-pointer"
+                                                                        >
+                                                                            <Copy size={14} className="text-green-500" /> Clone Course
+                                                                        </button>
+                                                                        <button
+                                                                            onClick={() => router.push(`/courses/${course.id}/access-control`)}
+                                                                            className="flex items-center gap-2.5 px-3.5 py-2 w-full text-left text-slate-700 hover:bg-slate-50 hover:text-amber-600 cursor-pointer"
+                                                                        >
+                                                                            <Lock size={14} className="text-amber-500" /> Access Control
+                                                                        </button>
+                                                                        <div className="border-t border-slate-100 my-1" />
+                                                                        <button
+                                                                            onClick={() => router.push(`/courses/${course.id}/delete`)}
+                                                                            className="flex items-center gap-2.5 px-3.5 py-2 w-full text-left text-red-600 hover:bg-red-50 cursor-pointer"
+                                                                        >
+                                                                            <Trash2 size={14} /> Delete Course
+                                                                        </button>
+                                                                    </div>
+                                                                </>
+                                                            )}
+                                                        </div>
+
+                                                        {/* Desktop Actions - All Inline (hidden sm:flex) */}
+                                                        <div className="hidden sm:flex items-center gap-1 ml-4 shrink-0">
                                                             <button
                                                                 onClick={() => router.push(`/courses/${course.id}/settings`)}
-                                                                className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100"
+                                                                className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
                                                                 title="Settings"
                                                             >
                                                                 <Edit size={16} />
                                                             </button>
                                                             <button
                                                                 onClick={() => router.push(`/courses/${course.id}/chapters`)}
-                                                                className="p-2 text-slate-400 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100"
+                                                                className="p-2 text-slate-400 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
                                                                 title="Manage Content"
                                                             >
                                                                 <Layers size={16} />
                                                             </button>
                                                             <button
                                                                 onClick={() => router.push(`/courses/${course.id}/learners`)}
-                                                                className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100"
+                                                                className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
                                                                 title="View Learners"
                                                             >
                                                                 <GraduationCap size={16} />
                                                             </button>
                                                             <button
                                                                 onClick={() => router.push(`/courses/${course.id}/clone`)}
-                                                                className="p-2 text-slate-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100"
+                                                                className="p-2 text-slate-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
                                                                 title="Clone Course"
                                                             >
                                                                 <Copy size={16} />
                                                             </button>
                                                             <button
                                                                 onClick={() => router.push(`/courses/${course.id}/access-control`)}
-                                                                className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100"
+                                                                className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
                                                                 title="Access Control"
                                                             >
                                                                 <Lock size={16} />
                                                             </button>
                                                             <button
                                                                 onClick={() => router.push(`/courses/${course.id}/delete`)}
-                                                                className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100"
+                                                                className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
                                                                 title="Delete"
                                                             >
                                                                 <Trash2 size={16} />

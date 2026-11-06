@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Search, ShoppingCart, FileText, Users, PenTool, BarChart2, Bell, User, MessageSquare, Wrench, LogOut, BookOpen, LayoutDashboard } from 'lucide-react';
+import { Search, ShoppingCart, FileText, Users, PenTool, BarChart2, Bell, User, MessageSquare, Wrench, LogOut, BookOpen, LayoutDashboard, Menu, X, ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useInstitute } from '../context/InstituteContext';
@@ -17,7 +17,16 @@ const Header = () => {
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [isMembershipsOpen, setIsMembershipsOpen] = useState(false);
     const [isStoreOpen, setIsStoreOpen] = useState(false);
+    const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
+    const [mobileStoreOpen, setMobileStoreOpen] = useState(false);
+    const [mobileMembershipsOpen, setMobileMembershipsOpen] = useState(false);
     const [currentUser, setCurrentUser] = useState(null);
+
+    // Auto-close menus on route change
+    useEffect(() => {
+        setIsMobileNavOpen(false);
+        setIsDropdownOpen(false);
+    }, [pathname]);
 
     useEffect(() => {
         const fetchCurrentUser = async () => {
@@ -61,42 +70,59 @@ const Header = () => {
             }`;
     };
 
+    const getMobileLinkClasses = (path) => {
+        const isActive = pathname === path || (path !== '/admin' && pathname.startsWith(path));
+        return `flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors ${isActive
+            ? 'bg-blue-600 text-white font-semibold shadow-sm'
+            : 'text-slate-700 hover:bg-slate-50'
+            }`;
+    };
+
     const isMembershipsActive = pathname.startsWith('/members') || pathname.startsWith('/batches');
 
     return (
-        <header className="h-20 bg-white border-b border-slate-200 sticky top-0 z-[100]">
-            <div className="h-full w-full px-4 sm:px-6 lg:px-10 flex items-center justify-between">
+        <header className="h-16 sm:h-20 bg-white border-b border-slate-200 sticky top-0 z-[100]">
+            <div className="h-full w-full px-3 sm:px-6 lg:px-8 flex items-center justify-between">
 
-                {/* Logo Area */}
-                <div className="flex items-center gap-3">
+                {/* Left: Mobile Nav Toggle & Logo Area */}
+                <div className="flex items-center gap-2 sm:gap-3">
+                    <button
+                        type="button"
+                        onClick={() => setIsMobileNavOpen(!isMobileNavOpen)}
+                        className="lg:hidden p-2 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                        aria-label="Toggle navigation"
+                    >
+                        {isMobileNavOpen ? <X size={22} /> : <Menu size={22} />}
+                    </button>
+
                     <Link href="/" className="flex items-center gap-2 text-slate-900 no-underline">
                         {institute?.logo_url ? (
                             <img
                                 src={institute.logo_url}
                                 alt="Logo"
-                                width={40}
-                                height={40}
-                                style={{ width: '40px', height: '40px' }}
-                                className="w-10 h-10 object-contain"
+                                width={36}
+                                height={36}
+                                style={{ width: '36px', height: '36px' }}
+                                className="w-9 h-9 object-contain shrink-0"
                             />
                         ) : institute?.name ? (
-                            <div className="w-10 h-10 border-2 border-slate-800 flex items-center justify-center font-bold text-xl rounded">
+                            <div className="w-9 h-9 border-2 border-slate-800 flex items-center justify-center font-bold text-lg rounded shrink-0">
                                 {institute.name.substring(0, 2).toUpperCase()}
                             </div>
                         ) : null}
-                        <div className="hidden xl:flex flex-col leading-none">
-                            <span className="font-black text-sm tracking-wider">
+                        <div className="hidden sm:flex flex-col leading-none">
+                            <span className="font-black text-sm tracking-wider truncate max-w-[180px] md:max-w-none">
                                 {institute?.name?.toUpperCase() || ''}
                             </span>
-                            <span className="text-[8px] font-bold tracking-widest text-slate-500">
+                            <span className="text-[8px] font-bold tracking-widest text-slate-500 truncate max-w-[180px] md:max-w-none">
                                 {institute?.slogan?.toUpperCase() || ''}
                             </span>
                         </div>
                     </Link>
                 </div>
 
-                {/* Navigation */}
-                <nav className="flex items-center gap-2">
+                {/* Desktop Navigation (hidden below lg) */}
+                <nav className="hidden lg:flex items-center gap-1 xl:gap-2">
                     <Link href="/admin" className={getLinkClasses('/admin')}>
                         <LayoutDashboard size={18} /> Dashboard
                     </Link>
@@ -172,18 +198,17 @@ const Header = () => {
                     <Link href="/admin/posts" className={getLinkClasses('/admin/posts')}>
                         <PenTool size={18} /> Posts
                     </Link>
-
                 </nav>
 
-                {/* User Actions */}
-                <div className="flex items-center gap-4">
+                {/* Right: User Actions */}
+                <div className="flex items-center gap-2 sm:gap-4">
                     {/* Profile Dropdown Container */}
                     <div
                         className="relative"
                         onClick={() => setIsDropdownOpen(!isDropdownOpen)}
                     >
                         <div className="flex items-center gap-2 cursor-pointer hover:bg-slate-50 p-1.5 rounded-lg transition-colors border border-transparent hover:border-slate-200">
-                            <div className="w-8 h-8 rounded-md overflow-hidden bg-slate-800 flex items-center justify-center text-white font-bold text-sm">
+                            <div className="w-8 h-8 rounded-md overflow-hidden bg-slate-800 flex items-center justify-center text-white font-bold text-sm shrink-0">
                                 {currentUser?.photo ? (
                                     <img src={currentUser.photo} alt={currentUser.name} className="w-full h-full object-cover" />
                                 ) : (
@@ -222,7 +247,7 @@ const Header = () => {
                                     </div>
 
                                     <div className="border-t border-slate-100 py-1">
-                                        <button onClick={handleLogout} className="flex items-center gap-3 px-4 py-2 text-sm text-red-600 hover:bg-red-50 w-full text-left transition-colors">
+                                        <button onClick={handleLogout} className="flex items-center gap-3 px-4 py-2 text-sm text-red-600 hover:bg-red-50 w-full text-left transition-colors cursor-pointer">
                                             <LogOut size={16} /> Logout
                                         </button>
                                     </div>
@@ -233,6 +258,153 @@ const Header = () => {
                 </div>
 
             </div>
+
+            {/* Mobile Navigation Drawer */}
+            {isMobileNavOpen && (
+                <div className="lg:hidden border-t border-slate-200 bg-white shadow-xl animate-in slide-in-from-top-2 duration-200 max-h-[calc(100vh-64px)] overflow-y-auto">
+                    <div className="p-3 space-y-1">
+                        <Link
+                            href="/admin"
+                            onClick={() => setIsMobileNavOpen(false)}
+                            className={getMobileLinkClasses('/admin')}
+                        >
+                            <LayoutDashboard size={18} />
+                            <span>Dashboard</span>
+                        </Link>
+                        <Link
+                            href="/courses"
+                            onClick={() => setIsMobileNavOpen(false)}
+                            className={getMobileLinkClasses('/courses')}
+                        >
+                            <FileText size={18} />
+                            <span>Courses</span>
+                        </Link>
+                        <Link
+                            href="/exams"
+                            onClick={() => setIsMobileNavOpen(false)}
+                            className={getMobileLinkClasses('/exams')}
+                        >
+                            <PenTool size={18} />
+                            <span>Exams</span>
+                        </Link>
+                        <Link
+                            href="/questions"
+                            onClick={() => setIsMobileNavOpen(false)}
+                            className={getMobileLinkClasses('/questions')}
+                        >
+                            <FileText size={18} />
+                            <span>Questions</span>
+                        </Link>
+
+                        {/* Store Submenu */}
+                        <div className="pt-1">
+                            <button
+                                type="button"
+                                onClick={() => setMobileStoreOpen(!mobileStoreOpen)}
+                                className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                            >
+                                <div className="flex items-center gap-3">
+                                    <ShoppingCart size={18} className="text-slate-500" />
+                                    <span>Store</span>
+                                </div>
+                                <ChevronDown size={16} className={`text-slate-400 transition-transform ${mobileStoreOpen ? 'rotate-180' : ''}`} />
+                            </button>
+                            {mobileStoreOpen && (
+                                <div className="pl-9 pr-3 py-1 space-y-1 bg-slate-50/70 rounded-lg mt-1">
+                                    <Link
+                                        href="/admin/store"
+                                        onClick={() => setIsMobileNavOpen(false)}
+                                        className="block py-2 text-xs font-medium text-slate-600 hover:text-blue-600"
+                                    >
+                                        Products
+                                    </Link>
+                                    <Link
+                                        href="/admin/store/coupons"
+                                        onClick={() => setIsMobileNavOpen(false)}
+                                        className="block py-2 text-xs font-medium text-slate-600 hover:text-blue-600"
+                                    >
+                                        Coupons
+                                    </Link>
+                                    <Link
+                                        href="/admin/store/categories"
+                                        onClick={() => setIsMobileNavOpen(false)}
+                                        className="block py-2 text-xs font-medium text-slate-600 hover:text-blue-600"
+                                    >
+                                        Categories
+                                    </Link>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Memberships Submenu */}
+                        <div className="pt-1">
+                            <button
+                                type="button"
+                                onClick={() => setMobileMembershipsOpen(!mobileMembershipsOpen)}
+                                className="w-full flex items-center justify-between px-3 py-2.5 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                            >
+                                <div className="flex items-center gap-3">
+                                    <Users size={18} className="text-slate-500" />
+                                    <span>Memberships</span>
+                                </div>
+                                <ChevronDown size={16} className={`text-slate-400 transition-transform ${mobileMembershipsOpen ? 'rotate-180' : ''}`} />
+                            </button>
+                            {mobileMembershipsOpen && (
+                                <div className="pl-9 pr-3 py-1 space-y-1 bg-slate-50/70 rounded-lg mt-1">
+                                    <Link
+                                        href="/members"
+                                        onClick={() => setIsMobileNavOpen(false)}
+                                        className="block py-2 text-xs font-medium text-slate-600 hover:text-blue-600"
+                                    >
+                                        Members Management
+                                    </Link>
+                                    <Link
+                                        href="/batches"
+                                        onClick={() => setIsMobileNavOpen(false)}
+                                        className="block py-2 text-xs font-medium text-slate-600 hover:text-blue-600"
+                                    >
+                                        Batch Management
+                                    </Link>
+                                    <Link
+                                        href="/admin/roles"
+                                        onClick={() => setIsMobileNavOpen(false)}
+                                        className="block py-2 text-xs font-medium text-slate-600 hover:text-blue-600"
+                                    >
+                                        Roles Management
+                                    </Link>
+                                </div>
+                            )}
+                        </div>
+
+                        <Link
+                            href="/admin/posts"
+                            onClick={() => setIsMobileNavOpen(false)}
+                            className={getMobileLinkClasses('/admin/posts')}
+                        >
+                            <PenTool size={18} />
+                            <span>Posts</span>
+                        </Link>
+
+                        <div className="pt-3 mt-2 border-t border-slate-100">
+                            <Link
+                                href="/settings/profile"
+                                onClick={() => setIsMobileNavOpen(false)}
+                                className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors"
+                            >
+                                <Wrench size={18} className="text-slate-400" />
+                                <span>Settings</span>
+                            </Link>
+                            <button
+                                onClick={handleLogout}
+                                className="flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-red-600 hover:bg-red-50 w-full text-left transition-colors cursor-pointer"
+                            >
+                                <LogOut size={18} />
+                                <span>Logout</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </header>
     );
 };

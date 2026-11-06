@@ -67,7 +67,7 @@ const AdvancedPagination = ({
     };
 
     return (
-        <div className="flex flex-col gap-4 py-5 px-6 border-t border-slate-200">
+        <div className="flex flex-col gap-3 sm:gap-4 py-4 sm:py-5 px-3.5 sm:px-6 border-t border-slate-200">
             {/* Top row: Info and Items per page */}
             <div className="flex justify-between items-center flex-wrap gap-3">
                 <div className="text-sm text-slate-500">

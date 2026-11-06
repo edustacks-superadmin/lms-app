@@ -18,6 +18,13 @@ const geistMono = Geist_Mono({
 
 // Helper to use shared institute fetch logic
 import { fetchInstituteServer } from "../lib/server/institute";
+
+export const viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+};
+
 export async function generateMetadata() {
   const institute = await fetchInstituteServer();
   const headersList = await headers();
