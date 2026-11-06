@@ -61,6 +61,7 @@ export async function GET(req) {
                 last_loop_index: typeof telegramConfig.last_loop_index === 'number' ? telegramConfig.last_loop_index : -1,
                 last_loop_product_title: telegramConfig.last_loop_product_title || null,
                 last_loop_sent_at: telegramConfig.last_loop_sent_at || null,
+                channel_loop_state: telegramConfig.channel_loop_state || {},
                 history: (telegramConfig.history || []).slice(0, 30)
             },
             categories: categories || [],

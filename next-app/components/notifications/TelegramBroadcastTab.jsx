@@ -41,6 +41,7 @@ export default function TelegramBroadcastTab() {
     const [lastLoopIndex, setLastLoopIndex] = useState(-1);
     const [lastLoopProductTitle, setLastLoopProductTitle] = useState(null);
     const [lastLoopSentAt, setLastLoopSentAt] = useState(null);
+    const [channelLoopState, setChannelLoopState] = useState({});
     const [runningLoop, setRunningLoop] = useState(false);
 
     // Channel Form modal / state
@@ -82,6 +83,7 @@ export default function TelegramBroadcastTab() {
                 setLastLoopIndex(typeof data.config?.last_loop_index === 'number' ? data.config.last_loop_index : -1);
                 setLastLoopProductTitle(data.config?.last_loop_product_title || null);
                 setLastLoopSentAt(data.config?.last_loop_sent_at || null);
+                setChannelLoopState(data.config?.channel_loop_state || {});
 
                 // If token exists, test it
                 if (data.config?.bot_token) {
@@ -170,6 +172,28 @@ export default function TelegramBroadcastTab() {
         }
     };
 
+    // Helper: Filter products belonging to a specific channel
+    const getChannelProductList = (channel, allChannels, allProducts) => {
+        if (!channel || !allProducts) return [];
+        const hasCategoryIds = Array.isArray(channel.category_ids) && channel.category_ids.length > 0;
+
+        if (hasCategoryIds) {
+            const matching = allProducts.filter(p => channel.category_ids.includes(p.category_id));
+            if (matching.length > 0) return matching;
+        }
+
+        const otherChannelsClaimedCategoryIds = new Set(
+            allChannels
+                .filter(c => c.id !== channel.id && Array.isArray(c.category_ids) && c.category_ids.length > 0)
+                .flatMap(c => c.category_ids)
+        );
+
+        const unclaimedProducts = allProducts.filter(p => !otherChannelsClaimedCategoryIds.has(p.category_id));
+        if (unclaimedProducts.length > 0) return unclaimedProducts;
+
+        return allProducts;
+    };
+
     const handleTriggerLoopNow = async () => {
         if (!botToken.trim()) {
             alert('Please enter and save your Telegram Bot Token first.');
@@ -185,7 +209,10 @@ export default function TelegramBroadcastTab() {
             const res = await fetch('/api/cron/telegram-broadcast?force=true&instituteId=10');
             const data = await res.json();
             if (data.success) {
-                alert(`🎉 Loop Slot Dispatched!\n\nProduct: ${data.product?.title}\nTarget: ${data.channels?.map(c => `${c.channel_name} (${c.success ? 'Delivered' : c.error})`).join(', ')}`);
+                const summary = data.dispatches && data.dispatches.length > 0
+                    ? data.dispatches.map(d => `• ${d.channel_name}:\n  [#${d.index + 1}/${d.total_channel_products}] ${d.product_title} -> ${d.success ? '✅ Delivered' : '❌ ' + d.error}`).join('\n\n')
+                    : (data.product?.title || 'Slot executed');
+                alert(`🎉 Automated Slot Dispatched Across Channels!\n\n${summary}`);
                 fetchInitialData();
             } else {
                 alert('Loop execution failed: ' + (data.message || data.error));
@@ -559,34 +586,34 @@ export default function TelegramBroadcastTab() {
                 </div>
             </div>
 
-            {/* 3. Automated 3x Daily Loop Scheduler Card */}
+            {/* 3. Automated 3x Daily Loop Scheduler Card (Per-Channel Queues) */}
             <div className="bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-rose-500/10 border border-amber-300/80 rounded-2xl p-5 shadow-sm">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
                     <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-sm">
+                        <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shadow-sm shrink-0">
                             <Repeat className="w-5 h-5" />
                         </div>
                         <div>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2 flex-wrap">
                                 <h3 className="font-bold text-slate-900 text-sm">
-                                    Automated 3x Daily Loop Scheduler
+                                    Automated 3x Daily Loop Scheduler (Separate Channel Queues)
                                 </h3>
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${autoSchedule.enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
-                                    {autoSchedule.enabled ? '● Loop Active' : '○ Paused'}
+                                <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${autoSchedule.enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
+                                    {autoSchedule.enabled ? `● Active (3 posts/day × ${channels.length} channels = ${channels.length * 3} posts/day)` : '○ Paused'}
                                 </span>
                             </div>
-                            <p className="text-xs text-slate-600 mt-0.5">
-                                Automatically cycles through all {products.length} active products round-robin and posts to the matching Telegram channel.
+                            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                                Each connected channel has an independent round-robin queue. Every slot (9 AM, 4 PM, 8 PM IST), 1 product is sent to Chennai and 1 product to APPSC (<b>total {channels.length * 3} per day</b>). APPSC products run immediately without waiting behind TNPSC products.
                             </p>
                         </div>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 shrink-0">
                         {/* Run Now Test Button */}
                         <button
                             onClick={handleTriggerLoopNow}
                             disabled={runningLoop || channels.length === 0}
-                            className="px-3.5 py-2 bg-white hover:bg-amber-50 text-amber-900 border border-amber-300 rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-1.5 disabled:opacity-50"
+                            className="px-3.5 py-2 bg-white hover:bg-amber-50 text-amber-900 border border-amber-300 rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                         >
                             {runningLoop ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5 fill-amber-700" />}
                             Run Next Slot Now
@@ -595,7 +622,7 @@ export default function TelegramBroadcastTab() {
                         {/* Toggle Switch */}
                         <button
                             onClick={handleToggleAutoSchedule}
-                            className={`px-4 py-2 rounded-xl text-xs font-bold transition shadow-sm ${autoSchedule.enabled
+                            className={`px-4 py-2 rounded-xl text-xs font-bold transition shadow-sm cursor-pointer ${autoSchedule.enabled
                                 ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
                                 : 'bg-slate-800 hover:bg-slate-900 text-white'
                                 }`}
@@ -605,60 +632,80 @@ export default function TelegramBroadcastTab() {
                     </div>
                 </div>
 
-                {/* Schedule Slots & Next in Queue Stats */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-amber-200/60">
-                    <div className="bg-white/80 p-3 rounded-xl border border-amber-200/80">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1 flex items-center gap-1">
-                            <Clock className="w-3 h-3 text-amber-600" />
-                            Daily Automated Slots
+                {/* Schedule Slots & Per-Channel Queue Status Cards */}
+                <div className={`grid grid-cols-1 ${channels.length > 0 ? (channels.length === 1 ? 'md:grid-cols-2' : 'md:grid-cols-3') : 'md:grid-cols-1'} gap-3 pt-3 border-t border-amber-200/60`}>
+                    {/* Time Slots Card */}
+                    <div className="bg-white/90 p-3.5 rounded-xl border border-amber-200/80 shadow-xs flex flex-col justify-between">
+                        <div>
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5 flex items-center gap-1">
+                                <Clock className="w-3 h-3 text-amber-600" />
+                                Daily Schedule Slots (IST)
+                            </div>
+                            <div className="flex items-center gap-1.5 flex-wrap mb-2">
+                                <span className="text-xs font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md">
+                                    🌅 9:00 AM
+                                </span>
+                                <span className="text-xs font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md">
+                                    ☀️ 4:00 PM
+                                </span>
+                                <span className="text-xs font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md">
+                                    🌙 8:00 PM
+                                </span>
+                            </div>
                         </div>
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="text-xs font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md">
-                                🌅 9:00 AM IST
-                            </span>
-                            <span className="text-xs font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md">
-                                ☀️ 4:00 PM IST
-                            </span>
-                            <span className="text-xs font-bold bg-amber-100 text-amber-900 px-2 py-0.5 rounded-md">
-                                🌙 8:00 PM IST
-                            </span>
-                        </div>
-                    </div>
-
-                    <div className="bg-white/80 p-3 rounded-xl border border-amber-200/80">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1 flex items-center gap-1">
-                            <Sparkles className="w-3 h-3 text-emerald-600" />
-                            Next Up in Queue
-                        </div>
-                        <div className="text-xs font-bold text-slate-800 truncate">
-                            {products.length > 0 ? (
-                                `[#${((lastLoopIndex + 1) % products.length) + 1} of ${products.length}] ${products[(lastLoopIndex + 1) % products.length]?.title}`
-                            ) : (
-                                'No products found'
-                            )}
+                        <div className="text-[11px] text-slate-600 pt-1.5 border-t border-slate-100 font-medium">
+                            ⚡ <b>3 posts/day per channel</b> ({channels.length * 3} posts/day total)
                         </div>
                     </div>
 
-                    <div className="bg-white/80 p-3 rounded-xl border border-amber-200/80">
-                        <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1 flex items-center gap-1">
-                            <CheckCircle className="w-3 h-3 text-blue-600" />
-                            Last Automated Dispatch
-                        </div>
-                        <div className="text-xs font-medium text-slate-700 truncate">
-                            {lastLoopProductTitle ? (
-                                <>
-                                    <span className="font-bold text-slate-900">{lastLoopProductTitle}</span>
-                                    {lastLoopSentAt && (
-                                        <span className="text-[10px] text-slate-400 block mt-0.5">
-                                            {new Date(lastLoopSentAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'short', timeStyle: 'short' })}
+                    {/* Dynamic Cards for Each Channel Queue */}
+                    {channels.map((ch, idx) => {
+                        const chProds = getChannelProductList(ch, channels, products);
+                        const chState = channelLoopState[ch.id] || {};
+                        const lastIdx = typeof chState.last_index === 'number' ? chState.last_index : -1;
+                        const nextIdx = chProds.length > 0 ? (lastIdx + 1) % chProds.length : 0;
+                        const nextProduct = chProds[nextIdx];
+
+                        return (
+                            <div key={ch.id || idx} className="bg-white/90 p-3.5 rounded-xl border border-amber-200/80 shadow-xs flex flex-col justify-between">
+                                <div>
+                                    <div className="flex items-center justify-between gap-1 mb-1.5">
+                                        <span className="text-xs font-bold text-slate-900 truncate max-w-[190px]" title={ch.name}>
+                                            📢 {ch.name}
                                         </span>
+                                        <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 border border-blue-200 shrink-0">
+                                            {chProds.length} Products
+                                        </span>
+                                    </div>
+                                    <div className="text-[11px] text-slate-600 mb-1">
+                                        <span className="text-slate-400 font-semibold text-[10px] uppercase block mb-0.5">Next Up in Queue:</span>
+                                        {nextProduct ? (
+                                            <span className="font-semibold text-slate-800 line-clamp-1 block" title={nextProduct.title}>
+                                                [#{nextIdx + 1} of {chProds.length}] {nextProduct.title}
+                                            </span>
+                                        ) : (
+                                            <span className="text-slate-400 italic">No products matched</span>
+                                        )}
+                                    </div>
+                                </div>
+                                <div className="text-[11px] text-slate-500 pt-1.5 border-t border-slate-100">
+                                    <span className="text-slate-400 text-[10px] uppercase block">Last Dispatch:</span>
+                                    {chState.last_product_title ? (
+                                        <div className="font-medium text-slate-700 line-clamp-1" title={chState.last_product_title}>
+                                            <span>{chState.last_product_title}</span>
+                                            {chState.last_sent_at && (
+                                                <span className="text-[10px] text-slate-400 block font-normal">
+                                                    {new Date(chState.last_sent_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', dateStyle: 'short', timeStyle: 'short' })}
+                                                </span>
+                                            )}
+                                        </div>
+                                    ) : (
+                                        <span className="text-slate-400 italic">None yet (Click 'Run Next Slot Now')</span>
                                     )}
-                                </>
-                            ) : (
-                                <span className="text-slate-400 italic">None yet (Click 'Run Next Slot Now')</span>
-                            )}
-                        </div>
-                    </div>
+                                </div>
+                            </div>
+                        );
+                    })}
                 </div>
             </div>
 

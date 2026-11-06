@@ -13,11 +13,41 @@ function escapeHtml(text = '') {
         .replace(/>/g, '&gt;');
 }
 
+// Helper: Filter products belonging to a specific channel
+export function getChannelProducts(channel, allChannels, allProducts) {
+    const hasCategoryIds = Array.isArray(channel.category_ids) && channel.category_ids.length > 0;
+
+    // 1. If this channel has explicitly configured categories that match products, use them
+    if (hasCategoryIds) {
+        const matching = allProducts.filter(p => channel.category_ids.includes(p.category_id));
+        if (matching.length > 0) {
+            return matching;
+        }
+    }
+
+    // 2. Primary/general channel fallback:
+    // Receives all products that are NOT claimed by other channels that have dedicated categories
+    const otherChannelsClaimedCategoryIds = new Set(
+        allChannels
+            .filter(c => c.id !== channel.id && Array.isArray(c.category_ids) && c.category_ids.length > 0)
+            .flatMap(c => c.category_ids)
+    );
+
+    const unclaimedProducts = allProducts.filter(p => !otherChannelsClaimedCategoryIds.has(p.category_id));
+    if (unclaimedProducts.length > 0) {
+        return unclaimedProducts;
+    }
+
+    // 3. Fallback: all active products
+    return allProducts;
+}
+
 export async function GET(req) {
     try {
         const { searchParams } = new URL(req.url);
         const instituteId = parseInt(searchParams.get('instituteId') || '10', 10);
         const force = searchParams.get('force') === 'true'; // Allow manual "Run Now" testing
+        const targetChannelId = searchParams.get('channelId'); // Optional: run for specific channel only
 
         // 1. Fetch institute settings and telegram config
         const { data: settings, error: sErr } = await supabaseAdmin
@@ -61,58 +91,62 @@ export async function GET(req) {
             return NextResponse.json({ success: false, message: 'No active products found to broadcast' });
         }
 
-        // 3. Round-Robin Loop Index Calculation
-        const lastIndex = typeof telegramConfig.last_loop_index === 'number' ? telegramConfig.last_loop_index : -1;
-        const nextIndex = (lastIndex + 1) % products.length;
-        const product = products[nextIndex];
+        // 3. Fetch product categories lookup map
+        const { data: allCategories } = await supabaseAdmin
+            .from('product_categories')
+            .select('id, name')
+            .eq('institute_id', instituteId);
+        const categoryMap = new Map((allCategories || []).map(c => [c.id, c.name]));
 
-        // 4. Resolve Product Category Name from product_categories
-        let categoryName = '';
-        if (product.category_id) {
-            const { data: cat } = await supabaseAdmin
-                .from('product_categories')
-                .select('name')
-                .eq('id', product.category_id)
-                .maybeSingle();
-            categoryName = cat?.name || '';
-        }
-
-        // 5. Target Channel Selection
-        // Find channels specifically mapped to this product's category
-        let targetChannels = channels.filter(c =>
-            c.category_ids && c.category_ids.includes(product.category_id)
-        );
-
-        // Fallback: If no channel is specifically mapped to this category, send to the first channel
-        if (targetChannels.length === 0) {
-            targetChannels = [channels[0]];
-        }
+        // 4. Per-Channel Loop State
+        const channelLoopState = { ...(telegramConfig.channel_loop_state || {}) };
+        const channelsToProcess = targetChannelId
+            ? channels.filter(c => c.id === targetChannelId || c.chat_id === targetChannelId)
+            : channels;
 
         const baseUrl = (settings?.website || 'https://maheshiesacademy.edustacks.co.in').replace(/\/$/, '');
-        const productUrl = `${baseUrl}/store/product/${product.id}`;
+        const dispatchResults = [];
+        const historyEntries = [];
 
-        // 6. Build High-Converting Message Caption
-        const parts = [];
-        parts.push(`<b>${escapeHtml(product.title)}</b>`);
-        if (categoryName) {
-            parts.push(`Category: <b>${escapeHtml(categoryName)}</b>`);
-        }
-        if (product.price !== undefined && product.price !== null) {
-            if (product.strikethrough_price && Number(product.strikethrough_price) > Number(product.price)) {
-                parts.push(`Price: <b>₹${product.price}</b> <s>₹${product.strikethrough_price}</s> 🔥`);
-            } else {
-                parts.push(`Price: <b>₹${product.price}</b>`);
+        // 5. Dispatch 1 product per connected channel (3x daily per channel = 6x daily total for 2 channels)
+        for (const ch of channelsToProcess) {
+            const channelProducts = getChannelProducts(ch, channels, products);
+            if (!channelProducts || channelProducts.length === 0) {
+                dispatchResults.push({
+                    channel_id: ch.id,
+                    channel_name: ch.name,
+                    success: false,
+                    error: 'No active products found for this channel category'
+                });
+                continue;
             }
-        }
-        if (product.short_description) {
-            parts.push(`\n<i>${escapeHtml(product.short_description)}</i>`);
-        }
-        parts.push(`\n👉 <a href="${productUrl}">View &amp; Enrol</a>`);
 
-        const results = [];
+            const chState = channelLoopState[ch.id] || {};
+            const lastIdx = typeof chState.last_index === 'number' ? chState.last_index : -1;
+            const nextIdx = (lastIdx + 1) % channelProducts.length;
+            const product = channelProducts[nextIdx];
 
-        // 7. Dispatch to Target Channel(s)
-        for (const ch of targetChannels) {
+            const categoryName = categoryMap.get(product.category_id) || '';
+            const productUrl = `${baseUrl}/store/product/${product.id}`;
+
+            // Build Caption
+            const parts = [];
+            parts.push(`<b>${escapeHtml(product.title)}</b>`);
+            if (categoryName) {
+                parts.push(`Category: <b>${escapeHtml(categoryName)}</b>`);
+            }
+            if (product.price !== undefined && product.price !== null) {
+                if (product.strikethrough_price && Number(product.strikethrough_price) > Number(product.price)) {
+                    parts.push(`Price: <b>₹${product.price}</b> <s>₹${product.strikethrough_price}</s> 🔥`);
+                } else {
+                    parts.push(`Price: <b>₹${product.price}</b>`);
+                }
+            }
+            if (product.short_description) {
+                parts.push(`\n<i>${escapeHtml(product.short_description)}</i>`);
+            }
+            parts.push(`\n👉 <a href="${productUrl}">View &amp; Enrol</a>`);
+
             const cleanChatId = ch.chat_id.trim().startsWith('@') || ch.chat_id.trim().startsWith('-100')
                 ? ch.chat_id.trim()
                 : `@${ch.chat_id.trim()}`;
@@ -125,6 +159,9 @@ export async function GET(req) {
                     [{ text: '🚀 View & Enrol', url: productUrl }]
                 ]
             };
+
+            let sendSuccess = false;
+            let sendError = null;
 
             try {
                 let telegramRes;
@@ -154,40 +191,65 @@ export async function GET(req) {
                 }
 
                 const resJson = await telegramRes.json();
-                results.push({
-                    channel_name: ch.name,
-                    chat_id: cleanChatId,
-                    success: !!resJson.ok,
-                    error: resJson.ok ? null : resJson.description
-                });
+                sendSuccess = !!resJson.ok;
+                if (!resJson.ok) {
+                    sendError = resJson.description;
+                }
             } catch (err) {
-                results.push({
+                sendSuccess = false;
+                sendError = err.message;
+            }
+
+            // Update channel loop state
+            channelLoopState[ch.id] = {
+                last_index: nextIdx,
+                last_product_id: product.id,
+                last_product_title: product.title,
+                last_sent_at: new Date().toISOString()
+            };
+
+            dispatchResults.push({
+                channel_id: ch.id,
+                channel_name: ch.name,
+                chat_id: cleanChatId,
+                product_id: product.id,
+                product_title: product.title,
+                index: nextIdx,
+                total_channel_products: channelProducts.length,
+                success: sendSuccess,
+                error: sendError
+            });
+
+            historyEntries.push({
+                id: Date.now() + Math.floor(Math.random() * 1000),
+                product_id: product.id,
+                product_title: product.title,
+                sent_at: new Date().toISOString(),
+                is_automated_cron: true,
+                targets: [{
                     channel_name: ch.name,
                     chat_id: cleanChatId,
-                    success: false,
-                    error: err.message
-                });
+                    success: sendSuccess,
+                    error: sendError
+                }]
+            });
+
+            // Gentle delay between telegram requests to be friendly to rate limits
+            if (channelsToProcess.length > 1) {
+                await new Promise(r => setTimeout(r, 600));
             }
         }
 
-        // 8. Update Loop State & History in Database
-        const historyEntry = {
-            id: Date.now(),
-            product_id: product.id,
-            product_title: product.title,
-            sent_at: new Date().toISOString(),
-            is_automated_cron: true,
-            targets: results
-        };
-
+        // 6. Update Database State
         const existingHistory = telegramConfig.history || [];
+        const lastSuccessItem = dispatchResults.find(d => d.success) || dispatchResults[0];
+
         const updatedTelegramConfig = {
             ...telegramConfig,
-            last_loop_index: nextIndex,
-            last_loop_product_id: product.id,
-            last_loop_product_title: product.title,
+            channel_loop_state: channelLoopState,
+            last_loop_product_title: lastSuccessItem?.product_title || telegramConfig.last_loop_product_title,
             last_loop_sent_at: new Date().toISOString(),
-            history: [historyEntry, ...existingHistory].slice(0, 50)
+            history: [...historyEntries, ...existingHistory].slice(0, 60)
         };
 
         await supabaseAdmin
@@ -202,14 +264,8 @@ export async function GET(req) {
 
         return NextResponse.json({
             success: true,
-            message: `Automated broadcast sent: [${nextIndex + 1}/${products.length}] ${product.title}`,
-            product: {
-                id: product.id,
-                title: product.title,
-                index: nextIndex,
-                total: products.length
-            },
-            channels: results
+            message: `Automated loop dispatched across ${dispatchResults.length} channel(s) (3 slots daily = ${dispatchResults.length * 3} posts/day)`,
+            dispatches: dispatchResults
         });
     } catch (err) {
         console.error('[Telegram Cron] Error:', err);
