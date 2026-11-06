@@ -253,6 +253,19 @@ export default function NativeExamScreen() {
     const lastTapRef = useRef({ time: 0, questionId: null, optionIndex: null });
     const enrollmentCycleRef = useRef(null);
     const hasAutoSubmittedRef = useRef(false);
+    const answersRef = useRef({});
+    const questionsRef = useRef([]);
+    const examRef = useRef(null);
+    const memberDataRef = useRef(null);
+    const userRef = useRef(null);
+    const handleSubmitRef = useRef(null);
+
+    // Keep mutable refs in sync with state on every render to eliminate stale closure bugs
+    useEffect(() => { answersRef.current = answers; }, [answers]);
+    useEffect(() => { questionsRef.current = questions; }, [questions]);
+    useEffect(() => { examRef.current = exam; }, [exam]);
+    useEffect(() => { memberDataRef.current = memberData; }, [memberData]);
+    useEffect(() => { userRef.current = user; }, [user]);
 
     // Math Equation Horizontal Scroll Locking
     const [isMathScrolling, setIsMathScrolling] = useState(false);
@@ -359,7 +372,11 @@ export default function NativeExamScreen() {
                     if (!hasAutoSubmittedRef.current) {
                         hasAutoSubmittedRef.current = true;
                         setTimeout(() => {
-                            handleSubmit(true); // Auto submit
+                            if (handleSubmitRef.current) {
+                                handleSubmitRef.current(true);
+                            } else {
+                                handleSubmit(true);
+                            }
                         }, 0);
                     }
                     return 0;
@@ -376,7 +393,11 @@ export default function NativeExamScreen() {
         if (exam && timeLeft <= 0 && examStartTime && !hasAutoSubmittedRef.current && !submitting && !showSuccessModal) {
             hasAutoSubmittedRef.current = true;
             setTimeout(() => {
-                handleSubmit(true);
+                if (handleSubmitRef.current) {
+                    handleSubmitRef.current(true);
+                } else {
+                    handleSubmit(true);
+                }
             }, 100);
         }
     }, [exam, timeLeft, examStartTime, submitting, showSuccessModal]);
@@ -472,7 +493,7 @@ export default function NativeExamScreen() {
             const sessionData = {
                 exam_id: parseInt(id),
                 member_id: memberData.id,
-                answers: answers,
+                answers: (answersRef.current && Object.keys(answersRef.current).length > 0) ? answersRef.current : answers,
                 marked_questions: Array.from(marked),
                 current_question_index: currentIndex,
                 time_left: timeLeft,
@@ -497,7 +518,9 @@ export default function NativeExamScreen() {
     const restoreSession = async (session, existingUser = null, existingMember = null) => {
         try {
             // Restore state
-            setAnswers(session.answers || {});
+            const restoredAnswers = session.answers || {};
+            setAnswers(restoredAnswers);
+            answersRef.current = restoredAnswers;
             setMarked(new Set(session.marked_questions || []));
             setCurrentIndex(session.current_question_index || 0);
             setTimeLeft(session.time_left);
@@ -827,14 +850,29 @@ export default function NativeExamScreen() {
         setShowSuccessModal(false); // Ensure success modal is closed initially
 
         try {
+            // 0. Use latest state from refs to prevent stale closure bugs during auto-submit
+            const currentAnswers = (answersRef.current && Object.keys(answersRef.current).length > 0)
+                ? answersRef.current
+                : answers;
+
+            const currentQuestions = (questionsRef.current && questionsRef.current.length > 0)
+                ? questionsRef.current
+                : questions;
+
+            const currentExam = examRef.current || exam;
+            const currentUser = userRef.current || user;
+            let activeMember = memberDataRef.current || memberData;
+
             // 1. Get Member ID
-            let { data: memberData } = await supabase.from('members').select('id').eq('auth_user_id', user.id).single();
-            if (!memberData) {
-                // Fallback by email
-                const { data: emailMember } = await supabase.from('members').select('id').eq('email', user.email).single();
-                memberData = emailMember;
+            if (!activeMember && currentUser) {
+                let { data: fetchedMember } = await supabase.from('members').select('id').eq('auth_user_id', currentUser.id).single();
+                if (!fetchedMember && currentUser.email) {
+                    const { data: emailMember } = await supabase.from('members').select('id').eq('email', currentUser.email).single();
+                    fetchedMember = emailMember;
+                }
+                activeMember = fetchedMember;
             }
-            if (!memberData) throw new Error("Student profile not found.");
+            if (!activeMember) throw new Error("Student profile not found.");
 
             // 2. Calculate Score
             let score = 0;
@@ -842,19 +880,21 @@ export default function NativeExamScreen() {
             let incorrectCount = 0;
             let unattemptedCount = 0;
 
-            const answerRecords = questions.map(q => {
-                const selectedIdx = answers[q.id];
+            const answerRecords = currentQuestions.map(q => {
+                const selectedIdx = currentAnswers[q.id] !== undefined
+                    ? currentAnswers[q.id]
+                    : currentAnswers[String(q.id)];
                 const isAttempted = selectedIdx !== undefined && selectedIdx !== null;
                 const isCorrect = isAttempted && selectedIdx === q.correctAnswerIndex;
                 if (!isAttempted) {
                     unattemptedCount++;
                 } else if (isCorrect) {
                     correctCount++;
-                    score += q.marks;
+                    score += (q.marks || 1);
                 } else {
                     incorrectCount++;
-                    if (exam.negative_marking_enabled) {
-                        score -= exam.negative_marks_per_question;
+                    if (currentExam?.negative_marking_enabled) {
+                        score -= (currentExam.negative_marks_per_question || 0);
                     }
                 }
                 return {
@@ -875,7 +915,7 @@ export default function NativeExamScreen() {
                 .from('exam_attempts')
                 .select('*', { count: 'exact', head: true })
                 .eq('exam_id', id)
-                .eq('member_id', memberData.id)
+                .eq('member_id', activeMember.id)
                 .not('submitted_at', 'is', null);
 
             if (enrollmentCycleRef.current?.enrolled_at) {
@@ -888,20 +928,20 @@ export default function NativeExamScreen() {
 
             // 3. Create Attempt
             const examIdNum = parseInt(id, 10);
-            const targetCourseId = courseId ? parseInt(courseId, 10) : (exam?.course_id ? parseInt(exam.course_id, 10) : null);
+            const targetCourseId = courseId ? parseInt(courseId, 10) : (currentExam?.course_id ? parseInt(currentExam.course_id, 10) : null);
             const { data: attempt, error: attemptError } = await supabase
                 .from('exam_attempts')
                 .insert([{
                     exam_id: !isNaN(examIdNum) ? examIdNum : id,
                     course_id: targetCourseId && !isNaN(targetCourseId) ? targetCourseId : null,
-                    member_id: memberData.id,
+                    member_id: activeMember.id,
                     attempt_number: currentAttemptNumber,
                     score: score,
-                    total_marks: questions.reduce((sum, q) => sum + (q.marks || 1), 0),
+                    total_marks: currentQuestions.reduce((sum, q) => sum + (q.marks || 1), 0),
                     status: 'completed',
                     started_at: examStartTime || new Date().toISOString(),
                     submitted_at: new Date().toISOString(),
-                    answers: answers,
+                    answers: currentAnswers,
                     is_auto_submitted: isAuto,
                     is_quiz_mode: quizMode
                 }])
@@ -926,20 +966,21 @@ export default function NativeExamScreen() {
 
             // 5. Update Progress (if part of a course)
             if (courseId) {
+                const totalExamMarks = currentExam?.total_marks || currentQuestions.reduce((sum, q) => sum + (q.marks || 1), 0) || 1;
                 await supabase.from('content_progress').upsert({
-                    member_id: memberData.id,
+                    member_id: activeMember.id,
                     course_id: courseId,
                     content_id: id,
                     content_type: 'exam',
                     completed: true,
-                    completion_percentage: Math.round((score / exam.total_marks) * 100) || 0,
+                    completion_percentage: Math.round((score / totalExamMarks) * 100) || 0,
                     completed_at: new Date().toISOString()
                 }, { onConflict: 'member_id,content_id,content_type' });
             }
 
             // DELETE SESSION after successful submission
-            if (memberData) {
-                await deleteSession(memberData.id);
+            if (activeMember) {
+                await deleteSession(activeMember.id);
             }
 
             // Show Custom Success Modal
@@ -979,7 +1020,9 @@ export default function NativeExamScreen() {
             return;
         }
 
-        const unAnswered = questions.length - Object.keys(answers).length;
+        const currentAns = answersRef.current || answers;
+        const currentQs = questionsRef.current?.length > 0 ? questionsRef.current : questions;
+        const unAnswered = currentQs.length - Object.keys(currentAns).length;
 
         // Show Confirmation Modal
         setConfirmConfig({
@@ -993,6 +1036,10 @@ export default function NativeExamScreen() {
         });
         setConfirmVisible(true);
     };
+
+    useEffect(() => {
+        handleSubmitRef.current = handleSubmit;
+    });
 
     const flatListRef = useRef(null);
 
@@ -1067,6 +1114,7 @@ export default function NativeExamScreen() {
                 }
                 const updated = { ...prev };
                 delete updated[questionId];
+                answersRef.current = updated;
                 return updated;
             });
 
@@ -1098,7 +1146,9 @@ export default function NativeExamScreen() {
                 triggerHaptics('selection');
             }
 
-            return { ...prev, [questionId]: optionIndex };
+            const updated = { ...prev, [questionId]: optionIndex };
+            answersRef.current = updated;
+            return updated;
         });
     }, [quizMode, answers, timeLeft, submitting]);
 

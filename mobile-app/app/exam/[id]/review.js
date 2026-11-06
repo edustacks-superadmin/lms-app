@@ -338,6 +338,30 @@ export default function ExamReviewScreen() {
                 optionsMap[opt.question_id].push(opt);
             });
 
+            // Fallback: If exam_answers table is empty or has nulls, recover answers from attemptData.answers JSON
+            if (attemptData.answers && typeof attemptData.answers === 'object') {
+                let recovered = false;
+                Object.entries(attemptData.answers).forEach(([qIdStr, optIdx]) => {
+                    const qId = parseInt(qIdStr, 10);
+                    if (optIdx !== null && optIdx !== undefined) {
+                        const existing = answerMap[qId];
+                        if (!existing || existing.selected_option_index === null || existing.selected_option_index === undefined) {
+                            const qOpts = optionsMap[qId] || [];
+                            const sortedOpts = qOpts.slice().sort((a, b) => (a.option_label || '').localeCompare(b.option_label || ''));
+                            const isCorrect = sortedOpts[optIdx]?.is_correct || false;
+                            answerMap[qId] = {
+                                selected_option_index: optIdx,
+                                is_correct: isCorrect
+                            };
+                            recovered = true;
+                        }
+                    }
+                });
+                if (recovered) {
+                    setUserAnswers({ ...answerMap });
+                }
+            }
+
             // D.1 Fetch Subjects
             const subjectIds = [...new Set(questionsData.map(q => q.subject_id).filter(Boolean))];
             let subjectMap = {};
