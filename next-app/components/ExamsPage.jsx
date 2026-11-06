@@ -2,14 +2,27 @@
 
 import React, { useState, useMemo } from 'react';
 import { Lock, Clock, CheckCircle, List } from 'lucide-react';
-import { useRouter, useParams } from 'next/navigation';
+import { useRouter, useParams, usePathname, useSearchParams } from 'next/navigation';
 import { useExams } from '../context/ExamContext';
 import ExamList from './ExamList';
 
 const ExamsPage = ({ initialTab = 'running' }) => {
     const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
     const { exams } = useExams();
-    const [activeTab] = useState(initialTab);
+
+    const activeTab = useMemo(() => {
+        if (pathname?.includes('/upcoming')) return 'upcoming';
+        if (pathname?.includes('/completed')) return 'completed';
+        if (pathname?.includes('/running')) return 'running';
+        const statusParam = searchParams?.get('status');
+        if (statusParam && ['running', 'upcoming', 'completed'].includes(statusParam)) {
+            return statusParam;
+        }
+        return initialTab || 'running';
+    }, [pathname, searchParams, initialTab]);
+
     const [selectedCourses, setSelectedCourses] = useState([]);
     const [selectedTags, setSelectedTags] = useState([]);
 

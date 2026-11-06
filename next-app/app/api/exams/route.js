@@ -48,13 +48,50 @@ export async function GET(request) {
             query = query.eq('institute_id', instituteId);
         }
 
-        // Filter by course - improved to check multiple sources if possible
-        // Note: Complex OR across relations might have performance implications or limitations
+        // Filter by course - check all sources (direct course_id, course_exams join, and chapter_contents)
         if (courseId) {
-            // For now, if courseId is provided, we filter by the most common way (course_exams and direct FK)
-            // Filtering by chapter_contents deeply nested is complex in a single OR.
-            // We prioritize the direct course_id and course_exams.
-            query = query.or(`course_id.eq.${courseId},course_exams.course_id.eq.${courseId}`);
+            const courseExamIds = new Set();
+            
+            // 1. Direct course_id on exams
+            const { data: directMatches } = await supabaseAdmin
+                .from('exams')
+                .select('id')
+                .eq('course_id', courseId);
+            if (directMatches) directMatches.forEach(m => courseExamIds.add(m.id));
+
+            // 2. course_exams join table
+            const { data: ceMatches } = await supabaseAdmin
+                .from('course_exams')
+                .select('exam_id')
+                .eq('course_id', courseId);
+            if (ceMatches) ceMatches.forEach(m => courseExamIds.add(m.exam_id));
+
+            // 3. Via chapters -> chapter_contents
+            const { data: chapterMatches } = await supabaseAdmin
+                .from('chapters')
+                .select('id')
+                .eq('course_id', courseId);
+            if (chapterMatches && chapterMatches.length > 0) {
+                const chapterIds = chapterMatches.map(c => c.id);
+                const { data: ccMatches } = await supabaseAdmin
+                    .from('chapter_contents')
+                    .select('exam_id')
+                    .in('chapter_id', chapterIds)
+                    .eq('type', 'exam')
+                    .not('exam_id', 'is', null);
+                if (ccMatches) ccMatches.forEach(m => courseExamIds.add(m.exam_id));
+            }
+
+            const validCourseExamIds = Array.from(courseExamIds);
+            if (validCourseExamIds.length === 0) {
+                return NextResponse.json({
+                    exams: [],
+                    pagination: {
+                        currentPage: 1, pageSize, totalCount: 0, totalPages: 0, hasNext: false, hasPrev: false
+                    }
+                });
+            }
+            query = query.in('id', validCourseExamIds);
         }
 
         // Filter by tags

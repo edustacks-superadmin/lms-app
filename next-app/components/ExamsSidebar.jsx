@@ -2,18 +2,33 @@
 
 import React, { useState } from 'react';
 import { Lock, Clock, CheckCircle, List, ChevronDown, SlidersHorizontal } from 'lucide-react';
-import { useRouter, usePathname } from 'next/navigation';
+import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import CourseFilter from './CourseFilter';
 import TagFilter from './TagFilter';
 
 const ExamsSidebar = () => {
     const router = useRouter();
     const pathname = usePathname();
+    const searchParams = useSearchParams();
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
+    const handleNavigate = (path) => {
+        const params = new URLSearchParams(searchParams.toString());
+        params.set('page', '1');
+        const qs = params.toString();
+        router.push(qs ? `${path}?${qs}` : path);
+    };
+
     const isActive = (path) => {
+        const statusParam = searchParams.get('status');
         if (path === '/exams/running') {
-            return pathname === '/exams' || pathname === '/exams/running';
+            return (pathname === '/exams' && !statusParam) || pathname === '/exams/running' || statusParam === 'running';
+        }
+        if (path === '/exams/upcoming') {
+            return pathname === '/exams/upcoming' || statusParam === 'upcoming';
+        }
+        if (path === '/exams/completed') {
+            return pathname === '/exams/completed' || statusParam === 'completed';
         }
         return pathname === path || pathname.startsWith(path);
     };
@@ -22,7 +37,8 @@ const ExamsSidebar = () => {
         const active = isActive(path);
         return (
             <button
-                onClick={() => router.push(path)}
+                type="button"
+                onClick={() => handleNavigate(path)}
                 className={`
                     w-full flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-medium transition-all duration-200 group cursor-pointer
                     ${active
@@ -51,7 +67,7 @@ const ExamsSidebar = () => {
                     <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5">
                         <button
                             type="button"
-                            onClick={() => router.push('/exams/running')}
+                            onClick={() => handleNavigate('/exams/running')}
                             className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
                                 isActive('/exams/running')
                                     ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-300 shadow-sm'
@@ -63,7 +79,7 @@ const ExamsSidebar = () => {
                         </button>
                         <button
                             type="button"
-                            onClick={() => router.push('/exams/upcoming')}
+                            onClick={() => handleNavigate('/exams/upcoming')}
                             className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
                                 isActive('/exams/upcoming')
                                     ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-300 shadow-sm'
@@ -75,7 +91,7 @@ const ExamsSidebar = () => {
                         </button>
                         <button
                             type="button"
-                            onClick={() => router.push('/exams/completed')}
+                            onClick={() => handleNavigate('/exams/completed')}
                             className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-all flex items-center gap-1.5 cursor-pointer ${
                                 isActive('/exams/completed')
                                     ? 'bg-blue-50 text-blue-700 ring-1 ring-blue-300 shadow-sm'

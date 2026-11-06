@@ -108,6 +108,33 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
     // Stable URL filter params
     const courseParam = searchParams.get('courseId') || '';
     const tagsParam = searchParams.get('tags') || '';
+    const [filteredCourseName, setFilteredCourseName] = useState('');
+
+    useEffect(() => {
+        if (!courseParam) {
+            setFilteredCourseName('');
+            return;
+        }
+        const fetchCourseInfo = async () => {
+            try {
+                const res = await fetch(`/api/admin/courses/${courseParam}`);
+                if (res.ok) {
+                    const data = await res.json();
+                    if (data?.title) setFilteredCourseName(data.title);
+                }
+            } catch (err) {
+                console.error('Error fetching filtered course:', err);
+            }
+        };
+        fetchCourseInfo();
+    }, [courseParam]);
+
+    const clearCourseFilter = () => {
+        const params = new URLSearchParams(searchParams.toString());
+        params.delete('courseId');
+        params.set('page', '1');
+        router.push(`${pathname}?${params.toString()}`);
+    };
 
     // Fetch exams from API
     useEffect(() => {
@@ -501,6 +528,46 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                 </div>
             </div>
 
+            {/* Active URL Filters Pill Bar */}
+            {(courseParam || tagsParam) && (
+                <div className="flex flex-wrap items-center gap-2 mb-3 px-1 animate-in fade-in duration-200">
+                    <span className="text-xs text-gray-500 font-medium">Filtered by:</span>
+                    {courseParam && (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 shadow-xs">
+                            <span className="max-w-[280px] sm:max-w-md truncate" title={filteredCourseName || `Course #${courseParam}`}>
+                                Course: {filteredCourseName || `#${courseParam}`}
+                            </span>
+                            <button
+                                type="button"
+                                onClick={clearCourseFilter}
+                                className="p-0.5 hover:bg-blue-200/70 rounded-full transition-colors cursor-pointer text-blue-600 hover:text-blue-800"
+                                title="Remove course filter"
+                            >
+                                <X size={13} />
+                            </button>
+                        </span>
+                    )}
+                    {tagsParam && (
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 shadow-xs">
+                            <span>Tags Filter</span>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const params = new URLSearchParams(searchParams.toString());
+                                    params.delete('tags');
+                                    params.set('page', '1');
+                                    router.push(`${pathname}?${params.toString()}`);
+                                }}
+                                className="p-0.5 hover:bg-slate-200 rounded-full transition-colors cursor-pointer text-slate-500 hover:text-slate-800"
+                                title="Remove tags filter"
+                            >
+                                <X size={13} />
+                            </button>
+                        </span>
+                    )}
+                </div>
+            )}
+
             {/* Exam Items Content */}
             {loading ? (
                 <SkeletonList count={5} />
@@ -518,7 +585,7 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                             <thead>
                                 <tr className="bg-slate-50/80 border-b border-gray-200 text-gray-500 text-[11px] uppercase font-bold tracking-wider">
                                     <th className="py-3 px-4 w-12 text-center">#</th>
-                                    <th className="py-3 px-4 min-w-[280px]">Exam & Course</th>
+                                    <th className="py-3 px-4 min-w-[320px]">Exam & Course</th>
                                     <th className="py-3 px-4 whitespace-nowrap">Format</th>
                                     <th className="py-3 px-4 whitespace-nowrap">Schedule</th>
                                     <th className="py-3 px-4 text-center whitespace-nowrap">Attempts</th>
@@ -548,7 +615,7 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                                                 <div className="flex items-start gap-2 mb-1">
                                                     <span
                                                         onClick={() => router.push(`/exams/edit/${exam.id}`)}
-                                                        className="font-semibold text-gray-900 group-hover:text-blue-600 cursor-pointer transition-colors leading-snug line-clamp-1"
+                                                        className="font-semibold text-gray-900 group-hover:text-blue-600 cursor-pointer transition-colors leading-snug line-clamp-2"
                                                         title={exam.title}
                                                     >
                                                         {exam.title}
@@ -572,7 +639,8 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                                                                         e.stopPropagation();
                                                                         router.push(`/courses/${ce.courses?.id}/chapters`);
                                                                     }}
-                                                                    className="text-blue-600 hover:underline cursor-pointer font-medium"
+                                                                    title={ce.courses?.title}
+                                                                    className="text-blue-600 hover:underline cursor-pointer font-medium break-words leading-relaxed"
                                                                 >
                                                                     {ce.courses?.title}
                                                                 </span>
@@ -670,7 +738,8 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                                                     <span key={ce.courses?.id || idx} className="flex items-center">
                                                         {idx > 0 && <span className="mr-1 text-gray-300">•</span>}
                                                         <span
-                                                            className="text-blue-600 hover:underline cursor-pointer font-medium"
+                                                            className="text-blue-600 hover:underline cursor-pointer font-medium break-words leading-relaxed"
+                                                            title={ce.courses?.title}
                                                             onClick={(e) => {
                                                                 e.stopPropagation();
                                                                 router.push(`/courses/${ce.courses?.id}/chapters`);
