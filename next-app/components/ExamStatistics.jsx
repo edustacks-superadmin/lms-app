@@ -223,16 +223,44 @@ const ExamStatistics = ({ examId }) => {
         setDeleteModalOpen(true);
     };
 
+    // Normalizes UTC ISO strings (even if returned without trailing Z by postgres)
+    const parseUtcDate = (timestamp) => {
+        if (!timestamp) return null;
+        let s = String(timestamp).trim();
+        if (!s.endsWith('Z') && !/[+-]\d{2}(:\d{2})?$/.test(s)) {
+            s += 'Z';
+        }
+        const d = new Date(s);
+        return isNaN(d.getTime()) ? null : d;
+    };
+
+    // Formats any timestamp into Indian Standard Time (IST, UTC+5:30)
+    const formatISTDateTime = (timestamp, includeYear = false) => {
+        const d = parseUtcDate(timestamp);
+        if (!d) return 'N/A';
+        return d.toLocaleString('en-IN', {
+            timeZone: 'Asia/Kolkata',
+            day: '2-digit',
+            month: 'short',
+            ...(includeYear ? { year: 'numeric' } : {}),
+            hour: '2-digit',
+            minute: '2-digit',
+            hour12: true
+        });
+    };
+
     const executeDelete = async () => {
         if (!attemptToDelete) return;
 
         try {
-            const { error } = await supabase
-                .from('exam_attempts')
-                .delete()
-                .eq('id', attemptToDelete.id);
+            const res = await fetch(`/api/admin/exams/attempts?attemptId=${attemptToDelete.id}`, {
+                method: 'DELETE'
+            });
 
-            if (error) throw error;
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data.error || 'Failed to delete attempt');
+            }
 
             // Update local state
             const updatedAttempts = attempts.filter(a => a.id !== attemptToDelete.id);
@@ -248,7 +276,7 @@ const ExamStatistics = ({ examId }) => {
 
         } catch (error) {
             console.error("Error deleting attempt:", error);
-            alert("Failed to delete attempt.");
+            alert(`Failed to delete attempt: ${error.message}`);
         }
     };
 
@@ -259,16 +287,19 @@ const ExamStatistics = ({ examId }) => {
         }
 
         try {
-            const { error } = await supabase
-                .from('exam_sessions')
-                .delete()
-                .eq('id', session.id);
+            const res = await fetch(`/api/admin/exams/sessions?sessionId=${session.id}`, {
+                method: 'DELETE'
+            });
 
-            if (error) throw error;
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data.error || 'Failed to remove session');
+            }
+
             setLiveSessions(prev => prev.filter(s => s.id !== session.id));
         } catch (err) {
             console.error('Error deleting session:', err);
-            alert('Failed to remove session.');
+            alert(`Failed to remove session: ${err.message}`);
         }
     };
 
@@ -283,15 +314,16 @@ const ExamStatistics = ({ examId }) => {
     };
 
     const formatRelativeTime = (timestamp) => {
-        if (!timestamp) return 'N/A';
-        const diffMs = Date.now() - new Date(timestamp).getTime();
+        const d = parseUtcDate(timestamp);
+        if (!d) return 'N/A';
+        const diffMs = Date.now() - d.getTime();
         const diffSec = Math.floor(diffMs / 1000);
         if (diffSec < 45) return 'Just now';
         const diffMin = Math.floor(diffSec / 60);
         if (diffMin < 60) return `${diffMin}m ago`;
         const diffHr = Math.floor(diffMin / 60);
         if (diffHr < 24) return `${diffHr}h ago`;
-        return new Date(timestamp).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+        return d.toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short' });
     };
 
     const handleSort = (key) => {
@@ -363,12 +395,12 @@ const ExamStatistics = ({ examId }) => {
                 bValue = parseFloat(b.percentage);
                 break;
             case 'startDate':
-                aValue = new Date(a.started_at);
-                bValue = new Date(b.started_at);
+                aValue = parseUtcDate(a.started_at) || new Date(0);
+                bValue = parseUtcDate(b.started_at) || new Date(0);
                 break;
             case 'endDate':
-                aValue = a.completed_at ? new Date(a.completed_at) : new Date(0);
-                bValue = b.completed_at ? new Date(b.completed_at) : new Date(0);
+                aValue = a.submitted_at ? (parseUtcDate(a.submitted_at) || new Date(0)) : new Date(0);
+                bValue = b.submitted_at ? (parseUtcDate(b.submitted_at) || new Date(0)) : new Date(0);
                 break;
             default:
                 return 0;
@@ -407,8 +439,9 @@ const ExamStatistics = ({ examId }) => {
         // Helper to calculate duration in milliseconds
         const getDurationMs = (startTime, endTime) => {
             if (!startTime || !endTime) return Infinity; // N/A goes last
-            const start = new Date(startTime);
-            const end = new Date(endTime);
+            const start = parseUtcDate(startTime);
+            const end = parseUtcDate(endTime);
+            if (!start || !end) return Infinity;
             const diffMs = end - start;
             return diffMs < 0 ? Infinity : diffMs;
         };
@@ -416,8 +449,9 @@ const ExamStatistics = ({ examId }) => {
         // Helper to format duration
         const formatDuration = (startTime, endTime) => {
             if (!startTime || !endTime) return 'N/A';
-            const start = new Date(startTime);
-            const end = new Date(endTime);
+            const start = parseUtcDate(startTime);
+            const end = parseUtcDate(endTime);
+            if (!start || !end) return 'N/A';
             const diffMs = end - start;
             if (diffMs < 0) return 'N/A';
 
@@ -682,7 +716,7 @@ const ExamStatistics = ({ examId }) => {
                                 <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: '600', color: '#166534' }}>Username / Email</th>
                                 <th style={{ padding: '12px 16px', textAlign: 'center', fontSize: '13px', fontWeight: '600', color: '#166534' }}>Answered</th>
                                 <th style={{ padding: '12px 16px', textAlign: 'center', fontSize: '13px', fontWeight: '600', color: '#166534' }}>Time Remaining</th>
-                                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: '600', color: '#166534' }}>Started At</th>
+                                <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: '600', color: '#166534' }}>Started At (IST)</th>
                                 <th style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: '600', color: '#166534' }}>Last Active</th>
                                 <th style={{ padding: '12px 16px', textAlign: 'center', fontSize: '13px', fontWeight: '600', color: '#166534' }}>Live Status</th>
                                 <th style={{ padding: '12px 16px', textAlign: 'center', fontSize: '13px', fontWeight: '600', color: '#166534' }}>Actions</th>
@@ -732,13 +766,8 @@ const ExamStatistics = ({ examId }) => {
                                             <td style={{ padding: '12px 16px', fontSize: '14px', textAlign: 'center', fontWeight: '500', color: '#d97706' }}>
                                                 {formatTimeRemaining(session.time_left)}
                                             </td>
-                                            <td style={{ padding: '12px 16px', fontSize: '13px', color: '#666' }}>
-                                                {new Date(session.started_at).toLocaleString('en-GB', {
-                                                    day: '2-digit',
-                                                    month: 'short',
-                                                    hour: '2-digit',
-                                                    minute: '2-digit'
-                                                })}
+                                            <td style={{ padding: '12px 16px', fontSize: '13px', color: '#333', fontWeight: '500' }}>
+                                                {formatISTDateTime(session.started_at, false)}
                                             </td>
                                             <td style={{ padding: '12px 16px', fontSize: '13px', color: '#666' }}>
                                                 <span style={{
@@ -752,7 +781,21 @@ const ExamStatistics = ({ examId }) => {
                                                 </span>
                                             </td>
                                             <td style={{ padding: '12px 16px', textAlign: 'center' }}>
-                                                {session.is_paused ? (
+                                                {session.time_left <= 0 ? (
+                                                    <span style={{
+                                                        display: 'inline-flex',
+                                                        alignItems: 'center',
+                                                        gap: '4px',
+                                                        padding: '4px 10px',
+                                                        borderRadius: '12px',
+                                                        fontSize: '12px',
+                                                        fontWeight: '500',
+                                                        background: '#fee2e2',
+                                                        color: '#b91c1c'
+                                                    }}>
+                                                        <Clock size={12} /> Time Expired
+                                                    </span>
+                                                ) : session.is_paused ? (
                                                     <span style={{
                                                         display: 'inline-flex',
                                                         alignItems: 'center',
@@ -884,7 +927,7 @@ const ExamStatistics = ({ examId }) => {
                                 style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: '600', color: '#333', cursor: 'pointer', userSelect: 'none' }}
                             >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                    Start Date {getSortIcon('startDate')}
+                                    Start Date (IST) {getSortIcon('startDate')}
                                 </div>
                             </th>
                             <th
@@ -892,7 +935,7 @@ const ExamStatistics = ({ examId }) => {
                                 style={{ padding: '12px 16px', textAlign: 'left', fontSize: '13px', fontWeight: '600', color: '#333', cursor: 'pointer', userSelect: 'none' }}
                             >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                                    End Date {getSortIcon('endDate')}
+                                    Submitted Date (IST) {getSortIcon('endDate')}
                                 </div>
                             </th>
                             <th style={{ padding: '12px 16px', textAlign: 'center', fontSize: '13px', fontWeight: '600', color: '#333' }}>Actions</th>
@@ -961,23 +1004,11 @@ const ExamStatistics = ({ examId }) => {
                                             {attempt.percentage}%
                                         </span>
                                     </td>
-                                    <td style={{ padding: '12px 16px', fontSize: '13px', color: '#666' }}>
-                                        {new Date(attempt.started_at).toLocaleString('en-GB', {
-                                            day: '2-digit',
-                                            month: 'short',
-                                            year: 'numeric',
-                                            hour: '2-digit',
-                                            minute: '2-digit'
-                                        })}
+                                    <td style={{ padding: '12px 16px', fontSize: '13px', color: '#333' }}>
+                                        {formatISTDateTime(attempt.started_at, true)}
                                     </td>
                                     <td style={{ padding: '12px 16px', fontSize: '13px', color: '#666' }}>
-                                        {attempt.submitted_at ? new Date(attempt.submitted_at).toLocaleString('en-GB', {
-                                            day: '2-digit',
-                                            month: 'short',
-                                            year: 'numeric',
-                                            hour: '2-digit',
-                                            minute: '2-digit'
-                                        }) : 'In Progress'}
+                                        {attempt.submitted_at ? formatISTDateTime(attempt.submitted_at, true) : 'In Progress'}
                                     </td>
                                     <td style={{ padding: '12px 16px', textAlign: 'center', minWidth: '150px' }}>
                                         <div style={{ display: 'flex', justifyContent: 'center', gap: '8px' }}>
