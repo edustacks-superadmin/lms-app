@@ -487,9 +487,23 @@ export default function NativeExamScreen() {
     };
 
     const saveSession = async () => {
-        if (!exam || !memberData || submitting || loading) return;
+        if (!exam || !memberData || submitting || loading || showSuccessModal) return;
 
         try {
+            // Check if attempt has already been submitted (by admin End Session or auto-submit)
+            const { data: alreadySubmitted } = await supabase
+                .from('exam_attempts')
+                .select('id')
+                .eq('exam_id', parseInt(id))
+                .eq('member_id', memberData.id)
+                .not('submitted_at', 'is', null)
+                .limit(1)
+                .maybeSingle();
+
+            if (alreadySubmitted) {
+                return; // Do not resurrect session if attempt is submitted
+            }
+
             const sessionData = {
                 exam_id: parseInt(id),
                 member_id: memberData.id,
@@ -586,6 +600,66 @@ export default function NativeExamScreen() {
             saveSession();
         }
     }, [isPaused]);
+
+    // Live monitor: detect if admin ends and auto-submits session from dashboard
+    useEffect(() => {
+        if (!exam || !memberData || loading || showSuccessModal) return;
+
+        const checkEndedInterval = setInterval(async () => {
+            try {
+                const examIdNum = parseInt(id, 10);
+                if (isNaN(examIdNum)) return;
+
+                const { data: submittedAttempt } = await supabase
+                    .from('exam_attempts')
+                    .select('id, score, total_marks, answers')
+                    .eq('exam_id', examIdNum)
+                    .eq('member_id', memberData.id)
+                    .not('submitted_at', 'is', null)
+                    .order('id', { ascending: false })
+                    .limit(1)
+                    .maybeSingle();
+
+                if (submittedAttempt) {
+                    console.log('⚡ Session was auto-submitted by administrator:', submittedAttempt.id);
+                    setTimeLeft(0);
+                    setIsPaused(true);
+                    setSubmitting(false);
+
+                    const curQuestions = questionsRef.current && questionsRef.current.length > 0
+                        ? questionsRef.current
+                        : questions || [];
+                    const userAnswers = submittedAttempt.answers || answersRef.current || {};
+                    let correct = 0;
+                    let incorrect = 0;
+                    let unattempted = 0;
+
+                    curQuestions.forEach(q => {
+                        const sIdx = userAnswers[q.id] !== undefined ? userAnswers[q.id] : userAnswers[String(q.id)];
+                        if (sIdx === undefined || sIdx === null) {
+                            unattempted++;
+                        } else if (q.options && q.options[sIdx]?.is_correct) {
+                            correct++;
+                        } else {
+                            incorrect++;
+                        }
+                    });
+
+                    setFinalScore(parseFloat(submittedAttempt.score) || 0);
+                    setSubmissionStats({
+                        correct,
+                        incorrect,
+                        unattempted
+                    });
+                    setShowSuccessModal(true);
+                }
+            } catch (err) {
+                // Silently ignore transient network glitches
+            }
+        }, 5000);
+
+        return () => clearInterval(checkEndedInterval);
+    }, [exam, memberData, loading, showSuccessModal, id]);
 
     // ===== END SESSION FUNCTIONS =====
 
