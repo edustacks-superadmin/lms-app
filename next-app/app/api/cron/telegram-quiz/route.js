@@ -15,6 +15,12 @@ function cleanText(html = '') {
         .replace(/&gt;/g, '>')
         .replace(/&quot;/g, '"')
         .replace(/&#39;/g, "'")
+        // Strip Testpress scraping artifacts, stamps, dates, and page ratios
+        .replace(/Minimum Instruction Time\s*:\s*\d+/gi, '')
+        .replace(/Minimum Instruction Time/gi, '')
+        .replace(/\b\d{1,2}\/\d{1,2}\/\d{2,4},?\s*\d{1,2}:\d{2}\s*(?:AM|PM|am|pm)\b/g, '')
+        .replace(/\b\d+\/\d+\b/g, '')
+        .replace(/^(?:Question|Q\.?|Qno\.?)\s*\d+[\s:.-]*/i, '')
         .replace(/\s+/g, ' ')
         .trim();
 }
