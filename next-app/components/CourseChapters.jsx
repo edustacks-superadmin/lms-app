@@ -150,7 +150,8 @@ const CourseChapters = () => {
     // Content Modal State
     const [contentModal, setContentModal] = useState({ isOpen: false, type: null, chapterId: null });
     const [editingContent, setEditingContent] = useState(null);
-    const [contentFormData, setContentFormData] = useState({ title: '', description: '', url: '', file: null, exam_ids: [], available_from: '', folder_ids: [], subject_id: '', topic: '' });
+    const [contentFormData, setContentFormData] = useState({ title: '', description: '', url: '', file: null, files: [], exam_ids: [], available_from: '', folder_ids: [], subject_id: '', topic: '' });
+    const [uploadProgress, setUploadProgress] = useState('');
 
     // E-Booklet State
     const [previewEbooklet, setPreviewEbooklet] = useState(null);
@@ -416,10 +417,11 @@ const CourseChapters = () => {
     const handleCloseContentModal = () => {
         setContentModal({ isOpen: false, type: null, chapterId: null });
         setEditingContent(null);
-        setContentFormData({ title: '', description: '', url: '', file: null, exam_ids: [], folder_ids: [], subject_id: '', topic: '' });
+        setContentFormData({ title: '', description: '', url: '', file: null, files: [], exam_ids: [], folder_ids: [], subject_id: '', topic: '' });
         setExamSearchQuery('');
         setFolderSearchQuery('');
         setEbookletPreviewCount(null);
+        setUploadProgress('');
     };
 
     const handleEditContentClick = (content, chapterId) => {
@@ -532,6 +534,45 @@ const CourseChapters = () => {
                 }
             }
             handleCloseContentModal();
+            return;
+        }
+
+        // Handle Bulk PDF Upload
+        if (!editingContent && contentModal.type === 'pdf' && contentFormData.files && contentFormData.files.length > 1) {
+            setUploadProgress(`Starting upload of ${contentFormData.files.length} PDFs...`);
+            let successCount = 0;
+            let errorMsg = null;
+
+            for (let i = 0; i < contentFormData.files.length; i++) {
+                const f = contentFormData.files[i];
+                const cleanTitle = f.name.replace(/\.[^/.]+$/, '');
+                setUploadProgress(`Uploading ${i + 1} of ${contentFormData.files.length}: ${f.name}...`);
+
+                const result = await addContent({
+                    chapter_id: contentModal.chapterId,
+                    type: 'pdf',
+                    title: cleanTitle,
+                    file: f,
+                    available_from: contentFormData.available_from || null
+                });
+
+                if (result.success) {
+                    successCount++;
+                } else {
+                    errorMsg = result.error;
+                }
+            }
+
+            setUploadProgress('');
+
+            if (successCount > 0) {
+                handleCloseContentModal();
+                if (errorMsg) {
+                    alert(`Uploaded ${successCount} of ${contentFormData.files.length} PDFs. Some failed: ${errorMsg}`);
+                }
+            } else {
+                alert('Failed to upload PDFs: ' + (errorMsg || 'Unknown error'));
+            }
             return;
         }
 
@@ -1378,29 +1419,51 @@ const CourseChapters = () => {
                                 </div>
                             ) : (
                                 <>
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1.5">Title</label>
-                                        <input type="text" value={contentFormData.title} onChange={e => setContentFormData({ ...contentFormData, title: e.target.value })} className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all" required autoFocus />
-                                    </div>
+                                    {(!contentFormData.files || contentFormData.files.length <= 1) && (
+                                        <div>
+                                            <label className="block text-sm font-medium text-slate-700 mb-1.5">Title</label>
+                                            <input
+                                                type="text"
+                                                value={contentFormData.title}
+                                                onChange={e => setContentFormData({ ...contentFormData, title: e.target.value })}
+                                                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all"
+                                                required={!contentFormData.files || contentFormData.files.length <= 1}
+                                                autoFocus
+                                            />
+                                        </div>
+                                    )}
 
                                     {(contentModal.type === 'pdf' || contentModal.type === 'file' || contentModal.type === 'video') && (
                                         <div>
-                                            <label className="block text-sm font-medium text-slate-700 mb-1.5">Upload {contentModal.type === 'pdf' ? 'PDF' : contentModal.type === 'video' ? 'Video' : 'File'}</label>
+                                            <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                                                Upload {contentModal.type === 'pdf' ? 'PDF (Select Single or Multiple)' : contentModal.type === 'video' ? 'Video' : 'File'}
+                                            </label>
                                             <div className="flex flex-col gap-2">
                                                 <div className="relative group">
                                                     <input
                                                         type="file"
+                                                        multiple={!editingContent && contentModal.type === 'pdf'}
                                                         accept={contentModal.type === 'pdf' ? '.pdf' : contentModal.type === 'video' ? 'video/*' : '*/*'}
                                                         onChange={(e) => {
-                                                            const file = e.target.files[0];
-                                                            if (file) {
+                                                            const selectedFiles = Array.from(e.target.files || []);
+                                                            if (selectedFiles.length === 1) {
+                                                                const file = selectedFiles[0];
                                                                 const cleanName = file.name.replace(/\.[^/.]+$/, '');
                                                                 setContentFormData(prev => ({
                                                                     ...prev,
                                                                     file,
+                                                                    files: [],
                                                                     url: '',
                                                                     title: (!prev.title || prev.title.trim() === '' || prev.title === prev.autoFilledTitle) ? cleanName : prev.title,
                                                                     autoFilledTitle: cleanName
+                                                                }));
+                                                            } else if (selectedFiles.length > 1) {
+                                                                setContentFormData(prev => ({
+                                                                    ...prev,
+                                                                    file: null,
+                                                                    files: selectedFiles,
+                                                                    url: '',
+                                                                    title: prev.title || `Bulk Upload (${selectedFiles.length} PDFs)`
                                                                 }));
                                                             }
                                                         }}
@@ -1409,33 +1472,76 @@ const CourseChapters = () => {
                                                     <div className="w-full px-4 py-3 bg-slate-50 border border-dashed border-slate-300 rounded-xl flex items-center justify-center gap-2 group-hover:bg-slate-100 group-hover:border-slate-400 transition-all">
                                                         <Plus size={18} className="text-slate-400" />
                                                         <span className="text-sm text-slate-600 font-medium">
-                                                            {contentFormData.file ? contentFormData.file.name : `Choose ${contentModal.type === 'pdf' ? 'PDF' : contentModal.type === 'video' ? 'Video' : 'file'} from computer`}
+                                                            {contentFormData.files && contentFormData.files.length > 1
+                                                                ? `📁 ${contentFormData.files.length} PDFs selected (click to change)`
+                                                                : contentFormData.file
+                                                                    ? contentFormData.file.name
+                                                                    : `Choose ${contentModal.type === 'pdf' ? 'PDF (single or multiple)' : contentModal.type === 'video' ? 'Video' : 'file'} from computer`}
                                                         </span>
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center gap-2 py-2">
-                                                    <div className="h-px bg-slate-200 flex-1"></div>
-                                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">OR</span>
-                                                    <div className="h-px bg-slate-200 flex-1"></div>
-                                                </div>
+
+                                                {/* Multiple PDF List Preview */}
+                                                {contentFormData.files && contentFormData.files.length > 1 && (
+                                                    <div className="p-3 bg-red-50/70 border border-red-200 rounded-xl">
+                                                        <div className="flex items-center justify-between mb-2">
+                                                            <span className="text-xs font-semibold text-red-900">
+                                                                Selected PDFs ({contentFormData.files.length}):
+                                                            </span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setContentFormData(prev => ({ ...prev, files: [], file: null }))}
+                                                                className="text-[11px] text-red-600 hover:underline font-medium"
+                                                            >
+                                                                Clear All
+                                                            </button>
+                                                        </div>
+                                                        <div className="max-h-40 overflow-y-auto space-y-1 pr-1">
+                                                            {contentFormData.files.map((f, idx) => (
+                                                                <div key={idx} className="flex items-center justify-between text-xs bg-white px-2.5 py-1.5 rounded-lg border border-red-100 text-slate-700">
+                                                                    <span className="truncate max-w-[280px]">
+                                                                        <span className="font-mono text-red-600 mr-1.5 font-bold">{idx + 1}.</span>
+                                                                        {f.name}
+                                                                    </span>
+                                                                    <span className="text-[10px] text-slate-400 font-mono shrink-0">
+                                                                        {(f.size / 1024 / 1024).toFixed(1)} MB
+                                                                    </span>
+                                                                </div>
+                                                            ))}
+                                                        </div>
+                                                        <p className="text-[11px] text-red-700/80 mt-2">
+                                                            ✨ Each PDF will be added to this chapter in order with its file name as title.
+                                                        </p>
+                                                    </div>
+                                                )}
+
+                                                {(!contentFormData.files || contentFormData.files.length <= 1) && (
+                                                    <div className="flex items-center gap-2 py-2">
+                                                        <div className="h-px bg-slate-200 flex-1"></div>
+                                                        <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">OR</span>
+                                                        <div className="h-px bg-slate-200 flex-1"></div>
+                                                    </div>
+                                                )}
                                             </div>
                                         </div>
                                     )}
 
-                                    <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                                            {contentModal.type === 'video' ? 'Video URL / Embed Code' : `${contentModal.type === 'pdf' ? 'PDF' : 'File'} URL (External)`}
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={contentFormData.url}
-                                            onChange={e => setContentFormData({ ...contentFormData, url: e.target.value, file: null })}
-                                            className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all"
-                                            placeholder="https://..."
-                                            disabled={!!contentFormData.file}
-                                        />
-                                        {contentFormData.file && <p className="text-[11px] text-amber-600 mt-1 font-medium">Using uploaded file instead of URL.</p>}
-                                    </div>
+                                    {(!contentFormData.files || contentFormData.files.length <= 1) && (
+                                        <div>
+                                            <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                                                {contentModal.type === 'video' ? 'Video URL / Embed Code' : `${contentModal.type === 'pdf' ? 'PDF' : 'File'} URL (External)`}
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={contentFormData.url}
+                                                onChange={e => setContentFormData({ ...contentFormData, url: e.target.value, file: null })}
+                                                className="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none transition-all"
+                                                placeholder="https://..."
+                                                disabled={!!contentFormData.file}
+                                            />
+                                            {contentFormData.file && <p className="text-[11px] text-amber-600 mt-1 font-medium">Using uploaded file instead of URL.</p>}
+                                        </div>
+                                    )}
 
                                     {/* Schedule Available From */}
                                     <div>
@@ -1457,16 +1563,22 @@ const CourseChapters = () => {
                                 <button type="button" onClick={handleCloseContentModal} className="px-5 py-2.5 rounded-xl text-slate-600 hover:bg-slate-100 font-medium transition-colors">Cancel</button>
                                 <button
                                     type="submit"
-                                    disabled={loading}
+                                    disabled={loading || !!uploadProgress}
                                     className="px-5 py-2.5 rounded-xl bg-blue-600 text-white font-medium hover:bg-blue-700 shadow-md shadow-blue-500/20 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                                 >
-                                    {loading ? (
+                                    {loading || !!uploadProgress ? (
                                         <>
                                             <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                                            <span>{contentFormData.file ? 'Uploading...' : 'Saving...'}</span>
+                                            <span>{uploadProgress || (contentFormData.files && contentFormData.files.length > 1 ? `Uploading ${contentFormData.files.length} PDFs...` : (contentFormData.file ? 'Uploading...' : 'Saving...'))}</span>
                                         </>
                                     ) : (
-                                        editingContent ? 'Save Changes' : contentModal.type === 'ebooklet' ? 'Add PYQ E-Booklet' : 'Add Content'
+                                        editingContent
+                                            ? 'Save Changes'
+                                            : contentModal.type === 'ebooklet'
+                                                ? 'Add PYQ E-Booklet'
+                                                : contentFormData.files && contentFormData.files.length > 1
+                                                    ? `Upload All ${contentFormData.files.length} PDFs`
+                                                    : 'Add Content'
                                     )}
                                 </button>
                             </div>
