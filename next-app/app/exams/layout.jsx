@@ -13,9 +13,9 @@ export default function ExamsLayout({ children }) {
     }
 
     return (
-        <div className="flex min-h-[calc(100vh-var(--header-height))] bg-white items-start w-full">
+        <div className="flex flex-col lg:flex-row min-h-[calc(100vh-var(--header-height,64px))] bg-white items-start w-full">
             <ExamsSidebar />
-            <div className="flex-1 min-w-0 w-full p-4 lg:p-8">
+            <div className="flex-1 min-w-0 w-full p-3 sm:p-5 lg:p-8">
                 {children}
             </div>
         </div>

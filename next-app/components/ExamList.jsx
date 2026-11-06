@@ -246,10 +246,10 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
     const renderActionButtons = (exam, isNearBottom = false) => {
         const isMenuOpen = activeMenuId === exam.id;
         return (
-            <div className="flex items-center justify-end gap-1.5 relative">
+            <div className="flex items-center justify-end gap-1 sm:gap-1.5 relative">
                 <button
                     type="button"
-                    className="px-2.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors flex items-center gap-1.5 shrink-0"
+                    className="px-2 sm:px-2.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors flex items-center gap-1 sm:gap-1.5 shrink-0 cursor-pointer"
                     onClick={(e) => {
                         e.stopPropagation();
                         router.push(`/exams/${exam.id}/statistics`);
@@ -257,7 +257,7 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                     title="View Statistics"
                 >
                     <BarChart3 size={15} />
-                    <span className="hidden sm:inline">Stats</span>
+                    <span className="hidden md:inline">Stats</span>
                     {exam.attempts_count > 0 && (
                         <span className="px-1.5 py-0.2 bg-blue-600 text-white rounded-full text-[10px] leading-tight font-bold">
                             {exam.attempts_count}
@@ -267,7 +267,7 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
 
                 <button
                     type="button"
-                    className="px-2.5 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors flex items-center gap-1.5 shrink-0"
+                    className="px-2 sm:px-2.5 py-1.5 text-xs font-semibold text-teal-700 bg-teal-50 hover:bg-teal-100 border border-teal-200 rounded-lg transition-colors flex items-center gap-1 sm:gap-1.5 shrink-0 cursor-pointer"
                     onClick={(e) => {
                         e.stopPropagation();
                         router.push(`/exams/${exam.id}/questions`);
@@ -275,12 +275,12 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                     title="Manage Questions"
                 >
                     <FileQuestion size={15} />
-                    <span className="hidden sm:inline">Questions</span>
+                    <span className="hidden md:inline">Questions</span>
                 </button>
 
                 <button
                     type="button"
-                    className="p-1.5 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors flex items-center justify-center shrink-0"
+                    className="p-1.5 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors flex items-center justify-center shrink-0 cursor-pointer"
                     onClick={(e) => {
                         e.stopPropagation();
                         router.push(`/exams/edit/${exam.id}`);
@@ -406,19 +406,19 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
     return (
         <div className="w-full">
             {/* Top Controls */}
-            <div className="flex flex-col md:flex-row items-start md:items-center justify-between mb-6 gap-4">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between mb-4 sm:mb-6 gap-3 sm:gap-4">
                 <div>
-                    <h2 className="text-2xl font-bold text-gray-900">
+                    <h2 className="text-xl sm:text-2xl font-bold text-gray-900">
                         {activeTab === 'running' ? 'Running Tests' : activeTab === 'upcoming' ? 'Upcoming Tests' : 'Completed Tests'}
                     </h2>
-                    <p className="text-xs text-gray-500 mt-1">
+                    <p className="text-xs text-gray-500 mt-0.5">
                         Showing {pagination.totalCount > 0 ? ((currentPage - 1) * 20) + 1 : 0}-{Math.min(currentPage * 20, pagination.totalCount)} of {pagination.totalCount} {activeTab} exams
                     </p>
                 </div>
 
-                <div className="flex items-center gap-3 w-full md:w-auto">
+                <div className="flex items-center gap-2 sm:gap-3 w-full sm:w-auto">
                     {/* Search Input with Clear Button */}
-                    <div className="relative flex-1 md:w-80">
+                    <div className="relative flex-1 sm:w-64 md:w-80">
                         <input
                             type="text"
                             placeholder="Search exams..."
@@ -443,7 +443,7 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                                         setSearchQuery('');
                                         setDebouncedSearchQuery('');
                                     }}
-                                    className="text-gray-400 hover:text-gray-600 p-0.5 rounded transition-colors"
+                                    className="text-gray-400 hover:text-gray-600 p-0.5 rounded transition-colors cursor-pointer"
                                     title="Clear search"
                                 >
                                     <X size={14} />
@@ -461,11 +461,12 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                     <button
                         type="button"
                         onClick={() => setOfflineModal({ isOpen: true, exam: null })}
-                        className="px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-95 transition-all shadow-sm flex items-center gap-1.5 shrink-0"
+                        className="px-2.5 sm:px-3.5 py-2 rounded-lg text-xs font-bold text-white bg-blue-600 hover:bg-blue-700 active:scale-95 transition-all shadow-sm flex items-center gap-1.5 shrink-0 cursor-pointer"
                         title="Record an offline test score or mock test"
                     >
                         <Award size={14} />
-                        <span>Record Offline Attempt</span>
+                        <span className="hidden sm:inline">Offline Attempt</span>
+                        <span className="sm:hidden">Offline</span>
                     </button>
 
                     {/* View Mode Toggle: Table / Cards */}
@@ -473,7 +474,7 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                         <button
                             type="button"
                             onClick={() => handleViewModeChange('table')}
-                            className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 ${
+                            className={`px-2 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-1 cursor-pointer ${
                                 viewMode === 'table'
                                     ? 'bg-white text-gray-900 shadow-sm font-semibold'
                                     : 'text-gray-600 hover:text-gray-900'
@@ -486,7 +487,7 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                         <button
                             type="button"
                             onClick={() => handleViewModeChange('cards')}
-                            className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-1.5 ${
+                            className={`px-2 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-1 cursor-pointer ${
                                 viewMode === 'cards'
                                     ? 'bg-white text-gray-900 shadow-sm font-semibold'
                                     : 'text-gray-600 hover:text-gray-900'
@@ -511,9 +512,9 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                 </div>
             ) : viewMode === 'table' ? (
                 /* Compact Table View */
-                <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-visible">
-                    <div className="overflow-x-auto overflow-y-visible">
-                        <table className="w-full text-left border-collapse">
+                <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+                    <div className="overflow-x-auto overflow-y-visible w-full">
+                        <table className="w-full text-left border-collapse min-w-[640px]">
                             <thead>
                                 <tr className="bg-slate-50/80 border-b border-gray-200 text-gray-500 text-[11px] uppercase font-bold tracking-wider">
                                     <th className="py-3 px-4 w-12 text-center">#</th>
