@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Plus, Trash2, X, Layers, AlertCircle, FileQuestion, FolderOpen, CheckCircle, Tag, Edit2, Search, PieChart, Scale, ShieldAlert, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, X, Layers, AlertCircle, FileQuestion, FolderOpen, CheckCircle, Tag, Edit2, Search, PieChart, Scale, ShieldAlert, RefreshCw, Zap, Copy } from 'lucide-react';
 import { useExams } from '../context/ExamContext';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
 import MathText from './MathText';
@@ -28,12 +28,13 @@ const ExamQuestions = ({ examId }) => {
     const [showSectionManager, setShowSectionManager] = useState(false);
     const [questionUsage, setQuestionUsage] = useState({});
 
-    // Option distribution rebalancer state (Plan A)
+    // Option distribution rebalancer state (Plan A & Plan B)
     const [showRebalanceModal, setShowRebalanceModal] = useState(false);
     const [rebalanceLoading, setRebalanceLoading] = useState(false);
     const [rebalanceExecuting, setRebalanceExecuting] = useState(false);
     const [rebalanceData, setRebalanceData] = useState(null);
     const [newExamTitle, setNewExamTitle] = useState('');
+    const [selectedPlan, setSelectedPlan] = useState('in_place'); // 'in_place' (Plan B) | 'plan_a' (Plan A)
 
     useEffect(() => {
         loadExamData();
@@ -208,6 +209,7 @@ const ExamQuestions = ({ examId }) => {
     const openRebalanceModal = async () => {
         setShowRebalanceModal(true);
         setRebalanceLoading(true);
+        setSelectedPlan('in_place'); // Default to seamless In-Place Plan B
         try {
             const res = await fetch(`/api/exams/${id}/rebalance`);
             const data = await res.json();
@@ -230,8 +232,8 @@ const ExamQuestions = ({ examId }) => {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    mode: 'plan_a',
-                    newTitle: newExamTitle.trim() || undefined
+                    mode: selectedPlan,
+                    newTitle: selectedPlan === 'plan_a' ? (newExamTitle.trim() || undefined) : undefined
                 })
             });
             const result = await res.json();
@@ -656,12 +658,12 @@ const ExamQuestions = ({ examId }) => {
                 onSectionsUpdated={loadQuestions}
             />
 
-            {/* Option Rebalance Modal (Plan A) */}
+            {/* Option Rebalance Modal (Plan A & Plan B) */}
             {showRebalanceModal && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
-                    <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-200">
+                    <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg sm:max-w-xl overflow-hidden animate-in zoom-in-95 duration-200 max-h-[90vh] flex flex-col">
                         {/* Modal Header */}
-                        <div className="px-5 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                        <div className="px-5 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between shrink-0">
                             <div className="flex items-center gap-2.5">
                                 <div className="p-2 bg-blue-100 text-blue-700 rounded-lg">
                                     <Scale size={18} />
@@ -680,7 +682,7 @@ const ExamQuestions = ({ examId }) => {
                         </div>
 
                         {/* Modal Body */}
-                        <div className="p-5 space-y-4">
+                        <div className="p-5 space-y-4 overflow-y-auto">
                             {rebalanceLoading ? (
                                 <div className="py-8 flex flex-col items-center justify-center text-slate-500">
                                     <RefreshCw className="w-6 h-6 animate-spin text-blue-600 mb-2" />
@@ -721,48 +723,129 @@ const ExamQuestions = ({ examId }) => {
                                         )}
                                     </div>
 
-                                    {/* Plan A Protection Card */}
+                                    {/* Student Attempts Status Banner */}
                                     {rebalanceData.attemptsCount > 0 ? (
-                                        <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-2.5">
-                                            <div className="flex items-start gap-2">
-                                                <ShieldAlert size={18} className="text-amber-600 shrink-0 mt-0.5" />
-                                                <div>
-                                                    <p className="font-bold text-amber-950">Plan A Protection Active</p>
-                                                    <p className="text-amber-800 leading-relaxed mt-0.5">
-                                                        This exam has <strong>{rebalanceData.attemptsCount} student attempt{rebalanceData.attemptsCount > 1 ? 's' : ''}</strong>. Following Plan A, a new balanced copy of this exam will be created with rebalanced questions so previous student scores and answer cards remain 100% intact.
-                                                    </p>
+                                        <div className="p-3 bg-amber-50/80 border border-amber-200 rounded-xl text-xs text-amber-900 flex items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2 min-w-0">
+                                                <ShieldAlert size={16} className="text-amber-600 shrink-0" />
+                                                <span className="truncate">
+                                                    <strong>{rebalanceData.attemptsCount} student attempt{rebalanceData.attemptsCount > 1 ? 's' : ''}</strong> recorded for this exam
+                                                </span>
+                                            </div>
+                                            <span className="px-2 py-0.5 bg-amber-200/80 text-amber-950 font-bold text-[10px] rounded-full shrink-0 uppercase tracking-wide">
+                                                Active Attempts
+                                            </span>
+                                        </div>
+                                    ) : (
+                                        <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-center gap-2">
+                                            <CheckCircle size={16} className="text-emerald-600 shrink-0" />
+                                            <span><strong>0 student attempts</strong> recorded. Safe for instant update.</span>
+                                        </div>
+                                    )}
+
+                                    {/* Strategy Choice Section */}
+                                    <div className="space-y-2.5 pt-1">
+                                        <label className="block text-[11px] font-bold text-slate-600 uppercase tracking-wider">
+                                            Select Rebalance Strategy
+                                        </label>
+
+                                        {/* Plan B: In-Place Rebalance Card */}
+                                        <div
+                                            onClick={() => setSelectedPlan('in_place')}
+                                            className={`p-3.5 rounded-xl border-2 transition-all cursor-pointer ${
+                                                selectedPlan === 'in_place'
+                                                    ? 'border-blue-600 bg-blue-50/40 shadow-xs'
+                                                    : 'border-slate-200 hover:border-slate-300 bg-white'
+                                            }`}
+                                        >
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="flex items-start gap-2.5">
+                                                    <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
+                                                        selectedPlan === 'in_place' ? 'border-blue-600 bg-blue-600' : 'border-slate-300'
+                                                    }`}>
+                                                        {selectedPlan === 'in_place' && <div className="w-1.5 h-1.5 bg-white rounded-full"></div>}
+                                                    </div>
+                                                    <div>
+                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                            <div className="flex items-center gap-1.5 font-bold text-sm text-slate-900">
+                                                                <Zap size={15} className="text-blue-600" />
+                                                                <span>Plan B: In-Place Rebalance</span>
+                                                            </div>
+                                                            <span className="px-2 py-0.5 bg-blue-100 text-blue-700 text-[10px] font-bold rounded-full">
+                                                                Recommended • Seamless
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                                                            Rebalances this exam directly without creating duplicates. The exam ID, URL, course, and chapter remain completely unchanged.
+                                                        </p>
+                                                    </div>
                                                 </div>
                                             </div>
 
-                                            <div className="pt-2 border-t border-amber-200/60">
-                                                <label className="block text-[11px] font-bold text-amber-950 uppercase mb-1">
-                                                    New Balanced Exam Title
-                                                </label>
-                                                <input
-                                                    type="text"
-                                                    value={newExamTitle}
-                                                    onChange={(e) => setNewExamTitle(e.target.value)}
-                                                    className="w-full px-3 py-1.5 bg-white border border-amber-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
-                                                />
+                                            {rebalanceData.attemptsCount > 0 && (
+                                                <div className="mt-2.5 ml-6 p-2 bg-emerald-50/80 border border-emerald-200/80 rounded-lg text-[11px] text-emerald-900 flex items-start gap-1.5">
+                                                    <CheckCircle size={14} className="text-emerald-600 shrink-0 mt-0.5" />
+                                                    <span>
+                                                        <strong>Automatic Attempt Remapping:</strong> All <strong>{rebalanceData.attemptsCount}</strong> student attempts will have their answer options remapped to the new positions so previous scores and answers stay 100% accurate!
+                                                    </span>
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* Plan A: Clone & Rebalance Card */}
+                                        <div
+                                            onClick={() => setSelectedPlan('plan_a')}
+                                            className={`p-3.5 rounded-xl border-2 transition-all cursor-pointer ${
+                                                selectedPlan === 'plan_a'
+                                                    ? 'border-indigo-600 bg-indigo-50/40 shadow-xs'
+                                                    : 'border-slate-200 hover:border-slate-300 bg-white'
+                                            }`}
+                                        >
+                                            <div className="flex items-start justify-between gap-2">
+                                                <div className="flex items-start gap-2.5">
+                                                    <div className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
+                                                        selectedPlan === 'plan_a' ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300'
+                                                    }`}>
+                                                        {selectedPlan === 'plan_a' && <div className="w-1.5 h-1.5 bg-white rounded-full"></div>}
+                                                    </div>
+                                                    <div className="flex-1">
+                                                        <div className="flex items-center gap-2 flex-wrap">
+                                                            <div className="flex items-center gap-1.5 font-bold text-sm text-slate-900">
+                                                                <Copy size={15} className="text-indigo-600" />
+                                                                <span>Plan A: Clone to New Exam</span>
+                                                            </div>
+                                                            <span className="px-2 py-0.5 bg-indigo-100 text-indigo-700 text-[10px] font-bold rounded-full">
+                                                                Archive / Duplicate
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                                                            Leaves this existing exam and its attempts untouched, and creates a separate balanced clone in Draft mode.
+                                                        </p>
+
+                                                        {selectedPlan === 'plan_a' && (
+                                                            <div className="mt-2.5 pt-2.5 border-t border-indigo-200/60" onClick={(e) => e.stopPropagation()}>
+                                                                <label className="block text-[11px] font-bold text-indigo-950 uppercase mb-1">
+                                                                    New Balanced Exam Title
+                                                                </label>
+                                                                <input
+                                                                    type="text"
+                                                                    value={newExamTitle}
+                                                                    onChange={(e) => setNewExamTitle(e.target.value)}
+                                                                    className="w-full px-3 py-1.5 bg-white border border-indigo-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+                                                                />
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                </div>
                                             </div>
                                         </div>
-                                    ) : (
-                                        <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-start gap-2">
-                                            <CheckCircle size={18} className="text-emerald-600 shrink-0 mt-0.5" />
-                                            <div>
-                                                <p className="font-bold text-emerald-950">Safe to Rebalance (0 attempts)</p>
-                                                <p className="text-emerald-800 leading-relaxed mt-0.5">
-                                                    No students have attempted this exam yet. A balanced copy will be created cleanly.
-                                                </p>
-                                            </div>
-                                        </div>
-                                    )}
+                                    </div>
                                 </>
                             ) : null}
                         </div>
 
                         {/* Modal Footer */}
-                        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5 shrink-0">
                             <button
                                 onClick={() => setShowRebalanceModal(false)}
                                 disabled={rebalanceExecuting}
@@ -773,17 +856,25 @@ const ExamQuestions = ({ examId }) => {
                             <button
                                 onClick={handleExecuteRebalance}
                                 disabled={rebalanceLoading || rebalanceExecuting || (rebalanceData && rebalanceData.isAlreadyBalanced)}
-                                className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg shadow-sm transition-all cursor-pointer"
+                                className={`flex items-center gap-1.5 px-4 py-2 disabled:opacity-50 text-white text-xs font-semibold rounded-lg shadow-sm transition-all cursor-pointer ${
+                                    selectedPlan === 'in_place'
+                                        ? 'bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700'
+                                        : 'bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700'
+                                }`}
                             >
                                 {rebalanceExecuting ? (
                                     <>
                                         <RefreshCw size={13} className="animate-spin" />
-                                        <span>Creating Balanced Copy...</span>
+                                        <span>{selectedPlan === 'in_place' ? 'Rebalancing In-Place & Remapping...' : 'Creating Balanced Clone...'}</span>
                                     </>
                                 ) : (
                                     <>
-                                        <Scale size={13} />
-                                        <span>{rebalanceData?.isAlreadyBalanced ? 'Already Balanced' : 'Confirm & Rebalance (Plan A)'}</span>
+                                        {selectedPlan === 'in_place' ? <Zap size={13} /> : <Copy size={13} />}
+                                        <span>
+                                            {rebalanceData?.isAlreadyBalanced
+                                                ? 'Already Balanced'
+                                                : (selectedPlan === 'in_place' ? 'Confirm & Rebalance In-Place (Plan B)' : 'Confirm & Clone (Plan A)')}
+                                        </span>
                                     </>
                                 )}
                             </button>

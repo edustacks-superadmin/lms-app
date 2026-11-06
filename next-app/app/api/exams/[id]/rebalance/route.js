@@ -171,7 +171,7 @@ export async function POST(request, { params }) {
         }
 
         const body = await request.json().catch(() => ({}));
-        const mode = body.mode || 'plan_a'; // default to Plan A
+        const mode = body.mode || 'in_place'; // 'in_place' (Plan B) or 'plan_a' (Plan A)
 
         const sourceExam = await prisma.exams.findUnique({
             where: { id: examId }
@@ -185,8 +185,7 @@ export async function POST(request, { params }) {
             where: { exam_id: examId }
         });
 
-        // Enforce Plan A if attempts exist
-        const executePlanA = attemptsCount > 0 || mode === 'plan_a';
+        const executePlanA = mode === 'plan_a';
 
         const eqList = await prisma.exam_questions.findMany({
             where: { exam_id: examId },
@@ -358,18 +357,174 @@ export async function POST(request, { params }) {
                 message: `Plan A executed: Created balanced exam "${newTitle}" with ${plan.rebalancedCount} questions safely rebalanced.`
             });
         } else {
-            // IN-PLACE REBALANCE (Only allowed when attemptsCount === 0)
+            // PLAN B: IN-PLACE REBALANCE WITH STUDENT ATTEMPT REMAPPING
+            const attempts = await prisma.exam_attempts.findMany({
+                where: { exam_id: examId }
+            });
+            const attemptIds = attempts.map(a => a.id);
+
+            let remappedAnswersCount = 0;
+            let remappedAttemptsCount = 0;
+
+            const targetQMap = {}; // origQId -> targetQId
+            const indexPermutationMap = {}; // origQId -> { [oldIdx]: newIdx }
+
             for (const [qIdStr, newOpts] of Object.entries(plan.rebalanceMap)) {
-                const qId = parseInt(qIdStr, 10);
-                for (const opt of newOpts) {
-                    if (opt.id) {
-                        await prisma.question_options.update({
-                            where: { id: opt.id },
-                            data: {
-                                option_label: opt.option_label,
-                                option_order: opt.option_order
-                            }
+                const origQId = parseInt(qIdStr, 10);
+                const origQ = questions.find(q => q.id === origQId);
+                if (!origQ) continue;
+
+                // Sort original options by original order
+                const oldOpts = (origQ.question_options || []).slice().sort((a, b) => (a.option_order || 0) - (b.option_order || 0));
+
+                // Map old index -> new index based on option IDs
+                const indexMap = {};
+                for (let oldIdx = 0; oldIdx < oldOpts.length; oldIdx++) {
+                    const optId = oldOpts[oldIdx].id;
+                    const newIdx = newOpts.findIndex(o => o.id === optId);
+                    indexMap[oldIdx] = newIdx >= 0 ? newIdx : oldIdx;
+                }
+                indexPermutationMap[origQId] = indexMap;
+
+                // Check if question is used in any other exams
+                const sharedCount = await prisma.exam_questions.count({
+                    where: {
+                        question_id: origQId,
+                        NOT: { exam_id: examId }
+                    }
+                });
+
+                let targetQId = origQId;
+
+                if (sharedCount > 0) {
+                    // Copy-On-Write: clone question for this exam so other exams are untouched
+                    // eslint-disable-next-line no-unused-vars
+                    const { id: _qId, testpress_id: _qTp, created_at: _qCa, updated_at: _qUa, question_options: _qo, question_tags: origTags, ...qData } = origQ;
+
+                    const clonedQ = await prisma.questions.create({
+                        data: {
+                            ...qData,
+                            testpress_id: null,
+                            created_at: new Date(),
+                            updated_at: new Date()
+                        }
+                    });
+                    targetQId = clonedQ.id;
+
+                    // Insert options with new labels and orders
+                    await prisma.question_options.createMany({
+                        data: newOpts.map((opt, i) => ({
+                            question_id: clonedQ.id,
+                            option_label: opt.option_label || LABELS[i] || 'a',
+                            option_text: opt.option_text || '',
+                            is_correct: Boolean(opt.is_correct),
+                            option_order: opt.option_order || (i + 1),
+                            institute_id: opt.institute_id || 10
+                        }))
+                    });
+
+                    // Copy tags if any
+                    if (origTags && origTags.length > 0) {
+                        await prisma.question_tags.createMany({
+                            data: origTags.map(t => ({
+                                question_id: clonedQ.id,
+                                tag_name: t.tag_name,
+                                institute_id: t.institute_id || 10
+                            }))
                         });
+                    }
+
+                    // Update exam_questions mapping for this exam
+                    await prisma.exam_questions.updateMany({
+                        where: { exam_id: examId, question_id: origQId },
+                        data: { question_id: clonedQ.id }
+                    });
+                } else {
+                    // Question belongs exclusively to this exam: update question_options in-place
+                    for (const opt of newOpts) {
+                        if (opt.id) {
+                            await prisma.question_options.update({
+                                where: { id: opt.id },
+                                data: {
+                                    option_label: opt.option_label,
+                                    option_order: opt.option_order
+                                }
+                            });
+                        }
+                    }
+                }
+
+                targetQMap[origQId] = targetQId;
+
+                // Remap exam_answers for this question across all attempts of this exam
+                if (attemptIds.length > 0) {
+                    const existingAnswers = await prisma.exam_answers.findMany({
+                        where: {
+                            attempt_id: { in: attemptIds },
+                            question_id: origQId
+                        }
+                    });
+
+                    for (const ans of existingAnswers) {
+                        const oldSel = ans.selected_option_index;
+                        const newSel = (oldSel !== null && oldSel !== undefined && indexMap[oldSel] !== undefined)
+                            ? indexMap[oldSel]
+                            : oldSel;
+
+                        const needsUpdate = (newSel !== oldSel) || (targetQId !== origQId);
+                        if (needsUpdate) {
+                            await prisma.exam_answers.update({
+                                where: { id: ans.id },
+                                data: {
+                                    question_id: targetQId,
+                                    selected_option_index: newSel
+                                }
+                            });
+                            remappedAnswersCount++;
+                        }
+                    }
+                }
+            }
+
+            // Remap exam_attempts.answers (the JSON summary column)
+            if (attempts.length > 0 && Object.keys(indexPermutationMap).length > 0) {
+                for (const att of attempts) {
+                    if (att.answers && typeof att.answers === 'object') {
+                        let changed = false;
+                        const updatedAnswers = { ...att.answers };
+
+                        for (const [origQIdStr, indexMap] of Object.entries(indexPermutationMap)) {
+                            const origQId = parseInt(origQIdStr, 10);
+                            const targetQId = targetQMap[origQId] || origQId;
+
+                            const keyToUse = updatedAnswers[origQIdStr] !== undefined
+                                ? origQIdStr
+                                : (updatedAnswers[origQId] !== undefined ? origQId : null);
+
+                            if (keyToUse !== null) {
+                                const oldVal = updatedAnswers[keyToUse];
+                                const newVal = (oldVal !== null && oldVal !== undefined && indexMap[oldVal] !== undefined)
+                                    ? indexMap[oldVal]
+                                    : oldVal;
+
+                                if (targetQId !== origQId) {
+                                    delete updatedAnswers[keyToUse];
+                                    updatedAnswers[targetQId] = newVal;
+                                    changed = true;
+                                } else if (newVal !== oldVal) {
+                                    updatedAnswers[keyToUse] = newVal;
+                                    changed = true;
+                                }
+                            }
+                        }
+
+                        if (changed) {
+                            await prisma.exam_attempts.update({
+                                where: { id: att.id },
+                                data: { answers: updatedAnswers }
+                            });
+                            remappedAttemptsCount++;
+                        }
                     }
                 }
             }
@@ -377,9 +532,13 @@ export async function POST(request, { params }) {
             return NextResponse.json({
                 success: true,
                 cloned: false,
+                mode: 'in_place',
                 examId: sourceExam.id,
                 rebalancedCount: plan.rebalancedCount,
-                message: `In-place rebalance complete: ${plan.rebalancedCount} questions safely rebalanced.`
+                attemptsCount: attempts.length,
+                remappedAnswersCount,
+                remappedAttemptsCount,
+                message: `Plan B executed: ${plan.rebalancedCount} questions safely rebalanced in-place.${attempts.length > 0 ? ` Remapped ${remappedAnswersCount} answer(s) across ${attempts.length} student attempt(s) preserving 100% score integrity.` : ''}`
             });
         }
     } catch (error) {
