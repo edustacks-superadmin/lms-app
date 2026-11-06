@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { useParams, useRouter, useSearchParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { 
     CheckCircle, XCircle, AlertTriangle, ArrowLeft, RotateCcw, Award, ChevronLeft, Bookmark, Flag, X,
     Printer, Share2, Copy, Check, Trash2, User, Edit, RefreshCw, ChevronDown
@@ -16,10 +16,15 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
     const params = useParams();
     const router = useRouter();
     const searchParams = useSearchParams();
+    const pathname = usePathname();
     const courseId = searchParams?.get('courseId');
     const attemptId = propAttemptId || searchParams?.get('attemptId');
     const id = propExamId || params?.id;
-    const { user } = useAuth();
+    const { user, role } = useAuth();
+
+    const currentQuery = searchParams?.toString() ? `?${searchParams.toString()}` : '';
+    const currentUrl = `${pathname}${currentQuery}`;
+    const isAdmin = role === 'admin' || role?.includes('admin') || role === 'instructor' || role === 'staff' || Boolean(attemptId);
 
     const [loading, setLoading] = useState(true);
     const [exam, setExam] = useState(null);
@@ -961,8 +966,26 @@ ${reviewUrl}`;
                 {filteredQuestions.map((q, idx) => (
                     <div key={q.id} className="bg-white p-5 border border-gray-200 rounded mb-4 shadow-sm">
                         <div className="flex justify-between items-start mb-3">
-                            <div className="text-sm text-gray-800 font-bold leading-relaxed flex-1 mr-4">
-                                {idx + 1}. <MathText>{q.question}</MathText>
+                            <div className="text-sm text-gray-800 leading-relaxed flex-1 mr-4">
+                                <div className="flex flex-wrap items-center gap-2 mb-1.5 font-normal">
+                                    <span className="text-xs font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
+                                        #{idx + 1}
+                                    </span>
+                                    {isAdmin && q.questionId && (
+                                        <a
+                                            href={`/questions/edit/${q.questionId}?returnUrl=${encodeURIComponent(currentUrl)}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-slate-100 text-slate-700 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-colors"
+                                            title="Click to edit Question in new tab"
+                                        >
+                                            ID: #{q.questionId}
+                                        </a>
+                                    )}
+                                </div>
+                                <div className="font-bold">
+                                    <MathText>{q.question}</MathText>
+                                </div>
                                 {q.peerStat && q.peerTotalAttempts > 0 && (
                                     <div className="flex flex-wrap items-center gap-2 mt-2 font-normal">
                                         <span className={`px-2 py-0.5 rounded-full text-xs font-semibold border ${
@@ -992,7 +1015,17 @@ ${reviewUrl}`;
                                     </div>
                                 )}
                             </div>
-                            <div className="flex gap-2 shrink-0 no-print">
+                            <div className="flex items-center gap-2 shrink-0 no-print">
+                                {isAdmin && q.questionId && (
+                                    <button
+                                        onClick={() => router.push(`/questions/edit/${q.questionId}?returnUrl=${encodeURIComponent(currentUrl)}`)}
+                                        className="inline-flex items-center gap-1 px-2.5 py-1 text-xs text-blue-600 hover:text-blue-700 font-medium bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors cursor-pointer"
+                                        title="Edit Question"
+                                    >
+                                        <Edit size={13} />
+                                        <span>Edit</span>
+                                    </button>
+                                )}
                                 <button
                                     onClick={() => toggleBookmark(q.questionId)}
                                     className="bg-transparent border-none cursor-pointer p-1 rounded hover:bg-gray-100 transition-colors"
