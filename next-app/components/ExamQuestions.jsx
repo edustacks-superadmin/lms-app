@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Plus, Trash2, X, Layers, AlertCircle, FileQuestion, FolderOpen, CheckCircle, Tag, Edit2 } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, X, Layers, AlertCircle, FileQuestion, FolderOpen, CheckCircle, Tag, Edit2, Search } from 'lucide-react';
 import { useExams } from '../context/ExamContext';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
 import MathText from './MathText';
@@ -19,6 +19,7 @@ const ExamQuestions = ({ examId }) => {
     const { getQuestionsUsage } = useQuestionFolders();
     const [exam, setExam] = useState(null);
     const [examQuestions, setExamQuestions] = useState([]);
+    const [searchTerm, setSearchTerm] = useState('');
     const [loading, setLoading] = useState(true);
     const [showQuestionSelector, setShowQuestionSelector] = useState(false);
     const [showFolderSelector, setShowFolderSelector] = useState(false);
@@ -118,11 +119,42 @@ const ExamQuestions = ({ examId }) => {
         }
     };
 
+    const filteredExamQuestions = examQuestions.filter(eq => {
+        if (!searchTerm.trim()) return true;
+        const term = searchTerm.toLowerCase().trim();
+        const q = eq.questions || {};
+        const qText = (q.question_text || '').toLowerCase();
+        const qId = String(eq.question_id || q.id || '');
+        const subject = (q.subjects?.name || q.subject?.name || q.subject || '').toLowerCase();
+        const explanation = (q.explanation || '').toLowerCase();
+        const optionsText = (q.options || []).map(opt => opt.option_text || '').join(' ').toLowerCase();
+        const tagsText = (q.tags || []).map(t => t.tag_name || '').join(' ').toLowerCase();
+
+        return (
+            qText.includes(term) ||
+            qId.includes(term) ||
+            subject.includes(term) ||
+            explanation.includes(term) ||
+            optionsText.includes(term) ||
+            tagsText.includes(term)
+        );
+    });
+
+    const isAllSelected = filteredExamQuestions.length > 0 && filteredExamQuestions.every(eq => selectedQuestionIds.has(eq.question_id));
+
     const toggleSelectAll = () => {
-        if (selectedQuestionIds.size === examQuestions.length) {
-            setSelectedQuestionIds(new Set());
+        if (isAllSelected) {
+            setSelectedQuestionIds(prev => {
+                const next = new Set(prev);
+                filteredExamQuestions.forEach(eq => next.delete(eq.question_id));
+                return next;
+            });
         } else {
-            setSelectedQuestionIds(new Set(examQuestions.map(q => q.question_id)));
+            setSelectedQuestionIds(prev => {
+                const next = new Set(prev);
+                filteredExamQuestions.forEach(eq => next.add(eq.question_id));
+                return next;
+            });
         }
     };
 
@@ -209,33 +241,16 @@ const ExamQuestions = ({ examId }) => {
                 </div>
             )}
 
-            {/* All Questions Management Card */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden w-full min-w-0">
-                <div className="px-3.5 py-3 sm:px-6 sm:py-4 border-b border-slate-100 bg-slate-50/50 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
+            {/* All Questions Management & Search Card */}
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-3.5 sm:p-5 w-full min-w-0 space-y-3 sm:space-y-4">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
                     <div className="flex items-center gap-2.5 sm:gap-3 flex-wrap">
                         <h3 className="text-base sm:text-lg font-semibold text-slate-800 flex items-center gap-2">
                             All Questions
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
-                                {examQuestions.length}
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+                                {searchTerm.trim() ? `${filteredExamQuestions.length} / ${examQuestions.length}` : examQuestions.length}
                             </span>
                         </h3>
-                        {examQuestions.length > 0 && (
-                            <div className="h-5 w-px bg-slate-200 mx-1 hidden sm:block"></div>
-                        )}
-                        {examQuestions.length > 0 && (
-                            <div className="flex items-center gap-2">
-                                <input
-                                    type="checkbox"
-                                    checked={selectedQuestionIds.size === examQuestions.length && examQuestions.length > 0}
-                                    onChange={toggleSelectAll}
-                                    id="select-all-exam"
-                                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 transition-all cursor-pointer accent-blue-600"
-                                />
-                                <label htmlFor="select-all-exam" className="text-xs sm:text-sm font-medium text-slate-600 cursor-pointer select-none">
-                                    Select All
-                                </label>
-                            </div>
-                        )}
                     </div>
 
                     <div className="flex items-center gap-2 w-full md:w-auto">
@@ -265,201 +280,250 @@ const ExamQuestions = ({ examId }) => {
                     </div>
                 </div>
 
-                <div className="p-3 sm:p-6 w-full min-w-0">
-                    {/* Selectors Area */}
-                    {showQuestionSelector && (
-                        <div className="mb-4 sm:mb-6 border border-blue-200 rounded-xl overflow-hidden bg-blue-50/30">
-                            <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 bg-blue-50 border-b border-blue-100 flex justify-between items-center">
-                                <h3 className="text-xs sm:text-sm font-bold text-blue-800 flex items-center gap-2">
-                                    <Plus size={15} />
-                                    Add Questions to Exam
-                                </h3>
-                                <button
-                                    onClick={() => setShowQuestionSelector(false)}
-                                    className="p-1 hover:bg-blue-100 rounded-full text-blue-400 hover:text-blue-600 transition-colors"
-                                >
-                                    <X size={16} />
-                                </button>
-                            </div>
-                            <div className="p-3 sm:p-4 bg-white">
-                                <QuestionSelector
-                                    onSelect={handleAddQuestions}
-                                    selectedQuestionIds={examQuestions.map(q => q.question_id)}
-                                />
-                            </div>
-                        </div>
-                    )}
-
-                    {showFolderSelector && (
-                        <div className="mb-4 sm:mb-6">
-                            <FolderQuestionSelector
-                                onQuestionsSelected={handleAddQuestions}
-                                onClose={() => setShowFolderSelector(false)}
+                {/* Search & Select All Row */}
+                {examQuestions.length > 0 && (
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 pt-3 border-t border-slate-100">
+                        <div className="relative flex-1 w-full sm:max-w-md">
+                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                            <input
+                                type="text"
+                                placeholder="Search questions in this exam..."
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-xs sm:text-sm text-slate-700 placeholder:text-slate-400 transition-all"
                             />
-                        </div>
-                    )}
-
-                    {/* Questions List */}
-                    <div className="space-y-3.5 sm:space-y-4 w-full min-w-0">
-                        {examQuestions.length === 0 ? (
-                            <div className="text-center py-12 sm:py-16 bg-slate-50 rounded-lg border border-slate-100 border-dashed">
-                                <div className="w-12 h-12 sm:w-16 sm:h-16 bg-white text-slate-300 rounded-full flex items-center justify-center mx-auto mb-3 sm:mb-4 shadow-sm border border-slate-100">
-                                    <FileQuestion size={28} className="sm:w-8 sm:h-8" />
-                                </div>
-                                <h3 className="text-base sm:text-lg font-medium text-slate-900 mb-1">No questions added yet</h3>
-                                <p className="text-xs sm:text-sm text-slate-500 mb-4 sm:mb-6">
-                                    Start building your exam by adding questions from the bank or folders.
-                                </p>
-                                <div className="flex flex-wrap justify-center gap-2 sm:gap-3">
-                                    <button
-                                        onClick={() => setShowFolderSelector(true)}
-                                        className="px-3 sm:px-4 py-2 bg-white border border-slate-300 text-slate-700 text-xs sm:text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors shadow-sm"
-                                    >
-                                        Add from Folder
-                                    </button>
-                                    <button
-                                        onClick={() => setShowQuestionSelector(true)}
-                                        className="px-3 sm:px-4 py-2 bg-blue-600 text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors shadow-sm"
-                                    >
-                                        Browse Question Bank
-                                    </button>
-                                </div>
-                            </div>
-                        ) : (
-                            examQuestions.map((eq, index) => (
-                                <div
-                                    key={eq.id || index}
-                                    className={`
-                                        group relative bg-white border rounded-xl p-3.5 sm:p-5 transition-all duration-200 w-full min-w-0
-                                        ${selectedQuestionIds.has(eq.question_id) ? 'border-blue-500 ring-1 ring-blue-500 bg-blue-50/10' : 'border-slate-200 hover:border-blue-300'}
-                                    `}
+                            {searchTerm && (
+                                <button
+                                    onClick={() => setSearchTerm('')}
+                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-200/50"
+                                    title="Clear search"
                                 >
-                                    <div className="flex items-start gap-2.5 sm:gap-4 w-full min-w-0">
-                                        <div className="pt-1 shrink-0">
-                                            <input
-                                                type="checkbox"
-                                                checked={selectedQuestionIds.has(eq.question_id)}
-                                                onChange={() => toggleSelectQuestion(eq.question_id)}
-                                                className="w-4 h-4 sm:w-5 sm:h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 transition-all cursor-pointer accent-blue-600"
-                                            />
-                                        </div>
-                                        <div className="flex-1 min-w-0">
-                                            {/* Header Row */}
-                                            <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-3">
-                                                <span className="text-xs sm:text-sm font-bold text-slate-900 bg-slate-100 px-2 sm:px-2.5 py-0.5 rounded-md min-w-[32px] text-center border border-slate-200 shrink-0">
-                                                    {index + 1}
-                                                </span>
-                                                <a
-                                                    href={`/questions/edit/${eq.question_id || eq.questions?.id}?returnUrl=${encodeURIComponent(`/exams/${id}/questions`)}`}
-                                                    target="_blank"
-                                                    rel="noopener noreferrer"
-                                                    className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs font-mono font-bold bg-slate-100 text-slate-700 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-colors shrink-0"
-                                                    title="Click to edit Question in new tab"
+                                    <X size={14} />
+                                </button>
+                            )}
+                        </div>
+
+                        <div className="flex items-center gap-2 px-3 py-1.5 sm:py-2 bg-slate-50 rounded-lg border border-slate-200 self-start sm:self-auto shrink-0">
+                            <input
+                                type="checkbox"
+                                checked={isAllSelected}
+                                onChange={toggleSelectAll}
+                                id="select-all-exam"
+                                className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 transition-all cursor-pointer accent-blue-600"
+                            />
+                            <label htmlFor="select-all-exam" className="text-xs sm:text-sm font-medium text-slate-600 cursor-pointer select-none">
+                                Select All {searchTerm.trim() ? `(${filteredExamQuestions.length})` : ''}
+                            </label>
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            {/* Selectors Area */}
+            {showQuestionSelector && (
+                <div className="border border-blue-200 rounded-xl overflow-hidden bg-blue-50/30">
+                    <div className="px-3.5 py-2.5 sm:px-4 sm:py-3 bg-blue-50 border-b border-blue-100 flex justify-between items-center">
+                        <h3 className="text-xs sm:text-sm font-bold text-blue-800 flex items-center gap-2">
+                            <Plus size={15} />
+                            Add Questions to Exam
+                        </h3>
+                        <button
+                            onClick={() => setShowQuestionSelector(false)}
+                            className="p-1 hover:bg-blue-100 rounded-full text-blue-400 hover:text-blue-600 transition-colors"
+                        >
+                            <X size={16} />
+                        </button>
+                    </div>
+                    <div className="p-3 sm:p-4 bg-white">
+                        <QuestionSelector
+                            onSelect={handleAddQuestions}
+                            selectedQuestionIds={examQuestions.map(q => q.question_id)}
+                        />
+                    </div>
+                </div>
+            )}
+
+            {showFolderSelector && (
+                <div>
+                    <FolderQuestionSelector
+                        onQuestionsSelected={handleAddQuestions}
+                        onClose={() => setShowFolderSelector(false)}
+                    />
+                </div>
+            )}
+
+            {/* Questions List (Separate Section - Excluded from the Toolbar Card) */}
+            <div className="space-y-3.5 sm:space-y-4 w-full min-w-0">
+                {examQuestions.length === 0 ? (
+                    <div className="text-center py-12 sm:py-16 bg-white rounded-xl border border-slate-200 border-dashed p-6">
+                        <div className="w-12 h-12 sm:w-16 sm:h-16 bg-slate-50 text-slate-300 rounded-full flex items-center justify-center mx-auto mb-3 sm:mb-4 shadow-sm border border-slate-100">
+                            <FileQuestion size={28} className="sm:w-8 sm:h-8" />
+                        </div>
+                        <h3 className="text-base sm:text-lg font-medium text-slate-900 mb-1">No questions added yet</h3>
+                        <p className="text-xs sm:text-sm text-slate-500 mb-4 sm:mb-6">
+                            Start building your exam by adding questions from the bank or folders.
+                        </p>
+                        <div className="flex flex-wrap justify-center gap-2 sm:gap-3">
+                            <button
+                                onClick={() => setShowFolderSelector(true)}
+                                className="px-3 sm:px-4 py-2 bg-white border border-slate-300 text-slate-700 text-xs sm:text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
+                            >
+                                Add from Folder
+                            </button>
+                            <button
+                                onClick={() => setShowQuestionSelector(true)}
+                                className="px-3 sm:px-4 py-2 bg-blue-600 text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors shadow-sm cursor-pointer"
+                            >
+                                Browse Question Bank
+                            </button>
+                        </div>
+                    </div>
+                ) : filteredExamQuestions.length === 0 ? (
+                    <div className="text-center py-10 bg-white rounded-xl border border-slate-200 shadow-sm p-6">
+                        <p className="text-slate-600 text-sm font-medium">No questions matched your search &quot;{searchTerm}&quot;.</p>
+                        <button
+                            onClick={() => setSearchTerm('')}
+                            className="mt-3 px-3.5 py-1.5 text-xs text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg font-medium transition-colors cursor-pointer"
+                        >
+                            Clear Search
+                        </button>
+                    </div>
+                ) : (
+                    filteredExamQuestions.map((eq) => {
+                        const originalIndex = examQuestions.findIndex(q => q.question_id === eq.question_id) + 1;
+                        return (
+                            <div
+                                key={eq.id || eq.question_id}
+                                className={`
+                                    group relative bg-white border rounded-xl p-3.5 sm:p-5 shadow-sm transition-all duration-200 w-full min-w-0
+                                    ${selectedQuestionIds.has(eq.question_id) ? 'border-blue-500 ring-1 ring-blue-500 bg-blue-50/10' : 'border-slate-200 hover:border-blue-300'}
+                                `}
+                            >
+                                <div className="flex items-start gap-2.5 sm:gap-4 w-full min-w-0">
+                                    <div className="pt-1 shrink-0">
+                                        <input
+                                            type="checkbox"
+                                            checked={selectedQuestionIds.has(eq.question_id)}
+                                            onChange={() => toggleSelectQuestion(eq.question_id)}
+                                            className="w-4 h-4 sm:w-5 sm:h-5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 transition-all cursor-pointer accent-blue-600"
+                                        />
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                        {/* Header Row */}
+                                        <div className="flex flex-wrap items-center gap-2 sm:gap-3 mb-3">
+                                            <span className="text-xs sm:text-sm font-bold text-slate-900 bg-slate-100 px-2 sm:px-2.5 py-0.5 rounded-md min-w-[32px] text-center border border-slate-200 shrink-0">
+                                                {originalIndex}
+                                            </span>
+                                            <a
+                                                href={`/questions/edit/${eq.question_id || eq.questions?.id}?returnUrl=${encodeURIComponent(`/exams/${id}/questions`)}`}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs font-mono font-bold bg-slate-100 text-slate-700 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-colors shrink-0"
+                                                title="Click to edit Question in new tab"
+                                            >
+                                                ID: #{eq.question_id || eq.questions?.id}
+                                            </a>
+                                            <span className="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100 uppercase tracking-wide shrink-0">
+                                                {eq.questions?.question_type?.split(',')[0] || 'MCQ'}
+                                            </span>
+                                            <span className="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
+                                                Mark: {eq.marks || 0}
+                                            </span>
+                                            {(eq.questions?.subjects?.name || eq.questions?.subject?.name || eq.questions?.subject) && (
+                                                <span
+                                                    className="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100 max-w-full sm:max-w-md truncate shrink-0"
+                                                    title={eq.questions.subjects?.name || eq.questions.subject?.name || eq.questions.subject}
                                                 >
-                                                    ID: #{eq.question_id || eq.questions?.id}
-                                                </a>
-                                                <span className="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100 uppercase tracking-wide shrink-0">
-                                                    {eq.questions?.question_type?.split(',')[0] || 'MCQ'}
+                                                    {eq.questions.subjects?.name || eq.questions.subject?.name || eq.questions.subject}
                                                 </span>
-                                                <span className="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 shrink-0">
-                                                    Mark: {eq.marks || 0}
-                                                </span>
-                                                {(eq.questions?.subjects?.name || eq.questions?.subject?.name || eq.questions?.subject) && (
-                                                    <span
-                                                        className="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100 max-w-full sm:max-w-md truncate shrink-0"
-                                                        title={eq.questions.subjects?.name || eq.questions.subject?.name || eq.questions.subject}
-                                                    >
-                                                        {eq.questions.subjects?.name || eq.questions.subject?.name || eq.questions.subject}
+                                            )}
+                                        </div>
+
+                                        {/* Question Text */}
+                                        <div className="text-sm sm:text-base font-medium text-slate-800 mb-3 sm:mb-4 leading-relaxed min-w-0 break-words overflow-x-auto">
+                                            <MathText>{eq.questions?.question_text}</MathText>
+                                        </div>
+
+                                        {/* Options Grid */}
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 mb-3 sm:mb-4">
+                                            {eq.questions?.options && eq.questions.options.map((option) => (
+                                                <div
+                                                    key={option.id}
+                                                    className={`
+                                                        flex items-center gap-2.5 sm:gap-3 p-2.5 rounded-lg border text-xs sm:text-sm min-w-0
+                                                        ${option.is_correct
+                                                            ? 'bg-emerald-50 border-emerald-200'
+                                                            : 'bg-white border-slate-200 hover:border-slate-300'}
+                                                    `}
+                                                >
+                                                    <span className={`
+                                                        w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0
+                                                        ${option.is_correct ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'}
+                                                    `}>
+                                                        {option.option_label}
                                                     </span>
+                                                    <span className={`flex-1 min-w-0 break-words overflow-hidden ${option.is_correct ? 'text-emerald-800 font-medium' : 'text-slate-600'}`}>
+                                                        <MathText>{option.option_text}</MathText>
+                                                    </span>
+                                                    {option.is_correct && <CheckCircle size={15} className="text-emerald-600 shrink-0" />}
+                                                </div>
+                                            ))}
+                                        </div>
+
+                                        {/* Explanation */}
+                                        {eq.questions?.explanation && (
+                                            <div className="mb-3 sm:mb-4 p-3 sm:p-4 bg-slate-50 border border-slate-100 rounded-lg text-xs sm:text-sm text-slate-700 leading-relaxed min-w-0 break-words overflow-hidden">
+                                                <span className="font-semibold text-slate-900 block mb-1">Explanation:</span>
+                                                <MathText>{eq.questions.explanation}</MathText>
+                                            </div>
+                                        )}
+
+                                        {/* Footer with Usages, Metadata, and Edit / Delete Actions */}
+                                        <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 pt-3 border-t border-slate-100 text-xs sm:text-sm">
+                                            <div className="flex flex-wrap items-center gap-2.5 sm:gap-4 text-slate-500">
+                                                <QuestionUsages usages={questionUsage[eq.question_id] || []} />
+
+                                                {eq.questions?.percentage_correct !== null && eq.questions?.percentage_correct !== undefined && (
+                                                    <div className="flex items-center gap-1 text-emerald-600 font-semibold">
+                                                        <CheckCircle size={13} />
+                                                        <span>{eq.questions.percentage_correct}% Accuracy</span>
+                                                    </div>
+                                                )}
+
+                                                {eq.questions?.tags && eq.questions.tags.length > 0 && (
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {eq.questions.tags.map(tag => (
+                                                            <span key={tag.id} className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 text-slate-600 text-xs rounded-full border border-slate-200">
+                                                                <Tag size={10} /> {tag.tag_name}
+                                                            </span>
+                                                        ))}
+                                                    </div>
                                                 )}
                                             </div>
 
-                                            {/* Question Text */}
-                                            <div className="text-sm sm:text-base font-medium text-slate-800 mb-3 sm:mb-4 leading-relaxed min-w-0 break-words overflow-x-auto">
-                                                <MathText>{eq.questions?.question_text}</MathText>
-                                            </div>
-
-                                            {/* Options Grid */}
-                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 mb-3 sm:mb-4">
-                                                {eq.questions?.options && eq.questions.options.map((option) => (
-                                                    <div
-                                                        key={option.id}
-                                                        className={`
-                                                            flex items-center gap-2.5 sm:gap-3 p-2.5 rounded-lg border text-xs sm:text-sm min-w-0
-                                                            ${option.is_correct
-                                                                ? 'bg-emerald-50 border-emerald-200'
-                                                                : 'bg-white border-slate-200 hover:border-slate-300'}
-                                                        `}
-                                                    >
-                                                        <span className={`
-                                                            w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold shrink-0
-                                                            ${option.is_correct ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'}
-                                                        `}>
-                                                            {option.option_label}
-                                                        </span>
-                                                        <span className={`flex-1 min-w-0 break-words overflow-hidden ${option.is_correct ? 'text-emerald-800 font-medium' : 'text-slate-600'}`}>
-                                                            <MathText>{option.option_text}</MathText>
-                                                        </span>
-                                                        {option.is_correct && <CheckCircle size={15} className="text-emerald-600 shrink-0" />}
-                                                    </div>
-                                                ))}
-                                            </div>
-
-                                            {/* Explanation */}
-                                            {eq.questions?.explanation && (
-                                                <div className="mb-3 sm:mb-4 p-3 sm:p-4 bg-slate-50 border border-slate-100 rounded-lg text-xs sm:text-sm text-slate-700 leading-relaxed min-w-0 break-words overflow-hidden">
-                                                    <span className="font-semibold text-slate-900 block mb-1">Explanation:</span>
-                                                    <MathText>{eq.questions.explanation}</MathText>
-                                                </div>
-                                            )}
-
-                                            {/* Footer with Usages, Metadata, and Edit / Delete Actions */}
-                                            <div className="flex flex-wrap items-center justify-between gap-2.5 sm:gap-4 pt-3 border-t border-slate-100 text-xs sm:text-sm">
-                                                <div className="flex flex-wrap items-center gap-2.5 sm:gap-4 text-slate-500">
-                                                    <QuestionUsages usages={questionUsage[eq.question_id] || []} />
-
-                                                    {eq.questions?.percentage_correct !== null && eq.questions?.percentage_correct !== undefined && (
-                                                        <div className="flex items-center gap-1 text-emerald-600 font-semibold">
-                                                            <CheckCircle size={13} />
-                                                            <span>{eq.questions.percentage_correct}% Accuracy</span>
-                                                        </div>
-                                                    )}
-
-                                                    {eq.questions?.tags && eq.questions.tags.length > 0 && (
-                                                        <div className="flex flex-wrap gap-1.5">
-                                                            {eq.questions.tags.map(tag => (
-                                                                <span key={tag.id} className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 text-slate-600 text-xs rounded-full border border-slate-200">
-                                                                    <Tag size={10} /> {tag.tag_name}
-                                                                </span>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                </div>
-
-                                                <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
-                                                    <button
-                                                        onClick={() => router.push(`/questions/edit/${eq.question_id || eq.questions?.id}?returnUrl=${encodeURIComponent(`/exams/${id}/questions`)}`)}
-                                                        className="flex items-center gap-1 px-2.5 py-1.5 text-xs sm:text-sm text-blue-600 font-medium rounded-lg hover:bg-blue-50 transition-colors cursor-pointer"
-                                                        title="Edit Question"
-                                                    >
-                                                        <Edit2 size={13} /> <span>Edit</span>
-                                                    </button>
-                                                    <button
-                                                        onClick={() => handleRemoveQuestion(eq.question_id)}
-                                                        className="flex items-center gap-1 px-2.5 py-1.5 text-xs sm:text-sm text-red-600 font-medium rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
-                                                        title="Remove Question from Exam"
-                                                    >
-                                                        <Trash2 size={13} /> <span>Delete</span>
-                                                    </button>
-                                                </div>
+                                            <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
+                                                <button
+                                                    onClick={() => router.push(`/questions/edit/${eq.question_id || eq.questions?.id}?returnUrl=${encodeURIComponent(`/exams/${id}/questions`)}`)}
+                                                    className="flex items-center gap-1 px-2.5 py-1.5 text-xs sm:text-sm text-blue-600 font-medium rounded-lg hover:bg-blue-50 transition-colors cursor-pointer"
+                                                    title="Edit Question"
+                                                >
+                                                    <Edit2 size={13} /> <span>Edit</span>
+                                                </button>
+                                                <button
+                                                    onClick={() => handleRemoveQuestion(eq.question_id)}
+                                                    className="flex items-center gap-1 px-2.5 py-1.5 text-xs sm:text-sm text-red-600 font-medium rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
+                                                    title="Remove Question from Exam"
+                                                >
+                                                    <Trash2 size={13} /> <span>Delete</span>
+                                                </button>
                                             </div>
                                         </div>
                                     </div>
                                 </div>
-                            ))
-                        )}
-                    </div>
-                </div>
+                            </div>
+                        );
+                    })
+                )}
             </div>
 
             {/* Section Manager Modal */}
