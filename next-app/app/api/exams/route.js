@@ -201,6 +201,15 @@ export async function POST(request) {
             examData.restrict_copy_paste = true;
         }
 
+        // Sanitize slug: never allow empty string "" to avoid unique constraint violations
+        if ('slug' in examData) {
+            if (!examData.slug || !examData.slug.toString().trim()) {
+                examData.slug = null;
+            } else {
+                examData.slug = examData.slug.toString().trim().toLowerCase().replace(/[^a-z0-9-_]+/g, '-');
+            }
+        }
+
         const { data, error } = await supabaseAdmin
             .from('exams')
             .insert([examData])

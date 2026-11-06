@@ -316,6 +316,39 @@ export async function POST(request, { params }) {
                 });
             }
 
+            // Automatically mirror chapter_contents so the new balanced exam is in the same chapter
+            const sourceChapterContents = await prisma.chapter_contents.findMany({
+                where: { exam_id: examId }
+            });
+            for (const scc of sourceChapterContents) {
+                // eslint-disable-next-line no-unused-vars
+                const { id: _ccId, exam_id: _oldEid, created_at: _ccCa, ...sccData } = scc;
+                await prisma.chapter_contents.create({
+                    data: {
+                        ...sccData,
+                        title: newTitle,
+                        exam_id: newExam.id,
+                        order: (scc.order || 0) + 1,
+                        created_at: new Date()
+                    }
+                });
+            }
+
+            // Mirror course_exams if any
+            const sourceCourseExams = await prisma.course_exams.findMany({
+                where: { exam_id: examId }
+            });
+            for (const sce of sourceCourseExams) {
+                await prisma.course_exams.create({
+                    data: {
+                        course_id: sce.course_id,
+                        exam_id: newExam.id,
+                        institute_id: sce.institute_id || 10,
+                        created_at: new Date()
+                    }
+                });
+            }
+
             return NextResponse.json({
                 success: true,
                 cloned: true,

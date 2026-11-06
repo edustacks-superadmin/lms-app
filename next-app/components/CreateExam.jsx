@@ -171,9 +171,13 @@ const CreateExam = ({ examId }) => {
         setLoading(true);
 
         // Prepare data for submission
+        const cleanedSlug = (formData.slug && formData.slug.trim())
+            ? formData.slug.trim().toLowerCase().replace(/[^a-z0-9-_]+/g, '-')
+            : null;
+
         const submissionData = {
             ...formData,
-            start_date: formData.start_date ? new Date(formData.start_date).toISOString() : null,
+            slug: cleanedSlug,
             start_date: formData.start_date ? new Date(formData.start_date).toISOString() : null,
             end_date: formData.end_date ? new Date(formData.end_date).toISOString() : null,
             result_publish_date: formData.result_publish_date ? new Date(formData.result_publish_date).toISOString() : null

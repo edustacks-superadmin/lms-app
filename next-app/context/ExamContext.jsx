@@ -183,12 +183,13 @@ export const ExamProvider = ({ children }) => {
 
     const deleteExam = async (id) => {
         try {
-            const { error } = await supabase
-                .from('exams')
-                .delete()
-                .eq('id', id);
-
-            if (error) throw error;
+            const response = await fetch(`/api/exams/${id}`, {
+                method: 'DELETE'
+            });
+            const data = await response.json();
+            if (!response.ok || data.error) {
+                throw new Error(data.error || 'Failed to delete exam');
+            }
 
             setExams(prev => prev.filter(exam => exam.id !== id));
         } catch (error) {
