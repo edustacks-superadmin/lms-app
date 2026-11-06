@@ -269,9 +269,9 @@ const ExamQuestions = ({ examId }) => {
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
                     <div className="flex items-start sm:items-center gap-3">
                         <button
-                            onClick={() => router.push(`/exams/${id}`)}
+                            onClick={() => router.push('/exams')}
                             className="p-1.5 sm:p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-500 hover:text-slate-700 shrink-0 mt-0.5 sm:mt-0"
-                            title="Back to Exam"
+                            title="Back to Exams"
                         >
                             <ArrowLeft size={20} className="sm:w-6 sm:h-6" />
                         </button>
