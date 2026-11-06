@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams, useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { ArrowLeft, Search, Trash2, Plus, X, Edit, Upload, Info, CheckCircle, FileQuestion, Filter } from 'lucide-react';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
 import { useQuestions } from '../context/QuestionContext';
@@ -12,6 +12,10 @@ import QuestionUsages from './QuestionUsages';
 const FolderQuestions = () => {
     const { id } = useParams();
     const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+    const currentQuery = searchParams?.toString() ? `?${searchParams.toString()}` : '';
+    const currentUrl = `${pathname}${currentQuery}`;
     const { folders, getFolderDetails, getFolderQuestions, removeQuestionFromFolder, addQuestionToFolder, reorderFolderQuestions, bulkRemoveQuestionsFromFolder, getQuestionsUsage } = useQuestionFolders();
     const { questions: allQuestions, fetchQuestions } = useQuestions();
 
@@ -198,7 +202,7 @@ const FolderQuestions = () => {
                         Add Existing
                     </button>
                     <button
-                        onClick={() => router.push(`/questions/create?folderId=${id}`)}
+                        onClick={() => router.push(`/questions/create?folderId=${id}&returnUrl=${encodeURIComponent(currentUrl)}`)}
                         className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors shadow-sm"
                     >
                         <Plus size={16} />
@@ -287,7 +291,7 @@ const FolderQuestions = () => {
 
                                             <div className="flex flex-wrap gap-2">
                                                 <a
-                                                    href={`/questions/edit/${item.question_id}`}
+                                                    href={`/questions/edit/${item.question_id}?returnUrl=${encodeURIComponent(currentUrl)}`}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
                                                     className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-mono font-bold bg-slate-100 text-slate-700 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-colors"
@@ -306,17 +310,17 @@ const FolderQuestions = () => {
                                             </div>
                                         </div>
 
-                                        <div className="flex items-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <div className="flex items-center gap-2">
                                             <button
-                                                onClick={() => router.push(`/questions/edit/${item.question_id}`)}
-                                                className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                                                onClick={() => router.push(`/questions/edit/${item.question_id}?returnUrl=${encodeURIComponent(currentUrl)}`)}
+                                                className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
                                                 title="Edit Question"
                                             >
                                                 <Edit size={16} />
                                             </button>
                                             <button
                                                 onClick={() => handleRemoveQuestion(item.question_id)}
-                                                className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                                className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
                                                 title="Remove from Folder"
                                             >
                                                 <Trash2 size={16} />
@@ -355,29 +359,20 @@ const FolderQuestions = () => {
 
                                     {/* Explanation Section */}
                                     {question?.explanation && (
-                                        <div className="mb-6 p-4 bg-slate-50 border border-slate-100 rounded-lg">
-                                            <div className="flex items-start gap-2">
-                                                <Info size={18} className="text-blue-500 mt-0.5 shrink-0" />
-                                                <div className="text-sm text-slate-700 leading-relaxed">
-                                                    <span className="font-semibold text-slate-900 block mb-1">Explanation:</span>
-                                                    <MathText>{question.explanation}</MathText>
-                                                </div>
-                                            </div>
+                                        <div className="mb-6 p-4 bg-slate-50 border border-slate-100 rounded-lg text-sm text-slate-700 leading-relaxed min-w-0 break-words overflow-hidden">
+                                            <span className="font-semibold text-slate-900 block mb-1">Explanation:</span>
+                                            <MathText>{question.explanation}</MathText>
                                         </div>
                                     )}
 
                                     <div className="flex items-center justify-between pt-4 border-t border-slate-100">
-                                        <div className="flex items-center gap-6 text-xs text-slate-500 font-medium">
-                                            <div className="flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded">
+                                        <div className="flex items-center gap-4 text-xs text-slate-500 font-medium">
+                                            <div className="flex items-center gap-1.5 bg-slate-50 px-2.5 py-1 rounded">
                                                 <span className="text-slate-400">Marks:</span>
                                                 <span className="text-slate-700">{question.marks || '1.00'}</span>
                                             </div>
-                                            <div className="flex items-center gap-1.5 bg-slate-50 px-2 py-1 rounded">
-                                                <span className="text-slate-400">Diff:</span>
-                                                <span className="text-slate-700">{question.difficulty_level || 'Medium'}</span>
-                                            </div>
                                             {question?.percentage_correct !== null && (
-                                                <div className="flex items-center gap-1.5 text-green-600 bg-green-50 px-2 py-1 rounded">
+                                                <div className="flex items-center gap-1.5 text-green-600 bg-green-50 px-2.5 py-1 rounded">
                                                     <CheckCircle size={12} />
                                                     {question.percentage_correct}% Accuracy
                                                 </div>
