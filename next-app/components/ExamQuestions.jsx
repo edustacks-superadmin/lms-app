@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Plus, Trash2, X, Layers, AlertCircle, FileQuestion, FolderOpen, CheckCircle, Tag, Edit2, Search } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, X, Layers, AlertCircle, FileQuestion, FolderOpen, CheckCircle, Tag, Edit2, Search, PieChart, Scale, ShieldAlert, RefreshCw } from 'lucide-react';
 import { useExams } from '../context/ExamContext';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
 import MathText from './MathText';
@@ -27,6 +27,13 @@ const ExamQuestions = ({ examId }) => {
     const [sections, setSections] = useState([]);
     const [showSectionManager, setShowSectionManager] = useState(false);
     const [questionUsage, setQuestionUsage] = useState({});
+
+    // Option distribution rebalancer state (Plan A)
+    const [showRebalanceModal, setShowRebalanceModal] = useState(false);
+    const [rebalanceLoading, setRebalanceLoading] = useState(false);
+    const [rebalanceExecuting, setRebalanceExecuting] = useState(false);
+    const [rebalanceData, setRebalanceData] = useState(null);
+    const [newExamTitle, setNewExamTitle] = useState('');
 
     useEffect(() => {
         loadExamData();
@@ -170,6 +177,82 @@ const ExamQuestions = ({ examId }) => {
         });
     };
 
+    const optionDistribution = React.useMemo(() => {
+        const counts = { a: 0, b: 0, c: 0, d: 0, other: 0, total: 0 };
+        (examQuestions || []).forEach(eq => {
+            const opts = (eq.questions?.options || []).slice().sort((x, y) => (x.option_order || 0) - (y.option_order || 0));
+            const correct = opts.find(o => o.is_correct);
+            if (correct) {
+                counts.total++;
+                const l = (correct.option_label || '').trim().toLowerCase();
+                if (counts[l] !== undefined) {
+                    counts[l]++;
+                } else {
+                    counts.other++;
+                }
+            }
+        });
+
+        const getPct = (val) => counts.total > 0 ? Math.round((val / counts.total) * 100) : 0;
+
+        return {
+            a: { count: counts.a, pct: getPct(counts.a) },
+            b: { count: counts.b, pct: getPct(counts.b) },
+            c: { count: counts.c, pct: getPct(counts.c) },
+            d: { count: counts.d, pct: getPct(counts.d) },
+            other: { count: counts.other, pct: getPct(counts.other) },
+            total: counts.total
+        };
+    }, [examQuestions]);
+
+    const openRebalanceModal = async () => {
+        setShowRebalanceModal(true);
+        setRebalanceLoading(true);
+        try {
+            const res = await fetch(`/api/exams/${id}/rebalance`);
+            const data = await res.json();
+            if (data.error) throw new Error(data.error);
+            setRebalanceData(data);
+            setNewExamTitle(`${data.title || exam?.title || 'Exam'} (Balanced)`);
+        } catch (err) {
+            console.error('Failed to load rebalance preview:', err);
+            alert('Failed to check rebalance preview: ' + err.message);
+            setShowRebalanceModal(false);
+        } finally {
+            setRebalanceLoading(false);
+        }
+    };
+
+    const handleExecuteRebalance = async () => {
+        setRebalanceExecuting(true);
+        try {
+            const res = await fetch(`/api/exams/${id}/rebalance`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    mode: 'plan_a',
+                    newTitle: newExamTitle.trim() || undefined
+                })
+            });
+            const result = await res.json();
+            if (!res.ok || result.error) throw new Error(result.error || 'Failed to rebalance exam');
+
+            alert(result.message || 'Exam successfully rebalanced!');
+            setShowRebalanceModal(false);
+
+            if (result.cloned && result.newExamId) {
+                router.push(`/exams/${result.newExamId}/questions`);
+            } else {
+                loadQuestions();
+            }
+        } catch (err) {
+            console.error('Error executing rebalance:', err);
+            alert('Failed to execute rebalance: ' + err.message);
+        } finally {
+            setRebalanceExecuting(false);
+        }
+    };
+
     if (loading) {
         return (
             <div className="flex flex-col items-center justify-center min-h-[300px] sm:min-h-[400px]">
@@ -279,6 +362,45 @@ const ExamQuestions = ({ examId }) => {
                         </button>
                     </div>
                 </div>
+
+                {/* Correct Options Distribution & Rebalancer Bar */}
+                {examQuestions.length > 0 && (
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 p-3 bg-slate-50/90 rounded-lg border border-slate-200">
+                        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                            <span className="text-xs font-bold text-slate-700 uppercase tracking-wide flex items-center gap-1.5 shrink-0">
+                                <PieChart size={14} className="text-blue-600" />
+                                Correct Keys:
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-white border border-slate-200 text-slate-700 shadow-2xs">
+                                    <span className="w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] flex items-center justify-center font-bold">A</span>
+                                    <span>{optionDistribution.a.count} ({optionDistribution.a.pct}%)</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-white border border-slate-200 text-slate-700 shadow-2xs">
+                                    <span className="w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] flex items-center justify-center font-bold">B</span>
+                                    <span>{optionDistribution.b.count} ({optionDistribution.b.pct}%)</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-white border border-slate-200 text-slate-700 shadow-2xs">
+                                    <span className="w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] flex items-center justify-center font-bold">C</span>
+                                    <span>{optionDistribution.c.count} ({optionDistribution.c.pct}%)</span>
+                                </span>
+                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-white border border-slate-200 text-slate-700 shadow-2xs">
+                                    <span className="w-4 h-4 rounded-full bg-blue-600 text-white text-[10px] flex items-center justify-center font-bold">D</span>
+                                    <span>{optionDistribution.d.count} ({optionDistribution.d.pct}%)</span>
+                                </span>
+                            </div>
+                        </div>
+
+                        <button
+                            onClick={openRebalanceModal}
+                            className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-medium rounded-lg shadow-sm transition-all cursor-pointer self-start lg:self-auto shrink-0"
+                            title="Rebalance options to equal 25% distribution across A, B, C, D"
+                        >
+                            <Scale size={13} />
+                            <span>Rebalance Options</span>
+                        </button>
+                    </div>
+                )}
 
                 {/* Search & Select All Row */}
                 {examQuestions.length > 0 && (
@@ -533,6 +655,142 @@ const ExamQuestions = ({ examId }) => {
                 onClose={() => setShowSectionManager(false)}
                 onSectionsUpdated={loadQuestions}
             />
+
+            {/* Option Rebalance Modal (Plan A) */}
+            {showRebalanceModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+                    <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-200">
+                        {/* Modal Header */}
+                        <div className="px-5 py-4 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                                <div className="p-2 bg-blue-100 text-blue-700 rounded-lg">
+                                    <Scale size={18} />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-slate-900">Rebalance Option Distribution</h3>
+                                    <p className="text-xs text-slate-500">Balances answer keys towards ~25% each (A, B, C, D)</p>
+                                </div>
+                            </div>
+                            <button
+                                onClick={() => !rebalanceExecuting && setShowRebalanceModal(false)}
+                                className="p-1 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-200/50 transition-colors cursor-pointer"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        {/* Modal Body */}
+                        <div className="p-5 space-y-4">
+                            {rebalanceLoading ? (
+                                <div className="py-8 flex flex-col items-center justify-center text-slate-500">
+                                    <RefreshCw className="w-6 h-6 animate-spin text-blue-600 mb-2" />
+                                    <p className="text-xs font-medium">Analyzing question distribution...</p>
+                                </div>
+                            ) : rebalanceData ? (
+                                <>
+                                    {/* Distribution Comparison Grid */}
+                                    <div className="grid grid-cols-4 gap-2 text-center">
+                                        {['a', 'b', 'c', 'd'].map(opt => {
+                                            const curr = rebalanceData.currentCounts[opt] || 0;
+                                            const tgt = rebalanceData.targetCounts[opt] || 0;
+                                            const isChanged = curr !== tgt;
+                                            return (
+                                                <div key={opt} className={`p-2.5 rounded-xl border ${isChanged ? 'bg-blue-50/50 border-blue-200' : 'bg-slate-50 border-slate-200'}`}>
+                                                    <span className="w-5 h-5 rounded-full bg-blue-600 text-white text-xs font-bold inline-flex items-center justify-center mb-1 uppercase">
+                                                        {opt}
+                                                    </span>
+                                                    <div className="text-xs font-semibold text-slate-700">
+                                                        {curr} <span className="text-slate-400 font-normal">→</span> <span className="text-blue-700 font-bold">{tgt}</span>
+                                                    </div>
+                                                    <div className="text-[10px] text-slate-500 mt-0.5">
+                                                        Target: ~{Math.round((tgt / (rebalanceData.totalQuestions || 1)) * 100)}%
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+
+                                    {/* Stats Highlights */}
+                                    <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 bg-slate-50 rounded-lg text-xs text-slate-600 border border-slate-200">
+                                        <span>Total Questions: <strong>{rebalanceData.totalQuestions}</strong></span>
+                                        <span>Swaps needed: <strong className="text-blue-600 font-bold">{rebalanceData.rebalancedCount}</strong></span>
+                                        {rebalanceData.lockedCount > 0 && (
+                                            <span title="Locked questions with 'All of the above' or 'Both A and B' are kept in original place">
+                                                Locked: <strong className="text-amber-700">{rebalanceData.lockedCount}</strong>
+                                            </span>
+                                        )}
+                                    </div>
+
+                                    {/* Plan A Protection Card */}
+                                    {rebalanceData.attemptsCount > 0 ? (
+                                        <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-900 space-y-2.5">
+                                            <div className="flex items-start gap-2">
+                                                <ShieldAlert size={18} className="text-amber-600 shrink-0 mt-0.5" />
+                                                <div>
+                                                    <p className="font-bold text-amber-950">Plan A Protection Active</p>
+                                                    <p className="text-amber-800 leading-relaxed mt-0.5">
+                                                        This exam has <strong>{rebalanceData.attemptsCount} student attempt{rebalanceData.attemptsCount > 1 ? 's' : ''}</strong>. Following Plan A, a new balanced copy of this exam will be created with rebalanced questions so previous student scores and answer cards remain 100% intact.
+                                                    </p>
+                                                </div>
+                                            </div>
+
+                                            <div className="pt-2 border-t border-amber-200/60">
+                                                <label className="block text-[11px] font-bold text-amber-950 uppercase mb-1">
+                                                    New Balanced Exam Title
+                                                </label>
+                                                <input
+                                                    type="text"
+                                                    value={newExamTitle}
+                                                    onChange={(e) => setNewExamTitle(e.target.value)}
+                                                    className="w-full px-3 py-1.5 bg-white border border-amber-300 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                                                />
+                                            </div>
+                                        </div>
+                                    ) : (
+                                        <div className="p-3.5 bg-emerald-50 border border-emerald-200 rounded-xl text-xs text-emerald-900 flex items-start gap-2">
+                                            <CheckCircle size={18} className="text-emerald-600 shrink-0 mt-0.5" />
+                                            <div>
+                                                <p className="font-bold text-emerald-950">Safe to Rebalance (0 attempts)</p>
+                                                <p className="text-emerald-800 leading-relaxed mt-0.5">
+                                                    No students have attempted this exam yet. A balanced copy will be created cleanly.
+                                                </p>
+                                            </div>
+                                        </div>
+                                    )}
+                                </>
+                            ) : null}
+                        </div>
+
+                        {/* Modal Footer */}
+                        <div className="px-5 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-end gap-2.5">
+                            <button
+                                onClick={() => setShowRebalanceModal(false)}
+                                disabled={rebalanceExecuting}
+                                className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:text-slate-800 rounded-lg hover:bg-slate-200/50 transition-colors cursor-pointer"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                onClick={handleExecuteRebalance}
+                                disabled={rebalanceLoading || rebalanceExecuting || (rebalanceData && rebalanceData.isAlreadyBalanced)}
+                                className="flex items-center gap-1.5 px-4 py-2 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg shadow-sm transition-all cursor-pointer"
+                            >
+                                {rebalanceExecuting ? (
+                                    <>
+                                        <RefreshCw size={13} className="animate-spin" />
+                                        <span>Creating Balanced Copy...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Scale size={13} />
+                                        <span>{rebalanceData?.isAlreadyBalanced ? 'Already Balanced' : 'Confirm & Rebalance (Plan A)'}</span>
+                                    </>
+                                )}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };
