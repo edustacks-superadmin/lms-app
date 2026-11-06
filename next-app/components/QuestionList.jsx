@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
-import { Plus, Search, FileDown, Edit2, Trash2, CheckCircle, Info, FileUp, FileQuestion } from 'lucide-react';
+import { Plus, Search, FileDown, Edit2, Trash2, CheckCircle, FileUp, FileQuestion } from 'lucide-react';
 import { useInstitute } from '../context/InstituteContext';
 import { useQuestions } from '../context/QuestionContext';
 import { useSubjects } from '../context/SubjectContext';
@@ -279,14 +279,9 @@ const QuestionList = () => {
 
                                 {/* Explanation Section */}
                                 {question.explanation && (
-                                    <div className="mb-4 sm:mb-5 p-3 sm:p-4 bg-slate-50 border border-slate-100 rounded-lg">
-                                        <div className="flex items-start gap-2">
-                                            <Info size={16} className="text-blue-500 mt-0.5 shrink-0" />
-                                            <div className="text-xs sm:text-sm text-slate-700 leading-relaxed min-w-0 break-words overflow-hidden">
-                                                <span className="font-semibold text-slate-900 block mb-1">Explanation:</span>
-                                                <MathText>{question.explanation}</MathText>
-                                            </div>
-                                        </div>
+                                    <div className="mb-4 sm:mb-5 p-3 sm:p-4 bg-slate-50 border border-slate-100 rounded-lg text-xs sm:text-sm text-slate-700 leading-relaxed min-w-0 break-words overflow-hidden">
+                                        <span className="font-semibold text-slate-900 block mb-1">Explanation:</span>
+                                        <MathText>{question.explanation}</MathText>
                                     </div>
                                 )}
 
@@ -296,10 +291,6 @@ const QuestionList = () => {
                                         <div className="flex items-center gap-1">
                                             <span className="font-semibold text-slate-600">Marks:</span>
                                             <span>{question.marks || '1.00'}</span>
-                                        </div>
-                                        <div className="flex items-center gap-1">
-                                            <span className="font-semibold text-slate-600">Diff:</span>
-                                            <span>{question.difficulty_level || 'Medium'}</span>
                                         </div>
                                         {question.percentage_correct !== null && question.percentage_correct !== undefined && (
                                             <div className="flex items-center gap-1 text-emerald-600 font-semibold">
