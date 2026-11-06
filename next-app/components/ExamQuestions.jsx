@@ -350,7 +350,7 @@ const ExamQuestions = ({ examId }) => {
                                                     {index + 1}
                                                 </span>
                                                 <a
-                                                    href={`/questions/edit/${eq.question_id || eq.questions?.id}`}
+                                                    href={`/questions/edit/${eq.question_id || eq.questions?.id}?returnUrl=${encodeURIComponent(`/exams/${id}/questions`)}`}
                                                     target="_blank"
                                                     rel="noopener noreferrer"
                                                     className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs font-mono font-bold bg-slate-100 text-slate-700 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-colors shrink-0"
@@ -438,7 +438,7 @@ const ExamQuestions = ({ examId }) => {
 
                                                 <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
                                                     <button
-                                                        onClick={() => window.open(`/questions/edit/${eq.question_id || eq.questions?.id}`, '_blank')}
+                                                        onClick={() => router.push(`/questions/edit/${eq.question_id || eq.questions?.id}?returnUrl=${encodeURIComponent(`/exams/${id}/questions`)}`)}
                                                         className="flex items-center gap-1 px-2.5 py-1.5 text-xs sm:text-sm text-blue-600 font-medium rounded-lg hover:bg-blue-50 transition-colors cursor-pointer"
                                                         title="Edit Question"
                                                     >

@@ -139,6 +139,7 @@ const QuestionList = () => {
     };
 
     const totalPages = Math.ceil(totalCount / perPage);
+    const currentUrl = `${pathname}${searchParams.toString() ? `?${searchParams.toString()}` : ''}`;
 
     const handlePageChange = (newPage) => {
         setCurrentPage(newPage);
@@ -225,7 +226,7 @@ const QuestionList = () => {
                                         {index + 1 + (currentPage - 1) * perPage}
                                     </span>
                                     <a
-                                        href={`/questions/edit/${question.id}`}
+                                        href={`/questions/edit/${question.id}?returnUrl=${encodeURIComponent(currentUrl)}`}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs font-mono font-bold bg-slate-100 text-slate-700 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-colors shrink-0"
@@ -303,7 +304,7 @@ const QuestionList = () => {
 
                                     <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
                                         <button
-                                            onClick={() => router.push(`/questions/edit/${question.id}`)}
+                                            onClick={() => router.push(`/questions/edit/${question.id}?returnUrl=${encodeURIComponent(currentUrl)}`)}
                                             className="flex items-center gap-1 px-2.5 py-1.5 text-xs sm:text-sm text-blue-600 font-medium rounded-lg hover:bg-blue-50 transition-colors cursor-pointer"
                                         >
                                             <Edit2 size={13} /> <span>Edit</span>

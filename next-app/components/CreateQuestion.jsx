@@ -18,6 +18,7 @@ const CreateQuestion = ({ questionId }) => {
     const router = useRouter();
     const searchParams = useSearchParams();
     const folderId = searchParams.get('folderId');
+    const returnUrl = searchParams.get('returnUrl');
 
     const { addQuestion, updateQuestion, fetchQuestionById, questions, fetchQuestions } = useQuestions();
     const { subjects, fetchSubjects } = useSubjects();
@@ -263,7 +264,9 @@ const CreateQuestion = ({ questionId }) => {
                 }
             }
 
-            if (folderId && !id) {
+            if (returnUrl) {
+                router.push(returnUrl);
+            } else if (folderId && !id) {
                 router.push(`/questions/folders/${folderId}`);
             } else {
                 router.push('/questions');
@@ -288,7 +291,13 @@ const CreateQuestion = ({ questionId }) => {
         <div className="max-w-5xl mx-auto p-4 sm:p-6 pb-20">
             <div className="mb-6">
                 <button
-                    onClick={() => router.back()}
+                    onClick={() => {
+                        if (returnUrl) {
+                            router.push(returnUrl);
+                        } else {
+                            router.back();
+                        }
+                    }}
                     className="flex items-center gap-2 text-gray-500 hover:text-blue-600 transition-colors bg-transparent border-none cursor-pointer"
                 >
                     <ArrowLeft size={20} /> Back
