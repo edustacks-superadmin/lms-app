@@ -64,6 +64,10 @@ export async function GET(req) {
                 channel_loop_state: telegramConfig.channel_loop_state || {},
                 history: (telegramConfig.history || []).slice(0, 30)
             },
+            quiz_config: settings?.admin_dashboard_config?.telegram_quiz_config || {
+                enabled: true,
+                history: []
+            },
             categories: categories || [],
             products: products || [],
             websiteUrl: settings?.website || 'https://maheshiesacademy.edustacks.co.in'
@@ -140,6 +144,39 @@ export async function POST(req) {
             if (updateErr) throw updateErr;
 
             return NextResponse.json({ success: true, message: 'Configuration saved successfully' });
+        }
+
+        // 2b. Action: Save Quiz Configuration
+        if (action === 'save_quiz_config') {
+            const { quiz_config } = body;
+
+            const { data: currentSettings } = await supabaseAdmin
+                .from('institute_settings')
+                .select('admin_dashboard_config')
+                .eq('institute_id', instituteId)
+                .maybeSingle();
+
+            const currentDashboardConfig = currentSettings?.admin_dashboard_config || {};
+            const existingQuizConfig = currentDashboardConfig.telegram_quiz_config || {};
+
+            const updatedQuizConfig = {
+                ...existingQuizConfig,
+                ...quiz_config
+            };
+
+            const { error: updateErr } = await supabaseAdmin
+                .from('institute_settings')
+                .update({
+                    admin_dashboard_config: {
+                        ...currentDashboardConfig,
+                        telegram_quiz_config: updatedQuizConfig
+                    }
+                })
+                .eq('institute_id', instituteId);
+
+            if (updateErr) throw updateErr;
+
+            return NextResponse.json({ success: true, message: 'Quiz configuration saved successfully' });
         }
 
         // 3. Action: Send Test Message to a Channel

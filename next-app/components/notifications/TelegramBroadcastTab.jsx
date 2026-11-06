@@ -18,7 +18,11 @@ import {
     Radio,
     Repeat,
     Clock,
-    Play
+    Play,
+    HelpCircle,
+    BookOpen,
+    Brain,
+    Award
 } from 'lucide-react';
 
 export default function TelegramBroadcastTab() {
@@ -43,6 +47,10 @@ export default function TelegramBroadcastTab() {
     const [lastLoopSentAt, setLastLoopSentAt] = useState(null);
     const [channelLoopState, setChannelLoopState] = useState({});
     const [runningLoop, setRunningLoop] = useState(false);
+
+    // Quiz Automation state
+    const [quizConfig, setQuizConfig] = useState({ enabled: true, history: [] });
+    const [runningQuizTopic, setRunningQuizTopic] = useState(null);
 
     // Channel Form modal / state
     const [showChannelModal, setShowChannelModal] = useState(false);
@@ -84,6 +92,7 @@ export default function TelegramBroadcastTab() {
                 setLastLoopProductTitle(data.config?.last_loop_product_title || null);
                 setLastLoopSentAt(data.config?.last_loop_sent_at || null);
                 setChannelLoopState(data.config?.channel_loop_state || {});
+                if (data.quiz_config) setQuizConfig(data.quiz_config);
 
                 // If token exists, test it
                 if (data.config?.bot_token) {
@@ -192,6 +201,55 @@ export default function TelegramBroadcastTab() {
         if (unclaimedProducts.length > 0) return unclaimedProducts;
 
         return allProducts;
+    };
+
+        const handleToggleQuizAutoSchedule = async () => {
+        const nextState = !quizConfig.enabled;
+        const updated = { ...quizConfig, enabled: nextState };
+        setQuizConfig(updated);
+
+        try {
+            await fetch('/api/admin/telegram', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'save_quiz_config',
+                    instituteId: 10,
+                    quiz_config: updated
+                })
+            });
+        } catch (err) {
+            console.error('Error toggling quiz auto schedule:', err);
+        }
+    };
+
+    const handleTriggerQuiz = async (topic = 'all') => {
+        if (!botToken.trim()) {
+            alert('Please configure your Telegram Bot Token first.');
+            return;
+        }
+        if (channels.length === 0) {
+            alert('Please add at least one Telegram Channel first.');
+            return;
+        }
+
+        setRunningQuizTopic(topic);
+        try {
+            const res = await fetch(`/api/cron/telegram-quiz?force=true&instituteId=10&topic=${topic}`);
+            const data = await res.json();
+            if (data.success) {
+                const summary = data.dispatches && data.dispatches.length > 0
+                    ? data.dispatches.map(d => `• ${d.channel_name} [${d.topic}]: ${d.success ? '✅ Quiz Poll Sent' : '❌ ' + d.error}`).join('\n')
+                    : 'Dispatched successfully!';
+                alert(`🎉 Telegram Daily Quiz Dispatched Across Channels!\n\n${summary}`);
+                fetchInitialData();
+            } else {
+                alert('Quiz dispatch failed: ' + (data.message || data.error));
+            }
+        } catch (err) {
+            alert('Error dispatching quiz: ' + err.message);
+        }
+        setRunningQuizTopic(null);
     };
 
     const handleTriggerLoopNow = async () => {
@@ -706,6 +764,194 @@ export default function TelegramBroadcastTab() {
                             </div>
                         );
                     })}
+                </div>
+            </div>
+
+            
+            {/* 3b. Automated Daily Quiz Automation Card (Civil, Aptitude, GS Interactive Polls) */}
+            <div className="bg-gradient-to-r from-blue-500/10 via-indigo-500/10 to-purple-500/10 border border-blue-300/80 rounded-2xl p-5 shadow-sm">
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
+                    <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-sm shrink-0">
+                            <HelpCircle className="w-5 h-5" />
+                        </div>
+                        <div>
+                            <div className="flex items-center gap-2 flex-wrap">
+                                <h3 className="font-bold text-slate-900 text-sm">
+                                    Telegram Daily Quiz Automation (Civil, Aptitude, General Studies)
+                                </h3>
+                                <span className={`text-[10px] font-bold px-2.5 py-0.5 rounded-full ${quizConfig.enabled ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'}`}>
+                                    {quizConfig.enabled ? '● Active (3 Quizzes/Day per Channel · 6 Total Daily)' : '○ Paused'}
+                                </span>
+                            </div>
+                            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                                Sends interactive native Telegram Quiz Polls (with instant confetti, explanations, and course enroll links) to both channels. Sourced directly from respective Civil, GS, and Aptitude Test Series &amp; E-Booklet question banks.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 flex-wrap shrink-0">
+                        {/* Run All 3 Quizzes Now */}
+                        <button
+                            onClick={() => handleTriggerQuiz('all')}
+                            disabled={!!runningQuizTopic || channels.length === 0}
+                            className="px-3 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold transition shadow-sm flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                            title="Dispatches Civil, Aptitude, and GS quizzes to both channels right now"
+                        >
+                            {runningQuizTopic === 'all' ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5 fill-white" />}
+                            Run All 3 Quizzes
+                        </button>
+
+                        {/* Toggle Switch */}
+                        <button
+                            onClick={handleToggleQuizAutoSchedule}
+                            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition shadow-sm cursor-pointer ${quizConfig.enabled
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                : 'bg-slate-800 hover:bg-slate-900 text-white'
+                                }`}
+                        >
+                            {quizConfig.enabled ? 'Enabled' : 'Enable Quiz'}
+                        </button>
+                    </div>
+                </div>
+
+                {/* Quick Topic Triggers */}
+                <div className="flex items-center gap-2 mb-3.5 flex-wrap">
+                    <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Quick Trigger:</span>
+                    <button
+                        onClick={() => handleTriggerQuiz('civil')}
+                        disabled={!!runningQuizTopic}
+                        className="px-2.5 py-1 bg-white hover:bg-blue-50 border border-blue-200 rounded-lg text-xs font-semibold text-blue-700 transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                        {runningQuizTopic === 'civil' ? <RefreshCw className="w-3 h-3 animate-spin" /> : '🏛️'}
+                        <span>Post Civil Quiz</span>
+                    </button>
+                    <button
+                        onClick={() => handleTriggerQuiz('aptitude')}
+                        disabled={!!runningQuizTopic}
+                        className="px-2.5 py-1 bg-white hover:bg-indigo-50 border border-indigo-200 rounded-lg text-xs font-semibold text-indigo-700 transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                        {runningQuizTopic === 'aptitude' ? <RefreshCw className="w-3 h-3 animate-spin" /> : '🧠'}
+                        <span>Post Aptitude Quiz</span>
+                    </button>
+                    <button
+                        onClick={() => handleTriggerQuiz('general_studies')}
+                        disabled={!!runningQuizTopic}
+                        className="px-2.5 py-1 bg-white hover:bg-purple-50 border border-purple-200 rounded-lg text-xs font-semibold text-purple-700 transition flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    >
+                        {runningQuizTopic === 'general_studies' ? <RefreshCw className="w-3 h-3 animate-spin" /> : '📚'}
+                        <span>Post GS Quiz</span>
+                    </button>
+                </div>
+
+                {/* Schedule Slots & Channel Mapping Grid */}
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-blue-200/60">
+                    {/* Time Slots */}
+                    <div className="bg-white/90 p-3.5 rounded-xl border border-blue-200/80 shadow-xs flex flex-col justify-between">
+                        <div>
+                            <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 mb-1.5 flex items-center gap-1">
+                                <Clock className="w-3 h-3 text-blue-600" />
+                                Quiz Slots (IST)
+                            </div>
+                            <div className="space-y-1.5">
+                                <div className="flex items-center justify-between text-xs bg-blue-50 text-blue-900 px-2 py-1 rounded-md font-medium">
+                                    <span>🏛️ Civil Engineering</span>
+                                    <span className="font-bold">10:00 AM</span>
+                                </div>
+                                <div className="flex items-center justify-between text-xs bg-indigo-50 text-indigo-900 px-2 py-1 rounded-md font-medium">
+                                    <span>🧠 Aptitude &amp; Mental Ability</span>
+                                    <span className="font-bold">2:00 PM</span>
+                                </div>
+                                <div className="flex items-center justify-between text-xs bg-purple-50 text-purple-900 px-2 py-1 rounded-md font-medium">
+                                    <span>📚 General Studies</span>
+                                    <span className="font-bold">6:00 PM</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="text-[11px] text-slate-600 pt-2 border-t border-slate-100 font-medium">
+                            ⚡ <b>3 quiz polls/day per channel</b> (6 polls/day total)
+                        </div>
+                    </div>
+
+                    {/* Channel 1 Mapping */}
+                    <div className="bg-white/90 p-3.5 rounded-xl border border-blue-200/80 shadow-xs flex flex-col justify-between">
+                        <div>
+                            <div className="flex items-center justify-between gap-1 mb-2">
+                                <span className="text-xs font-bold text-slate-900">
+                                    📢 Mahesh IES Academy Chennai
+                                </span>
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                    TNPSC Active
+                                </span>
+                            </div>
+                            <div className="space-y-1.5 text-xs text-slate-700">
+                                <div className="flex items-start gap-1.5">
+                                    <span className="text-[11px]">🏛️</span>
+                                    <div>
+                                        <span className="font-semibold text-slate-800">Civil:</span>{' '}
+                                        <span className="text-slate-600">TNPSC JDO 509 &amp; 443 Test Series (2,000+ Qs)</span>
+                                    </div>
+                                </div>
+                                <div className="flex items-start gap-1.5">
+                                    <span className="text-[11px]">🧠</span>
+                                    <div>
+                                        <span className="font-semibold text-slate-800">Aptitude:</span>{' '}
+                                        <span className="text-slate-600">TNPSC Aptitude &amp; Mental Ability E-Booklet</span>
+                                    </div>
+                                </div>
+                                <div className="flex items-start gap-1.5">
+                                    <span className="text-[11px]">📚</span>
+                                    <div>
+                                        <span className="font-semibold text-slate-800">GS:</span>{' '}
+                                        <span className="text-slate-600">TNPSC CCSE-I &amp; CTS General Studies</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="text-[10px] text-slate-400 pt-2 border-t border-slate-100">
+                            Automatic non-repeating queue tracking active
+                        </div>
+                    </div>
+
+                    {/* Channel 2 Mapping */}
+                    <div className="bg-white/90 p-3.5 rounded-xl border border-blue-200/80 shadow-xs flex flex-col justify-between">
+                        <div>
+                            <div className="flex items-center justify-between gap-1 mb-2">
+                                <span className="text-xs font-bold text-slate-900">
+                                    📢 APPSC Channel
+                                </span>
+                                <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200">
+                                    APPSC Active
+                                </span>
+                            </div>
+                            <div className="space-y-1.5 text-xs text-slate-700">
+                                <div className="flex items-start gap-1.5">
+                                    <span className="text-[11px]">🏛️</span>
+                                    <div>
+                                        <span className="font-semibold text-slate-800">Civil:</span>{' '}
+                                        <span className="text-slate-600">APPSC AEE/AE Civil &amp; Draughtsman Test Series</span>
+                                    </div>
+                                </div>
+                                <div className="flex items-start gap-1.5">
+                                    <span className="text-[11px]">🧠</span>
+                                    <div>
+                                        <span className="font-semibold text-slate-800">Aptitude:</span>{' '}
+                                        <span className="text-slate-600">APPSC Mental Ability &amp; Aptitude</span>
+                                    </div>
+                                </div>
+                                <div className="flex items-start gap-1.5">
+                                    <span className="text-[11px]">📚</span>
+                                    <div>
+                                        <span className="font-semibold text-slate-800">GS:</span>{' '}
+                                        <span className="text-slate-600">APPSC AEE / Poly Lecturer / Group IV GS</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div className="text-[10px] text-slate-400 pt-2 border-t border-slate-100">
+                            Automatic non-repeating queue tracking active
+                        </div>
+                    </div>
                 </div>
             </div>
 
