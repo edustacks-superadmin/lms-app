@@ -1,16 +1,18 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Lock, Clock, CheckCircle, List, ChevronDown, SlidersHorizontal } from 'lucide-react';
+import { Lock, Clock, CheckCircle, List, ChevronDown, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import CourseFilter from './CourseFilter';
 import TagFilter from './TagFilter';
+import AiExamGeneratorModal from './AiExamGeneratorModal';
 
 const ExamsSidebar = () => {
     const router = useRouter();
     const pathname = usePathname();
     const searchParams = useSearchParams();
     const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+    const [showAiModal, setShowAiModal] = useState(false);
 
     const handleNavigate = (path) => {
         const params = new URLSearchParams(searchParams.toString());
@@ -103,15 +105,25 @@ const ExamsSidebar = () => {
                         </button>
                     </div>
 
-                    {/* Create Exam Button */}
-                    <button
-                        type="button"
-                        onClick={() => router.push('/exams/create')}
-                        className="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all flex items-center gap-1 shrink-0 cursor-pointer"
-                    >
-                        <List size={14} />
-                        <span>Create</span>
-                    </button>
+                    {/* Action Buttons */}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                            type="button"
+                            onClick={() => setShowAiModal(true)}
+                            className="px-2.5 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all flex items-center gap-1 cursor-pointer"
+                        >
+                            <Sparkles size={13} className="animate-pulse" />
+                            <span>AI Gen</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => router.push('/exams/create')}
+                            className="px-2.5 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold shadow-sm transition-all flex items-center gap-1 cursor-pointer"
+                        >
+                            <List size={13} />
+                            <span>Create</span>
+                        </button>
+                    </div>
                 </div>
 
                 {/* Filter Accordion Toggle */}
@@ -142,14 +154,25 @@ const ExamsSidebar = () => {
             <aside className="hidden lg:block w-[280px] shrink-0 p-0 border-r border-slate-100 min-h-[calc(100vh-80px)] sticky top-20 self-start bg-white/50 backdrop-blur-sm">
                 <div className="p-5 flex flex-col gap-6">
 
-                    {/* Primary Action */}
-                    <button
-                        onClick={() => router.push('/exams/create')}
-                        className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-medium shadow-lg shadow-blue-500/25 transition-all duration-200 hover:shadow-blue-500/35 active:scale-[0.98] cursor-pointer"
-                    >
-                        <List size={20} />
-                        <span>Create Exam</span>
-                    </button>
+                    {/* Primary Actions */}
+                    <div className="flex flex-col gap-2.5">
+                        <button
+                            type="button"
+                            onClick={() => setShowAiModal(true)}
+                            className="w-full flex items-center justify-center gap-2 px-4 py-3 bg-gradient-to-r from-blue-600 via-indigo-600 to-indigo-700 hover:from-blue-700 hover:to-indigo-800 text-white rounded-xl font-bold text-sm shadow-md shadow-indigo-500/20 transition-all duration-200 hover:shadow-indigo-500/30 active:scale-[0.98] cursor-pointer"
+                        >
+                            <Sparkles size={18} className="animate-pulse" />
+                            <span>✨ AI Exam Generator</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => router.push('/exams/create')}
+                            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl font-semibold text-sm transition-all duration-200 active:scale-[0.98] cursor-pointer"
+                        >
+                            <List size={18} />
+                            <span>Manual Create</span>
+                        </button>
+                    </div>
 
                     {/* Status Navigation */}
                     <div className="flex flex-col gap-1.5">
@@ -184,6 +207,16 @@ const ExamsSidebar = () => {
 
                 </div>
             </aside>
+
+            {/* AI Exam Generator Modal */}
+            <AiExamGeneratorModal
+                isOpen={showAiModal}
+                onClose={() => setShowAiModal(false)}
+                onExamCreated={() => {
+                    setShowAiModal(false);
+                    router.refresh();
+                }}
+            />
         </>
     );
 };

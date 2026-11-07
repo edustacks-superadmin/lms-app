@@ -4,13 +4,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useChapters } from '../context/ChapterContext';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
-import { Plus, Edit2, Trash2, ChevronRight, ChevronDown, Move, Video, FileText, Folder, Save, X, ArrowLeft, GripVertical, File, Eye, ExternalLink, BarChart3, ArrowRight, Search, Menu, MoreVertical, CheckCircle, AlertCircle, LayoutGrid, FileType, Layers, Lock, Unlock, LayoutList, Columns, RefreshCw, BookOpen } from 'lucide-react';
+import { Plus, Edit2, Trash2, ChevronRight, ChevronDown, Move, Video, FileText, Folder, Save, X, ArrowLeft, GripVertical, File, Eye, ExternalLink, BarChart3, ArrowRight, Search, Menu, MoreVertical, CheckCircle, AlertCircle, LayoutGrid, FileType, Layers, Lock, Unlock, LayoutList, Columns, RefreshCw, BookOpen, Sparkles } from 'lucide-react';
 import DeleteConfirmationModal from './DeleteConfirmationModal';
 import { useCourses } from '../context/CourseContext';
 import { useExams } from '../context/ExamContext';
 import { useInstitute } from '../context/InstituteContext';
 import IconPicker from './IconPicker';
 import TransferModal from './TransferModal';
+import AiExamGeneratorModal from './AiExamGeneratorModal';
 import dynamic from 'next/dynamic';
 const PYQEbookletViewer = dynamic(() => import('./PYQEbookletViewer'), { ssr: false });
 const ENotesViewer = dynamic(() => import('./ENotesViewer'), { ssr: false });
@@ -58,6 +59,10 @@ const CourseChapters = () => {
             setSelectedChapterId(rootChapters[0].id);
         }
     }, [layoutView, rootChapters, selectedChapterId]);
+
+    // AI Exam Generator Modal State
+    const [showAiExamModal, setShowAiExamModal] = useState(false);
+    const [aiExamChapterId, setAiExamChapterId] = useState(null);
 
     // Chapter Modal State
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -720,6 +725,7 @@ const CourseChapters = () => {
                                     <button onClick={() => handleOpenContentModal('video', chapter.id)} className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-2"><Video size={16} className="text-blue-500" /> Video Lesson</button>
                                     <button onClick={() => handleOpenContentModal('pdf', chapter.id)} className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-2"><FileText size={16} className="text-red-500" /> PDF Material</button>
                                     <button onClick={() => handleOpenContentModal('exam', chapter.id)} className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-2"><CheckCircle size={16} className="text-emerald-500" /> Quiz / Exam</button>
+                                    <button onClick={() => { setAiExamChapterId(chapter.id); setShowAiExamModal(true); setAddDropdownOpen(null); }} className="w-full text-left px-3 py-2 text-sm bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-700 hover:from-blue-100 hover:to-indigo-100 rounded-lg flex items-center gap-2 font-semibold"><Sparkles size={16} className="text-blue-600 animate-pulse" /> ✨ AI Generate Exam</button>
                                     <button onClick={() => handleOpenContentModal('ebooklet', chapter.id)} className="w-full text-left px-3 py-2 text-sm text-purple-700 hover:bg-purple-50 rounded-lg flex items-center gap-2 font-medium"><BookOpen size={16} className="text-purple-600" /> PYQ E-Booklet</button>
                                     <button onClick={() => handleOpenContentModal('enotes', chapter.id)} className="w-full text-left px-3 py-2 text-sm text-indigo-700 hover:bg-indigo-50 rounded-lg flex items-center gap-2 font-medium"><BookOpen size={16} className="text-indigo-600" /> eNotes (Digital Notes)</button>
                                 </div>
@@ -1018,6 +1024,7 @@ const CourseChapters = () => {
                                                     <button onClick={() => handleOpenContentModal('video', selectedChapter.id)} className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-blue-700 rounded-lg text-xs font-medium hover:bg-blue-100 transition-colors"><Video size={14} /> Add Video</button>
                                                     <button onClick={() => handleOpenContentModal('pdf', selectedChapter.id)} className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 text-red-700 rounded-lg text-xs font-medium hover:bg-red-100 transition-colors"><FileText size={14} /> Add PDF</button>
                                                     <button onClick={() => handleOpenContentModal('exam', selectedChapter.id)} className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-medium hover:bg-emerald-100 transition-colors"><CheckCircle size={14} /> Add Exam</button>
+                                                    <button onClick={() => { setAiExamChapterId(selectedChapter.id); setShowAiExamModal(true); }} className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg text-xs font-semibold hover:from-blue-700 hover:to-indigo-700 transition-all shadow-sm"><Sparkles size={14} className="animate-pulse" /> ✨ AI Generate Exam</button>
                                                     <button onClick={() => handleOpenContentModal('ebooklet', selectedChapter.id)} className="flex items-center gap-1.5 px-3 py-1.5 bg-purple-50 text-purple-700 rounded-lg text-xs font-medium hover:bg-purple-100 transition-colors"><BookOpen size={14} /> Add PYQ E-Booklet</button>
                                                     <button onClick={() => handleOpenContentModal('enotes', selectedChapter.id)} className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-medium hover:bg-indigo-100 transition-colors"><BookOpen size={14} /> Add eNotes</button>
                                                 </div>
@@ -1681,6 +1688,18 @@ const CourseChapters = () => {
                 courseName={course?.title || ''}
                 onSuccess={(data) => {
                     console.log('Notification dispatched:', data);
+                }}
+            />
+
+            {/* AI Exam Generator Modal */}
+            <AiExamGeneratorModal
+                isOpen={showAiExamModal}
+                onClose={() => setShowAiExamModal(false)}
+                initialCourseId={id}
+                initialChapterId={aiExamChapterId}
+                onExamCreated={() => {
+                    setShowAiExamModal(false);
+                    if (id) fetchChapters(id);
                 }}
             />
         </div>
