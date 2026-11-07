@@ -7,6 +7,7 @@ import {
     FileText, ChevronRight, Plus, ExternalLink, Zap, HelpCircle, Eye
 } from 'lucide-react';
 import MathText from './MathText';
+import SearchableSelect from './SearchableSelect';
 import { useToast } from '../context/ToastContext';
 
 export default function AiExamGeneratorModal({ isOpen, onClose, initialCourseId, initialChapterId, onExamCreated }) {
@@ -640,16 +641,14 @@ export default function AiExamGeneratorModal({ isOpen, onClose, initialCourseId,
                                             <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
                                                 Subject
                                             </label>
-                                            <select
+                                            <SearchableSelect
+                                                options={subjects.map(s => ({ id: s.id, label: s.name }))}
                                                 value={selectedSubjectId}
-                                                onChange={e => setSelectedSubjectId(e.target.value)}
-                                                className="w-full px-3 py-2 border border-slate-300 rounded-xl text-slate-800 text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                                            >
-                                                <option value="">-- Select Subject --</option>
-                                                {subjects.map(s => (
-                                                    <option key={s.id} value={s.id}>{s.name}</option>
-                                                ))}
-                                            </select>
+                                                onChange={setSelectedSubjectId}
+                                                placeholder="-- Select Subject --"
+                                                searchPlaceholder="Search 500+ subjects (e.g. Surveying, Civil, 540)..."
+                                                emptyLabel="-- No Subject / General --"
+                                            />
                                         </div>
 
                                         <div>
@@ -741,36 +740,30 @@ export default function AiExamGeneratorModal({ isOpen, onClose, initialCourseId,
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                                             <div>
                                                 <label className="block text-xs font-medium text-slate-600 mb-1">Attach to Course</label>
-                                                <select
+                                                <SearchableSelect
+                                                    options={courses.map(c => ({ id: c.id, label: c.title }))}
                                                     value={selectedCourseId}
-                                                    onChange={e => {
-                                                        setSelectedCourseId(e.target.value);
+                                                    onChange={(val) => {
+                                                        setSelectedCourseId(val);
                                                         setSelectedChapterId('');
                                                     }}
-                                                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white text-slate-800"
-                                                >
-                                                    <option value="">-- No Course (Standalone) --</option>
-                                                    {courses.map(c => (
-                                                        <option key={c.id} value={c.id}>{c.title}</option>
-                                                    ))}
-                                                </select>
+                                                    placeholder="-- No Course (Standalone) --"
+                                                    searchPlaceholder="Search courses (e.g. Surveying, 509, TNPSC)..."
+                                                    emptyLabel="-- No Course (Standalone) --"
+                                                />
                                             </div>
 
                                             <div>
                                                 <label className="block text-xs font-medium text-slate-600 mb-1">Attach to Chapter</label>
-                                                <select
+                                                <SearchableSelect
+                                                    options={filteredChapters.map(ch => ({ id: ch.id, label: ch.parent_id ? `↳ ${ch.name}` : ch.name }))}
                                                     value={selectedChapterId}
-                                                    onChange={e => setSelectedChapterId(e.target.value)}
+                                                    onChange={setSelectedChapterId}
+                                                    placeholder="-- No Chapter (Course Exams Only) --"
+                                                    searchPlaceholder="Search chapters..."
+                                                    emptyLabel="-- No Chapter (Course Exams Only) --"
                                                     disabled={!selectedCourseId}
-                                                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white text-slate-800 disabled:opacity-50"
-                                                >
-                                                    <option value="">-- No Chapter (Course Exams Only) --</option>
-                                                    {filteredChapters.map(ch => (
-                                                        <option key={ch.id} value={ch.id}>
-                                                            {ch.parent_id ? `↳ ${ch.name}` : ch.name}
-                                                        </option>
-                                                    ))}
-                                                </select>
+                                                />
                                             </div>
                                         </div>
 
@@ -1062,20 +1055,18 @@ export default function AiExamGeneratorModal({ isOpen, onClose, initialCourseId,
 
                                     <div>
                                         <label className="block text-xs font-semibold text-slate-600 mb-1">Target Course</label>
-                                        <select
+                                        <SearchableSelect
+                                            options={courses.map(c => ({ id: c.id, label: c.title }))}
                                             value={bulkCourseId}
-                                            onChange={e => {
-                                                setBulkCourseId(e.target.value);
+                                            onChange={(val) => {
+                                                setBulkCourseId(val);
                                                 setBulkChapterId('');
                                             }}
+                                            placeholder="-- No Course (Standalone) --"
+                                            searchPlaceholder="Search courses..."
+                                            emptyLabel="-- No Course (Standalone) --"
                                             disabled={isRunning}
-                                            className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white text-slate-800"
-                                        >
-                                            <option value="">-- No Course (Standalone) --</option>
-                                            {courses.map(c => (
-                                                <option key={c.id} value={c.id}>{c.title}</option>
-                                            ))}
-                                        </select>
+                                        />
                                     </div>
 
                                     <div>
@@ -1095,19 +1086,15 @@ export default function AiExamGeneratorModal({ isOpen, onClose, initialCourseId,
                                     {bulkChapterStrategy === 'chapter' && bulkCourseId && (
                                         <div>
                                             <label className="block text-xs font-semibold text-slate-600 mb-1">Target Chapter</label>
-                                            <select
+                                            <SearchableSelect
+                                                options={bulkFilteredChapters.map(ch => ({ id: ch.id, label: ch.parent_id ? `↳ ${ch.name}` : ch.name }))}
                                                 value={bulkChapterId}
-                                                onChange={e => setBulkChapterId(e.target.value)}
+                                                onChange={setBulkChapterId}
+                                                placeholder="-- Select Chapter --"
+                                                searchPlaceholder="Search chapters..."
+                                                emptyLabel="-- Select Chapter --"
                                                 disabled={isRunning}
-                                                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white text-slate-800"
-                                            >
-                                                <option value="">-- Select Chapter --</option>
-                                                {bulkFilteredChapters.map(ch => (
-                                                    <option key={ch.id} value={ch.id}>
-                                                        {ch.parent_id ? `↳ ${ch.name}` : ch.name}
-                                                    </option>
-                                                ))}
-                                            </select>
+                                            />
                                         </div>
                                     )}
 
