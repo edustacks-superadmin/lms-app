@@ -42,7 +42,7 @@ export default function AiExamGeneratorModal({ isOpen, onClose, initialCourseId,
     const [selectedChapterId, setSelectedChapterId] = useState(initialChapterId || '');
     const [createSubChapter, setCreateSubChapter] = useState(false);
     const [subChapterName, setSubChapterName] = useState('');
-    const [selectedProvider, setSelectedProvider] = useState('groq');
+    const [selectedProvider, setSelectedProvider] = useState('nvidia');
 
     // Questions Review State
     const [generating, setGenerating] = useState(false);
@@ -60,7 +60,7 @@ export default function AiExamGeneratorModal({ isOpen, onClose, initialCourseId,
     const [bulkCount, setBulkCount] = useState(15);
     const [bulkToughness, setBulkToughness] = useState('Competitive Exam Mix');
     const [bulkStandard, setBulkStandard] = useState('TNPSC / APPSC / SSC-JE');
-    const [bulkProvider, setBulkProvider] = useState('groq');
+    const [bulkProvider, setBulkProvider] = useState('nvidia');
     const [bulkCourseId, setBulkCourseId] = useState(initialCourseId || '');
     const [bulkChapterId, setBulkChapterId] = useState(initialChapterId || '');
     const [bulkChapterStrategy, setBulkChapterStrategy] = useState('subchapter'); // 'subchapter' | 'chapter' | 'standalone'
@@ -579,6 +579,7 @@ export default function AiExamGeneratorModal({ isOpen, onClose, initialCourseId,
                                                 onChange={e => setSelectedProvider(e.target.value)}
                                                 className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 bg-white"
                                             >
+                                                <option value="nvidia">🟢 NVIDIA (Llama 3.3 70B - Recommended)</option>
                                                 <option value="groq">⚡ Groq (Ultra-Fast ~3s)</option>
                                                 <option value="deepseek">🧠 DeepSeek (Deep Reasoning)</option>
                                             </select>
@@ -1052,6 +1053,7 @@ export default function AiExamGeneratorModal({ isOpen, onClose, initialCourseId,
                                                 disabled={isRunning}
                                                 className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white text-slate-800"
                                             >
+                                                <option value="nvidia">🟢 NVIDIA (Llama 3.3 70B - Recommended)</option>
                                                 <option value="groq">⚡ Groq (Fastest)</option>
                                                 <option value="deepseek">🧠 DeepSeek</option>
                                             </select>

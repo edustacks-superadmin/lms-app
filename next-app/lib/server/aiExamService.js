@@ -2,15 +2,46 @@ import prisma from '../prisma.js';
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
+const NVIDIA_API_KEY = process.env.NVIDIA_API_KEY;
 
-// Available Groq and DeepSeek models
+// Available Groq, DeepSeek, and NVIDIA models
 const GROQ_MODEL = 'openai/gpt-oss-120b';
 const DEEPSEEK_MODEL = 'deepseek-chat';
+const NVIDIA_MODEL = 'meta/llama-3.3-70b-instruct';
 
 /**
- * Universal LLM caller with JSON extraction and automatic fallback
+ * Universal LLM caller with JSON extraction and 3-way automatic fallback
  */
-export async function callAI({ prompt, systemPrompt, provider = 'groq', jsonMode = true }) {
+export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMode = true }) {
+    const tryNvidia = async () => {
+        if (!NVIDIA_API_KEY) throw new Error('NVIDIA_API_KEY is not configured');
+        const res = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${NVIDIA_API_KEY}`
+            },
+            body: JSON.stringify({
+                model: NVIDIA_MODEL,
+                temperature: 0.2,
+                max_tokens: 4096,
+                ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+                messages: [
+                    { role: 'system', content: systemPrompt || 'You are an expert exam question setter. Respond strictly in valid JSON.' },
+                    { role: 'user', content: prompt }
+                ]
+            })
+        });
+
+        if (!res.ok) {
+            const errText = await res.text();
+            throw new Error(`NVIDIA API Error (${res.status}): ${errText}`);
+        }
+
+        const data = await res.json();
+        return data.choices?.[0]?.message?.content;
+    };
+
     const tryGroq = async () => {
         if (!GROQ_API_KEY) throw new Error('GROQ_API_KEY is not configured');
         const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
@@ -21,7 +52,7 @@ export async function callAI({ prompt, systemPrompt, provider = 'groq', jsonMode
             },
             body: JSON.stringify({
                 model: GROQ_MODEL,
-                temperature: 0.3,
+                temperature: 0.25,
                 ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
                 messages: [
                     { role: 'system', content: systemPrompt || 'You are an expert exam question setter. Respond strictly in valid JSON.' },
@@ -49,7 +80,7 @@ export async function callAI({ prompt, systemPrompt, provider = 'groq', jsonMode
             },
             body: JSON.stringify({
                 model: DEEPSEEK_MODEL,
-                temperature: 0.3,
+                temperature: 0.25,
                 ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
                 messages: [
                     { role: 'system', content: systemPrompt || 'You are an expert exam question setter. Respond strictly in valid JSON.' },
@@ -70,23 +101,39 @@ export async function callAI({ prompt, systemPrompt, provider = 'groq', jsonMode
     let rawContent = null;
     let chosenProvider = provider;
 
-    if (provider === 'deepseek') {
+    // Resilient 3-way provider chain
+    const providersChain = provider === 'nvidia'
+        ? [
+            { name: 'nvidia', fn: tryNvidia },
+            { name: 'groq', fn: tryGroq },
+            { name: 'deepseek', fn: tryDeepSeek }
+          ]
+        : provider === 'deepseek'
+        ? [
+            { name: 'deepseek', fn: tryDeepSeek },
+            { name: 'nvidia', fn: tryNvidia },
+            { name: 'groq', fn: tryGroq }
+          ]
+        : [
+            { name: 'groq', fn: tryGroq },
+            { name: 'nvidia', fn: tryNvidia },
+            { name: 'deepseek', fn: tryDeepSeek }
+          ];
+
+    let lastError = null;
+    for (const p of providersChain) {
         try {
-            rawContent = await tryDeepSeek();
+            rawContent = await p.fn();
+            chosenProvider = p.name === provider ? p.name : `${p.name} (fallback)`;
+            break;
         } catch (err) {
-            console.warn('DeepSeek failed, attempting Groq fallback:', err.message);
-            rawContent = await tryGroq();
-            chosenProvider = 'groq (fallback)';
+            console.warn(`Provider ${p.name} failed:`, err.message);
+            lastError = err;
         }
-    } else {
-        // Default to Groq, fallback to DeepSeek
-        try {
-            rawContent = await tryGroq();
-        } catch (err) {
-            console.warn('Groq failed, attempting DeepSeek fallback:', err.message);
-            rawContent = await tryDeepSeek();
-            chosenProvider = 'deepseek (fallback)';
-        }
+    }
+
+    if (!rawContent) {
+        throw new Error(`All AI providers failed. Last error: ${lastError?.message || 'Unknown'}`);
     }
 
     if (!rawContent) {
