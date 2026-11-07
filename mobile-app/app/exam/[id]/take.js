@@ -253,6 +253,7 @@ export default function NativeExamScreen() {
     const lastTapRef = useRef({ time: 0, questionId: null, optionIndex: null });
     const enrollmentCycleRef = useRef(null);
     const hasAutoSubmittedRef = useRef(false);
+    const hasSubmittedRef = useRef(false);
     const answersRef = useRef({});
     const questionsRef = useRef([]);
     const examRef = useRef(null);
@@ -603,9 +604,10 @@ export default function NativeExamScreen() {
 
     // Live monitor: detect if admin ends and auto-submits session from dashboard
     useEffect(() => {
-        if (!exam || !memberData || loading || showSuccessModal) return;
+        if (!exam || !memberData || loading || showSuccessModal || submitting) return;
 
         const checkEndedInterval = setInterval(async () => {
+            if (hasSubmittedRef.current) return;
             try {
                 const examIdNum = parseInt(id, 10);
                 if (isNaN(examIdNum)) return;
@@ -620,7 +622,8 @@ export default function NativeExamScreen() {
                     .limit(1)
                     .maybeSingle();
 
-                if (submittedAttempt) {
+                if (submittedAttempt && !hasSubmittedRef.current) {
+                    hasSubmittedRef.current = true;
                     console.log('⚡ Session was auto-submitted by administrator:', submittedAttempt.id);
                     setTimeLeft(0);
                     setIsPaused(true);
@@ -636,12 +639,18 @@ export default function NativeExamScreen() {
 
                     curQuestions.forEach(q => {
                         const sIdx = userAnswers[q.id] !== undefined ? userAnswers[q.id] : userAnswers[String(q.id)];
-                        if (sIdx === undefined || sIdx === null) {
+                        const isAttempted = sIdx !== undefined && sIdx !== null;
+                        if (!isAttempted) {
                             unattempted++;
-                        } else if (q.options && q.options[sIdx]?.is_correct) {
-                            correct++;
                         } else {
-                            incorrect++;
+                            const isCorrect = (q.correctAnswerIndex !== undefined && q.correctAnswerIndex !== -1)
+                                ? sIdx === q.correctAnswerIndex
+                                : Boolean(q.options && typeof q.options[sIdx] === 'object' && q.options[sIdx]?.is_correct);
+                            if (isCorrect) {
+                                correct++;
+                            } else {
+                                incorrect++;
+                            }
                         }
                     });
 
@@ -659,7 +668,7 @@ export default function NativeExamScreen() {
         }, 5000);
 
         return () => clearInterval(checkEndedInterval);
-    }, [exam, memberData, loading, showSuccessModal, id]);
+    }, [exam, memberData, loading, showSuccessModal, submitting, id]);
 
     // ===== END SESSION FUNCTIONS =====
 
@@ -919,7 +928,8 @@ export default function NativeExamScreen() {
     };
 
     const finalizeSubmit = async (isAuto = false) => {
-        if (submitting) return;
+        if (submitting || hasSubmittedRef.current) return;
+        hasSubmittedRef.current = true;
         setSubmitting(true);
         setShowSuccessModal(false); // Ensure success modal is closed initially
 
@@ -1082,6 +1092,7 @@ export default function NativeExamScreen() {
                     }
                 ]
             );
+            hasSubmittedRef.current = false;
             setSubmitting(false); // Only reset if failed
         }
     };
