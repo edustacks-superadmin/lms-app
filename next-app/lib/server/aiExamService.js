@@ -507,6 +507,20 @@ export async function saveExamToDatabase({
     const slugBase = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '').substring(0, 60);
     const slug = `${slugBase}-${Date.now()}`;
 
+    // Resolve courseId if not explicitly provided but chapterId exists
+    let finalCourseId = courseId ? Number(courseId) : null;
+    if (!finalCourseId && chapterId) {
+        try {
+            const ch = await prisma.chapters.findUnique({
+                where: { id: Number(chapterId) },
+                select: { course_id: true }
+            });
+            if (ch?.course_id) finalCourseId = ch.course_id;
+        } catch (e) {
+            console.warn('Failed to resolve courseId from chapterId:', e.message);
+        }
+    }
+
     // Perform atomic creation
     return await prisma.$transaction(async (tx) => {
         // 1. Create the Exam
@@ -515,6 +529,7 @@ export async function saveExamToDatabase({
                 title,
                 description: description || `AI Generated practice exam for ${title}. Total ${questions.length} Questions.`,
                 slug,
+                course_id: finalCourseId,
                 duration_minutes: Number(durationMinutes) || 20,
                 total_marks: totalMarks,
                 passing_marks: passingMarks,
@@ -578,11 +593,11 @@ export async function saveExamToDatabase({
             });
         }
 
-        // 3. Link to course_exams if courseId is specified
-        if (courseId) {
+        // 3. Link to course_exams if finalCourseId is specified
+        if (finalCourseId) {
             await tx.course_exams.create({
                 data: {
-                    course_id: Number(courseId),
+                    course_id: Number(finalCourseId),
                     exam_id: exam.id,
                     institute_id: BigInt(instituteId)
                 }
@@ -596,7 +611,7 @@ export async function saveExamToDatabase({
             // Find max order
             const lastChapter = await tx.chapters.findFirst({
                 where: {
-                    course_id: courseId ? Number(courseId) : undefined,
+                    course_id: finalCourseId || undefined,
                     parent_id: targetChapterId
                 },
                 orderBy: { order: 'desc' }
@@ -606,7 +621,7 @@ export async function saveExamToDatabase({
             const newSubChapter = await tx.chapters.create({
                 data: {
                     name: subChapterName.trim(),
-                    course_id: courseId ? Number(courseId) : null,
+                    course_id: finalCourseId,
                     parent_id: targetChapterId,
                     order: newOrder,
                     institute_id: BigInt(instituteId)
@@ -641,6 +656,7 @@ export async function saveExamToDatabase({
             examId: exam.id,
             title: exam.title,
             slug: exam.slug,
+            courseId: finalCourseId,
             questionsCount: questions.length,
             targetChapterId
         };
