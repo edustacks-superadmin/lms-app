@@ -13,7 +13,7 @@ export async function POST(request) {
             examStandard = 'TNPSC / APPSC / SSC-JE',
             referenceText = '',
             subjectName = '',
-            provider = 'groq'
+            provider = 'nvidia'
         } = body;
 
         if (!topic || !topic.trim()) {

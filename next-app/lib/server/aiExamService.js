@@ -5,7 +5,7 @@ const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
 const NVIDIA_API_KEY = process.env.NVIDIA_API_KEY;
 
 // Available Groq, DeepSeek, and NVIDIA models
-const GROQ_MODEL = 'qwen/qwen3.8-27b';
+const GROQ_MODEL = 'llama-3.1-8b-instant';
 const DEEPSEEK_MODEL = 'deepseek-chat';
 const NVIDIA_MODEL = 'meta/llama-3.3-70b-instruct';
 
@@ -14,7 +14,7 @@ const NVIDIA_MODEL = 'meta/llama-3.3-70b-instruct';
  */
 export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMode = true }) {
     const tryNvidia = async () => {
-        if (!NVIDIA_API_KEY) throw new Error('NVIDIA_API_KEY is not configured');
+        if (!NVIDIA_API_KEY) throw new Error('NVIDIA_API_KEY is not configured in server environment');
         const res = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
             method: 'POST',
             headers: {
@@ -25,9 +25,13 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
                 model: NVIDIA_MODEL,
                 temperature: 0.2,
                 max_tokens: 4096,
-                ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+                // Do NOT send response_format to NVIDIA NIM as it rejects it with 422
                 messages: [
-                    { role: 'system', content: systemPrompt || 'You are an expert exam question setter. Respond strictly in valid JSON.' },
+                    {
+                        role: 'system',
+                        content: (systemPrompt || 'You are an expert exam question setter.') +
+                            (jsonMode ? '\n\nIMPORTANT: Respond with ONLY a valid JSON object matching the requested schema. Do not include markdown codeblocks or conversational text.' : '')
+                    },
                     { role: 'user', content: prompt }
                 ]
             })
@@ -45,7 +49,7 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
     };
 
     const tryDeepSeek = async () => {
-        if (!DEEPSEEK_API_KEY) throw new Error('DEEPSEEK_API_KEY is not configured');
+        if (!DEEPSEEK_API_KEY) throw new Error('DEEPSEEK_API_KEY is not configured in server environment');
         const res = await fetch('https://api.deepseek.com/chat/completions', {
             method: 'POST',
             headers: {
@@ -76,7 +80,7 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
     };
 
     const tryGroq = async () => {
-        if (!GROQ_API_KEY) throw new Error('GROQ_API_KEY is not configured');
+        if (!GROQ_API_KEY) throw new Error('GROQ_API_KEY is not configured in server environment');
         const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
             method: 'POST',
             headers: {
@@ -109,7 +113,7 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
     let rawContent = null;
     let chosenProvider = provider;
 
-    // Resilient 3-way provider chain (Prioritize NVIDIA and DeepSeek over Groq to avoid 8000 TPM cutoff)
+    // Resilient 3-way provider chain (Prioritize NVIDIA and DeepSeek over Groq)
     const providersChain = provider === 'groq'
         ? [
             { name: 'groq', fn: tryGroq },
@@ -128,24 +132,20 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
             { name: 'groq', fn: tryGroq }
           ];
 
-    let lastError = null;
+    const errors = [];
     for (const p of providersChain) {
         try {
             rawContent = await p.fn();
             chosenProvider = p.name === provider ? p.name : `${p.name} (fallback)`;
             break;
         } catch (err) {
-            console.warn(`Provider ${p.name} failed:`, err.message);
-            lastError = err;
+            console.warn(`[AI Failover] ${p.name} failed:`, err.message);
+            errors.push(`${p.name}: ${err.message}`);
         }
     }
 
     if (!rawContent) {
-        throw new Error(`All AI providers failed. Last error: ${lastError?.message || 'Unknown'}`);
-    }
-
-    if (!rawContent) {
-        throw new Error('No content returned from AI providers');
+        throw new Error(`All AI providers failed:\n${errors.join('\n')}`);
     }
 
     if (jsonMode) {
@@ -176,7 +176,7 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
 /**
  * Step 1: Analyze topic and suggest Title, Subject, and Scope
  */
-export async function analyzeTopic({ topic, referenceText, subjects = [], courses = [], provider = 'groq' }) {
+export async function analyzeTopic({ topic, referenceText, subjects = [], courses = [], provider = 'nvidia' }) {
     const subjectsList = subjects.map(s => `ID: ${s.id}, Name: "${s.name}"`).slice(0, 80).join('\n');
     const coursesList = courses.map(c => `ID: ${c.id}, Title: "${c.title}"`).slice(0, 50).join('\n');
 
@@ -226,7 +226,7 @@ export async function generateExamQuestions({
     examStandard = 'TNPSC / APPSC / SSC-JE',
     referenceText = '',
     subjectName = '',
-    provider = 'groq'
+    provider = 'nvidia'
 }) {
     const targetCount = Math.min(Math.max(Number(count) || 10, 1), 50);
 
@@ -410,7 +410,7 @@ export async function regenerateSingleQuestion({
     reason = 'Provide a different concept or better application question',
     toughness = 'Medium',
     examStandard = 'TNPSC / APPSC / SSC-JE',
-    provider = 'groq'
+    provider = 'nvidia'
 }) {
     const systemPrompt = `You are an expert exam question setter. Generate EXACTLY ONE high-quality MCQ on the topic to replace an existing question.
 Output strictly JSON matching this structure:

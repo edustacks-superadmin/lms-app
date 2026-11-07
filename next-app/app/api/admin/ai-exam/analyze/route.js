@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(request) {
     try {
         const body = await request.json();
-        const { topic, referenceText, provider = 'groq' } = body;
+        const { topic, referenceText, provider = 'nvidia' } = body;
 
         if (!topic || !topic.trim()) {
             return NextResponse.json({ success: false, error: 'Topic is required' }, { status: 400 });

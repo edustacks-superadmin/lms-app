@@ -14,7 +14,7 @@ export async function POST(request) {
             toughness = 'Competitive Exam Mix',
             examStandard = 'TNPSC / APPSC / SSC-JE',
             referenceText = '',
-            provider = 'groq',
+            provider = 'nvidia',
             courseId = null,
             chapterId = null,
             subChapterName = '',

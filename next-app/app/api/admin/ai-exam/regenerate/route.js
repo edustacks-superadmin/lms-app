@@ -12,7 +12,7 @@ export async function POST(request) {
             reason,
             toughness = 'Medium',
             examStandard = 'TNPSC / APPSC / SSC-JE',
-            provider = 'groq'
+            provider = 'nvidia'
         } = body;
 
         if (!topic || !existingQuestion) {
