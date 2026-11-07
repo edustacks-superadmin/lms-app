@@ -33,10 +33,10 @@ export default function AiExamGeneratorModal({ isOpen, onClose, initialCourseId,
     // Config form
     const [examTitle, setExamTitle] = useState('');
     const [selectedSubjectId, setSelectedSubjectId] = useState('');
-    const [questionsCount, setQuestionsCount] = useState(15);
+    const [questionsCount, setQuestionsCount] = useState(20);
     const [toughness, setToughness] = useState('Competitive Exam Mix');
     const [examStandard, setExamStandard] = useState('TNPSC / APPSC / SSC-JE');
-    const [durationMinutes, setDurationMinutes] = useState(20);
+    const [durationMinutes, setDurationMinutes] = useState(25);
     const [negativeMarks, setNegativeMarks] = useState(0.33);
     const [selectedCourseId, setSelectedCourseId] = useState(initialCourseId || '');
     const [selectedChapterId, setSelectedChapterId] = useState(initialChapterId || '');
@@ -141,8 +141,8 @@ export default function AiExamGeneratorModal({ isOpen, onClose, initialCourseId,
                 setExamTitle(a.suggestedTitle || singleTopic);
                 if (a.suggestedSubjectId) setSelectedSubjectId(a.suggestedSubjectId);
                 if (a.suggestedCourseId && !selectedCourseId) setSelectedCourseId(a.suggestedCourseId);
-                if (a.recommendedQuestionsCount) setQuestionsCount(a.recommendedQuestionsCount);
-                if (a.recommendedDurationMinutes) setDurationMinutes(a.recommendedDurationMinutes);
+                // Keep user's chosen questions count intact and calculate duration
+                setDurationMinutes(Math.round(questionsCount * 1.25));
                 setSingleStep(2);
             } else {
                 // Fallback to manual step 2
@@ -515,7 +515,7 @@ export default function AiExamGeneratorModal({ isOpen, onClose, initialCourseId,
                                             Optional Reference Notes / Syllabus / Textbook Snippet
                                         </label>
                                         <textarea
-                                            rows={5}
+                                            rows={4}
                                             value={singleReference}
                                             onChange={e => setSingleReference(e.target.value)}
                                             placeholder="Paste relevant textbook text, bullet points, formula references, or syllabus constraints (optional)..."
@@ -524,6 +524,51 @@ export default function AiExamGeneratorModal({ isOpen, onClose, initialCourseId,
                                         <p className="text-xs text-slate-500 mt-1">
                                             If provided, the AI prioritizes questions strictly from this source material.
                                         </p>
+                                    </div>
+
+                                    {/* Quick Settings in Step 1 */}
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4 p-3.5 bg-slate-50 rounded-xl border border-slate-200">
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                Questions to Generate
+                                            </label>
+                                            <div className="flex items-center gap-1.5">
+                                                {[10, 15, 20, 25, 30].map(c => (
+                                                    <button
+                                                        key={c}
+                                                        type="button"
+                                                        onClick={() => {
+                                                            setQuestionsCount(c);
+                                                            setDurationMinutes(Math.round(c * 1.25));
+                                                        }}
+                                                        className={`flex-1 py-1.5 rounded-lg text-xs font-bold border transition-all cursor-pointer ${
+                                                            questionsCount === c
+                                                                ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                                                                : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                                        }`}
+                                                    >
+                                                        {c}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">
+                                                Exam Standard / Pattern
+                                            </label>
+                                            <select
+                                                value={examStandard}
+                                                onChange={e => setExamStandard(e.target.value)}
+                                                className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 bg-white"
+                                            >
+                                                <option value="TNPSC / APPSC / SSC-JE">TNPSC / APPSC / SSC-JE</option>
+                                                <option value="APPSC AEE / AE">APPSC AEE / AE Civil</option>
+                                                <option value="TNPSC AE & Combined Engg">TNPSC AE & Civil Assistant Engineer</option>
+                                                <option value="SSC-JE Technical">SSC-JE Civil Engineering</option>
+                                                <option value="GATE / ESE">GATE / ESE Civil</option>
+                                            </select>
+                                        </div>
                                     </div>
 
                                     <div className="flex items-center justify-between pt-4 border-t border-slate-200">
@@ -626,21 +671,26 @@ export default function AiExamGeneratorModal({ isOpen, onClose, initialCourseId,
 
                                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                         <div>
-                                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-                                                Number of MCQs
-                                            </label>
-                                            <div className="flex gap-2">
-                                                {[10, 15, 20, 30].map(c => (
+                                            <div className="flex items-center justify-between mb-1">
+                                                <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider">
+                                                    Number of MCQs
+                                                </label>
+                                                <span className="text-xs font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded">
+                                                    {questionsCount} Qs
+                                                </span>
+                                            </div>
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {[10, 15, 20, 25, 30, 40].map(c => (
                                                     <button
                                                         key={c}
                                                         type="button"
                                                         onClick={() => {
                                                             setQuestionsCount(c);
-                                                            setDurationMinutes(Math.round(c * 1.2));
+                                                            setDurationMinutes(Math.round(c * 1.25));
                                                         }}
-                                                        className={`flex-1 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                                                        className={`flex-1 min-w-[32px] py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
                                                             questionsCount === c
-                                                                ? 'bg-blue-600 text-white border-blue-600'
+                                                                ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
                                                                 : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
                                                         }`}
                                                     >

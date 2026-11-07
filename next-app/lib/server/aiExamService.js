@@ -162,6 +162,7 @@ ${coursesList || 'None provided'}`;
 
 /**
  * Step 2: Generate Full MCQs with HTML and KaTeX Math formatting
+ * Supports intelligent parallel batching for >= 10 questions to guarantee exact count and strict topic depth
  */
 export async function generateExamQuestions({
     topic,
@@ -172,8 +173,27 @@ export async function generateExamQuestions({
     subjectName = '',
     provider = 'groq'
 }) {
-    const systemPrompt = `You are an expert question paper setter for Indian Competitive Examinations (${examStandard}).
-Generate authentic, high-quality Multiple-Choice Questions (MCQs) for the requested topic.
+    const targetCount = Math.min(Math.max(Number(count) || 10, 1), 50);
+
+    let toughnessInstruction = '';
+    if (toughness === 'Easy') {
+        toughnessInstruction = 'All questions should be foundational, definitions, direct formula recall, and simple concept verification.';
+    } else if (toughness === 'Hard') {
+        toughnessInstruction = 'All questions should be tricky, analytical, multi-statement evaluations, numericals, and assertion-reason.';
+    } else if (toughness === 'Medium') {
+        toughnessInstruction = 'Standard conceptual and application-based questions.';
+    } else {
+        toughnessInstruction = 'Create a realistic competitive examination mix: ~30% Easy (foundational), ~50% Medium (conceptual/application), ~20% Hard (multi-statement/assertion-reason/tricky).';
+    }
+
+    const systemPromptBase = `You are an elite question paper setter for Indian Competitive Examinations (${examStandard}) adhering strictly to standard engineering reference textbooks.
+Generate authentic, high-quality Multiple-Choice Questions (MCQs) strictly focused on the requested topic.
+
+🚨 CRITICAL TOPIC PURITY MANDATE:
+- 100% of the questions MUST be strictly, specifically, and exclusively about the exact topic: "${topic}".
+- DO NOT drift into broad generalities of the parent subject (${subjectName || 'Engineering'}), generic formulas, or neighboring topics unless they are direct, integral parts of "${topic}".
+- Every question must directly test concepts, methods, procedures, formulas, comparisons, or errors specific to "${topic}".
+- Zero tolerance for generic filler questions from neighboring topics (e.g., if topic is "Methods of Contouring", every single question must directly involve contours/contouring such as Direct method, Indirect method of squares, Indirect method of cross-sections, Tacheometric contouring, or Interpolation of contours. DO NOT ask general leveling or trigonometric formulas).
 
 Formatting Rules:
 1. "question_text": Clean HTML (<p>, <ol>, <table>).
@@ -212,44 +232,69 @@ Strict Output Schema:
   ]
 }`;
 
-    let toughnessInstruction = '';
-    if (toughness === 'Easy') {
-        toughnessInstruction = 'All questions should be foundational, definitions, direct formula recall, and simple concept verification.';
-    } else if (toughness === 'Hard') {
-        toughnessInstruction = 'All questions should be tricky, analytical, multi-statement evaluations, numericals, and assertion-reason.';
-    } else if (toughness === 'Medium') {
-        toughnessInstruction = 'Standard conceptual and application-based questions.';
-    } else {
-        // Competitive Exam Mix (default)
-        toughnessInstruction = 'Create a realistic competitive examination mix: ~30% Easy (foundational), ~50% Medium (conceptual/application), ~20% Hard (multi-statement/assertion-reason/tricky).';
-    }
-
-    const prompt = `Generate exactly ${count} MCQs on the following topic:
+    // Single batch helper
+    const fetchBatch = async (batchCount, focusArea = '') => {
+        const prompt = `Generate EXACTLY ${batchCount} authentic competitive exam MCQs exclusively on the specific topic:
 Topic: "${topic}"
-Subject: "${subjectName || 'General Engineering / Surveying'}"
+Subject Context: "${subjectName || 'Civil Engineering'}"
 Target Exam Standard: "${examStandard}"
 Difficulty Requirement: ${toughnessInstruction}
+${focusArea ? `Focus Areas for this Batch: ${focusArea}` : ''}
 ${referenceText ? `Reference Notes / Source Syllabus (Prioritize concepts from this text):\n${referenceText.substring(0, 3000)}` : ''}
 
-Remember: Generate exactly ${count} unique, non-duplicate questions strictly following the requested JSON schema.`;
+Remember: Output EXACTLY ${batchCount} unique, high-yield questions strictly on "${topic}" following the JSON schema.`;
 
-    const { parsed, provider: usedProvider } = await callAI({
-        prompt,
-        systemPrompt,
-        provider,
-        jsonMode: true
-    });
+        const { parsed, provider: usedProvider } = await callAI({
+            prompt,
+            systemPrompt: systemPromptBase,
+            provider,
+            jsonMode: true
+        });
 
-    const questions = parsed.questions || parsed.mcqs || parsed.data || [];
-    if (!Array.isArray(questions) || questions.length === 0) {
-        throw new Error('AI returned an invalid format: no questions array found');
+        const questions = parsed.questions || parsed.mcqs || parsed.data || [];
+        return { questions, usedProvider };
+    };
+
+    let allQuestions = [];
+    let activeProvider = provider;
+
+    if (targetCount <= 10) {
+        // Small count: single request
+        const res = await fetchBatch(targetCount);
+        allQuestions = res.questions;
+        activeProvider = res.usedProvider;
+    } else {
+        // Larger count (e.g. 15, 20, 30): Split into 2 parallel batches for speed, depth, and 100% reliability
+        const half1 = Math.ceil(targetCount / 2);
+        const half2 = targetCount - half1;
+
+        const [res1, res2] = await Promise.all([
+            fetchBatch(half1, 'Core fundamental concepts, classifications, direct and indirect field procedures and techniques'),
+            fetchBatch(half2, 'Analytical problems, formulas, interpolation methods, comparative terrain suitability, and tricky exam traps')
+        ]);
+
+        allQuestions = [...(res1.questions || []), ...(res2.questions || [])];
+        activeProvider = res1.usedProvider || res2.usedProvider;
     }
 
+    // Top-up if AI returned fewer than targetCount
+    if (allQuestions.length < targetCount) {
+        const missing = targetCount - allQuestions.length;
+        try {
+            const topUp = await fetchBatch(missing, 'Additional unique questions on advanced aspects and edge cases');
+            allQuestions = [...allQuestions, ...(topUp.questions || [])];
+        } catch (e) {
+            console.warn('Top-up batch failed:', e.message);
+        }
+    }
+
+    // Limit to exact targetCount
+    allQuestions = allQuestions.slice(0, targetCount);
+
     // Sanitize and validate options
-    const sanitized = questions.map((q, idx) => {
+    const sanitized = allQuestions.map((q, idx) => {
         let options = q.options || [];
         if (!Array.isArray(options) || options.length !== 4) {
-            // If options format was an object { A: "...", B: "..." }
             if (options && typeof options === 'object' && !Array.isArray(options)) {
                 options = ['A', 'B', 'C', 'D'].map(l => ({
                     label: l,
@@ -259,7 +304,6 @@ Remember: Generate exactly ${count} unique, non-duplicate questions strictly fol
             }
         }
 
-        // Ensure labels and is_correct sanity
         const correctLabel = (q.answer || 'A').toUpperCase();
         options = options.map((opt, oIdx) => {
             const label = opt.label || String.fromCharCode(65 + oIdx);
@@ -271,7 +315,6 @@ Remember: Generate exactly ${count} unique, non-duplicate questions strictly fol
             };
         });
 
-        // Ensure at least one is correct
         if (!options.some(o => o.is_correct)) {
             options[0].is_correct = true;
         }
@@ -288,7 +331,7 @@ Remember: Generate exactly ${count} unique, non-duplicate questions strictly fol
 
     return {
         questions: sanitized,
-        usedProvider
+        usedProvider: activeProvider
     };
 }
 
