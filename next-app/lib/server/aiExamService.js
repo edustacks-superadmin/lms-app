@@ -5,7 +5,7 @@ const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
 const NVIDIA_API_KEY = process.env.NVIDIA_API_KEY;
 
 // Available Groq, DeepSeek, and NVIDIA models
-const GROQ_MODEL = 'openai/gpt-oss-120b';
+const GROQ_MODEL = 'qwen/qwen3.8-27b';
 const DEEPSEEK_MODEL = 'deepseek-chat';
 const NVIDIA_MODEL = 'meta/llama-3.3-70b-instruct';
 
@@ -39,35 +39,9 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
         }
 
         const data = await res.json();
-        return data.choices?.[0]?.message?.content;
-    };
-
-    const tryGroq = async () => {
-        if (!GROQ_API_KEY) throw new Error('GROQ_API_KEY is not configured');
-        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${GROQ_API_KEY}`
-            },
-            body: JSON.stringify({
-                model: GROQ_MODEL,
-                temperature: 0.25,
-                ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
-                messages: [
-                    { role: 'system', content: systemPrompt || 'You are an expert exam question setter. Respond strictly in valid JSON.' },
-                    { role: 'user', content: prompt }
-                ]
-            })
-        });
-
-        if (!res.ok) {
-            const errText = await res.text();
-            throw new Error(`Groq API Error (${res.status}): ${errText}`);
-        }
-
-        const data = await res.json();
-        return data.choices?.[0]?.message?.content;
+        const content = data.choices?.[0]?.message?.content;
+        if (!content) throw new Error('NVIDIA returned empty completion');
+        return content;
     };
 
     const tryDeepSeek = async () => {
@@ -81,6 +55,7 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
             body: JSON.stringify({
                 model: DEEPSEEK_MODEL,
                 temperature: 0.25,
+                max_tokens: 4096,
                 ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
                 messages: [
                     { role: 'system', content: systemPrompt || 'You are an expert exam question setter. Respond strictly in valid JSON.' },
@@ -95,17 +70,50 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
         }
 
         const data = await res.json();
-        return data.choices?.[0]?.message?.content;
+        const content = data.choices?.[0]?.message?.content;
+        if (!content) throw new Error('DeepSeek returned empty completion');
+        return content;
+    };
+
+    const tryGroq = async () => {
+        if (!GROQ_API_KEY) throw new Error('GROQ_API_KEY is not configured');
+        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': `Bearer ${GROQ_API_KEY}`
+            },
+            body: JSON.stringify({
+                model: GROQ_MODEL,
+                temperature: 0.25,
+                max_tokens: 4096,
+                ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
+                messages: [
+                    { role: 'system', content: systemPrompt || 'You are an expert exam question setter. Respond strictly in valid JSON.' },
+                    { role: 'user', content: prompt }
+                ]
+            })
+        });
+
+        if (!res.ok) {
+            const errText = await res.text();
+            throw new Error(`Groq API Error (${res.status}): ${errText}`);
+        }
+
+        const data = await res.json();
+        const content = data.choices?.[0]?.message?.content;
+        if (!content) throw new Error('Groq returned empty completion');
+        return content;
     };
 
     let rawContent = null;
     let chosenProvider = provider;
 
-    // Resilient 3-way provider chain
-    const providersChain = provider === 'nvidia'
+    // Resilient 3-way provider chain (Prioritize NVIDIA and DeepSeek over Groq to avoid 8000 TPM cutoff)
+    const providersChain = provider === 'groq'
         ? [
-            { name: 'nvidia', fn: tryNvidia },
             { name: 'groq', fn: tryGroq },
+            { name: 'nvidia', fn: tryNvidia },
             { name: 'deepseek', fn: tryDeepSeek }
           ]
         : provider === 'deepseek'
@@ -115,9 +123,9 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
             { name: 'groq', fn: tryGroq }
           ]
         : [
-            { name: 'groq', fn: tryGroq },
             { name: 'nvidia', fn: tryNvidia },
-            { name: 'deepseek', fn: tryDeepSeek }
+            { name: 'deepseek', fn: tryDeepSeek },
+            { name: 'groq', fn: tryGroq }
           ];
 
     let lastError = null;
@@ -351,14 +359,19 @@ Remember: Output EXACTLY ${batchCount} unique, high-yield questions strictly on 
             }
         }
 
-        const correctLabel = (q.answer || 'A').toUpperCase();
+        // Determine strictly ONE correct option
+        let targetCorrect = (q.answer || '').toUpperCase().trim();
+        if (!['A', 'B', 'C', 'D'].includes(targetCorrect)) {
+            const foundIdx = options.findIndex(o => o.is_correct === true);
+            targetCorrect = foundIdx !== -1 ? String.fromCharCode(65 + foundIdx) : 'A';
+        }
+
         options = options.map((opt, oIdx) => {
-            const label = opt.label || String.fromCharCode(65 + oIdx);
-            const isCorrect = opt.is_correct === true || label === correctLabel;
+            const label = String.fromCharCode(65 + oIdx);
             return {
                 label,
                 text: opt.text || '',
-                is_correct: isCorrect
+                is_correct: label === targetCorrect
             };
         });
 
@@ -366,12 +379,18 @@ Remember: Output EXACTLY ${batchCount} unique, high-yield questions strictly on 
             options[0].is_correct = true;
         }
 
+        let explanation = (q.explanation || '').trim();
+        if (!explanation || explanation.length < 15) {
+            const correctOpt = options.find(o => o.is_correct);
+            explanation = `Option ${targetCorrect}: "${correctOpt?.text || ''}" is the correct statement according to standard engineering principles for this topic.`;
+        }
+
         return {
             id: `temp_${idx + 1}_${Date.now()}`,
             question_text: q.question_text || `<p>${q.question || 'Question'}</p>`,
             options,
-            answer: options.find(o => o.is_correct)?.label || 'A',
-            explanation: q.explanation || 'Detailed explanation not provided.',
+            answer: targetCorrect,
+            explanation,
             difficulty_level: q.difficulty_level || 'Medium'
         };
     });
@@ -428,21 +447,34 @@ Generate a fresh, distinct, high-yield question following the JSON schema.`;
 
     const q = parsed.question || parsed;
     let options = q.options || [];
-    const correctLabel = (q.answer || 'A').toUpperCase();
-    options = options.map((opt, oIdx) => ({
-        label: opt.label || String.fromCharCode(65 + oIdx),
-        text: opt.text || '',
-        is_correct: opt.is_correct === true || opt.label === correctLabel
-    }));
-    if (!options.some(o => o.is_correct)) options[0].is_correct = true;
+    let targetCorrect = (q.answer || '').toUpperCase().trim();
+    if (!['A', 'B', 'C', 'D'].includes(targetCorrect)) {
+        const foundIdx = options.findIndex(o => o.is_correct === true);
+        targetCorrect = foundIdx !== -1 ? String.fromCharCode(65 + foundIdx) : 'A';
+    }
+
+    options = options.map((opt, oIdx) => {
+        const label = String.fromCharCode(65 + oIdx);
+        return {
+            label,
+            text: opt.text || '',
+            is_correct: label === targetCorrect
+        };
+    });
+
+    let explanation = (q.explanation || '').trim();
+    if (!explanation || explanation.length < 15) {
+        const correctOpt = options.find(o => o.is_correct);
+        explanation = `Option ${targetCorrect}: "${correctOpt?.text || ''}" is the correct statement according to standard engineering principles for this topic.`;
+    }
 
     return {
         question: {
             id: `temp_regen_${Date.now()}`,
             question_text: q.question_text || `<p>${q.question || 'Question'}</p>`,
             options,
-            answer: options.find(o => o.is_correct)?.label || 'A',
-            explanation: q.explanation || 'Detailed explanation provided.',
+            answer: targetCorrect,
+            explanation,
             difficulty_level: q.difficulty_level || toughness
         },
         usedProvider
