@@ -9,6 +9,33 @@ const GROQ_MODEL = 'llama-3.1-8b-instant';
 const DEEPSEEK_MODEL = 'deepseek-chat';
 const NVIDIA_MODEL = 'meta/llama-3.3-70b-instruct';
 
+export function cleanExplanationOptionAgnostic(text) {
+    if (!text || typeof text !== 'string') return text || '';
+    let res = text;
+
+    // 1. "Option X (value) is/uses/forgets..." -> "value is/uses/forgets..."
+    res = res.replace(/\bOptions?\s+([A-Da-d])\s*\(([^)]+)\)/g, (match, label, innerVal) => innerVal);
+
+    // 2. "Option X: '...'" or "Option X: ..." at start of sentence or line
+    res = res.replace(/(?:^|[.;\n]\s*)Options?\s+[A-Da-d]\s*:\s*/g, (match) => {
+        return match.startsWith('.') ? '. ' : match.startsWith(';') ? '; ' : match.startsWith('\n') ? '\n' : '';
+    });
+
+    // 3. "Options B, C, and D are incorrect..." or "Options B, C and D are incorrect"
+    res = res.replace(/\bOptions?\s+[A-Da-d](?:\s*,\s*[A-Da-d])*(?:\s*,?\s*(?:and|or)\s+[A-Da-d])?\s+(?:is|are)\s+incorrect/gi, 'The remaining alternatives are incorrect');
+
+    // 4. "Option X is the inverse ratio / incorrect / false"
+    res = res.replace(/\bOptions?\s+[A-Da-d]\s+(?:is|are)\s+(the\s+inverse[a-zA-Z\s]*|incorrect|false|wrong|a\s+miscalculation)/gi, 'This alternative is $1');
+
+    // 5. "Hence/Therefore/Thus Option X is correct / the correct answer"
+    res = res.replace(/(?:Hence|Therefore|Thus),?\s*options?\s*[A-Da-d]\s+is\s+(?:the\s+)?correct(?:\s+answer|\s+choice|\s+statement)?/gi, 'Therefore, this is the correct answer');
+
+    // 6. "Option X is the correct answer / choice / statement"
+    res = res.replace(/\bOptions?\s+[A-Da-d]\s+is\s+(?:the\s+)?correct(?:\s+answer|\s+choice|\s+statement)?/gi, 'This is the correct answer');
+
+    return res.trim();
+}
+
 /**
  * Universal LLM caller with JSON extraction and 3-way automatic fallback
  */
@@ -266,7 +293,12 @@ Formatting Rules:
 2. "options": Array of EXACTLY 4 options with "label" ("A", "B", "C", "D"), "text" (string), and "is_correct" (boolean).
    - EXACTLY ONE option must have is_correct: true.
 3. "answer": "A" | "B" | "C" | "D".
-4. "explanation": Comprehensive, crystal-clear explanation of why the correct option is true AND why each of the other three distractors is false or misleading.
+4. "explanation": Comprehensive, crystal-clear explanation of the concept, formula, and step-by-step mathematical derivation.
+   🚨 STRICT EXPLANATION RULE:
+   - NEVER refer to option letters ("Option A", "Option B", "Option C", "Option D", "Hence (B) is correct", "Options B, C, and D are incorrect").
+   - Explanations MUST be completely position-independent so options can be shuffled, randomized, or rebalanced without creating contradictions.
+   - State the correct answer and value directly (e.g. "The correct area is 84 cm² because...").
+   - If explaining why distractor values are wrong, refer directly to their values or conceptual reasons (e.g. "A value of 100 cm² results from forgetting the 1/2 factor...", "40 cm² considers only one side..."), NEVER option letters.
 5. "difficulty_level": "Easy" | "Medium" | "Hard".
 
 Strict Output Schema:
@@ -379,10 +411,10 @@ Remember: Output EXACTLY ${batchCount} unique, high-yield questions strictly on 
             options[0].is_correct = true;
         }
 
-        let explanation = (q.explanation || '').trim();
+        let explanation = cleanExplanationOptionAgnostic(q.explanation || '');
         if (!explanation || explanation.length < 15) {
             const correctOpt = options.find(o => o.is_correct);
-            explanation = `Option ${targetCorrect}: "${correctOpt?.text || ''}" is the correct statement according to standard engineering principles for this topic.`;
+            explanation = `"${correctOpt?.text || ''}" is the correct statement according to standard engineering principles for this topic.`;
         }
 
         return {
@@ -413,6 +445,7 @@ export async function regenerateSingleQuestion({
     provider = 'nvidia'
 }) {
     const systemPrompt = `You are an expert exam question setter. Generate EXACTLY ONE high-quality MCQ on the topic to replace an existing question.
+Explanations must be 100% option-agnostic: NEVER mention option letters ("Option A", "Option B", "Hence (a) is correct"). Explain formulas, concepts, and values directly.
 Output strictly JSON matching this structure:
 {
   "question": {
@@ -462,10 +495,10 @@ Generate a fresh, distinct, high-yield question following the JSON schema.`;
         };
     });
 
-    let explanation = (q.explanation || '').trim();
+    let explanation = cleanExplanationOptionAgnostic(q.explanation || '');
     if (!explanation || explanation.length < 15) {
         const correctOpt = options.find(o => o.is_correct);
-        explanation = `Option ${targetCorrect}: "${correctOpt?.text || ''}" is the correct statement according to standard engineering principles for this topic.`;
+        explanation = `"${correctOpt?.text || ''}" is the correct statement according to standard engineering principles for this topic.`;
     }
 
     return {

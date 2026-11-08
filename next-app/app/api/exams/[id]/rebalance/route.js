@@ -4,6 +4,48 @@ import { NextResponse } from 'next/server';
 const POSITIONAL_REGEX = /\b(above|below|both\s+[a-d]|neither|all\s+of\s+the|none\s+of\s+the|either\s+[a-d]|statements?\s+\(?\d\)?)\b/i;
 const LABELS = ['a', 'b', 'c', 'd'];
 
+export function updateExplanationForRebalancedOptions(explanation, oldOpts, newOpts) {
+    if (!explanation || typeof explanation !== 'string') return explanation;
+
+    // Step 1: Clean up "Option X (value)" -> "value"
+    let updated = explanation.replace(/\bOptions?\s+([A-Da-d])\s*\(([^)]+)\)/g, (match, label, innerVal) => innerVal);
+
+    // Step 2: Build letter permutation map from oldOpts to newOpts
+    const labelPermutation = {};
+    const oldSorted = (oldOpts || []).slice().sort((a, b) => (a.option_order || 0) - (b.option_order || 0));
+    const newSorted = (newOpts || []).slice().sort((a, b) => (a.option_order || 0) - (b.option_order || 0));
+
+    oldSorted.forEach((oldOpt, oldIndex) => {
+        const oldLetterUpper = String.fromCharCode(65 + oldIndex); // 'A', 'B', 'C', 'D'
+        const oldLetterLower = String.fromCharCode(97 + oldIndex); // 'a', 'b', 'c', 'd'
+        const newIndex = newSorted.findIndex(no => (oldOpt.id && no.id === oldOpt.id) || (no.option_text || no.text) === (oldOpt.option_text || oldOpt.text));
+        if (newIndex >= 0 && newIndex !== oldIndex) {
+            labelPermutation[oldLetterUpper] = String.fromCharCode(65 + newIndex);
+            labelPermutation[oldLetterLower] = String.fromCharCode(97 + newIndex);
+        }
+    });
+
+    if (Object.keys(labelPermutation).length === 0) return updated;
+
+    // Step 3: Two-pass replacement with temporary tokens to prevent collision (e.g. A->C and C->A)
+    const tokenMap = {};
+    let tempIdx = 0;
+    for (const [oldL, newL] of Object.entries(labelPermutation)) {
+        const token = `__REBAL_PERM_${tempIdx++}__`;
+        tokenMap[token] = newL;
+        const regexOption = new RegExp(`\\b(Options?\\s+)(${oldL})\\b`, 'g');
+        updated = updated.replace(regexOption, `$1${token}`);
+        const regexParen = new RegExp(`\\((${oldL})\\)`, 'g');
+        updated = updated.replace(regexParen, `(${token})`);
+    }
+
+    for (const [token, newL] of Object.entries(tokenMap)) {
+        updated = updated.replaceAll(token, newL);
+    }
+
+    return updated;
+}
+
 function computeRebalancePlan(questions) {
     const total = questions.length;
     if (total === 0) {
@@ -264,17 +306,22 @@ export async function POST(request, { params }) {
                 // eslint-disable-next-line no-unused-vars
                 const { id: _qId, testpress_id: _qTp, created_at: _qCa, updated_at: _qUa, question_options: _qo, question_tags: origTags, ...qData } = origQ;
 
+                // Determine options to insert (rebalanced if changed, otherwise original)
+                const isRebalanced = Boolean(plan.rebalanceMap[origQ.id]);
+                const optionsToUse = plan.rebalanceMap[origQ.id] || (origQ.question_options || []).slice().sort((a, b) => (a.option_order || 0) - (b.option_order || 0));
+                const updatedExplanation = isRebalanced
+                    ? updateExplanationForRebalancedOptions(origQ.explanation, origQ.question_options, optionsToUse)
+                    : origQ.explanation;
+
                 const newQuestion = await prisma.questions.create({
                     data: {
                         ...qData,
+                        explanation: updatedExplanation,
                         testpress_id: null,
                         created_at: new Date(),
                         updated_at: new Date()
                     }
                 });
-
-                // Determine options to insert (rebalanced if changed, otherwise original)
-                const optionsToUse = plan.rebalanceMap[origQ.id] || (origQ.question_options || []).slice().sort((a, b) => (a.option_order || 0) - (b.option_order || 0));
 
                 if (optionsToUse.length > 0) {
                     await prisma.question_options.createMany({
@@ -400,10 +447,12 @@ export async function POST(request, { params }) {
                     // Copy-On-Write: clone question for this exam so other exams are untouched
                     // eslint-disable-next-line no-unused-vars
                     const { id: _qId, testpress_id: _qTp, created_at: _qCa, updated_at: _qUa, question_options: _qo, question_tags: origTags, ...qData } = origQ;
+                    const updatedExp = updateExplanationForRebalancedOptions(origQ.explanation, origQ.question_options, newOpts);
 
                     const clonedQ = await prisma.questions.create({
                         data: {
                             ...qData,
+                            explanation: updatedExp,
                             testpress_id: null,
                             created_at: new Date(),
                             updated_at: new Date()
@@ -451,6 +500,18 @@ export async function POST(request, { params }) {
                                 }
                             });
                         }
+                    }
+
+                    // Synchronize question explanation to reflect rebalanced options
+                    const updatedExp = updateExplanationForRebalancedOptions(origQ.explanation, origQ.question_options, newOpts);
+                    if (updatedExp && updatedExp !== origQ.explanation) {
+                        await prisma.questions.update({
+                            where: { id: origQId },
+                            data: {
+                                explanation: updatedExp,
+                                updated_at: new Date()
+                            }
+                        });
                     }
                 }
 
