@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { MsEdgeTTS, OUTPUT_FORMAT } from 'msedge-tts';
+import { autoGenerateAndSaveDailyNews } from '@/lib/dailyNewsService';
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -107,7 +108,16 @@ export async function GET(req) {
             query = query.eq('publish_date', date);
         }
 
-        const { data: item, error } = await query.order('publish_date', { ascending: false }).limit(1).maybeSingle();
+        let { data: item, error } = await query.order('publish_date', { ascending: false }).limit(1).maybeSingle();
+
+        if (!item && date === getTodayIST()) {
+            try {
+                console.log('[Audio API] No Current Affairs found for today. Auto-generating on the fly...');
+                item = await autoGenerateAndSaveDailyNews(date, instituteId, supabaseAdmin);
+            } catch (autoErr) {
+                console.error('[Audio API] Auto-generating current affairs failed:', autoErr.message);
+            }
+        }
 
         if (error || !item) {
             return new Response('Content not found', { status: 404 });

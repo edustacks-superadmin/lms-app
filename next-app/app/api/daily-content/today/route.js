@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { autoGenerateAndSaveDailyNews } from '@/lib/dailyNewsService';
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -37,6 +38,17 @@ export async function GET(req) {
 
         let currentAffairs = items?.find(i => i.type === 'current_affairs') || null;
         let dailyMcq = items?.find(i => i.type === 'daily_mcq') || null;
+
+        // If no Current Affairs exists for today, automatically synthesize today's exam news on the fly
+        if (!currentAffairs && date === getTodayIST()) {
+            try {
+                console.log('[Today Content API] No Current Affairs found for today. Auto-generating on the fly...');
+                currentAffairs = await autoGenerateAndSaveDailyNews(date, instituteId, supabaseAdmin);
+                console.log('[Today Content API] Successfully generated Current Affairs:', currentAffairs?.title);
+            } catch (e) {
+                console.error('[Today Content API] Auto-generating current affairs failed:', e.message);
+            }
+        }
 
         // If no daily MCQ exists for today, automatically pick one so students always have a Question of the Day
         if (!dailyMcq && date === getTodayIST()) {
