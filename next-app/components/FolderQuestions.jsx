@@ -9,6 +9,18 @@ import MathText from './MathText';
 import AdvancedPagination from './AdvancedPagination';
 import QuestionUsages from './QuestionUsages';
 
+const sortOptions = (options) => {
+    if (!options || !Array.isArray(options)) return [];
+    return [...options].sort((a, b) => {
+        if (a.option_order != null && b.option_order != null && a.option_order !== b.option_order) {
+            return Number(a.option_order) - Number(b.option_order);
+        }
+        const labelA = (a.option_label || '').toLowerCase();
+        const labelB = (b.option_label || '').toLowerCase();
+        return labelA.localeCompare(labelB);
+    });
+};
+
 const FolderQuestions = () => {
     const { id } = useParams();
     const router = useRouter();
@@ -322,7 +334,7 @@ const FolderQuestions = () => {
 
                                     {/* Options Grid */}
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 mb-3 sm:mb-4">
-                                        {question?.options?.map((option) => (
+                                        {question?.options && sortOptions(question.options).map((option) => (
                                             <div
                                                 key={option.id}
                                                 className={`

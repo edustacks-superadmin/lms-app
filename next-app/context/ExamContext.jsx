@@ -315,11 +315,24 @@ export const ExamProvider = ({ children }) => {
 
             if (qError) throw qError;
 
-            // Map questions back to exam_questions
-            return eqData.map(eq => ({
-                ...eq,
-                questions: questions.find(q => q.id === eq.question_id)
-            }));
+            // Map questions back to exam_questions and ensure options are sorted in A, B, C, D order
+            return eqData.map(eq => {
+                const q = questions.find(q => q.id === eq.question_id);
+                if (q && Array.isArray(q.options)) {
+                    q.options.sort((a, b) => {
+                        if (a.option_order != null && b.option_order != null && a.option_order !== b.option_order) {
+                            return Number(a.option_order) - Number(b.option_order);
+                        }
+                        const labelA = (a.option_label || '').toLowerCase();
+                        const labelB = (b.option_label || '').toLowerCase();
+                        return labelA.localeCompare(labelB);
+                    });
+                }
+                return {
+                    ...eq,
+                    questions: q
+                };
+            });
         } catch (error) {
             console.error('Error fetching exam questions:', error.message);
             return [];
@@ -634,17 +647,31 @@ export const ExamProvider = ({ children }) => {
                     id,
                     option_label,
                     option_text,
-                    is_correct
+                    is_correct,
+                    option_order
                 )
             `)
             .in('id', questionIds);
 
         if (qError) throw qError;
 
-        return eqData.map(eq => ({
-            ...eq,
-            questions: questions.find(q => q.id === eq.question_id)
-        }));
+        return eqData.map(eq => {
+            const q = questions.find(q => q.id === eq.question_id);
+            if (q && Array.isArray(q.options)) {
+                q.options.sort((a, b) => {
+                    if (a.option_order != null && b.option_order != null && a.option_order !== b.option_order) {
+                        return Number(a.option_order) - Number(b.option_order);
+                    }
+                    const labelA = (a.option_label || '').toLowerCase();
+                    const labelB = (b.option_label || '').toLowerCase();
+                    return labelA.localeCompare(labelB);
+                });
+            }
+            return {
+                ...eq,
+                questions: q
+            };
+        });
     };
 
     return (

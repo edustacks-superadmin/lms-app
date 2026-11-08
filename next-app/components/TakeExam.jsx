@@ -156,7 +156,14 @@ const TakeExam = () => {
                     // Component expects `options` to be array of strings or MathText content.
 
                     // Logic to extract text from options objects:
-                    const optionsArray = q.options || [];
+                    const optionsArray = (q.options || []).slice().sort((a, b) => {
+                        if (a.option_order != null && b.option_order != null && a.option_order !== b.option_order) {
+                            return Number(a.option_order) - Number(b.option_order);
+                        }
+                        const labelA = (a.option_label || '').toLowerCase();
+                        const labelB = (b.option_label || '').toLowerCase();
+                        return labelA.localeCompare(labelB);
+                    });
                     const optionTexts = optionsArray.map(opt => opt.option_text);
                     return {
                         id: q.id,

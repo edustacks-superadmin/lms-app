@@ -11,6 +11,18 @@ import FolderQuestionSelector from './FolderQuestionSelector';
 import SectionManager from './SectionManager';
 import QuestionUsages from './QuestionUsages';
 
+const sortOptions = (options) => {
+    if (!options || !Array.isArray(options)) return [];
+    return [...options].sort((a, b) => {
+        if (a.option_order != null && b.option_order != null && a.option_order !== b.option_order) {
+            return Number(a.option_order) - Number(b.option_order);
+        }
+        const labelA = (a.option_label || '').toLowerCase();
+        const labelB = (b.option_label || '').toLowerCase();
+        return labelA.localeCompare(labelB);
+    });
+};
+
 const ExamQuestions = ({ examId }) => {
     const params = useParams();
     const id = examId || params?.id;
@@ -181,7 +193,7 @@ const ExamQuestions = ({ examId }) => {
     const optionDistribution = React.useMemo(() => {
         const counts = { a: 0, b: 0, c: 0, d: 0, other: 0, total: 0 };
         (examQuestions || []).forEach(eq => {
-            const opts = (eq.questions?.options || []).slice().sort((x, y) => (x.option_order || 0) - (y.option_order || 0));
+            const opts = sortOptions(eq.questions?.options);
             const correct = opts.find(o => o.is_correct);
             if (correct) {
                 counts.total++;
@@ -570,7 +582,7 @@ const ExamQuestions = ({ examId }) => {
 
                                         {/* Options Grid */}
                                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 mb-3 sm:mb-4">
-                                            {eq.questions?.options && eq.questions.options.map((option) => (
+                                            {eq.questions?.options && sortOptions(eq.questions.options).map((option) => (
                                                 <div
                                                     key={option.id}
                                                     className={`

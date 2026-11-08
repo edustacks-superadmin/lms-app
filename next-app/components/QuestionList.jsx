@@ -12,6 +12,18 @@ import QuestionUsages from './QuestionUsages';
 import AdvancedPagination from './AdvancedPagination';
 import * as XLSX from 'xlsx';
 
+const sortOptions = (options) => {
+    if (!options || !Array.isArray(options)) return [];
+    return [...options].sort((a, b) => {
+        if (a.option_order != null && b.option_order != null && a.option_order !== b.option_order) {
+            return Number(a.option_order) - Number(b.option_order);
+        }
+        const labelA = (a.option_label || '').toLowerCase();
+        const labelB = (b.option_label || '').toLowerCase();
+        return labelA.localeCompare(labelB);
+    });
+};
+
 const QuestionList = () => {
     const router = useRouter();
     const { institute } = useInstitute();
@@ -254,7 +266,7 @@ const QuestionList = () => {
 
                                 {/* Options Grid */}
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 mb-4 sm:mb-5">
-                                    {question.options?.map((option) => (
+                                    {question.options && sortOptions(question.options).map((option) => (
                                         <div
                                             key={option.id}
                                             className={`
