@@ -1,5 +1,9 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Sparkles, X, Check, Search, AlertCircle, CheckCircle2, Loader2, ArrowRight } from 'lucide-react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import {
+    Sparkles, X, Check, Search, AlertCircle, CheckCircle2,
+    Loader2, ArrowRight, Folder, FolderOpen, ChevronRight,
+    ChevronDown, CheckSquare, Square, MinusSquare, Layers
+} from 'lucide-react';
 import { useSubjects } from '../context/SubjectContext';
 
 export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId, totalQuestions, onComplete }) {
@@ -8,6 +12,7 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
     const [selectedSubjects, setSelectedSubjects] = useState([]);
     const [searchTerm, setSearchTerm] = useState('');
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
+    const [expandedParents, setExpandedParents] = useState(new Set());
     const [overwriteAll, setOverwriteAll] = useState(true);
 
     const [stats, setStats] = useState({ totalQuestions: totalQuestions || 0, unassignedCount: 0, assignedCount: 0 });
@@ -25,6 +30,8 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
     const [breakdown, setBreakdown] = useState(null);
     const [isCompleted, setIsCompleted] = useState(false);
 
+    const dropdownRef = useRef(null);
+
     useEffect(() => {
         if (isOpen) {
             fetchSubjects();
@@ -34,8 +41,21 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
             setProgress(0);
             setProcessedCount(0);
             setError(null);
+            setSearchTerm('');
+            setIsDropdownOpen(false);
         }
     }, [isOpen, folderId]);
+
+    // Close dropdown on outside click
+    useEffect(() => {
+        const handleClickOutside = (e) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+                setIsDropdownOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
 
     const fetchFolderStats = async () => {
         setIsLoadingStats(true);
@@ -45,7 +65,6 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
                 const data = await res.json();
                 if (data.success) {
                     setStats(data);
-                    // Default overwriteAll to true if all are already assigned, false if many unassigned
                     setOverwriteAll(data.unassignedCount === 0 || data.unassignedCount === data.totalQuestions);
                 }
             }
@@ -56,30 +75,204 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
         }
     };
 
-    const filteredSubjects = useMemo(() => {
-        if (!subjects) return [];
-        const term = searchTerm.toLowerCase().trim();
-        return subjects.filter(s => {
-            const isAlreadySelected = selectedSubjects.some(sel => sel.id === s.id);
-            if (isAlreadySelected) return false;
-            if (!term) return true;
-            return s.name.toLowerCase().includes(term);
-        }).slice(0, 50); // limit to top 50 in dropdown
-    }, [subjects, searchTerm, selectedSubjects]);
+    // Subject Map: ID -> subject object
+    const subjectMap = useMemo(() => {
+        const map = new Map();
+        (subjects || []).forEach(s => map.set(s.id, s));
+        return map;
+    }, [subjects]);
 
-    const toggleSubject = (subj) => {
-        if (selectedSubjects.some(s => s.id === subj.id)) {
-            setSelectedSubjects(prev => prev.filter(s => s.id !== subj.id));
+    // Parent-child groupings
+    const { parentSubjects, childrenByParentId, standaloneSubjects } = useMemo(() => {
+        const childrenMap = new Map();
+        const parents = [];
+        const standalone = [];
+
+        (subjects || []).forEach(s => {
+            if (s.parent_id) {
+                if (!childrenMap.has(s.parent_id)) {
+                    childrenMap.set(s.parent_id, []);
+                }
+                childrenMap.get(s.parent_id).push(s);
+            }
+        });
+
+        // Sort children inside each parent
+        childrenMap.forEach(list => {
+            list.sort((a, b) => a.name.localeCompare(b.name));
+        });
+
+        (subjects || []).forEach(s => {
+            if (!s.parent_id) {
+                const hasChildren = (childrenMap.get(s.id)?.length || 0) > 0;
+                if (hasChildren) {
+                    parents.push(s);
+                } else {
+                    standalone.push(s);
+                }
+            }
+        });
+
+        parents.sort((a, b) => a.name.localeCompare(b.name));
+        standalone.sort((a, b) => a.name.localeCompare(b.name));
+
+        return {
+            parentSubjects: parents,
+            childrenByParentId: childrenMap,
+            standaloneSubjects: standalone
+        };
+    }, [subjects]);
+
+    // Get all descendant subjects (children & deeper if any)
+    const getAllDescendants = (parentId) => {
+        const result = [];
+        const queue = [parentId];
+        while (queue.length > 0) {
+            const currId = queue.shift();
+            const children = childrenByParentId.get(currId) || [];
+            for (const child of children) {
+                result.push(child);
+                if (childrenByParentId.has(child.id)) {
+                    queue.push(child.id);
+                }
+            }
+        }
+        return result;
+    };
+
+    // Toggle expand/collapse of parent in dropdown
+    const toggleExpandParent = (parentId, e) => {
+        if (e) e.stopPropagation();
+        setExpandedParents(prev => {
+            const next = new Set(prev);
+            if (next.has(parentId)) {
+                next.delete(parentId);
+            } else {
+                next.add(parentId);
+            }
+            return next;
+        });
+    };
+
+    // Toggle single subject selection
+    const toggleSingleSubject = (subj) => {
+        setSelectedSubjects(prev => {
+            const exists = prev.some(s => s.id === subj.id);
+            if (exists) {
+                return prev.filter(s => s.id !== subj.id);
+            } else {
+                return [...prev, subj];
+            }
+        });
+    };
+
+    // Select/Deselect parent subject: adds and shows ALL child subjects in it
+    const toggleParentSubject = (parent) => {
+        const children = getAllDescendants(parent.id);
+        if (children.length === 0) {
+            toggleSingleSubject(parent);
+            return;
+        }
+
+        const allSelected = children.every(c => selectedSubjects.some(sel => sel.id === c.id));
+
+        if (allSelected) {
+            // Deselect all children of this parent
+            const childIds = new Set(children.map(c => c.id));
+            setSelectedSubjects(prev => prev.filter(s => !childIds.has(s.id)));
         } else {
-            setSelectedSubjects(prev => [...prev, subj]);
-            setSearchTerm('');
-            setIsDropdownOpen(false);
+            // Select ALL children of this parent & auto-expand parent to show them
+            setSelectedSubjects(prev => {
+                const existingIds = new Set(prev.map(p => p.id));
+                const toAdd = children.filter(c => !existingIds.has(c.id));
+                return [...prev, ...toAdd];
+            });
+            setExpandedParents(prev => new Set([...prev, parent.id]));
         }
     };
 
+    // Remove single subject from selected
     const removeSubject = (id) => {
         setSelectedSubjects(prev => prev.filter(s => s.id !== id));
     };
+
+    // Remove entire parent group from selected
+    const removeParentGroup = (parentId) => {
+        const children = getAllDescendants(parentId);
+        const childIds = new Set([parentId, ...children.map(c => c.id)]);
+        setSelectedSubjects(prev => prev.filter(s => !childIds.has(s.id)));
+    };
+
+    // Group selected subjects by their parent for clear hierarchical display
+    const groupedSelectedSubjects = useMemo(() => {
+        const groupsMap = new Map();
+        const unparented = [];
+
+        selectedSubjects.forEach(subj => {
+            if (subj.parent_id && subjectMap.has(subj.parent_id)) {
+                const parent = subjectMap.get(subj.parent_id);
+                if (!groupsMap.has(parent.id)) {
+                    groupsMap.set(parent.id, { parent, children: [] });
+                }
+                groupsMap.get(parent.id).children.push(subj);
+            } else {
+                unparented.push(subj);
+            }
+        });
+
+        const groups = Array.from(groupsMap.values());
+        groups.forEach(g => g.children.sort((a, b) => a.name.localeCompare(b.name)));
+        groups.sort((a, b) => a.parent.name.localeCompare(b.parent.name));
+        unparented.sort((a, b) => a.name.localeCompare(b.name));
+
+        return { groups, unparented };
+    }, [selectedSubjects, subjectMap]);
+
+    // Filter tree based on search term
+    const searchFilteredTree = useMemo(() => {
+        const term = searchTerm.toLowerCase().trim();
+        if (!term) {
+            return {
+                parents: parentSubjects,
+                standalone: standaloneSubjects,
+                childrenMap: childrenByParentId,
+                autoExpanded: false
+            };
+        }
+
+        const matchingParents = [];
+        const matchingStandalone = [];
+        const filteredChildrenMap = new Map();
+
+        parentSubjects.forEach(parent => {
+            const parentMatches = parent.name.toLowerCase().includes(term);
+            const children = childrenByParentId.get(parent.id) || [];
+            const matchingChildren = children.filter(c => c.name.toLowerCase().includes(term));
+
+            if (parentMatches) {
+                // Parent matches: show parent and ALL its children so user can see and select them
+                matchingParents.push(parent);
+                filteredChildrenMap.set(parent.id, children);
+            } else if (matchingChildren.length > 0) {
+                // Parent doesn't match directly, but some children match
+                matchingParents.push(parent);
+                filteredChildrenMap.set(parent.id, matchingChildren);
+            }
+        });
+
+        standaloneSubjects.forEach(s => {
+            if (s.name.toLowerCase().includes(term)) {
+                matchingStandalone.push(s);
+            }
+        });
+
+        return {
+            parents: matchingParents,
+            standalone: matchingStandalone,
+            childrenMap: filteredChildrenMap,
+            autoExpanded: true
+        };
+    }, [searchTerm, parentSubjects, standaloneSubjects, childrenByParentId]);
 
     const handleStartClassification = async () => {
         if (selectedSubjects.length === 0) {
@@ -173,16 +366,16 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-            <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden">
                 {/* Header */}
-                <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-indigo-50/60 to-purple-50/60">
+                <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-indigo-50/70 to-purple-50/70">
                     <div className="flex items-center gap-2.5">
                         <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/20">
                             <Sparkles size={18} />
                         </div>
                         <div>
                             <h3 className="text-base sm:text-lg font-bold text-slate-900">AI Subject Classifier</h3>
-                            <p className="text-xs text-slate-500">Automatically classify MCQs into your chosen subjects</p>
+                            <p className="text-xs text-slate-500">Automatically classify MCQs into your chosen syllabus subjects</p>
                         </div>
                     </div>
                     {!isProcessing && (
@@ -213,48 +406,116 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
                         <>
                             {/* Candidate Subjects Selector */}
                             <div>
-                                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
-                                    Candidate Subjects ({selectedSubjects.length} selected)
-                                </label>
-                                <p className="text-xs text-slate-500 mb-2">
+                                <div className="flex items-center justify-between mb-1.5">
+                                    <label className="text-xs font-semibold text-slate-700 uppercase tracking-wider">
+                                        Candidate Subjects ({selectedSubjects.length} selected)
+                                    </label>
+                                    {selectedSubjects.length > 0 && !isProcessing && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setSelectedSubjects([])}
+                                            className="text-[11px] text-red-600 hover:text-red-700 font-medium cursor-pointer"
+                                        >
+                                            Clear all ({selectedSubjects.length})
+                                        </button>
+                                    )}
+                                </div>
+                                <p className="text-xs text-slate-500 mb-2.5">
                                     The AI will classify questions <span className="font-semibold text-slate-700">strictly within</span> the subjects you select below:
                                 </p>
 
-                                {/* Selected Subject Chips */}
+                                {/* Grouped Selected Subjects View */}
                                 {selectedSubjects.length > 0 && (
-                                    <div className="flex flex-wrap gap-1.5 mb-2.5 p-2 bg-slate-50 rounded-lg border border-slate-200/60 max-h-32 overflow-y-auto">
-                                        {selectedSubjects.map(subj => (
-                                            <span
-                                                key={subj.id}
-                                                className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white text-indigo-700 text-xs font-medium rounded-md border border-indigo-200 shadow-xs"
-                                            >
-                                                <span>{subj.name}</span>
-                                                {!isProcessing && (
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => removeSubject(subj.id)}
-                                                        className="hover:text-red-600 cursor-pointer"
-                                                    >
-                                                        <X size={13} />
-                                                    </button>
-                                                )}
-                                            </span>
-                                        ))}
-                                        {!isProcessing && (
-                                            <button
-                                                type="button"
-                                                onClick={() => setSelectedSubjects([])}
-                                                className="text-[11px] text-slate-500 hover:text-red-600 self-center px-1.5 cursor-pointer underline"
-                                            >
-                                                Clear all
-                                            </button>
+                                    <div className="space-y-2 mb-3 max-h-48 overflow-y-auto pr-1">
+                                        {/* Parent Groups */}
+                                        {groupedSelectedSubjects.groups.map(({ parent, children }) => {
+                                            const totalParentChildren = (childrenByParentId.get(parent.id) || []).length;
+                                            return (
+                                                <div
+                                                    key={parent.id}
+                                                    className="bg-indigo-50/40 border border-indigo-200/80 rounded-xl p-2.5 shadow-xs"
+                                                >
+                                                    <div className="flex items-center justify-between mb-1.5 pb-1 border-b border-indigo-100">
+                                                        <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-950 truncate">
+                                                            <Folder size={14} className="text-indigo-600 shrink-0" />
+                                                            <span className="truncate">{parent.name}</span>
+                                                            <span className="text-[10px] font-semibold px-1.5 py-0.2 bg-indigo-100 text-indigo-700 rounded-full shrink-0">
+                                                                {children.length} of {totalParentChildren} units
+                                                            </span>
+                                                        </div>
+                                                        {!isProcessing && (
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => removeParentGroup(parent.id)}
+                                                                className="text-[10px] text-slate-400 hover:text-red-600 font-medium flex items-center gap-0.5 cursor-pointer"
+                                                                title="Remove all units from this subject"
+                                                            >
+                                                                <X size={12} />
+                                                                <span>Remove all</span>
+                                                            </button>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Child Chips */}
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {children.map(c => (
+                                                            <span
+                                                                key={c.id}
+                                                                className="inline-flex items-center gap-1 px-2 py-0.5 bg-white text-indigo-800 text-[11px] font-medium rounded-md border border-indigo-200/80 shadow-xs"
+                                                            >
+                                                                <span className="truncate max-w-[260px]" title={c.name}>{c.name}</span>
+                                                                {!isProcessing && (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => removeSubject(c.id)}
+                                                                        className="hover:text-red-600 cursor-pointer p-0.5"
+                                                                        title="Remove"
+                                                                    >
+                                                                        <X size={11} />
+                                                                    </button>
+                                                                )}
+                                                            </span>
+                                                        ))}
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+
+                                        {/* Unparented / Standalone Subjects */}
+                                        {groupedSelectedSubjects.unparented.length > 0 && (
+                                            <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
+                                                <div className="text-[11px] font-semibold text-slate-600 mb-1.5 flex items-center gap-1">
+                                                    <Layers size={13} className="text-slate-500" />
+                                                    <span>Standalone Subjects</span>
+                                                </div>
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {groupedSelectedSubjects.unparented.map(subj => (
+                                                        <span
+                                                            key={subj.id}
+                                                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-white text-slate-700 text-xs font-medium rounded-md border border-slate-200 shadow-xs"
+                                                        >
+                                                            <span>{subj.name}</span>
+                                                            {!isProcessing && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => removeSubject(subj.id)}
+                                                                    className="hover:text-red-600 cursor-pointer p-0.5"
+                                                                    title="Remove"
+                                                                >
+                                                                    <X size={11} />
+                                                                </button>
+                                                            )}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            </div>
                                         )}
                                     </div>
                                 )}
 
-                                {/* Search & Dropdown */}
+                                {/* Search & Tree Dropdown */}
                                 {!isProcessing && (
-                                    <div className="relative">
+                                    <div className="relative" ref={dropdownRef}>
                                         <div className="relative">
                                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
                                             <input
@@ -265,28 +526,162 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
                                                     setIsDropdownOpen(true);
                                                 }}
                                                 onFocus={() => setIsDropdownOpen(true)}
-                                                placeholder="Search & add subjects (e.g. Surveying, Fluid, SOM)..."
+                                                placeholder="Search parent subject (e.g. Assistant Environmental, Civil) or unit..."
                                                 className="w-full pl-9 pr-4 py-2 bg-white border border-slate-300 rounded-lg text-xs sm:text-sm text-slate-800 focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 outline-none"
                                             />
                                         </div>
 
                                         {isDropdownOpen && (
-                                            <div className="absolute z-20 top-full mt-1 left-0 right-0 max-h-48 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-lg">
-                                                {filteredSubjects.length > 0 ? (
-                                                    filteredSubjects.map(s => (
-                                                        <button
-                                                            key={s.id}
-                                                            type="button"
-                                                            onClick={() => toggleSubject(s)}
-                                                            className="w-full px-3 py-2 text-left text-xs sm:text-sm text-slate-700 hover:bg-indigo-50 hover:text-indigo-700 flex items-center justify-between border-b border-slate-100 last:border-0 cursor-pointer transition-colors"
-                                                        >
-                                                            <span>{s.name}</span>
-                                                            <span className="text-[10px] text-slate-400">ID #{s.id}</span>
-                                                        </button>
-                                                    ))
-                                                ) : (
-                                                    <div className="p-3 text-xs text-slate-400 text-center">
-                                                        {searchTerm ? 'No matching subjects found' : 'No more subjects'}
+                                            <div className="absolute z-30 top-full mt-1.5 left-0 right-0 max-h-72 overflow-y-auto bg-white border border-slate-200 rounded-xl shadow-xl divide-y divide-slate-100">
+                                                {/* Parent Subjects Section */}
+                                                {searchFilteredTree.parents.length > 0 && (
+                                                    <div>
+                                                        <div className="px-3 py-1.5 bg-slate-50 text-[10px] font-bold text-slate-500 uppercase tracking-wider flex items-center justify-between">
+                                                            <span>Parent Subjects (Click to add all child units)</span>
+                                                            <span>{searchFilteredTree.parents.length} found</span>
+                                                        </div>
+                                                        {searchFilteredTree.parents.map(parent => {
+                                                            const children = searchFilteredTree.childrenMap.get(parent.id) || [];
+                                                            const isExpanded = searchFilteredTree.autoExpanded || expandedParents.has(parent.id);
+
+                                                            // Check how many of its children are selected
+                                                            const allDescendants = getAllDescendants(parent.id);
+                                                            const selectedChildrenCount = allDescendants.filter(c =>
+                                                                selectedSubjects.some(sel => sel.id === c.id)
+                                                            ).length;
+                                                            const isAllSelected = allDescendants.length > 0 && selectedChildrenCount === allDescendants.length;
+                                                            const isPartiallySelected = selectedChildrenCount > 0 && !isAllSelected;
+
+                                                            return (
+                                                                <div key={parent.id} className="border-b border-slate-100 last:border-0">
+                                                                    {/* Parent Row */}
+                                                                    <div
+                                                                        onClick={() => toggleParentSubject(parent)}
+                                                                        className={`w-full px-3 py-2 text-left text-xs sm:text-sm flex items-center justify-between cursor-pointer transition-colors ${
+                                                                            isAllSelected
+                                                                                ? 'bg-indigo-50/70 text-indigo-900 font-semibold'
+                                                                                : 'hover:bg-slate-50 text-slate-800'
+                                                                        }`}
+                                                                    >
+                                                                        <div className="flex items-center gap-2 min-w-0 pr-2">
+                                                                            {/* Expand Toggle */}
+                                                                            {children.length > 0 && (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={(e) => toggleExpandParent(parent.id, e)}
+                                                                                    className="p-1 text-slate-400 hover:text-indigo-600 rounded hover:bg-white/80 cursor-pointer"
+                                                                                    title={isExpanded ? 'Collapse' : 'Expand to see all units'}
+                                                                                >
+                                                                                    {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                                                                                </button>
+                                                                            )}
+
+                                                                            {/* Checkbox Icon */}
+                                                                            <span className="shrink-0 text-indigo-600">
+                                                                                {isAllSelected ? (
+                                                                                    <CheckSquare size={16} />
+                                                                                ) : isPartiallySelected ? (
+                                                                                    <MinusSquare size={16} className="text-indigo-500" />
+                                                                                ) : (
+                                                                                    <Square size={16} className="text-slate-300" />
+                                                                                )}
+                                                                            </span>
+
+                                                                            <Folder size={15} className="text-indigo-500 shrink-0" />
+                                                                            <span className="truncate font-semibold">{parent.name}</span>
+                                                                        </div>
+
+                                                                        {/* Right Action Badge */}
+                                                                        <div className="flex items-center gap-1.5 shrink-0">
+                                                                            <span className="text-[11px] px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full font-medium">
+                                                                                {allDescendants.length} units
+                                                                            </span>
+                                                                            <span className={`text-[11px] font-semibold px-2 py-0.5 rounded-full ${
+                                                                                isAllSelected
+                                                                                    ? 'bg-emerald-100 text-emerald-800'
+                                                                                    : isPartiallySelected
+                                                                                    ? 'bg-indigo-100 text-indigo-800'
+                                                                                    : 'bg-indigo-600 text-white hover:bg-indigo-700'
+                                                                            }`}>
+                                                                                {isAllSelected
+                                                                                    ? '✓ All Selected'
+                                                                                    : isPartiallySelected
+                                                                                    ? `${selectedChildrenCount}/${allDescendants.length}`
+                                                                                    : `+ Add All (${allDescendants.length})`}
+                                                                            </span>
+                                                                        </div>
+                                                                    </div>
+
+                                                                    {/* Child Subjects (Indented) */}
+                                                                    {isExpanded && children.length > 0 && (
+                                                                        <div className="bg-slate-50/70 pl-8 pr-3 py-1 space-y-0.5 border-t border-slate-100">
+                                                                            {children.map(child => {
+                                                                                const isChildSelected = selectedSubjects.some(s => s.id === child.id);
+                                                                                return (
+                                                                                    <div
+                                                                                        key={child.id}
+                                                                                        onClick={(e) => {
+                                                                                            e.stopPropagation();
+                                                                                            toggleSingleSubject(child);
+                                                                                        }}
+                                                                                        className={`py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-between cursor-pointer transition-colors ${
+                                                                                            isChildSelected
+                                                                                                ? 'bg-white text-indigo-900 font-medium shadow-xs border border-indigo-200/60'
+                                                                                                : 'hover:bg-white/80 text-slate-600'
+                                                                                        }`}
+                                                                                    >
+                                                                                        <div className="flex items-center gap-2 min-w-0 pr-2">
+                                                                                            <span className="text-slate-400">↳</span>
+                                                                                            <span className="text-indigo-600 shrink-0">
+                                                                                                {isChildSelected ? <CheckSquare size={14} /> : <Square size={14} className="text-slate-300" />}
+                                                                                            </span>
+                                                                                            <span className="truncate">{child.name}</span>
+                                                                                        </div>
+                                                                                        <span className="text-[10px] text-slate-400 shrink-0">ID #{child.id}</span>
+                                                                                    </div>
+                                                                                );
+                                                                            })}
+                                                                        </div>
+                                                                    )}
+                                                                </div>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
+
+                                                {/* Standalone Subjects Section */}
+                                                {searchFilteredTree.standalone.length > 0 && (
+                                                    <div>
+                                                        <div className="px-3 py-1.5 bg-slate-50 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                                                            Standalone Subjects
+                                                        </div>
+                                                        {searchFilteredTree.standalone.slice(0, 30).map(s => {
+                                                            const isSelected = selectedSubjects.some(sel => sel.id === s.id);
+                                                            return (
+                                                                <button
+                                                                    key={s.id}
+                                                                    type="button"
+                                                                    onClick={() => toggleSingleSubject(s)}
+                                                                    className={`w-full px-3 py-2 text-left text-xs sm:text-sm flex items-center justify-between border-b border-slate-100 last:border-0 cursor-pointer transition-colors ${
+                                                                        isSelected ? 'bg-indigo-50/70 text-indigo-900 font-semibold' : 'hover:bg-slate-50 text-slate-700'
+                                                                    }`}
+                                                                >
+                                                                    <div className="flex items-center gap-2">
+                                                                        <span className="text-indigo-600 shrink-0">
+                                                                            {isSelected ? <CheckSquare size={15} /> : <Square size={15} className="text-slate-300" />}
+                                                                        </span>
+                                                                        <span>{s.name}</span>
+                                                                    </div>
+                                                                    <span className="text-[10px] text-slate-400">ID #{s.id}</span>
+                                                                </button>
+                                                            );
+                                                        })}
+                                                    </div>
+                                                )}
+
+                                                {searchFilteredTree.parents.length === 0 && searchFilteredTree.standalone.length === 0 && (
+                                                    <div className="p-4 text-xs text-slate-400 text-center">
+                                                        No subjects found matching "{searchTerm}"
                                                     </div>
                                                 )}
                                             </div>
@@ -424,7 +819,7 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
                                 ) : (
                                     <>
                                         <Sparkles size={15} />
-                                        <span>Start Classification</span>
+                                        <span>Start Classification ({selectedSubjects.length} subjects)</span>
                                     </>
                                 )}
                             </button>
