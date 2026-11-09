@@ -21,15 +21,28 @@ export default function MyLearning() {
     const [searchQuery, setSearchQuery] = useState('');
     const [activeFilter, setActiveFilter] = useState('all');
     const lastFetchRef = useRef(0);
+    const coursesCountRef = useRef(0);
 
-    // Helper to check if course allows mobile
+    useEffect(() => {
+        coursesCountRef.current = courses.length;
+    }, [courses.length]);
+
+    // Helper to check if course allows mobile (supports allowed_platforms array, platform_availability object, or stringified JSON)
     const isMobileAllowed = (course) => {
         if (!course) return false;
-        if (course.allowed_platforms && Array.isArray(course.allowed_platforms)) {
-            return course.allowed_platforms.includes('mobile');
+        let platforms = course.allowed_platforms;
+        if (typeof platforms === 'string') {
+            try { platforms = JSON.parse(platforms); } catch (e) {}
         }
-        if (course.platform_availability && typeof course.platform_availability === 'object') {
-            return course.platform_availability.mobile !== false;
+        if (Array.isArray(platforms)) {
+            return platforms.includes('mobile');
+        }
+        let availability = course.platform_availability;
+        if (typeof availability === 'string') {
+            try { availability = JSON.parse(availability); } catch (e) {}
+        }
+        if (availability && typeof availability === 'object') {
+            return availability.mobile !== false;
         }
         return true;
     };
@@ -43,6 +56,7 @@ export default function MyLearning() {
                     const cached = JSON.parse(cachedRaw);
                     if (Array.isArray(cached.courses) && cached.courses.length > 0) {
                         setCourses(cached.courses);
+                        coursesCountRef.current = cached.courses.length;
                         if (Array.isArray(cached.allTags)) {
                             setAllTags(cached.allTags);
                         }
@@ -61,7 +75,7 @@ export default function MyLearning() {
         useCallback(() => {
             const now = Date.now();
             if (now - lastFetchRef.current > 15000) {
-                fetchEnrolledCourses(true);
+                fetchEnrolledCourses(coursesCountRef.current > 0);
             }
         }, [])
     );
@@ -69,7 +83,7 @@ export default function MyLearning() {
     const fetchEnrolledCourses = async (silent = false) => {
         try {
             lastFetchRef.current = Date.now();
-            if (!silent && courses.length === 0) {
+            if (!silent && coursesCountRef.current === 0) {
                 setLoading(true);
             }
 
@@ -114,7 +128,7 @@ export default function MyLearning() {
                     .select(`
                         *,
                         courses:course_id (
-                            id, title, image, tags, allowed_platforms, platform_availability, allowed_products, category,
+                            *,
                             chapters:chapters(id)
                         )
                     `)
@@ -152,10 +166,14 @@ export default function MyLearning() {
                         if (!batchCourseLinks || batchCourseLinks.length === 0) return [];
                         const courseIds = [...new Set(batchCourseLinks.map(bc => bc.course_id))];
 
-                        const { data: courseData } = await supabase
+                        const { data: courseData, error: courseDataError } = await supabase
                             .from('courses')
-                            .select('id, title, image, tags, allowed_platforms, platform_availability, allowed_products, category, chapters(id)')
+                            .select('*, chapters(id)')
                             .in('id', courseIds);
+
+                        if (courseDataError) {
+                            console.error('Error fetching batch courseData:', courseDataError);
+                        }
 
                         return (courseData || [])
                             .filter(c => isMobileAllowed(c))
@@ -187,10 +205,14 @@ export default function MyLearning() {
                         const purchasedProductIds = orders.map(o => o.product_id).filter(Boolean);
                         if (purchasedProductIds.length === 0) return [];
 
-                        const { data: allowedProductCourses } = await supabase
+                        const { data: allowedProductCourses, error: prodErr } = await supabase
                             .from('courses')
-                            .select('id, title, image, tags, allowed_platforms, platform_availability, allowed_products, category, chapters(id)')
+                            .select('*, chapters(id)')
                             .overlaps('allowed_products', purchasedProductIds);
+
+                        if (prodErr) {
+                            console.error('Error fetching product courses:', prodErr);
+                        }
 
                         if (!allowedProductCourses || allowedProductCourses.length === 0) return [];
 
@@ -214,11 +236,15 @@ export default function MyLearning() {
                 // Stream 4: Public Courses
                 (async () => {
                     try {
-                        const { data: publicCoursesData } = await supabase
+                        const { data: publicCoursesData, error: pubErr } = await supabase
                             .from('courses')
-                            .select('id, title, image, tags, allowed_platforms, platform_availability, allowed_products, category, chapters(id)')
+                            .select('*, chapters(id)')
                             .eq('is_public', true)
                             .eq('institute_id', ORG_CONFIG.id);
+
+                        if (pubErr) {
+                            console.error('Error fetching public courses:', pubErr);
+                        }
 
                         if (!publicCoursesData) return [];
 
