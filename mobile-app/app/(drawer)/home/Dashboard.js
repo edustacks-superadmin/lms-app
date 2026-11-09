@@ -26,7 +26,6 @@ export default function Dashboard() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [userName, setUserName] = useState('');
-    const [stats, setStats] = useState({ activeCourses: 0, completedExams: 0, avgScore: 0 });
     const [quote, setQuote] = useState(null);
     const [resumeCourse, setResumeCourse] = useState(null);
     const [recentContent, setRecentContent] = useState([]);
@@ -89,53 +88,6 @@ export default function Dashboard() {
 
             // Prepare all non-blocking fetches
             const dashboardFetches = [
-                // Stats Fetch
-                (async () => {
-                    if (!memberId) return;
-                    try {
-                        const { count: activeCount } = await supabase
-                            .from('enrollments')
-                            .select('*', { count: 'exact', head: true })
-                            .eq('member_id', memberId)
-                            .eq('status', 'active');
-
-                        const { data: examAttempts } = await supabase
-                            .from('exam_attempts')
-                            .select('score, submitted_at')
-                            .eq('member_id', memberId)
-                            .not('submitted_at', 'is', null);
-
-                        let completedExams = 0;
-                        let avgScore = 0;
-
-                        if (examAttempts && examAttempts.length > 0) {
-                            completedExams = examAttempts.length;
-                            const totalScore = examAttempts.reduce((sum, attempt) => sum + (attempt.score || 0), 0);
-                            avgScore = Math.round(totalScore / completedExams);
-                        }
-
-                        setStats(prev => ({
-                            ...prev,
-                            activeCourses: activeCount || 0,
-                            completedExams: completedExams,
-                            avgScore: avgScore,
-                        }));
-                        // Auto-Fix Account Linkage
-                        (async () => {
-                            try {
-                                console.log('[Dashboard] Auto-fixing account...');
-                                await fetch(getApiUrl('/api/debug/fix-member'), {
-                                    method: 'POST',
-                                    headers: { 'Content-Type': 'application/json' },
-                                    body: JSON.stringify({ email: user.email, auth_uid: user.id })
-                                });
-                                console.log('[Dashboard] Auto-fix request sent.');
-                            } catch (e) { console.log('Auto-fix error (silent):', e); }
-                        })();
-
-                    } catch (e) { console.log('Stats fetch error:', e); }
-                })(),
-
                 // Resume Content Fetch
                 (async () => {
                     if (!memberId) {
@@ -291,20 +243,6 @@ export default function Dashboard() {
                     try {
                         const { data: leaders } = await supabase.rpc('get_leaderboard', { p_time_filter: 'month', p_limit: 10 });
                         if (leaders) setMonthlyLeaders(leaders);
-
-                        if (memberId) {
-                            const userInTop10 = leaders?.find(l => String(l.member_id) === String(memberId));
-                            if (userInTop10?.rank) {
-                                setStats(prev => ({ ...prev, myRank: `#${userInTop10.rank}` }));
-                            } else {
-                                const { data: rankData } = await supabase.rpc('get_user_rank', { p_member_id: memberId });
-                                if (rankData && rankData[0]?.rank) {
-                                    setStats(prev => ({ ...prev, myRank: `#${rankData[0].rank}` }));
-                                } else {
-                                    setStats(prev => ({ ...prev, myRank: '-' }));
-                                }
-                            }
-                        }
                     } catch (e) { console.log('Leaderboard fetch error:', e); }
                 })(),
 
@@ -364,16 +302,6 @@ export default function Dashboard() {
         router.replace('/');
     };
 
-    const StatsCard = ({ icon, label, value, color, bg }) => (
-        <View className="bg-white p-2.5 rounded-xl shadow-sm flex-1 mr-3 border border-gray-100 items-center">
-            <View className={`w-8 h-8 rounded-lg items-center justify-center mb-1.5 ${bg}`}>
-                <Ionicons name={icon} size={16} color={color} />
-            </View>
-            <Text className="text-gray-500 text-[10px] font-medium mb-0.5 text-center">{label}</Text>
-            <Text className="text-base font-bold text-slate-800">{value}</Text>
-        </View>
-    );
-
     const renderHeader = () => (
         <View className="pt-4">
 
@@ -396,22 +324,6 @@ export default function Dashboard() {
                     </View>
                 </View>
             )}
-
-            {/* Stats Grid */}
-            <View className="flex-row flex-wrap justify-between px-6 mb-4">
-                <View className="w-[48%] mb-2.5">
-                    <StatsCard icon="book" label="Active Courses" value={stats.activeCourses} color="#06b6d4" bg="bg-cyan-50" />
-                </View>
-                <View className="w-[48%] mb-2.5">
-                    <StatsCard icon="checkmark-circle" label="Completed" value={stats.completedExams} color="#22c55e" bg="bg-green-50" />
-                </View>
-                <View className="w-[48%]">
-                    <StatsCard icon="trophy" label="Avg Score" value={`${stats.avgScore}%`} color="#f59e0b" bg="bg-amber-50" />
-                </View>
-                <View className="w-[48%]">
-                    <StatsCard icon="medal" label="My Ranking" value={stats.myRank} color="#8b5cf6" bg="bg-purple-50" />
-                </View>
-            </View>
 
             {/* Separator Line */}
             <View style={{ height: 1, backgroundColor: '#e2e8f0', marginHorizontal: 24, marginBottom: 16 }} />

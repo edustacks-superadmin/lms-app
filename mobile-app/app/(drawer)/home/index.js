@@ -27,7 +27,6 @@ export default function Dashboard() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [userName, setUserName] = useState('');
-    const [stats, setStats] = useState({ activeCourses: 0, completedExams: 0, avgScore: 0 });
     const [quote, setQuote] = useState(null);
     const [resumeCourse, setResumeCourse] = useState(null);
     const [recentContent, setRecentContent] = useState([]);
@@ -52,7 +51,6 @@ export default function Dashboard() {
                 if (cachedRaw && isMounted) {
                     const c = JSON.parse(cachedRaw);
                     if (c.userName) setUserName(c.userName);
-                    if (c.stats) setStats(c.stats);
                     if (c.quote) setQuote(c.quote);
                     if (c.bannerAds?.length) setBannerAds(c.bannerAds);
                     if (c.newCourses?.length) setNewCourses(c.newCourses);
@@ -134,116 +132,6 @@ export default function Dashboard() {
                     } catch (e) {
                         console.log('App config fetch error in dashboard:', e);
                     }
-                })(),
-
-                // Stats Fetch (Updated: Count courses from ALL sources like mylearning.js)
-                (async () => {
-                    if (!memberId) return;
-                    try {
-                        let totalActiveCourses = 0;
-                        const countedCourseIds = new Set();
-
-                        // 1. Manual Enrollments
-                        const { data: manualEnrollments } = await supabase
-                            .from('enrollments')
-                            .select('course_id, expires_at')
-                            .eq('member_id', memberId)
-                            .in('status', ['active', 'completed']);
-
-                        const nowIso = new Date();
-                        (manualEnrollments || []).forEach(e => {
-                            if (!e.expires_at || new Date(e.expires_at) >= nowIso) {
-                                countedCourseIds.add(e.course_id);
-                            }
-                        });
-
-                        // 2. Batch Courses (via subscriptions)
-                        const { data: batchMemberships } = await supabase
-                            .from('batch_members')
-                            .select('batch_id')
-                            .eq('member_id', memberId);
-
-                        const studentBatches = (batchMemberships || []).map(bm => bm.batch_id);
-                        if (studentBatches.length > 0) {
-                            const { data: subscriptions } = await supabase
-                                .from('subscriptions')
-                                .select('batch_id, status, expires_on')
-                                .eq('member_id', memberId)
-                                .in('batch_id', studentBatches);
-
-                            const today = new Date().toISOString().split('T')[0];
-                            const validBatches = (subscriptions || [])
-                                .filter(sub => sub.status === 'Active' && (!sub.expires_on || sub.expires_on >= today))
-                                .map(sub => sub.batch_id);
-
-                            if (validBatches.length > 0) {
-                                const { data: batchCourseLinks } = await supabase
-                                    .from('batch_courses')
-                                    .select('course_id')
-                                    .in('batch_id', validBatches);
-                                (batchCourseLinks || []).forEach(bc => countedCourseIds.add(bc.course_id));
-                            }
-                        }
-
-                        // 3. Product/Order Based Courses
-                        const { data: orders } = await supabase
-                            .from('orders')
-                            .select('product_id')
-                            .eq('member_id', memberId)
-                            .eq('status', 'completed');
-
-                        if (orders && orders.length > 0) {
-                            const purchasedProductIds = orders.map(o => o.product_id).filter(Boolean);
-                            if (purchasedProductIds.length > 0) {
-                                const { data: allowedProductCourses } = await supabase
-                                    .from('courses')
-                                    .select('id')
-                                    .overlaps('allowed_products', purchasedProductIds);
-                                (allowedProductCourses || []).forEach(c => countedCourseIds.add(c.id));
-                            }
-                        }
-
-                        // 4. Public Courses (Free courses are also "active")
-                        const { data: publicCourses } = await supabase
-                            .from('courses')
-                            .select('id')
-                            .eq('is_public', true)
-                            .eq('institute_id', ORG_CONFIG.id);
-                        (publicCourses || []).forEach(c => countedCourseIds.add(c.id));
-
-                        totalActiveCourses = countedCourseIds.size;
-
-                        // Exam Stats
-                        const { data: examAttempts } = await supabase
-                            .from('exam_attempts')
-                            .select('score, submitted_at')
-                            .eq('member_id', memberId)
-                            .not('submitted_at', 'is', null);
-
-                        let completedExams = 0;
-                        let avgScore = 0;
-
-                        if (examAttempts && examAttempts.length > 0) {
-                            completedExams = examAttempts.length;
-                            const totalScore = examAttempts.reduce((sum, attempt) => sum + (attempt.score || 0), 0);
-                            avgScore = Math.round(totalScore / completedExams);
-                        }
-
-                        setStats(prev => ({
-                            ...prev,
-                            activeCourses: totalActiveCourses,
-                            completedExams: completedExams,
-                            avgScore: avgScore,
-                        }));
-
-                        // Auto-Fix Account Linkage (silent)
-                        fetch(getApiUrl('/api/debug/fix-member'), {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ email: user.email, auth_uid: user.id })
-                        }).catch(() => { });
-
-                    } catch (e) { console.log('Stats fetch error:', e); }
                 })(),
 
                 // Resume Content Fetch
@@ -386,27 +274,11 @@ export default function Dashboard() {
                     } catch (e) { console.log('Banners fetch error:', e); }
                 })(),
 
-                // Leaderboard & User Rank Fetch (OPTIMIZED: Fast single-user rank query instead of 1,000 rows!)
+                // Leaderboard Fetch
                 (async () => {
                     try {
                         const { data: leaders } = await supabase.rpc('get_leaderboard', { p_time_filter: 'month', p_limit: 10 });
                         if (leaders) setMonthlyLeaders(leaders);
-
-                        if (memberId) {
-                            // 1. Check if user is in monthly top 10
-                            const userInTop10 = leaders?.find(l => String(l.member_id) === String(memberId));
-                            if (userInTop10?.rank) {
-                                setStats(prev => ({ ...prev, myRank: `#${userInTop10.rank}` }));
-                            } else {
-                                // 2. Lightweight targeted RPC for user rank (3ms vs 1000 rows across network)
-                                const { data: rankData } = await supabase.rpc('get_user_rank', { p_member_id: memberId });
-                                if (rankData && rankData[0]?.rank) {
-                                    setStats(prev => ({ ...prev, myRank: `#${rankData[0].rank}` }));
-                                } else {
-                                    setStats(prev => ({ ...prev, myRank: '-' }));
-                                }
-                            }
-                        }
                     } catch (e) { console.log('Leaderboard fetch error:', e); }
                 })(),
 
@@ -457,7 +329,6 @@ export default function Dashboard() {
             try {
                 AsyncStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify({
                     userName,
-                    stats,
                     quote,
                     bannerAds,
                     newCourses,
@@ -482,16 +353,6 @@ export default function Dashboard() {
         await supabase.auth.signOut();
         router.replace('/');
     };
-
-    const StatsCard = ({ icon, label, value, color, bg }) => (
-        <View className="bg-white p-2.5 rounded-xl shadow-sm flex-1 mr-3 border border-gray-100 items-center">
-            <View className={`w-8 h-8 rounded-lg items-center justify-center mb-1.5 ${bg}`}>
-                <Ionicons name={icon} size={16} color={color} />
-            </View>
-            <Text className="text-gray-500 text-[10px] font-medium mb-0.5 text-center">{label}</Text>
-            <Text className="text-base font-bold text-slate-800">{value}</Text>
-        </View>
-    );
 
     const renderHeader = () => (
         <View className="pt-4">
@@ -522,46 +383,6 @@ export default function Dashboard() {
                     </View>
                 </View>
             )}
-
-            {/* Compact Stats Row */}
-            <View className="flex-row items-center justify-between bg-white mx-6 p-2.5 rounded-2xl border border-gray-100 shadow-sm mb-3">
-                <View className="items-center flex-1">
-                    <View className="w-7 h-7 rounded-lg items-center justify-center mb-1 bg-cyan-50">
-                        <Ionicons name="book" size={14} color="#06b6d4" />
-                    </View>
-                    <Text className="text-sm font-bold text-slate-800">{stats.activeCourses}</Text>
-                    <Text className="text-gray-500 text-[10px] font-medium text-center">Active</Text>
-                </View>
-                <View className="w-[1px] h-8 bg-gray-100" />
-                <View className="items-center flex-1">
-                    <View className="w-7 h-7 rounded-lg items-center justify-center mb-1 bg-green-50">
-                        <Ionicons name="checkmark-circle" size={14} color="#22c55e" />
-                    </View>
-                    <Text className="text-sm font-bold text-slate-800">{stats.completedExams}</Text>
-                    <Text className="text-gray-500 text-[10px] font-medium text-center">Completed</Text>
-                </View>
-                <View className="w-[1px] h-8 bg-gray-100" />
-                <View className="items-center flex-1">
-                    <View className="w-7 h-7 rounded-lg items-center justify-center mb-1 bg-amber-50">
-                        <Ionicons name="trophy" size={14} color="#f59e0b" />
-                    </View>
-                    <Text className="text-sm font-bold text-slate-800">{stats.avgScore}%</Text>
-                    <Text className="text-gray-500 text-[10px] font-medium text-center">Avg Score</Text>
-                </View>
-                <View className="w-[1px] h-8 bg-gray-100" />
-                <TouchableOpacity 
-                    onPress={() => navigation.navigate('Ranking')}
-                    className="items-center flex-1 active:opacity-70"
-                >
-                    <View className="w-7 h-7 rounded-lg items-center justify-center mb-1 bg-purple-50">
-                        <Ionicons name="medal" size={14} color="#8b5cf6" />
-                    </View>
-                    <Text className="text-sm font-bold text-slate-800">
-                        {stats.myRank ? (String(stats.myRank).startsWith('#') || stats.myRank === '-' ? stats.myRank : `#${stats.myRank}`) : '-'}
-                    </Text>
-                    <Text className="text-gray-500 text-[10px] font-medium text-center">My Rank</Text>
-                </TouchableOpacity>
-            </View>
 
             {/* Daily Practice & Current Affairs Section */}
             <DailyPracticeSection initialTab={dailyTab === 'ca' ? 'current_affairs' : 'mcq'} />
