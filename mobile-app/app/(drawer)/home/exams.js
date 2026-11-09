@@ -15,6 +15,9 @@ import { ORG_CONFIG } from '../../../config/organization';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const EXAMS_CACHE_KEY = '@exams_list_cache';
 
 export default function Exams() {
     const router = useRouter();
@@ -25,16 +28,47 @@ export default function Exams() {
     const [refreshing, setRefreshing] = useState(false);
     const [activeFilter, setActiveFilter] = useState('all'); // 'all' | 'available' | 'upcoming' | 'completed'
     const [searchQuery, setSearchQuery] = useState('');
+    const lastFetchRef = useRef(0);
+    const examsCountRef = useRef(0);
 
+    useEffect(() => {
+        examsCountRef.current = exams.length;
+    }, [exams.length]);
+
+    // Hydrate immediately from cache on mount (0ms instant display)
+    useEffect(() => {
+        const hydrateFromCache = async () => {
+            try {
+                const cachedRaw = await AsyncStorage.getItem(EXAMS_CACHE_KEY);
+                if (cachedRaw) {
+                    const cached = JSON.parse(cachedRaw);
+                    if (Array.isArray(cached.exams) && cached.exams.length > 0) {
+                        setExams(cached.exams);
+                        examsCountRef.current = cached.exams.length;
+                        setLoading(false);
+                    }
+                }
+            } catch (e) {
+                console.log('Error reading exams cache:', e);
+            }
+        };
+        hydrateFromCache();
+    }, []);
+
+    // Refresh exams whenever student returns to Exams tab (throttled to 15s to avoid duplicate hits)
     useFocusEffect(
         useCallback(() => {
-            fetchStudentExams(exams.length > 0);
-        }, [exams.length])
+            const now = Date.now();
+            if (now - lastFetchRef.current > 15000) {
+                fetchStudentExams(examsCountRef.current > 0);
+            }
+        }, [])
     );
 
     const fetchStudentExams = async (silent = false) => {
         try {
-            if (!silent) setLoading(true);
+            lastFetchRef.current = Date.now();
+            if (!silent && examsCountRef.current === 0) setLoading(true);
 
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) {
@@ -59,17 +93,101 @@ export default function Exams() {
 
             const memberId = member.id;
             const instituteId = ORG_CONFIG.id;
-
-            // 2. Fetch Enrollments
-            const { data: enrollments } = await supabase
-                .from('enrollments')
-                .select('course_id, enrolled_at, expires_at')
-                .eq('member_id', memberId)
-                .in('status', ['active', 'completed']);
-
             const now = new Date();
+
+            // Parallel Stream 1: Discover course sources AND fetch student exam attempts simultaneously!
+            const [
+                enrollmentsResult,
+                batchCoursesResult,
+                ordersResult,
+                publicCoursesResult,
+                attemptsResult
+            ] = await Promise.all([
+                // 1. Enrollments
+                supabase
+                    .from('enrollments')
+                    .select('course_id, enrolled_at, expires_at')
+                    .eq('member_id', memberId)
+                    .in('status', ['active', 'completed']),
+
+                // 2. Batch Courses (fetch batch_members & subscriptions concurrently)
+                (async () => {
+                    try {
+                        const [bmRes, subsRes] = await Promise.all([
+                            supabase.from('batch_members').select('batch_id').eq('member_id', memberId),
+                            supabase.from('subscriptions').select('batch_id, status, expires_on').eq('member_id', memberId)
+                        ]);
+                        const batchIds = (bmRes.data || []).map(b => b.batch_id);
+                        if (batchIds.length === 0) return [];
+
+                        const today = new Date().toISOString().split('T')[0];
+                        const validBatches = (subsRes.data || [])
+                            .filter(sub => batchIds.includes(sub.batch_id))
+                            .filter(sub => {
+                                if (sub.status !== 'Active') return false;
+                                if (sub.expires_on && sub.expires_on < today) return false;
+                                return true;
+                            })
+                            .map(sub => sub.batch_id);
+
+                        if (validBatches.length === 0) return [];
+
+                        const { data: batchCourses } = await supabase
+                            .from('batch_courses')
+                            .select('course_id')
+                            .in('batch_id', validBatches);
+                        return (batchCourses || []).map(b => b.course_id);
+                    } catch (e) {
+                        return [];
+                    }
+                })(),
+
+                // 3. Product / Order Based Courses
+                (async () => {
+                    try {
+                        const { data: orders } = await supabase
+                            .from('orders')
+                            .select('product_id')
+                            .or(`member_id.eq.${memberId},user_id.eq.${memberId},user_email.ilike.${member.email}`)
+                            .eq('status', 'completed');
+
+                        const pids = (orders || []).map(o => o.product_id).filter(Boolean);
+                        if (pids.length === 0) return [];
+
+                        const { data: pCourses } = await supabase
+                            .from('courses')
+                            .select('id')
+                            .overlaps('allowed_products', pids);
+                        return (pCourses || []).map(c => c.id);
+                    } catch (e) {
+                        return [];
+                    }
+                })(),
+
+                // 4. Public Courses
+                (async () => {
+                    try {
+                        const { data: publicCourses } = await supabase
+                            .from('courses')
+                            .select('id')
+                            .eq('is_public', true)
+                            .eq('institute_id', instituteId);
+                        return (publicCourses || []).map(c => c.id);
+                    } catch (e) {
+                        return [];
+                    }
+                })(),
+
+                // 5. Student Attempts (fetch concurrently right away!)
+                supabase
+                    .from('exam_attempts')
+                    .select('id, exam_id, score, total_marks, started_at, submitted_at, exams(*)')
+                    .eq('member_id', memberId)
+                    .order('started_at', { ascending: false })
+            ]);
+
             const courseCycleMap = {};
-            const validEnrollments = (enrollments || []).filter(e => {
+            const validEnrollments = (enrollmentsResult?.data || []).filter(e => {
                 if (e.expires_at && new Date(e.expires_at) < now) return false;
                 if (e.course_id) {
                     courseCycleMap[e.course_id] = e.enrolled_at;
@@ -78,88 +196,40 @@ export default function Exams() {
             });
             const enrolledCourseIds = validEnrollments.map(e => e.course_id);
 
-            // 3. Fetch Batches & Valid Subscriptions
-            const { data: batchMembers } = await supabase
-                .from('batch_members')
-                .select('batch_id')
-                .eq('member_id', memberId);
-            const batchIds = (batchMembers || []).map(b => b.batch_id);
-
-            let batchCourseIds = [];
-            if (batchIds.length > 0) {
-                const { data: subscriptions } = await supabase
-                    .from('subscriptions')
-                    .select('batch_id, status, expires_on')
-                    .eq('member_id', memberId)
-                    .in('batch_id', batchIds);
-
-                const today = new Date().toISOString().split('T')[0];
-                const validBatches = (subscriptions || [])
-                    .filter(sub => {
-                        if (sub.status !== 'Active') return false;
-                        if (sub.expires_on && sub.expires_on < today) return false;
-                        return true;
-                    })
-                    .map(sub => sub.batch_id);
-
-                if (validBatches.length > 0) {
-                    const { data: batchCourses } = await supabase
-                        .from('batch_courses')
-                        .select('course_id')
-                        .in('batch_id', validBatches);
-                    batchCourseIds = (batchCourses || []).map(b => b.course_id);
-                }
-            }
-
-            // 4. Product / Order Based Courses
-            let productCourseIds = [];
-            const { data: orders } = await supabase
-                .from('orders')
-                .select('product_id')
-                .or(`member_id.eq.${memberId},user_id.eq.${memberId},user_email.ilike.${member.email}`)
-                .eq('status', 'completed');
-
-            const pids = (orders || []).map(o => o.product_id).filter(Boolean);
-            if (pids.length > 0) {
-                const { data: pCourses } = await supabase
-                    .from('courses')
-                    .select('id')
-                    .overlaps('allowed_products', pids);
-                productCourseIds = (pCourses || []).map(c => c.id);
-            }
-
-            // 5. Public Courses
-            const { data: publicCourses } = await supabase
-                .from('courses')
-                .select('id')
-                .eq('is_public', true)
-                .eq('institute_id', instituteId);
-            const publicCourseIds = (publicCourses || []).map(c => c.id);
-
             const allCourseIds = [...new Set([
                 ...enrolledCourseIds,
-                ...batchCourseIds,
-                ...productCourseIds,
-                ...publicCourseIds
+                ...(batchCoursesResult || []),
+                ...(ordersResult || []),
+                ...(publicCoursesResult || [])
             ])];
 
             const examMap = new Map();
 
-            // 6. Fetch Chapter Contents Exams
+            // Parallel Stream 2: Fetch Chapters & Direct Course Exams concurrently
             if (allCourseIds.length > 0) {
-                const { data: chapters } = await supabase
-                    .from('chapters')
-                    .select('id, course_id, courses(id, title)')
-                    .in('course_id', allCourseIds);
+                const [chaptersRes, directExamsRes] = await Promise.all([
+                    supabase
+                        .from('chapters')
+                        .select('id, course_id, courses(id, title)')
+                        .in('course_id', allCourseIds),
+                    supabase
+                        .from('exams')
+                        .select('*, courses(id, title)')
+                        .in('course_id', allCourseIds)
+                        .eq('is_active', true)
+                ]);
+
+                const chapters = chaptersRes?.data || [];
+                const directExams = directExamsRes?.data || [];
 
                 const chapterMap = {};
                 const chapterCourseMap = {};
-                (chapters || []).forEach(ch => {
+                chapters.forEach(ch => {
                     chapterMap[ch.id] = ch.courses?.title;
                     chapterCourseMap[ch.id] = ch.course_id;
                 });
 
-                const chapterIds = (chapters || []).map(c => c.id);
+                const chapterIds = chapters.map(c => c.id);
                 if (chapterIds.length > 0) {
                     const { data: ccList } = await supabase
                         .from('chapter_contents')
@@ -179,14 +249,7 @@ export default function Exams() {
                     });
                 }
 
-                // Direct course exams
-                const { data: directExams } = await supabase
-                    .from('exams')
-                    .select('*, courses(id, title)')
-                    .in('course_id', allCourseIds)
-                    .eq('is_active', true);
-
-                (directExams || []).forEach(dex => {
+                directExams.forEach(dex => {
                     if (!examMap.has(dex.id)) {
                         examMap.set(dex.id, {
                             ...dex,
@@ -197,15 +260,10 @@ export default function Exams() {
                 });
             }
 
-            // 7. Student Attempts (fetch all attempts by student to attach score/status & include any attempted exam)
-            const { data: attempts } = await supabase
-                .from('exam_attempts')
-                .select('id, exam_id, score, total_marks, started_at, submitted_at, exams(*)')
-                .eq('member_id', memberId)
-                .order('started_at', { ascending: false });
-
+            // Student attempts already fetched concurrently in Parallel Stream 1!
+            const attempts = attemptsResult?.data || [];
             const attemptsByExam = {};
-            (attempts || []).forEach(att => {
+            attempts.forEach(att => {
                 if (!attemptsByExam[att.exam_id]) {
                     attemptsByExam[att.exam_id] = [];
                 }
@@ -286,6 +344,14 @@ export default function Exams() {
             });
 
             setExams(examList);
+
+            // Save fresh snapshot to cache for instant 0ms next load
+            if (examList.length > 0 || !enrollmentsResult?.error) {
+                AsyncStorage.setItem(
+                    EXAMS_CACHE_KEY,
+                    JSON.stringify({ exams: examList, timestamp: Date.now() })
+                ).catch(() => {});
+            }
         } catch (error) {
             console.error('Error fetching exams for tab:', error);
         } finally {
