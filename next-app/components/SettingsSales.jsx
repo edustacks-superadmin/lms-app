@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTransactions } from '../context/TransactionContext';
 import { useProducts } from '../context/ProductContext';
 import { useInstitute } from '../context/InstituteContext';
+import SearchableSelect from './SearchableSelect';
 
 const SettingsSales = () => {
     const router = useRouter();
@@ -29,6 +30,13 @@ const SettingsSales = () => {
     // Filter States
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedProduct, setSelectedProduct] = useState('');
+    const productOptions = useMemo(() => {
+        const uniqueTitles = [...new Set((products || []).map(p => p.title?.trim()).filter(Boolean))];
+        return uniqueTitles.map(title => ({
+            id: title,
+            label: title
+        }));
+    }, [products]);
     const [duration, setDuration] = useState('Alldays');
     const [status, setStatus] = useState('completed');
     const [paymentType, setPaymentType] = useState('');
@@ -175,19 +183,14 @@ const SettingsSales = () => {
                     <div className="p-6 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
                         <div className="space-y-1.5">
                             <label className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Filter by product</label>
-                            <div className="relative">
-                                <select
-                                    value={selectedProduct}
-                                    onChange={(e) => setSelectedProduct(e.target.value)}
-                                    className="w-full pl-3 pr-10 py-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-sm text-slate-700 appearance-none cursor-pointer hover:border-slate-300 transition-colors"
-                                >
-                                    <option value="">All Products</option>
-                                    {products.map(p => (
-                                        <option key={p.id} value={p.title}>{p.title}</option>
-                                    ))}
-                                </select>
-                                <ChevronDown size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
-                            </div>
+                            <SearchableSelect
+                                options={productOptions}
+                                value={selectedProduct}
+                                onChange={(val) => setSelectedProduct(val)}
+                                placeholder="Select Product"
+                                searchPlaceholder="Type to search product name..."
+                                emptyLabel="All Products (Clear Filter)"
+                            />
                         </div>
 
                         <div className="space-y-1.5">

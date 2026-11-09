@@ -5,6 +5,7 @@ import { Search, Filter, Download, Calendar } from 'lucide-react';
 import { useProducts } from '../../../context/ProductContext';
 import { useTransactions } from '../../../context/TransactionContext';
 import { useInstitute } from '../../../context/InstituteContext';
+import SearchableSelect from '../../../components/SearchableSelect';
 import Link from 'next/link';
 
 const SettingsSales = () => {
@@ -26,6 +27,13 @@ const SettingsSales = () => {
     // Filter States
     const [searchTerm, setSearchTerm] = useState('');
     const [selectedProduct, setSelectedProduct] = useState('');
+    const productOptions = useMemo(() => {
+        const uniqueTitles = [...new Set((products || []).map(p => p.title?.trim()).filter(Boolean))];
+        return uniqueTitles.map(title => ({
+            id: title,
+            label: title
+        }));
+    }, [products]);
     const [duration, setDuration] = useState('Alldays');
     const [status, setStatus] = useState('completed');
     const [paymentType, setPaymentType] = useState('');
@@ -133,16 +141,14 @@ const SettingsSales = () => {
                 <div style={{ background: '#fff', padding: '20px', borderRadius: '4px', border: '1px solid #eee', marginBottom: '30px' }}>
                     <div style={{ marginBottom: '15px' }}>
                         <label style={{ display: 'block', fontSize: '14px', color: '#888', marginBottom: '6px' }}>Filter by product</label>
-                        <select
+                        <SearchableSelect
+                            options={productOptions}
                             value={selectedProduct}
-                            onChange={(e) => setSelectedProduct(e.target.value)}
-                            style={{ width: '100%', padding: '8px', border: '1px solid #ddd', borderRadius: '4px', outline: 'none' }}
-                        >
-                            <option value="">Select Product</option>
-                            {products.map(p => (
-                                <option key={p.id} value={p.title}>{p.title}</option>
-                            ))}
-                        </select>
+                            onChange={(val) => setSelectedProduct(val)}
+                            placeholder="Select Product"
+                            searchPlaceholder="Type to search product name..."
+                            emptyLabel="All Products (Clear Filter)"
+                        />
                     </div>
 
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '20px', marginBottom: '20px' }}>
