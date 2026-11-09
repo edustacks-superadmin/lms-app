@@ -407,7 +407,7 @@ export default function MyLearning() {
                 </View>
 
                 {/* Details Section */}
-                <View className="flex-1 p-3 justify-center">
+                <View className="flex-1 p-3 pr-4 justify-center">
                     <Text className="text-[15px] font-bold text-slate-900 mb-2 leading-snug" numberOfLines={2}>
                         {course.title}
                     </Text>
@@ -455,14 +455,12 @@ export default function MyLearning() {
                     </View>
                 </View>
 
-                {/* Action Icon */}
-                <View className="justify-center pr-4">
-                    {isExpired ? (
-                        <Ionicons name="lock-closed" size={24} color="#f43f5e" opacity={0.8} />
-                    ) : (
-                        <Ionicons name="play-circle" size={28} color="#2563EB" opacity={0.8} />
-                    )}
-                </View>
+                {/* Action Icon for Expired Access */}
+                {isExpired && (
+                    <View className="justify-center pr-4">
+                        <Ionicons name="lock-closed" size={22} color="#f43f5e" opacity={0.8} />
+                    </View>
+                )}
             </TouchableOpacity>
         );
     };
