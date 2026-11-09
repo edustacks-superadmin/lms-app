@@ -416,7 +416,7 @@ export async function getBatchCoursesAction(batchId) {
                         id: true,
                         title: true,
                         description: true,
-                        image_url: true,
+                        image: true,
                         created_at: true
                     }
                 }
@@ -424,14 +424,17 @@ export async function getBatchCoursesAction(batchId) {
         });
 
         // Map to the expected format
-        const courses = batchCourses.map(bc => ({
-            id: bc.courses.id,
-            title: bc.courses.title,
-            name: bc.courses.title,
-            description: bc.courses.description,
-            image_url: bc.courses.image_url,
-            assigned_at: bc.created_at ? new Date(bc.created_at).toISOString() : null
-        }));
+        const courses = batchCourses
+            .filter(bc => bc.courses)
+            .map(bc => ({
+                id: bc.courses.id,
+                title: bc.courses.title,
+                name: bc.courses.title,
+                description: bc.courses.description,
+                image: bc.courses.image,
+                image_url: bc.courses.image,
+                assigned_at: bc.created_at ? new Date(bc.created_at).toISOString() : null
+            }));
 
         return { success: true, data: courses };
     } catch (error) {
@@ -441,8 +444,95 @@ export async function getBatchCoursesAction(batchId) {
 }
 
 /**
- * Get single batch by id
+ * Add courses to a batch
  */
+export async function addCoursesToBatchAction(batchId, courseIds) {
+    try {
+        const parsedBatchId = parseInt(batchId);
+        if (isNaN(parsedBatchId)) {
+            return { success: false, error: 'Invalid batch id' };
+        }
+
+        const data = (courseIds || []).map(courseId => ({
+            batch_id: parsedBatchId,
+            course_id: parseInt(courseId)
+        }));
+
+        if (data.length > 0) {
+            await prisma.batch_courses.createMany({
+                data,
+                skipDuplicates: true
+            });
+        }
+
+        revalidatePath(`/batches/${parsedBatchId}`);
+        revalidatePath('/batches');
+        return { success: true };
+    } catch (error) {
+        console.error('Error adding courses to batch:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+/**
+ * Remove a course from a batch
+ */
+export async function removeCourseFromBatchAction(batchId, courseId) {
+    try {
+        const parsedBatchId = parseInt(batchId);
+        const parsedCourseId = parseInt(courseId);
+
+        await prisma.batch_courses.deleteMany({
+            where: {
+                batch_id: parsedBatchId,
+                course_id: parsedCourseId
+            }
+        });
+
+        revalidatePath(`/batches/${parsedBatchId}`);
+        revalidatePath('/batches');
+        return { success: true };
+    } catch (error) {
+        console.error('Error removing course from batch:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+/**
+ * Get available courses not yet assigned to this batch
+ */
+export async function getAvailableCoursesForBatchAction(batchId) {
+    try {
+        const parsedBatchId = parseInt(batchId);
+
+        const assigned = await prisma.batch_courses.findMany({
+            where: { batch_id: parsedBatchId },
+            select: { course_id: true }
+        });
+        const assignedIds = assigned.map(a => a.course_id);
+
+        const available = await prisma.courses.findMany({
+            where: {
+                id: { notIn: assignedIds.length > 0 ? assignedIds : [0] },
+                is_archived: { not: true }
+            },
+            select: {
+                id: true,
+                title: true,
+                description: true,
+                image: true,
+                created_at: true
+            },
+            orderBy: { title: 'asc' }
+        });
+
+        return { success: true, data: available };
+    } catch (error) {
+        console.error('Error fetching available courses for batch:', error);
+        return { success: false, error: error.message };
+    }
+}
+
 export async function getBatchByIdAction(batchId) {
     try {
         const parsedBatchId = parseInt(batchId);
