@@ -22,23 +22,11 @@ export async function GET(request) {
         const from = (page - 1) * limit;
         const to = from + limit - 1;
 
-        // If tags filter is provided, first find course IDs that have those tags
-        let filteredCourseIds = null;
+        // If tags filter is provided, filter directly on courses.tags using GIN index
         if (tagsParam) {
             const tagIds = tagsParam.split(',').map(id => parseInt(id)).filter(id => !isNaN(id));
             if (tagIds.length > 0) {
-                const { data: taggedCourses, error: tagError } = await supabaseAdmin
-                    .from('course_tags')
-                    .select('course_id')
-                    .in('tag_id', tagIds);
-
-                if (tagError) {
-                    console.error('Error fetching tagged courses:', tagError);
-                } else {
-                    // Get unique course IDs that have any of the selected tags
-                    filteredCourseIds = [...new Set(taggedCourses.map(tc => tc.course_id))];
-                    console.log(`API/courses: Found ${filteredCourseIds.length} courses with selected tags`);
-                }
+                query = query.overlaps('tags', tagIds);
             }
         }
 
@@ -66,19 +54,7 @@ export async function GET(request) {
             query = query.or('is_public.is.null,is_public.eq.false');
         }
 
-        // Apply tag filter if provided
-        if (filteredCourseIds !== null) {
-            if (filteredCourseIds.length === 0) {
-                // No courses match the tag filter, return empty result
-                return NextResponse.json({
-                    data: [],
-                    count: 0,
-                    page,
-                    totalPages: 0
-                });
-            }
-            query = query.in('id', filteredCourseIds);
-        }
+
 
         // Apply Search
         if (search) {
@@ -194,9 +170,11 @@ export async function GET(request) {
             // Merge tags and counts into course data
             enrichedData = enrichedData.map(course => {
                 const learnerCount = courseLearnersMap[course.id] || 0;
+                const directTags = Array.isArray(course.tags) ? course.tags.map(Number) : [];
                 return {
                     ...course,
-                    course_tags: tagsMap[course.id] || [],
+                    tags: directTags,
+                    course_tags: directTags.map(id => ({ tag_id: id })),
                     chapters_count: course.chapters ? course.chapters[0]?.count : 0,
                     learners: learnerCount,
                     enrollments_count: learnerCount

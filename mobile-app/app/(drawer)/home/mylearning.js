@@ -12,6 +12,7 @@ export default function MyLearning() {
     const router = useRouter();
     const navigation = useNavigation();
     const [courses, setCourses] = useState([]);
+    const [allTags, setAllTags] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
@@ -38,6 +39,17 @@ export default function MyLearning() {
             if (!silent) {
                 setLoading(true);
             }
+
+            // Fetch Institute Tags dictionary for direct course.tags resolution
+            supabase
+                .from('tags')
+                .select('id, name, color')
+                .eq('institute_id', ORG_CONFIG.id)
+                .then(({ data }) => {
+                    if (data) setAllTags(data);
+                })
+                .catch(() => {});
+
             const { data: { user } } = await supabase.auth.getUser();
 
             if (!user) {
@@ -254,12 +266,33 @@ export default function MyLearning() {
         };
     }, [courses]);
 
+    // Map of all available tags by ID for instant resolution
+    const allTagsMap = useMemo(() => {
+        return new Map((allTags || []).map(t => [Number(t.id), t]));
+    }, [allTags]);
+
+    // Helper to get resolved tags for a course (supports both direct course.tags and legacy course_tags)
+    const getCourseTags = useCallback((course) => {
+        if (!course) return [];
+        // 1. Direct tags array on course row (bigint[] / array of numbers)
+        if (Array.isArray(course.tags) && course.tags.length > 0) {
+            return course.tags
+                .map(id => allTagsMap.get(Number(id)))
+                .filter(Boolean);
+        }
+        // 2. Legacy course_tags join fallback
+        if (Array.isArray(course.course_tags) && course.course_tags.length > 0) {
+            return course.course_tags.map(ct => ct.tags).filter(Boolean);
+        }
+        return [];
+    }, [allTagsMap]);
+
     // Dynamic tags extracted from user's enrolled courses
     const dynamicTags = useMemo(() => {
         const tagMap = new Map();
         courses.forEach(item => {
             const course = item.courses || item;
-            const tags = (course.course_tags || []).map(ct => ct.tags).filter(Boolean);
+            const tags = getCourseTags(course);
             tags.forEach(tag => {
                 if (!tag?.name) return;
                 const existing = tagMap.get(tag.id);
@@ -284,7 +317,7 @@ export default function MyLearning() {
                 color: tag.color,
                 count: tag.count
             }));
-    }, [courses]);
+    }, [courses, getCourseTags]);
 
     // Dynamic categories extracted from user's enrolled courses
     const categories = useMemo(() => {
@@ -327,8 +360,8 @@ export default function MyLearning() {
             const targetTagId = Number(activeFilter.slice(4));
             result = result.filter(item => {
                 const c = item.courses || item;
-                const tags = (c?.course_tags || []).map(ct => ct.tags).filter(Boolean);
-                return tags.some(t => t.id === targetTagId);
+                const tags = getCourseTags(c);
+                return tags.some(t => Number(t.id) === targetTagId);
             });
         } else if (activeFilter.startsWith('cat:')) {
             const targetCat = activeFilter.slice(4).toLowerCase();
@@ -343,7 +376,7 @@ export default function MyLearning() {
         if (query) {
             result = result.filter(item => {
                 const c = item.courses || item;
-                const tags = (c?.course_tags || []).map(ct => ct.tags).filter(Boolean);
+                const tags = getCourseTags(c);
                 const titleMatch = (c?.title || '').toLowerCase().includes(query);
                 const catMatch = (c?.category || '').toLowerCase().includes(query);
                 const descMatch = (c?.description || '').toLowerCase().includes(query);
@@ -353,7 +386,7 @@ export default function MyLearning() {
         }
 
         return result;
-    }, [courses, activeFilter, searchQuery]);
+    }, [courses, activeFilter, searchQuery, getCourseTags]);
 
     const renderCourseItem = ({ item }) => {
         const course = item.courses || item;
@@ -361,7 +394,7 @@ export default function MyLearning() {
         const progress = item.progress || 0;
         const iconOrThumb = course.image || course.thumbnail_url || course.thumbnail || course.image_url;
         const isExpired = Boolean(item.isExpired);
-        const courseTags = (course.course_tags || []).map(ct => ct.tags).filter(Boolean);
+        const courseTags = getCourseTags(course);
 
         return (
             <TouchableOpacity

@@ -64,7 +64,9 @@ export const CourseProvider = ({ children }) => {
 
             const mappedData = (result.data || []).map(course => ({
                 ...course,
-                tags: course.course_tags ? course.course_tags.map(ct => ct.tag_id) : [],
+                tags: course.tags && course.tags.length > 0
+                    ? course.tags.map(Number)
+                    : (course.course_tags ? course.course_tags.map(ct => ct.tag_id) : []),
                 accessControl: course.access_control,
                 allowedBatches: [], // course.batch_courses?.map(bc => bc.batch_id) || [],
                 allowedProducts: course.allowed_products,
@@ -110,7 +112,8 @@ export const CourseProvider = ({ children }) => {
                 category: 'General',
                 level: 'Beginner',
                 duration: '0h',
-                is_public: courseData.isPublic // Ensure public flag is matched
+                is_public: courseData.isPublic, // Ensure public flag is matched
+                tags: courseData.tags ? courseData.tags.map(Number) : []
             };
 
             console.log('CourseContext: Adding course with institute_id:', institute?.id?.toString());

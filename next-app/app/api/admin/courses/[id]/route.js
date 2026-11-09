@@ -12,10 +12,15 @@ export async function PUT(request, { params }) {
         // Extract tags separately
         const { tags, course_tags, ...courseData } = body;
 
-        // Update the course
+        const updatePayload = { ...courseData };
+        if (tags !== undefined) {
+            updatePayload.tags = Array.isArray(tags) ? tags.map(Number) : [];
+        }
+
+        // Update the course directly with tags
         const { error: courseError } = await supabaseAdmin
             .from('courses')
-            .update(courseData)
+            .update(updatePayload)
             .eq('id', parseInt(id));
 
         if (courseError) {
@@ -23,7 +28,7 @@ export async function PUT(request, { params }) {
             return NextResponse.json({ error: courseError.message }, { status: 500 });
         }
 
-        // Handle tags if provided
+        // Keep course_tags synced for backward compatibility
         if (tags !== undefined) {
             // Delete existing tags
             const { error: deleteError } = await supabaseAdmin
@@ -76,15 +81,21 @@ export async function GET(request, { params }) {
             return NextResponse.json({ error: error.message }, { status: 500 });
         }
 
-        // Fetch tags
-        const { data: tagsData } = await supabaseAdmin
-            .from('course_tags')
-            .select('tag_id')
-            .eq('course_id', parseInt(id));
+        // Tags are now directly in course.tags, fallback to course_tags if null
+        let tags = [];
+        if (course.tags && Array.isArray(course.tags)) {
+            tags = course.tags.map(Number);
+        } else {
+            const { data: tagsData } = await supabaseAdmin
+                .from('course_tags')
+                .select('tag_id')
+                .eq('course_id', parseInt(id));
+            tags = tagsData ? tagsData.map(t => t.tag_id) : [];
+        }
 
         return NextResponse.json({
             ...course,
-            tags: tagsData ? tagsData.map(t => t.tag_id) : []
+            tags
         });
     } catch (error) {
         console.error('Error in GET /api/admin/courses/[id]:', error);
