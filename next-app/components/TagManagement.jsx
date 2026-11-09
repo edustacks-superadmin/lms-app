@@ -2,9 +2,10 @@
 
 import React, { useState, useEffect } from 'react';
 import { useTags } from '../context/TagContext';
-import { Plus, Edit, Trash2, Tag as TagIcon, BookOpen } from 'lucide-react';
+import { Plus, Edit, Trash2, Tag as TagIcon, BookOpen, ShoppingBag } from 'lucide-react';
 import AssignCoursesToTagModal from './AssignCoursesToTagModal';
-import { getTagCourseCountsAction } from '../app/actions/tag';
+import AssignProductsToTagModal from './AssignProductsToTagModal';
+import { getTagCourseCountsAction, getTagProductCountsAction } from '../app/actions/tag';
 
 const TagManagement = () => {
     const { tags, loading, addTag, updateTag, deleteTag, fetchTags } = useTags();
@@ -17,24 +18,32 @@ const TagManagement = () => {
         type: 'all'
     });
 
-    // Tag course counts & assign modal state
+    // Tag counts & assign modal states
     const [tagCourseCounts, setTagCourseCounts] = useState({});
-    const [assignModalTag, setAssignModalTag] = useState(null);
+    const [tagProductCounts, setTagProductCounts] = useState({});
+    const [assignCourseModalTag, setAssignCourseModalTag] = useState(null);
+    const [assignProductModalTag, setAssignProductModalTag] = useState(null);
 
-    const loadCourseCounts = async () => {
+    const loadAllCounts = async () => {
         try {
-            const res = await getTagCourseCountsAction();
-            if (res.success) {
-                setTagCourseCounts(res.data || {});
+            const [courseRes, productRes] = await Promise.all([
+                getTagCourseCountsAction(),
+                getTagProductCountsAction()
+            ]);
+            if (courseRes.success) {
+                setTagCourseCounts(courseRes.data || {});
+            }
+            if (productRes.success) {
+                setTagProductCounts(productRes.data || {});
             }
         } catch (err) {
-            console.error('Failed to load tag course counts:', err);
+            console.error('Failed to load tag counts:', err);
         }
     };
 
     useEffect(() => {
         fetchTags();
-        loadCourseCounts();
+        loadAllCounts();
     }, []);
 
     const handleSubmit = async (e) => {
@@ -46,7 +55,7 @@ const TagManagement = () => {
                 await addTag(formData);
             }
             resetForm();
-            loadCourseCounts();
+            loadAllCounts();
         } catch (error) {
             console.error('Error saving tag:', error);
         }
@@ -63,9 +72,9 @@ const TagManagement = () => {
     };
 
     const handleDelete = async (id) => {
-        if (window.confirm('Are you sure you want to delete this tag? This will remove it from all courses and exams.')) {
+        if (window.confirm('Are you sure you want to delete this tag? This will remove it from all courses, products, and exams.')) {
             await deleteTag(id);
-            loadCourseCounts();
+            loadAllCounts();
         }
     };
 
@@ -247,13 +256,15 @@ const TagManagement = () => {
                                     <th className="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Tag Identity</th>
                                     <th className="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Assigned Types</th>
                                     <th className="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Color Hex</th>
-                                    <th className="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Tagged Courses</th>
+                                    <th className="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Courses</th>
+                                    <th className="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Products</th>
                                     <th className="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
                                 {tags.map((tag) => {
                                     const courseCount = tagCourseCounts[tag.id] || 0;
+                                    const productCount = tagProductCounts[tag.id] || 0;
                                     return (
                                         <tr key={tag.id} className="group hover:bg-slate-50/50 transition-colors">
                                             {/* Tag Identity */}
@@ -293,13 +304,28 @@ const TagManagement = () => {
                                             <td className="px-6 py-5">
                                                 <button
                                                     type="button"
-                                                    onClick={() => setAssignModalTag(tag)}
+                                                    onClick={() => setAssignCourseModalTag(tag)}
                                                     className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-blue-50 text-slate-600 hover:text-blue-600 transition-colors border border-slate-200 cursor-pointer"
                                                     title={`Manage courses assigned to ${tag.name}`}
                                                 >
-                                                    <BookOpen size={13} className="text-slate-400 group-hover:text-blue-500" />
+                                                    <BookOpen size={13} className="text-slate-400" />
                                                     <span>
                                                         {courseCount} Course{courseCount === 1 ? '' : 's'}
+                                                    </span>
+                                                </button>
+                                            </td>
+
+                                            {/* Tagged Products Count / Quick Assign */}
+                                            <td className="px-6 py-5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setAssignProductModalTag(tag)}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 transition-colors border border-slate-200 cursor-pointer"
+                                                    title={`Manage products assigned to ${tag.name}`}
+                                                >
+                                                    <ShoppingBag size={13} className="text-slate-400" />
+                                                    <span>
+                                                        {productCount} Product{productCount === 1 ? '' : 's'}
                                                     </span>
                                                 </button>
                                             </td>
@@ -308,12 +334,20 @@ const TagManagement = () => {
                                             <td className="px-6 py-5">
                                                 <div className="flex gap-2 justify-end items-center">
                                                     <button
-                                                        onClick={() => setAssignModalTag(tag)}
+                                                        onClick={() => setAssignCourseModalTag(tag)}
                                                         className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer"
-                                                        title={`Assign or unassign courses for ${tag.name}`}
+                                                        title={`Assign courses for ${tag.name}`}
                                                     >
                                                         <BookOpen size={14} />
-                                                        <span>Assign Courses</span>
+                                                        <span className="hidden sm:inline">Courses</span>
+                                                    </button>
+                                                    <button
+                                                        onClick={() => setAssignProductModalTag(tag)}
+                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors cursor-pointer"
+                                                        title={`Assign products for ${tag.name}`}
+                                                    >
+                                                        <ShoppingBag size={14} />
+                                                        <span className="hidden sm:inline">Products</span>
                                                     </button>
                                                     <button
                                                         onClick={() => handleEdit(tag)}
@@ -342,11 +376,22 @@ const TagManagement = () => {
 
             {/* Assign Courses to Tag Modal */}
             <AssignCoursesToTagModal
-                isOpen={!!assignModalTag}
-                tag={assignModalTag}
-                onClose={() => setAssignModalTag(null)}
+                isOpen={!!assignCourseModalTag}
+                tag={assignCourseModalTag}
+                onClose={() => setAssignCourseModalTag(null)}
                 onSuccess={() => {
-                    loadCourseCounts();
+                    loadAllCounts();
+                    fetchTags();
+                }}
+            />
+
+            {/* Assign Products to Tag Modal */}
+            <AssignProductsToTagModal
+                isOpen={!!assignProductModalTag}
+                tag={assignProductModalTag}
+                onClose={() => setAssignProductModalTag(null)}
+                onSuccess={() => {
+                    loadAllCounts();
                     fetchTags();
                 }}
             />

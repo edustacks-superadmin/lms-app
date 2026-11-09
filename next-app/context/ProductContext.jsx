@@ -195,19 +195,16 @@ export const ProductProvider = ({ children }) => {
 
             if (productError) throw productError;
 
-            // Fetch product tags from junction table with tag details
-            const { data: productTags, error: tagsError } = await supabase
-                .from('product_tags')
-                .select('tag_id, tags(id, name, color)')
-                .eq('product_id', id);
-
-            if (tagsError) {
-                console.error('Error fetching product tags:', tagsError);
+            // Extract tag IDs from product.tags int8[] array and load details
+            const tagIds = Array.isArray(product.tags) ? product.tags.map(Number) : [];
+            let tags = [];
+            if (tagIds.length > 0) {
+                const { data: tagDetails } = await supabase
+                    .from('tags')
+                    .select('id, name, color')
+                    .in('id', tagIds);
+                tags = tagDetails || [];
             }
-
-            // Extract tag IDs and tag objects
-            const tagIds = productTags?.map(pt => pt.tag_id) || [];
-            const tags = productTags?.map(pt => pt.tags) || [];
 
             return {
                 success: true,

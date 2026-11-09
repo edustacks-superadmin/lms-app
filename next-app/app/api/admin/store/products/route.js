@@ -16,7 +16,7 @@ export async function POST(request) {
             ...rawBody
         } = body;
 
-        const tagIds = rawTagIds || product_tags || [];
+        const tagIds = (rawTagIds || product_tags || []).map(t => parseInt(t, 10)).filter(t => !isNaN(t) && t > 0);
 
         // Clean & ensure unique slug
         let slug = rawBody.slug ? String(rawBody.slug).trim() : '';
@@ -64,7 +64,8 @@ export async function POST(request) {
             meta_title: rawBody.meta_title || null,
             meta_description: rawBody.meta_description || null,
             meta_keywords: rawBody.meta_keywords || null,
-            institute_id: rawBody.institute_id ? BigInt(rawBody.institute_id) : 10n
+            institute_id: rawBody.institute_id ? BigInt(rawBody.institute_id) : 10n,
+            tags: tagIds.map(id => BigInt(id))
         };
 
         // Remove NaN if parseInt failed
@@ -79,38 +80,20 @@ export async function POST(request) {
 
         const newId = newProduct.id;
 
-        // Handle product_tags junction table
-        if (tagIds && tagIds.length > 0) {
-            const validTagIds = tagIds.map(t => parseInt(t, 10)).filter(t => !isNaN(t));
-            if (validTagIds.length > 0) {
-                const values = validTagIds.map(tagId => `(${newId}, ${tagId})`).join(', ');
-                await prisma.$executeRawUnsafe(
-                    `INSERT INTO "product_tags" ("product_id", "tag_id") VALUES ${values} ON CONFLICT DO NOTHING`
-                );
-            }
-        }
-
         // Fetch back the product with tags for the response
-        const productWithTags = await prisma.$queryRawUnsafe(`
-            SELECT p.*,
-            (SELECT json_agg(json_build_object('id', t.id, 'name', t.name, 'color', t.color))
-             FROM "product_tags" pt
-             JOIN "tags" t ON pt.tag_id = t.id
-             WHERE pt.product_id = p.id) as product_tags
-            FROM "products" p
-            WHERE p.id = $1
-        `, newId);
-
-        let result = productWithTags[0];
-
-        // Handle BigInt serialization
-        if (result) {
-            result = JSON.parse(JSON.stringify(result, (key, value) =>
-                typeof value === 'bigint'
-                    ? value.toString()
-                    : value
-            ));
+        let productTags = [];
+        if (tagIds.length > 0) {
+            productTags = await prisma.tags.findMany({
+                where: { id: { in: tagIds } },
+                select: { id: true, name: true, color: true }
+            });
         }
+
+        let result = JSON.parse(JSON.stringify(newProduct, (key, value) =>
+            typeof value === 'bigint' ? value.toString() : value
+        ));
+        result.tags = tagIds;
+        result.product_tags = productTags;
 
         return NextResponse.json({ success: true, data: result });
     } catch (error) {

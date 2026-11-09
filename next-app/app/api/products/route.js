@@ -10,42 +10,27 @@ export async function GET(request) {
     }
 
     try {
-        // Use raw SQL to avoid BigInt serialization issues
+        // Use raw SQL to query products
         const products = await prisma.$queryRawUnsafe(
             `SELECT * FROM "products" WHERE "institute_id" = $1 ORDER BY "created_at" DESC`,
             parseInt(instituteId)
         );
 
-        console.log(`Debug Products API: Found ${products.length} products for institute ${instituteId}`);
+        console.log(`Products API: Found ${products.length} products for institute ${instituteId}`);
 
-        // Fetch tags for all products
-        const productIds = products.map(p => p.id);
-        let productTagsMap = {};
+        // Extract all tag IDs across products
+        const allTagIds = [...new Set(
+            products.flatMap(p => Array.isArray(p.tags) ? p.tags.map(Number) : [])
+        )].filter(id => !isNaN(id) && id > 0);
 
-        if (productIds.length > 0) {
-            console.log('Debug Products API: Fetching tags for IDs:', productIds);
-
-            // Use raw SQL to avoid stale Prisma Client issues
-            const productTags = await prisma.$queryRawUnsafe(
-                `SELECT pt.product_id, t.id as tag_id, t.name as tag_name, t.color as tag_color 
-                 FROM "product_tags" pt 
-                 JOIN "tags" t ON pt.tag_id = t.id 
-                 WHERE pt.product_id IN (${productIds.join(',')})`
-            );
-
-            console.log(`Debug Products API: Found ${productTags.length} tags`);
-
-            // Group tags by product_id
-            productTags.forEach(pt => {
-                const pId = pt.product_id;
-                if (!productTagsMap[pId]) {
-                    productTagsMap[pId] = [];
-                }
-                productTagsMap[pId].push({
-                    id: pt.tag_id,
-                    name: pt.tag_name,
-                    color: pt.tag_color
-                });
+        let tagsMap = {};
+        if (allTagIds.length > 0) {
+            const tags = await prisma.tags.findMany({
+                where: { id: { in: allTagIds } },
+                select: { id: true, name: true, color: true }
+            });
+            tags.forEach(t => {
+                tagsMap[t.id] = { id: t.id, name: t.name, color: t.color };
             });
         }
 
@@ -56,7 +41,9 @@ export async function GET(request) {
                     ? value.toString()
                     : value
             ));
-            serialized.product_tags = productTagsMap[product.id] || [];
+            const pTags = Array.isArray(product.tags) ? product.tags.map(Number) : [];
+            serialized.tags = pTags;
+            serialized.product_tags = pTags.map(id => tagsMap[id]).filter(Boolean);
             return serialized;
         });
 

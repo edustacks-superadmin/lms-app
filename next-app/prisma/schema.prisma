@@ -1290,14 +1290,13 @@ model products {
   strikethrough_price       Decimal?            @db.Decimal(10, 2)
   parent_product_id         Int?
   short_description         String?
-  tags                      String[]
+  tags                      BigInt[]            @default([])
   email_template_id         Int?
   meta_description          String?
   meta_keywords             String?
   meta_title                String?
   cart_items                cart_items[]
   orders                    orders[]
-  product_tags              product_tags[]
   product_categories        product_categories? @relation(fields: [category_id], references: [id], onUpdate: NoAction)
   email_templates           email_templates?    @relation(fields: [email_template_id], references: [id], onUpdate: NoAction)
   institute_settings        institute_settings? @relation(fields: [institute_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -1306,19 +1305,6 @@ model products {
   @@schema("public")
 }
 
-/// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
-model product_tags {
-  id           Int       @id @default(autoincrement())
-  product_id   Int
-  tag_id       Int
-  created_at   DateTime? @default(now()) @db.Timestamptz(6)
-  institute_id BigInt?   @default(10)
-  products     products  @relation(fields: [product_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  tags         tags      @relation(fields: [tag_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@unique([product_id, tag_id])
-  @@schema("public")
-}
 
 /// This model contains row level security and requires additional setup for migrations. Visit https://pris.ly/d/row-level-security for more info.
 model post_tags {
@@ -1531,7 +1517,6 @@ model tags {
   type         String?        @default("all") @db.VarChar
   course_tags  course_tags[]
   post_tags    post_tags[]
-  product_tags product_tags[]
 
   @@schema("public")
 }

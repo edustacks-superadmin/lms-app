@@ -1,22 +1,21 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { supabaseAdmin } from '@/lib/supabase';
+import { supabaseAdmin } from '@/lib/supabaseAdmin';
 
 export async function PUT(request, { params }) {
     try {
         const { id } = await params;
-        const body = await request.json();
-        console.log('API: Updating product', id, 'with body:', body);
-
-        // Parse ID to integer
         const idInt = parseInt(id, 10);
 
         if (isNaN(idInt)) {
             return NextResponse.json({ error: 'Invalid ID format' }, { status: 400 });
         }
 
+        const body = await request.json();
+        console.log('Updating product:', idInt, 'with body keys:', Object.keys(body));
+
         // Extract tagIds and syncEnrollments separately
-        const { id: _, tagIds, syncEnrollments, courses, ...rawBody } = body;
+        const { id: _, tagIds, product_tags, syncEnrollments, courses, ...rawBody } = body;
 
         // Clean & ensure unique slug
         let slug = rawBody.slug ? String(rawBody.slug).trim() : '';
@@ -31,73 +30,59 @@ export async function PUT(request, { params }) {
             const existing = await prisma.products.findFirst({
                 where: {
                     slug,
-                    id: { not: idInt }
+                    NOT: { id: idInt }
                 },
                 select: { id: true }
             });
             if (existing) {
-                slug = `${slug}-${idInt}`;
+                slug = `${slug}-${Date.now().toString().slice(-4)}`;
             }
         } else {
             slug = null;
         }
 
-        // Proper type casting and cleaning for Prisma
-        const updateData = {
-            ...rawBody,
-            slug,
-            category_id: rawBody.category_id ? parseInt(rawBody.category_id, 10) : null,
-            parent_product_id: rawBody.parent_product_id ? parseInt(rawBody.parent_product_id, 10) : null,
-            price: rawBody.price !== '' && rawBody.price !== null ? parseFloat(rawBody.price) : 0,
-            strikethrough_price: rawBody.strikethrough_price !== '' && rawBody.strikethrough_price !== null ? parseFloat(rawBody.strikethrough_price) : null,
-            // Handle dates: ensure they are null if empty string
-            start_date: rawBody.start_date ? new Date(rawBody.start_date) : null,
-            end_date: rawBody.end_date ? new Date(rawBody.end_date) : null,
-            pricing_start_date: rawBody.pricing_start_date ? new Date(rawBody.pricing_start_date) : null,
-            pricing_end_date: rawBody.pricing_end_date ? new Date(rawBody.pricing_end_date) : null,
-            email_template_id: rawBody.email_template_id ? parseInt(rawBody.email_template_id, 10) : null,
-        };
+        // Prepare clean update payload
+        const updateData = { ...rawBody, slug };
 
-        // Remove the old 'tags' text array field from updateData since we're now using junction table
-        delete updateData.tags;
-        delete updateData.product_tags;
+        // Handle numeric fields safely
+        if (updateData.price !== undefined) {
+            updateData.price = updateData.price !== '' && updateData.price !== null ? parseFloat(updateData.price) : 0;
+        }
+        if (updateData.strikethrough_price !== undefined) {
+            updateData.strikethrough_price = updateData.strikethrough_price !== '' && updateData.strikethrough_price !== null ? parseFloat(updateData.strikethrough_price) : null;
+        }
+        if (updateData.category_id !== undefined) {
+            updateData.category_id = updateData.category_id ? parseInt(updateData.category_id, 10) : null;
+        }
+        if (updateData.parent_product_id !== undefined) {
+            updateData.parent_product_id = updateData.parent_product_id ? parseInt(updateData.parent_product_id, 10) : null;
+        }
+        if (updateData.email_template_id !== undefined) {
+            updateData.email_template_id = updateData.email_template_id ? parseInt(updateData.email_template_id, 10) : null;
+        }
+
+        // Clean tags: store directly on products.tags
+        const incomingTags = tagIds !== undefined ? tagIds : (product_tags !== undefined ? product_tags : undefined);
+        let parsedTagIds = undefined;
+        if (incomingTags !== undefined) {
+            parsedTagIds = (incomingTags || []).map(t => parseInt(t, 10)).filter(t => !isNaN(t) && t > 0);
+            updateData.tags = parsedTagIds.map(t => BigInt(t));
+        }
 
         // Remove NaN if parseInt failed
         if (isNaN(updateData.category_id)) updateData.category_id = null;
         if (isNaN(updateData.parent_product_id)) updateData.parent_product_id = null;
         if (isNaN(updateData.email_template_id)) updateData.email_template_id = null;
 
-        // Dynamic SQL construction to bypass Prisma Client validation schema mismatch
+        // Dynamic SQL construction to update products
         const keys = Object.keys(updateData);
 
         if (keys.length > 0) {
             const setClause = keys.map((key, index) => `"${key}" = $${index + 2}`).join(', ');
             const values = keys.map(key => updateData[key]);
 
-            // $1 is the ID
             const query = `UPDATE "products" SET ${setClause} WHERE "id" = $1`;
-
             await prisma.$executeRawUnsafe(query, idInt, ...values);
-        }
-
-        // Handle product_tags junction table
-        if (tagIds !== undefined) {
-            // Delete existing tag associations using Raw SQL
-            await prisma.$executeRawUnsafe(
-                `DELETE FROM "product_tags" WHERE "product_id" = $1`,
-                idInt
-            );
-
-            // Insert new tag associations using Raw SQL
-            if (tagIds && tagIds.length > 0) {
-                const validTagIds = tagIds.map(t => parseInt(t, 10)).filter(t => !isNaN(t));
-                if (validTagIds.length > 0) {
-                    const values = validTagIds.map(tagId => `(${idInt}, ${tagId})`).join(', ');
-                    await prisma.$executeRawUnsafe(
-                        `INSERT INTO "product_tags" ("product_id", "tag_id") VALUES ${values} ON CONFLICT DO NOTHING`
-                    );
-                }
-            }
         }
 
         // If syncEnrollments is true, update existing active enrollments with new expiry
@@ -131,35 +116,30 @@ export async function PUT(request, { params }) {
             }
         }
 
-        // Fetch the updated product with tags
+        // Fetch the updated product
         const result = await prisma.$queryRawUnsafe(`SELECT * FROM "products" WHERE "id" = $1`, idInt);
         let updatedProduct = result[0];
 
-        // Fetch associated tags via Raw SQL
-        const productTags = await prisma.$queryRawUnsafe(
-            `SELECT pt.tag_id, t.name as tag_name, t.color as tag_color 
-             FROM "product_tags" pt 
-             JOIN "tags" t ON pt.tag_id = t.id 
-             WHERE pt.product_id = $1`,
-            idInt
-        );
+        // Fetch associated tags from tags table
+        let productTagDetails = [];
+        if (updatedProduct && Array.isArray(updatedProduct.tags) && updatedProduct.tags.length > 0) {
+            const currentTagIds = updatedProduct.tags.map(Number);
+            productTagDetails = await prisma.tags.findMany({
+                where: { id: { in: currentTagIds } },
+                select: { id: true, name: true, color: true }
+            });
+        }
 
         // Handle BigInt serialization
         if (updatedProduct) {
             updatedProduct = JSON.parse(JSON.stringify(updatedProduct, (key, value) =>
-                typeof value === 'bigint'
-                    ? value.toString()
-                    : value // return everything else unchanged
+                typeof value === 'bigint' ? value.toString() : value
             ));
-            // Add tags to response
-            updatedProduct.product_tags = productTags.map(pt => ({
-                id: pt.tag_id,
-                name: pt.tag_name,
-                color: pt.tag_color
-            }));
+            updatedProduct.tags = (updatedProduct.tags || []).map(Number);
+            updatedProduct.product_tags = productTagDetails;
         }
 
-        console.log('Product updated successfully via Raw SQL');
+        console.log('Product updated successfully');
         return NextResponse.json({ success: true, data: updatedProduct });
     } catch (error) {
         console.error('Server error updating product:', error);
