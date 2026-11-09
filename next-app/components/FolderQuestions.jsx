@@ -2,12 +2,13 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Search, Trash2, Plus, X, Edit2, Upload, CheckCircle, FileQuestion, Filter } from 'lucide-react';
+import { ArrowLeft, Search, Trash2, Plus, X, Edit2, Upload, CheckCircle, FileQuestion, Filter, Sparkles } from 'lucide-react';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
 import { useQuestions } from '../context/QuestionContext';
 import MathText from './MathText';
 import AdvancedPagination from './AdvancedPagination';
 import QuestionUsages from './QuestionUsages';
+import ClassifyFolderSubjectsModal from './ClassifyFolderSubjectsModal';
 
 const sortOptions = (options) => {
     if (!options || !Array.isArray(options)) return [];
@@ -37,6 +38,7 @@ const FolderQuestions = () => {
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [showAddModal, setShowAddModal] = useState(false);
+    const [showClassifyModal, setShowClassifyModal] = useState(false);
     const [draggedIndex, setDraggedIndex] = useState(null);
     const [selectedQuestionIds, setSelectedQuestionIds] = useState(new Set());
 
@@ -201,7 +203,15 @@ const FolderQuestions = () => {
                             <span>Delete ({selectedQuestionIds.size})</span>
                         </button>
                     )}
-                    <div className="grid grid-cols-3 sm:flex items-center gap-2 w-full sm:w-auto">
+                    <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+                        <button
+                            onClick={() => setShowClassifyModal(true)}
+                            className="flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 text-white text-xs sm:text-sm font-medium rounded-lg hover:from-indigo-700 hover:to-purple-700 transition-all shadow-sm shadow-indigo-500/20 cursor-pointer"
+                            title="AI Classify question subjects"
+                        >
+                            <Sparkles size={15} />
+                            <span className="truncate font-semibold">AI Classify</span>
+                        </button>
                         <button
                             onClick={() => router.push(`/questions/folders/${id}/bulk-upload`)}
                             className="flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2 bg-amber-500 text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-amber-600 transition-colors shadow-sm cursor-pointer"
@@ -444,6 +454,19 @@ const FolderQuestions = () => {
                     onClose={() => setShowAddModal(false)}
                     onSuccess={() => {
                         setShowAddModal(false);
+                        loadFolderQuestions();
+                    }}
+                />
+            )}
+
+            {/* AI Classify Subjects Modal */}
+            {showClassifyModal && (
+                <ClassifyFolderSubjectsModal
+                    isOpen={showClassifyModal}
+                    onClose={() => setShowClassifyModal(false)}
+                    folderId={id}
+                    totalQuestions={totalQuestions}
+                    onComplete={() => {
                         loadFolderQuestions();
                     }}
                 />
