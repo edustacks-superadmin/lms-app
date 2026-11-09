@@ -511,7 +511,7 @@ const CourseChapters = () => {
                 type: 'ebooklet',
                 title: contentFormData.title.trim(),
                 description: contentFormData.description || '',
-                content_url: JSON.stringify(bookletConfig),
+                url: JSON.stringify(bookletConfig),
                 available_from: contentFormData.available_from || null
             };
 
@@ -587,7 +587,7 @@ const CourseChapters = () => {
             type: contentModal.type,
             title: contentFormData.title,
             description: contentFormData.description,
-            content_url: contentFormData.url, // For video/link/external pdf
+            url: contentFormData.url, // For video/link/external pdf
             file: contentFormData.file, // For direct upload
             available_from: contentFormData.available_from || null // For scheduling
         };

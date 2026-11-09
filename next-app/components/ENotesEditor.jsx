@@ -238,7 +238,6 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
         }
         persistChanges(newHeadings);
         setActiveTab('visual');
-        setRawInput('');
     };
 
     const handleImportFromHTML = () => {
@@ -254,7 +253,6 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
         }
         persistChanges(newHeadings);
         setActiveTab('visual');
-        setRawInput('');
     };
 
     const handleJsonChange = (jsonStr) => {
@@ -401,7 +399,15 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                     <button
                         key={tab.key}
                         type="button"
-                        onClick={() => { setActiveTab(tab.key); setParseError(null); }}
+                        onClick={() => {
+                            if (tab.key === 'html' && !rawInput.trim() && headings.length > 0) {
+                                setRawInput(headings.map(h => '<h2>' + (h.heading || 'Topic') + '</h2>\n' + (h.content || '')).join('\n\n'));
+                            } else if (tab.key === 'markdown' && !rawInput.trim() && headings.length > 0) {
+                                setRawInput(headings.map(h => '## ' + (h.heading || 'Topic') + '\n\n' + (h.content || '')).join('\n\n'));
+                            }
+                            setActiveTab(tab.key);
+                            setParseError(null);
+                        }}
                         className={`flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border-b-2 transition-colors cursor-pointer ${
                             activeTab === tab.key
                                 ? 'border-indigo-600 text-indigo-700 bg-indigo-50/50'
@@ -593,7 +599,25 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                     </div>
                     <textarea
                         value={rawInput}
-                        onChange={(e) => setRawInput(e.target.value)}
+                        onChange={(e) => {
+                            const val = e.target.value;
+                            setRawInput(val);
+                            if (val.trim()) {
+                                const parsed = markdownToHeadings(val, title);
+                                if (parsed.length > 0) {
+                                    setParseError(null);
+                                    persistChanges(parsed);
+                                }
+                            }
+                        }}
+                        onBlur={() => {
+                            if (rawInput.trim()) {
+                                const parsed = markdownToHeadings(rawInput, title);
+                                if (parsed.length > 0) {
+                                    persistChanges(parsed);
+                                }
+                            }
+                        }}
                         placeholder={`# Topic 1: Introduction\n\nYour notes content here...\n\n## Sub-section\n\n- Bullet point\n- Another point\n\n# Topic 2: Advanced Concepts\n\nMore content with **bold** and *italic*...`}
                         rows={16}
                         className="w-full p-3 border border-slate-200 rounded-lg font-mono text-xs outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 bg-slate-50/80 leading-relaxed resize-y"
@@ -625,7 +649,25 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                     </p>
                     <textarea
                         value={rawInput}
-                        onChange={(e) => setRawInput(e.target.value)}
+                        onChange={(e) => {
+                            const val = e.target.value;
+                            setRawInput(val);
+                            if (val.trim()) {
+                                const parsed = htmlToHeadings(val, title);
+                                if (parsed.length > 0) {
+                                    setParseError(null);
+                                    persistChanges(parsed);
+                                }
+                            }
+                        }}
+                        onBlur={() => {
+                            if (rawInput.trim()) {
+                                const parsed = htmlToHeadings(rawInput, title);
+                                if (parsed.length > 0) {
+                                    persistChanges(parsed);
+                                }
+                            }
+                        }}
                         placeholder={`<h1>Topic 1: Introduction</h1>\n<p>Your notes content here...</p>\n<ul>\n  <li>Bullet point</li>\n</ul>\n\n<h2>Topic 2: Advanced Concepts</h2>\n<p>More content with <strong>bold</strong> text...</p>`}
                         rows={16}
                         className="w-full p-3 border border-slate-200 rounded-lg font-mono text-xs outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 bg-slate-50/80 leading-relaxed resize-y"

@@ -478,18 +478,30 @@ export const ChapterProvider = ({ children }) => {
             delete dbUpdates.file;
 
             // Map content_url to url
-            if (dbUpdates.content_url) {
-                dbUpdates.url = dbUpdates.content_url;
-                delete dbUpdates.content_url;
+            if (dbUpdates.content_url !== undefined && dbUpdates.content_url !== null) {
+                if (dbUpdates.content_url) {
+                    dbUpdates.url = dbUpdates.content_url;
+                }
             }
+            delete dbUpdates.content_url;
 
-            // Ensure no institute_id in updates
-            delete dbUpdates.institute_id;
-            delete dbUpdates.description;
+            // List of valid database columns for chapter_contents
+            const VALID_COLUMNS = new Set([
+                'chapter_id', 'type', 'title', 'url', 'file_path',
+                'exam_id', 'duration', 'order', 'is_locked',
+                'free_preview', 'available_from', 'notification_sent', 'description'
+            ]);
+
+            const sanitizedUpdates = {};
+            for (const [key, val] of Object.entries(dbUpdates)) {
+                if (VALID_COLUMNS.has(key)) {
+                    sanitizedUpdates[key] = val;
+                }
+            }
 
             const { data, error } = await supabase
                 .from('chapter_contents')
-                .update(dbUpdates)
+                .update(sanitizedUpdates)
                 .eq('id', id)
                 .select();
 

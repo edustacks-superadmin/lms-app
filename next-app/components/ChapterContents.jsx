@@ -415,8 +415,7 @@ const ChapterContents = () => {
                 chapter_id: chapterId,
                 type: 'ebooklet',
                 title: contentFormData.title.trim(),
-                url: JSON.stringify(bookletConfig),
-                content_url: JSON.stringify(bookletConfig)
+                url: JSON.stringify(bookletConfig)
             };
 
             let result;
@@ -515,8 +514,7 @@ const ChapterContents = () => {
                 chapter_id: chapterId,
                 type: contentModal.type,
                 ...contentFormData,
-                // Ensure content_url is passed if editing and no new file/url provided
-                content_url: contentFormData.url
+                url: contentFormData.url
             };
 
             let result;
