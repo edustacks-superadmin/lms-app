@@ -64,9 +64,7 @@ export const CourseProvider = ({ children }) => {
 
             const mappedData = (result.data || []).map(course => ({
                 ...course,
-                tags: course.tags && course.tags.length > 0
-                    ? course.tags.map(Number)
-                    : (course.course_tags ? course.course_tags.map(ct => ct.tag_id) : []),
+                tags: (course.tags || []).map(Number),
                 accessControl: course.access_control,
                 allowedBatches: [], // course.batch_courses?.map(bc => bc.batch_id) || [],
                 allowedProducts: course.allowed_products,
@@ -124,18 +122,6 @@ export const CourseProvider = ({ children }) => {
                 .single();
 
             if (error) throw error;
-
-            // Handle tags if provided
-            if (data && courseData.tags && courseData.tags.length > 0) {
-                const tagInserts = courseData.tags.map(tagId => ({
-                    course_id: data.id,
-                    tag_id: tagId
-                }));
-
-                await supabase
-                    .from('course_tags')
-                    .insert(tagInserts);
-            }
 
             if (data) {
                 // Refetch courses from API to show the new course in the paginated list

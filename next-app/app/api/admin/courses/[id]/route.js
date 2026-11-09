@@ -28,36 +28,6 @@ export async function PUT(request, { params }) {
             return NextResponse.json({ error: courseError.message }, { status: 500 });
         }
 
-        // Keep course_tags synced for backward compatibility
-        if (tags !== undefined) {
-            // Delete existing tags
-            const { error: deleteError } = await supabaseAdmin
-                .from('course_tags')
-                .delete()
-                .eq('course_id', parseInt(id));
-
-            if (deleteError) {
-                console.error('Error deleting course tags:', deleteError);
-            }
-
-            // Insert new tags
-            if (tags && tags.length > 0) {
-                const tagInserts = tags.map(tagId => ({
-                    course_id: parseInt(id),
-                    tag_id: tagId
-                }));
-
-                const { error: insertError } = await supabaseAdmin
-                    .from('course_tags')
-                    .insert(tagInserts);
-
-                if (insertError) {
-                    console.error('Error inserting course tags:', insertError);
-                    return NextResponse.json({ error: insertError.message }, { status: 500 });
-                }
-            }
-        }
-
         return NextResponse.json({ success: true });
     } catch (error) {
         console.error('Error in PUT /api/admin/courses/[id]:', error);
@@ -81,21 +51,9 @@ export async function GET(request, { params }) {
             return NextResponse.json({ error: error.message }, { status: 500 });
         }
 
-        // Tags are now directly in course.tags, fallback to course_tags if null
-        let tags = [];
-        if (course.tags && Array.isArray(course.tags)) {
-            tags = course.tags.map(Number);
-        } else {
-            const { data: tagsData } = await supabaseAdmin
-                .from('course_tags')
-                .select('tag_id')
-                .eq('course_id', parseInt(id));
-            tags = tagsData ? tagsData.map(t => t.tag_id) : [];
-        }
-
         return NextResponse.json({
             ...course,
-            tags
+            tags: (course.tags || []).map(Number)
         });
     } catch (error) {
         console.error('Error in GET /api/admin/courses/[id]:', error);

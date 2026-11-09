@@ -103,8 +103,7 @@ export default function MyLearning() {
                     *,
                     courses:course_id (
                         *,
-                        chapters:chapters(id, chapter_contents(count)),
-                        course_tags(tags(id, name, color))
+                        chapters:chapters(id, chapter_contents(count))
                     )
                 `)
                 .eq('member_id', member.id)
@@ -127,7 +126,7 @@ export default function MyLearning() {
                     const courseIds = batchCourseLinks.map(bc => bc.course_id);
                     const { data: courseData } = await supabase
                         .from('courses')
-                        .select('*, chapters(id, chapter_contents(count)), course_tags(tags(id, name, color))')
+                        .select('*, chapters(id, chapter_contents(count))')
                         .in('id', courseIds);
 
                     const linkedCourses = (courseData || [])
@@ -158,7 +157,7 @@ export default function MyLearning() {
                 if (purchasedProductIds.length > 0) {
                     const { data: allowedProductCourses } = await supabase
                         .from('courses')
-                        .select('*, chapters(id, chapter_contents(count)), course_tags(tags(id, name, color))')
+                        .select('*, chapters(id, chapter_contents(count))')
                         .overlaps('allowed_products', purchasedProductIds);
 
                     if (allowedProductCourses && allowedProductCourses.length > 0) {
@@ -181,7 +180,7 @@ export default function MyLearning() {
             let publicCourses = [];
             const { data: publicCoursesData } = await supabase
                 .from('courses')
-                .select('*, chapters(id, chapter_contents(count)), course_tags(tags(id, name, color))')
+                .select('*, chapters(id, chapter_contents(count))')
                 .eq('is_public', true)
                 .eq('institute_id', ORG_CONFIG.id);
 
@@ -271,18 +270,13 @@ export default function MyLearning() {
         return new Map((allTags || []).map(t => [Number(t.id), t]));
     }, [allTags]);
 
-    // Helper to get resolved tags for a course (supports both direct course.tags and legacy course_tags)
+    // Helper to get resolved tags for a course directly from course.tags
     const getCourseTags = useCallback((course) => {
         if (!course) return [];
-        // 1. Direct tags array on course row (bigint[] / array of numbers)
         if (Array.isArray(course.tags) && course.tags.length > 0) {
             return course.tags
                 .map(id => allTagsMap.get(Number(id)))
                 .filter(Boolean);
-        }
-        // 2. Legacy course_tags join fallback
-        if (Array.isArray(course.course_tags) && course.course_tags.length > 0) {
-            return course.course_tags.map(ct => ct.tags).filter(Boolean);
         }
         return [];
     }, [allTagsMap]);

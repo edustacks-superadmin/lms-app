@@ -86,11 +86,7 @@ export async function GET(request) {
         if (enrichedData.length > 0) {
             const courseIds = enrichedData.map(c => c.id);
 
-            const [tagsRes, directRes, batchCoursesRes] = await Promise.all([
-                supabaseAdmin
-                    .from('course_tags')
-                    .select('course_id, tag_id')
-                    .in('course_id', courseIds),
+            const [directRes, batchCoursesRes] = await Promise.all([
                 supabaseAdmin
                     .from('enrollments')
                     .select('course_id, member_id')
@@ -101,18 +97,8 @@ export async function GET(request) {
                     .in('course_id', courseIds)
             ]);
 
-            const tagsData = tagsRes.data || [];
             const directEnrollments = directRes.data || [];
             const batchCourses = batchCoursesRes.data || [];
-
-            // Build tags map
-            const tagsMap = {};
-            tagsData.forEach(item => {
-                if (!tagsMap[item.course_id]) {
-                    tagsMap[item.course_id] = [];
-                }
-                tagsMap[item.course_id].push({ tag_id: item.tag_id });
-            });
 
             // Collect batch IDs associated with each course
             const courseBatchMap = {};
