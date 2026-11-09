@@ -89,6 +89,12 @@ export default function Store() {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedCategory, setSelectedCategory] = useState('all');
 
+    // ─── Database Tags State ────────────────────────────────────────────────
+    const [storeTags, setStoreTags] = useState([]);
+    const [selectedTagId, setSelectedTagId] = useState('all');
+    const [filterTags, setFilterTags] = useState(new Set());
+    const [pendingTags, setPendingTags] = useState(new Set());
+
     // ─── Sorting State ──────────────────────────────────────────────────────
     const [sortBy, setSortBy] = useState('newest');
     const [pendingSortBy, setPendingSortBy] = useState('newest');
@@ -171,6 +177,79 @@ export default function Store() {
         return map;
     }, [categories]);
 
+    // ─── Database Tags Map & Helpers ──────────────────────────────────────
+    const tagsMap = useMemo(() => {
+        const map = new Map();
+        (storeTags || []).forEach(t => {
+            if (t && t.id != null) map.set(Number(t.id), t);
+        });
+        return map;
+    }, [storeTags]);
+
+    const getProductTags = useCallback((product) => {
+        if (!product) return [];
+        if (Array.isArray(product.tags) && product.tags.length > 0) {
+            return product.tags
+                .map(id => tagsMap.get(Number(id)))
+                .filter(Boolean);
+        }
+        return [];
+    }, [tagsMap]);
+
+    // Dynamic tags computed from current products + all institute tags
+    const dynamicTags = useMemo(() => {
+        const tagCountMap = new Map();
+
+        // 1. Tag IDs from products
+        products.forEach(p => {
+            const pTags = getProductTags(p);
+            pTags.forEach(tag => {
+                if (!tag?.name) return;
+                const existing = tagCountMap.get(tag.id);
+                if (existing) {
+                    existing.count++;
+                } else {
+                    tagCountMap.set(tag.id, {
+                        id: tag.id,
+                        name: tag.name.trim(),
+                        color: tag.color || '#2563eb',
+                        count: 1,
+                    });
+                }
+            });
+        });
+
+        // 2. Also check all tags in storeTags for any title regex matches on untagged products
+        (storeTags || []).forEach(tag => {
+            if (!tag?.name) return;
+            const tagId = Number(tag.id);
+            const pattern = new RegExp(`\\b${tag.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+            let matchCount = 0;
+            products.forEach(p => {
+                const hasId = Array.isArray(p.tags) && p.tags.map(Number).includes(tagId);
+                if (hasId || (p.title && pattern.test(p.title))) {
+                    matchCount++;
+                }
+            });
+            if (matchCount > 0) {
+                const existing = tagCountMap.get(tagId);
+                if (existing) {
+                    existing.count = Math.max(existing.count, matchCount);
+                } else {
+                    tagCountMap.set(tagId, {
+                        id: tagId,
+                        name: tag.name.trim(),
+                        color: tag.color || '#2563eb',
+                        count: matchCount,
+                    });
+                }
+            }
+        });
+
+        return Array.from(tagCountMap.values())
+            .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+    }, [products, storeTags, getProductTags]);
+
     // ─── Pre-classify all products (memoized) ──────────────────────────────
     const classifiedProducts = useMemo(() => {
         return products.map(p => ({
@@ -194,8 +273,11 @@ export default function Store() {
     // ─── Active filter count for badge on filter button ─────────────────────
     const activeFilterCount = useMemo(() => {
         const sortActive = sortBy !== 'newest' ? 1 : 0;
-        return filterBoards.size + filterPosts.size + filterFormats.size + sortActive;
-    }, [filterBoards, filterPosts, filterFormats, sortBy]);
+        const tagRibbonActive = selectedTagId !== 'all' ? 1 : 0;
+        const boardRibbonActive = selectedBoard !== 'all' ? 1 : 0;
+        const formatRibbonActive = selectedFormat !== 'all' ? 1 : 0;
+        return filterTags.size + filterBoards.size + filterPosts.size + filterFormats.size + sortActive + tagRibbonActive + boardRibbonActive + formatRibbonActive;
+    }, [filterTags, filterBoards, filterPosts, filterFormats, sortBy, selectedTagId, selectedBoard, selectedFormat]);
 
     // ─── Combined Smart Filter & Sorting ───────────────────────────────────
     const filteredProducts = useMemo(() => {
@@ -213,15 +295,49 @@ export default function Store() {
                 (p.short_description && p.short_description.toLowerCase().includes(query))
             );
         }
+        // Phase 1: Quick Ribbon — Dynamic Database Tag
+        if (selectedTagId !== 'all') {
+            const targetId = Number(selectedTagId);
+            const targetTag = tagsMap.get(targetId);
+            const pattern = targetTag?.name ? new RegExp(`\\b${targetTag.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i') : null;
+            result = result.filter(p => {
+                const hasId = Array.isArray(p.tags) && p.tags.map(Number).includes(targetId);
+                if (hasId) return true;
+                if (pattern && p.title && pattern.test(p.title)) return true;
+                return false;
+            });
+        }
         // Phase 1: Quick Ribbon — Board
         if (selectedBoard !== 'all') {
             result = result.filter(p => p._cls.boards.includes(selectedBoard));
         }
         // Phase 1: Quick Ribbon — Format
         if (selectedFormat !== 'all') {
-            result = result.filter(p => p._cls.formatKey === selectedFormat);
+            result = result.filter(p => {
+                if (p._cls.formatKey === selectedFormat) return true;
+                const fDef = FORMAT_DEFS.find(f => f.key === selectedFormat);
+                if (fDef) {
+                    const pTags = getProductTags(p);
+                    if (pTags.some(t => t.name.toLowerCase().includes(fDef.label.toLowerCase()))) return true;
+                }
+                return false;
+            });
         }
-        // Phase 2: Deep Filter Modal selections
+        // Phase 2: Deep Filter Modal selections — Tags
+        if (filterTags.size > 0) {
+            result = result.filter(p => {
+                const pTagIds = Array.isArray(p.tags) ? p.tags.map(Number) : [];
+                if (pTagIds.some(id => filterTags.has(id))) return true;
+                for (const tagId of filterTags) {
+                    const tag = tagsMap.get(Number(tagId));
+                    if (tag?.name && p.title) {
+                        const pattern = new RegExp(`\\b${tag.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+                        if (pattern.test(p.title)) return true;
+                    }
+                }
+                return false;
+            });
+        }
         if (filterBoards.size > 0) {
             result = result.filter(p => p._cls.boards.some(b => filterBoards.has(b)));
         }
@@ -256,7 +372,7 @@ export default function Store() {
         }
 
         return sorted;
-    }, [classifiedProducts, selectedCategory, searchQuery, selectedBoard, selectedFormat, filterBoards, filterPosts, filterFormats, sortBy]);
+    }, [classifiedProducts, selectedCategory, searchQuery, selectedTagId, selectedBoard, selectedFormat, filterTags, filterBoards, filterPosts, filterFormats, sortBy, tagsMap, getProductTags]);
 
     const fetchStoreData = async (silent = false) => {
         try {
@@ -289,7 +405,18 @@ export default function Store() {
 
             setCategories(categoriesData);
 
-            // 2. Fetch Products with latest real-time prices
+            // 2. Fetch Tags
+            const { data: tagsData, error: tagsError } = await supabase
+                .from('tags')
+                .select('id, name, color, type')
+                .eq('institute_id', ORG_CONFIG.id)
+                .order('name');
+
+            if (!tagsError && tagsData) {
+                setStoreTags(tagsData);
+            }
+
+            // 3. Fetch Products with latest real-time prices
             const { data: productsData, error: prodError } = await supabase
                 .from('products')
                 .select('*')
@@ -350,6 +477,7 @@ export default function Store() {
 
     // ─── Filter Modal Handlers ──────────────────────────────────────────────
     const openFilterModal = () => {
+        setPendingTags(new Set(filterTags));
         setPendingBoards(new Set(filterBoards));
         setPendingPosts(new Set(filterPosts));
         setPendingFormats(new Set(filterFormats));
@@ -372,6 +500,7 @@ export default function Store() {
     };
 
     const applyFilters = () => {
+        setFilterTags(new Set(pendingTags));
         setFilterBoards(new Set(pendingBoards));
         setFilterPosts(new Set(pendingPosts));
         setFilterFormats(new Set(pendingFormats));
@@ -380,6 +509,7 @@ export default function Store() {
     };
 
     const clearAllFilters = () => {
+        setPendingTags(new Set());
         setPendingBoards(new Set());
         setPendingPosts(new Set());
         setPendingFormats(new Set());
@@ -387,9 +517,11 @@ export default function Store() {
     };
 
     const clearAllActiveFilters = () => {
+        setFilterTags(new Set());
         setFilterBoards(new Set());
         setFilterPosts(new Set());
         setFilterFormats(new Set());
+        setSelectedTagId('all');
         setSelectedBoard('all');
         setSelectedFormat('all');
         setSelectedCategory('all');
@@ -397,6 +529,13 @@ export default function Store() {
         setSortBy('newest');
     };
 
+    const togglePendingTag = (tagId) => {
+        setPendingTags(prev => {
+            const next = new Set(prev);
+            next.has(tagId) ? next.delete(tagId) : next.add(tagId);
+            return next;
+        });
+    };
     const togglePendingBoard = (key) => {
         setPendingBoards(prev => {
             const next = new Set(prev);
@@ -422,6 +561,20 @@ export default function Store() {
     // Compute how many products match pending filters (preview count)
     const pendingFilterCount = useMemo(() => {
         let result = classifiedProducts;
+        if (pendingTags.size > 0) {
+            result = result.filter(p => {
+                const pTagIds = Array.isArray(p.tags) ? p.tags.map(Number) : [];
+                if (pTagIds.some(id => pendingTags.has(id))) return true;
+                for (const tagId of pendingTags) {
+                    const tag = tagsMap.get(Number(tagId));
+                    if (tag?.name && p.title) {
+                        const pattern = new RegExp(`\\b${tag.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i');
+                        if (pattern.test(p.title)) return true;
+                    }
+                }
+                return false;
+            });
+        }
         if (pendingBoards.size > 0) {
             result = result.filter(p => p._cls.boards.some(b => pendingBoards.has(b)));
         }
@@ -432,12 +585,12 @@ export default function Store() {
             result = result.filter(p => pendingFormats.has(p._cls.formatKey));
         }
         return result.length;
-    }, [classifiedProducts, pendingBoards, pendingPosts, pendingFormats]);
+    }, [classifiedProducts, pendingTags, pendingBoards, pendingPosts, pendingFormats, tagsMap]);
 
     const pendingTotalSelected = useMemo(() => {
         const sortActive = pendingSortBy !== 'newest' ? 1 : 0;
-        return pendingBoards.size + pendingPosts.size + pendingFormats.size + sortActive;
-    }, [pendingBoards, pendingPosts, pendingFormats, pendingSortBy]);
+        return pendingTags.size + pendingBoards.size + pendingPosts.size + pendingFormats.size + sortActive;
+    }, [pendingTags, pendingBoards, pendingPosts, pendingFormats, pendingSortBy]);
 
     // ─── Micro-Badge Component ──────────────────────────────────────────────
     const MicroBadge = ({ label, color = '#2563eb', bg = '#eff6ff' }) => (
@@ -455,6 +608,7 @@ export default function Store() {
         const imageUrl = getImageUrl(item.image);
         const isInCart = cartProductIds.has(item.id);
         const cls = item._cls || classifyProduct(item.title);
+        const itemTags = getProductTags(item);
 
         return (
             <TouchableOpacity
@@ -502,13 +656,28 @@ export default function Store() {
 
                     {/* Micro-Badges Row */}
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginTop: 2 }}>
-                        {cls.boards.map(bk => (
+                        {/* 1. Database Assigned Tags with custom hex colors */}
+                        {itemTags.map(tag => (
+                            <MicroBadge
+                                key={tag.id}
+                                label={tag.name}
+                                color={tag.color || '#2563eb'}
+                                bg={`${tag.color || '#2563eb'}18`}
+                            />
+                        ))}
+
+                        {/* 2. Fallback auto-classified boards if no database tags assigned */}
+                        {itemTags.length === 0 && cls.boards.map(bk => (
                             <MicroBadge key={bk} label={bk} color="#2563eb" bg="#eff6ff" />
                         ))}
+
+                        {/* 3. Target Post badge */}
                         {cls.posts.map(pk => (
                             <MicroBadge key={pk} label={pk} color="#4338ca" bg="#eef2ff" />
                         ))}
-                        {cls.format && (
+
+                        {/* 4. Format badge (if not already represented in itemTags) */}
+                        {cls.format && !itemTags.some(t => t.name.toLowerCase() === cls.format.toLowerCase()) && (
                             <MicroBadge label={cls.format} color="#b45309" bg="#fffbeb" />
                         )}
                     </View>
@@ -581,7 +750,7 @@ export default function Store() {
     );
 
     // ─── Active Filter State ────────────────────────────────────────────────
-    const hasAnyFilter = activeFilterCount > 0 || selectedBoard !== 'all' || selectedFormat !== 'all' || selectedCategory !== 'all' || searchQuery.length > 0 || sortBy !== 'newest';
+    const hasAnyFilter = activeFilterCount > 0 || selectedTagId !== 'all' || selectedBoard !== 'all' || selectedFormat !== 'all' || selectedCategory !== 'all' || searchQuery.length > 0 || sortBy !== 'newest';
 
     return (
         <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
@@ -690,7 +859,7 @@ export default function Store() {
                     </TouchableOpacity>
                 </View>
 
-                {/* ─── Exam Commission Ribbon: CONSISTENT BLUE SELECTION ─────────── */}
+                {/* ─── Dynamic Tags & Exam Categories Ribbon ─────────────────────── */}
                 <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
@@ -698,43 +867,120 @@ export default function Store() {
                     contentContainerStyle={{ paddingRight: 16 }}
                 >
                     <TouchableOpacity
-                        onPress={() => setSelectedBoard('all')}
+                        onPress={() => setSelectedTagId('all')}
                         style={{
-                            paddingHorizontal: 14, paddingVertical: 6.5, borderRadius: 20,
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            paddingHorizontal: 13,
+                            paddingVertical: 6.5,
+                            borderRadius: 20,
                             marginRight: 7,
-                            backgroundColor: selectedBoard === 'all' ? '#2563eb' : '#f8fafc',
+                            backgroundColor: selectedTagId === 'all' ? '#2563eb' : '#f8fafc',
                             borderWidth: 1.5,
-                            borderColor: selectedBoard === 'all' ? '#2563eb' : '#e2e8f0',
+                            borderColor: selectedTagId === 'all' ? '#2563eb' : '#e2e8f0',
                         }}
                     >
                         <Text style={{
                             fontSize: 11.5,
-                            fontWeight: selectedBoard === 'all' ? '800' : '600',
-                            color: selectedBoard === 'all' ? '#ffffff' : '#475569',
-                        }}>All Exams</Text>
+                            fontWeight: selectedTagId === 'all' ? '800' : '600',
+                            color: selectedTagId === 'all' ? '#ffffff' : '#475569',
+                        }}>All</Text>
+                        <View style={{
+                            marginLeft: 5,
+                            backgroundColor: selectedTagId === 'all' ? 'rgba(255,255,255,0.25)' : '#e2e8f0',
+                            paddingHorizontal: 5,
+                            paddingVertical: 1,
+                            borderRadius: 8,
+                        }}>
+                            <Text style={{
+                                fontSize: 9.5,
+                                fontWeight: '800',
+                                color: selectedTagId === 'all' ? '#ffffff' : '#64748b'
+                            }}>
+                                {products.length}
+                            </Text>
+                        </View>
                     </TouchableOpacity>
-                    {BOARD_DEFS.map(b => {
-                        const isActive = selectedBoard === b.key;
-                        return (
-                            <TouchableOpacity
-                                key={b.key}
-                                onPress={() => setSelectedBoard(isActive ? 'all' : b.key)}
-                                style={{
-                                    paddingHorizontal: 14, paddingVertical: 6.5, borderRadius: 20,
-                                    marginRight: 7,
-                                    backgroundColor: isActive ? '#2563eb' : '#f8fafc',
-                                    borderWidth: 1.5,
-                                    borderColor: isActive ? '#2563eb' : '#e2e8f0',
-                                }}
-                            >
-                                <Text style={{
-                                    fontSize: 11.5,
-                                    fontWeight: isActive ? '800' : '600',
-                                    color: isActive ? '#ffffff' : '#475569',
-                                }}>{b.label}</Text>
-                            </TouchableOpacity>
-                        );
-                    })}
+
+                    {dynamicTags.length > 0 ? (
+                        dynamicTags.map(tag => {
+                            const isActive = selectedTagId === tag.id;
+                            return (
+                                <TouchableOpacity
+                                    key={tag.id}
+                                    onPress={() => setSelectedTagId(isActive ? 'all' : tag.id)}
+                                    style={{
+                                        flexDirection: 'row',
+                                        alignItems: 'center',
+                                        paddingHorizontal: 12,
+                                        paddingVertical: 6.5,
+                                        borderRadius: 20,
+                                        marginRight: 7,
+                                        backgroundColor: isActive ? '#2563eb' : '#f8fafc',
+                                        borderWidth: 1.5,
+                                        borderColor: isActive ? '#2563eb' : '#e2e8f0',
+                                    }}
+                                >
+                                    {tag.color && (
+                                        <View style={{
+                                            width: 7,
+                                            height: 7,
+                                            borderRadius: 4,
+                                            backgroundColor: isActive ? '#ffffff' : tag.color,
+                                            marginRight: 6,
+                                        }} />
+                                    )}
+                                    <Text style={{
+                                        fontSize: 11.5,
+                                        fontWeight: isActive ? '800' : '600',
+                                        color: isActive ? '#ffffff' : '#475569',
+                                    }}>{tag.name}</Text>
+                                    {tag.count > 0 && (
+                                        <View style={{
+                                            marginLeft: 5,
+                                            backgroundColor: isActive ? 'rgba(255,255,255,0.25)' : '#e2e8f0',
+                                            paddingHorizontal: 5,
+                                            paddingVertical: 1,
+                                            borderRadius: 8,
+                                        }}>
+                                            <Text style={{
+                                                fontSize: 9.5,
+                                                fontWeight: '800',
+                                                color: isActive ? '#ffffff' : '#64748b'
+                                            }}>
+                                                {tag.count}
+                                            </Text>
+                                        </View>
+                                    )}
+                                </TouchableOpacity>
+                            );
+                        })
+                    ) : (
+                        BOARD_DEFS.map(b => {
+                            const isActive = selectedBoard === b.key;
+                            return (
+                                <TouchableOpacity
+                                    key={b.key}
+                                    onPress={() => setSelectedBoard(isActive ? 'all' : b.key)}
+                                    style={{
+                                        paddingHorizontal: 14,
+                                        paddingVertical: 6.5,
+                                        borderRadius: 20,
+                                        marginRight: 7,
+                                        backgroundColor: isActive ? '#2563eb' : '#f8fafc',
+                                        borderWidth: 1.5,
+                                        borderColor: isActive ? '#2563eb' : '#e2e8f0',
+                                    }}
+                                >
+                                    <Text style={{
+                                        fontSize: 11.5,
+                                        fontWeight: isActive ? '800' : '600',
+                                        color: isActive ? '#ffffff' : '#475569',
+                                    }}>{b.label}</Text>
+                                </TouchableOpacity>
+                            );
+                        })
+                    )}
                 </ScrollView>
 
                 {/* ─── Resource Format Carousel: CONSISTENT BLUE SELECTION ───────── */}
@@ -1028,7 +1274,33 @@ export default function Store() {
                                 </View>
                             </View>
 
-                            {/* Section 1: Exam Board */}
+                            {/* Section 1: Tags & Categories */}
+                            {dynamicTags.length > 0 && (
+                                <View style={{ marginBottom: 20 }}>
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+                                        <Text style={{ fontSize: 12, fontWeight: '800', color: '#475569', letterSpacing: 0.6 }}>
+                                            🏷️  TAGS & CATEGORIES
+                                        </Text>
+                                        {pendingTags.size > 0 && (
+                                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#2563eb' }}>
+                                                {pendingTags.size} selected
+                                            </Text>
+                                        )}
+                                    </View>
+                                    <View style={{ flexDirection: 'row', flexWrap: 'wrap' }}>
+                                        {dynamicTags.map(tag => (
+                                            <FilterChip
+                                                key={tag.id}
+                                                label={`${tag.name} (${tag.count})`}
+                                                selected={pendingTags.has(tag.id)}
+                                                onPress={() => togglePendingTag(tag.id)}
+                                            />
+                                        ))}
+                                    </View>
+                                </View>
+                            )}
+
+                            {/* Section 2: Exam Board */}
                             <View style={{ marginBottom: 20 }}>
                                 <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
                                     <Text style={{ fontSize: 12, fontWeight: '800', color: '#475569', letterSpacing: 0.6 }}>

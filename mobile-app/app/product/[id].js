@@ -53,6 +53,7 @@ export default function ProductDetails() {
         return () => sub.remove();
     }, [handleBack]);
     const [product, setProduct] = useState(null);
+    const [productTags, setProductTags] = useState([]);
     const [loading, setLoading] = useState(true);
     const [buying, setBuying] = useState(false);
     const [courseContent, setCourseContent] = useState([]);
@@ -81,6 +82,20 @@ export default function ProductDetails() {
             if (error) throw error;
             setProduct(data);
             setLoading(false);
+
+            // Fetch product tags if available
+            if (data?.tags && Array.isArray(data.tags) && data.tags.length > 0) {
+                const tagIds = data.tags.map(Number).filter(n => !isNaN(n));
+                if (tagIds.length > 0) {
+                    const { data: tagsData } = await supabase
+                        .from('tags')
+                        .select('id, name, color')
+                        .in('id', tagIds);
+                    setProductTags(tagsData || []);
+                }
+            } else {
+                setProductTags([]);
+            }
 
             // Fetch course content in background
             fetchCourseContent(id);
@@ -293,6 +308,40 @@ export default function ProductDetails() {
                         <Text className="text-2xl font-bold text-slate-900 mb-2 leading-tight">
                             {product.title}
                         </Text>
+
+                        {/* Product Tags */}
+                        {productTags.length > 0 && (
+                            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+                                {productTags.map(t => (
+                                    <View
+                                        key={t.id}
+                                        style={{
+                                            flexDirection: 'row',
+                                            alignItems: 'center',
+                                            paddingHorizontal: 9,
+                                            paddingVertical: 3.5,
+                                            borderRadius: 6,
+                                            backgroundColor: `${t.color || '#2563eb'}18`,
+                                            borderWidth: 1,
+                                            borderColor: `${t.color || '#2563eb'}35`,
+                                        }}
+                                    >
+                                        <View
+                                            style={{
+                                                width: 6,
+                                                height: 6,
+                                                borderRadius: 3,
+                                                backgroundColor: t.color || '#2563eb',
+                                                marginRight: 5,
+                                            }}
+                                        />
+                                        <Text style={{ fontSize: 11, fontWeight: '700', color: t.color || '#2563eb' }}>
+                                            {t.name}
+                                        </Text>
+                                    </View>
+                                ))}
+                            </View>
+                        )}
 
                         <View className="flex-row items-baseline mb-6">
                             <Text className="text-3xl font-black text-blue-600 mr-3">

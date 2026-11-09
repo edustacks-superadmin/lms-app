@@ -36,4 +36,5 @@ extracted_*.json
 .vercel
 .testpress_token*
 appsc_gsma_pyqs/
+scratch/
 
