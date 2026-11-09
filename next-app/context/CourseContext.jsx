@@ -107,7 +107,6 @@ export const CourseProvider = ({ children }) => {
                 description: courseData.description || '',
                 image: imageUrl,
                 // Default values for fields not yet in the form but in the DB schema or UI
-                category: 'General',
                 level: 'Beginner',
                 duration: '0h',
                 is_public: courseData.isPublic, // Ensure public flag is matched

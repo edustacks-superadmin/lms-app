@@ -42,7 +42,6 @@ const CloneCourse = () => {
                     video_watch_time_limit: course.video_watch_time_limit,
                     access_control: course.access_control,
                     allowed_network: course.allowed_network,
-                    category: course.category,
                     level: course.level,
                     duration: course.duration,
                     subtitle: course.subtitle,
