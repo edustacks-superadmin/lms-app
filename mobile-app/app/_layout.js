@@ -48,18 +48,20 @@ export default function RootLayout() {
     useEffect(() => {
         async function prepare() {
             try {
-                // Check and apply OTA updates immediately on cold start
+                // Check for OTA updates silently in the background (NON-BLOCKING)
                 if (!__DEV__ && Updates?.checkForUpdateAsync) {
-                    try {
-                        const update = await Updates.checkForUpdateAsync();
-                        if (update.isAvailable) {
-                            await Updates.fetchUpdateAsync();
-                            await Updates.reloadAsync();
-                            return;
+                    (async () => {
+                        try {
+                            const update = await Updates.checkForUpdateAsync();
+                            if (update.isAvailable) {
+                                console.log('[Updates] Fetching new bundle in background...');
+                                await Updates.fetchUpdateAsync();
+                                console.log('[Updates] New bundle ready for next launch.');
+                            }
+                        } catch (updateErr) {
+                            console.log('[Updates] Background update check:', updateErr?.message);
                         }
-                    } catch (updateErr) {
-                        console.log('[Updates] Auto-update check:', updateErr?.message);
-                    }
+                    })();
                 }
 
                 // Request notification permissions on app start
@@ -101,8 +103,7 @@ export default function RootLayout() {
                     setBlockingScreen('update');
                 }
 
-                // Small delay to ensure smooth transition
-                await new Promise(resolve => setTimeout(resolve, 500));
+                // App ready for instant rendering
 
             } catch (e) {
                 console.warn('Error during app preparation:', e);

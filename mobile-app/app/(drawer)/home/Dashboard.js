@@ -293,12 +293,16 @@ export default function Dashboard() {
                         if (leaders) setMonthlyLeaders(leaders);
 
                         if (memberId) {
-                            const { data: fullLeaderboard } = await supabase.rpc('get_leaderboard', { p_time_filter: 'all_time', p_limit: 1000 });
-                            const userRankData = fullLeaderboard?.find(item => String(item.member_id) === String(memberId));
-                            if (userRankData && userRankData.rank) {
-                                setStats(prev => ({ ...prev, myRank: `#${userRankData.rank}` }));
+                            const userInTop10 = leaders?.find(l => String(l.member_id) === String(memberId));
+                            if (userInTop10?.rank) {
+                                setStats(prev => ({ ...prev, myRank: `#${userInTop10.rank}` }));
                             } else {
-                                setStats(prev => ({ ...prev, myRank: '-' }));
+                                const { data: rankData } = await supabase.rpc('get_user_rank', { p_member_id: memberId });
+                                if (rankData && rankData[0]?.rank) {
+                                    setStats(prev => ({ ...prev, myRank: `#${rankData[0].rank}` }));
+                                } else {
+                                    setStats(prev => ({ ...prev, myRank: '-' }));
+                                }
                             }
                         }
                     } catch (e) { console.log('Leaderboard fetch error:', e); }

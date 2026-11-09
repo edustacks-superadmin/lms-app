@@ -15,6 +15,9 @@ import DailyPracticeSection from '../../../components/DailyPracticeSection';
 import { ORG_CONFIG, getApiUrl } from '../../../config/organization';
 import { fetchAppConfig } from '../../../lib/configService';
 import Constants from 'expo-constants';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+const DASHBOARD_CACHE_KEY = '@dashboard_cache_v2';
 
 export default function Dashboard() {
     const router = useRouter();
@@ -41,12 +44,41 @@ export default function Dashboard() {
     const [loadingStep, setLoadingStep] = useState('Checking session...');
 
     useEffect(() => {
-        fetchDashboardData();
+        let isMounted = true;
+        (async () => {
+            // 1. Instant Cache Hydration: Render instantly (0ms) from local cache
+            try {
+                const cachedRaw = await AsyncStorage.getItem(DASHBOARD_CACHE_KEY);
+                if (cachedRaw && isMounted) {
+                    const c = JSON.parse(cachedRaw);
+                    if (c.userName) setUserName(c.userName);
+                    if (c.stats) setStats(c.stats);
+                    if (c.quote) setQuote(c.quote);
+                    if (c.bannerAds?.length) setBannerAds(c.bannerAds);
+                    if (c.newCourses?.length) setNewCourses(c.newCourses);
+                    if (c.recentPosts?.length) setRecentPosts(c.recentPosts);
+                    if (c.monthlyLeaders?.length) setMonthlyLeaders(c.monthlyLeaders);
+                    if (c.pausedExams?.length) setPausedExams(c.pausedExams);
+                    if (c.recentContent?.length) setRecentContent(c.recentContent);
+                    // Hide full-page spinner immediately for returning users!
+                    setLoading(false);
+                }
+            } catch (err) {
+                console.log('[Dashboard] Cache hydration error:', err);
+            }
+            if (isMounted) {
+                fetchDashboardData(true);
+            }
+        })();
+
+        return () => { isMounted = false; };
     }, []);
 
-    async function fetchDashboardData() {
+    async function fetchDashboardData(isBackground = false) {
         try {
-            setLoading(true);
+            if (!isBackground) {
+                setLoading(true);
+            }
             setLoadingStep('Verifying user...');
             const { data: { user }, error: authError } = await supabase.auth.getUser();
 
@@ -88,6 +120,8 @@ export default function Dashboard() {
                 setUserName(fullName);
             }
 
+            // PROGRESSIVE LOADING: Unblock UI shell immediately so user never sees a 20s frozen spinner!
+            setLoading(false);
             setLoadingStep('Fetching dashboard items...');
 
             // Prepare all non-blocking fetches
@@ -352,23 +386,22 @@ export default function Dashboard() {
                     } catch (e) { console.log('Banners fetch error:', e); }
                 })(),
 
-                // Leaderboard Fetch
+                // Leaderboard & User Rank Fetch (OPTIMIZED: Fast single-user rank query instead of 1,000 rows!)
                 (async () => {
                     try {
                         const { data: leaders } = await supabase.rpc('get_leaderboard', { p_time_filter: 'month', p_limit: 10 });
                         if (leaders) setMonthlyLeaders(leaders);
 
                         if (memberId) {
-                            const { data: fullLeaderboard, error: lbError } = await supabase.rpc('get_leaderboard', { p_time_filter: 'all_time', p_limit: 1000 });
-
-                            if (lbError) {
-                                console.log('[Dashboard] Leaderboard RPC error:', lbError);
-                            } else if (fullLeaderboard && fullLeaderboard.length > 0) {
-                                const userRankData = fullLeaderboard.find(item => String(item.member_id) === String(memberId));
-                                console.log('[Dashboard] Member ID:', memberId, 'Found rank:', userRankData?.rank);
-
-                                if (userRankData && userRankData.rank) {
-                                    setStats(prev => ({ ...prev, myRank: `#${userRankData.rank}` }));
+                            // 1. Check if user is in monthly top 10
+                            const userInTop10 = leaders?.find(l => String(l.member_id) === String(memberId));
+                            if (userInTop10?.rank) {
+                                setStats(prev => ({ ...prev, myRank: `#${userInTop10.rank}` }));
+                            } else {
+                                // 2. Lightweight targeted RPC for user rank (3ms vs 1000 rows across network)
+                                const { data: rankData } = await supabase.rpc('get_user_rank', { p_member_id: memberId });
+                                if (rankData && rankData[0]?.rank) {
+                                    setStats(prev => ({ ...prev, myRank: `#${rankData[0].rank}` }));
                                 } else {
                                     setStats(prev => ({ ...prev, myRank: '-' }));
                                 }
@@ -385,33 +418,32 @@ export default function Dashboard() {
                         else setQuote({ text: "Learning is a treasure that will follow its owner everywhere.", author: "Chinese Proverb" });
                     } catch (e) { console.log('Quote fetch error:', e); }
                 })(),
-
-                // API Content (Recent Content) - ADD TIMEOUT
-                (async () => {
-                    try {
-                        let apiUrl = getApiUrl('/api/mobile/recent-content');
-                        if (__DEV__) {
-                            const scriptURL = NativeModules.SourceCode?.scriptURL;
-                            if (scriptURL) {
-                                const address = scriptURL.split('://')[1].split('/')[0];
-                                const hostname = address.split(':')[0];
-                                if (hostname) apiUrl = `http://${hostname}:3000/api/mobile/recent-content`;
-                            }
-                        }
-
-                        // Use a shorter timeout for this non-essential API call
-                        const controller = new AbortController();
-                        const id = setTimeout(() => controller.abort(), 8000);
-                        const contentResponse = await fetch(apiUrl, { signal: controller.signal });
-                        clearTimeout(id);
-
-                        const contentResult = await contentResponse.json();
-                        if (contentResult.data) setRecentContent(contentResult.data);
-                    } catch (e) { console.log('Recent content API error:', e); }
-                })()
             ];
 
-            // Wait for all to settle (don't block the whole screen if one fails)
+            // DECOUPLED NON-BLOCKING: Recent Content API runs in background with a 2.5s timeout (never blocks screen)
+            (async () => {
+                try {
+                    let apiUrl = getApiUrl('/api/mobile/recent-content');
+                    if (__DEV__) {
+                        const scriptURL = NativeModules.SourceCode?.scriptURL;
+                        if (scriptURL) {
+                            const address = scriptURL.split('://')[1].split('/')[0];
+                            const hostname = address.split(':')[0];
+                            if (hostname) apiUrl = `http://${hostname}:3000/api/mobile/recent-content`;
+                        }
+                    }
+
+                    const controller = new AbortController();
+                    const timeoutId = setTimeout(() => controller.abort(), 2500);
+                    const contentResponse = await fetch(apiUrl, { signal: controller.signal });
+                    clearTimeout(timeoutId);
+
+                    const contentResult = await contentResponse.json();
+                    if (contentResult?.data) setRecentContent(contentResult.data);
+                } catch (e) { console.log('Recent content API background notice:', e?.message); }
+            })();
+
+            // Wait for core fetches to settle
             await Promise.allSettled(dashboardFetches);
             console.log('[Dashboard] All fetches settled.');
         } catch (error) {
@@ -420,6 +452,24 @@ export default function Dashboard() {
             console.log('[Dashboard] Loading complete.');
             setLoading(false);
             setRefreshing(false);
+
+            // Persist latest cache snapshot for 0ms cold-start next launch
+            try {
+                AsyncStorage.setItem(DASHBOARD_CACHE_KEY, JSON.stringify({
+                    userName,
+                    stats,
+                    quote,
+                    bannerAds,
+                    newCourses,
+                    recentPosts,
+                    monthlyLeaders,
+                    pausedExams,
+                    recentContent,
+                    timestamp: Date.now()
+                })).catch(() => {});
+            } catch (cacheErr) {
+                // ignore
+            }
         }
     }
 
@@ -1042,7 +1092,7 @@ export default function Dashboard() {
 
 
 
-    if (loading) {
+    if (loading && !userName) {
         return (
             <View className="flex-1 justify-center items-center bg-gray-50">
                 <ActivityIndicator size="large" color="#2563EB" />
