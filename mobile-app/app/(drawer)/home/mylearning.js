@@ -91,7 +91,8 @@ export default function MyLearning() {
                     *,
                     courses:course_id (
                         *,
-                        chapters:chapters(id, chapter_contents(count))
+                        chapters:chapters(id, chapter_contents(count)),
+                        course_tags(tags(id, name, color))
                     )
                 `)
                 .eq('member_id', member.id)
@@ -114,7 +115,7 @@ export default function MyLearning() {
                     const courseIds = batchCourseLinks.map(bc => bc.course_id);
                     const { data: courseData } = await supabase
                         .from('courses')
-                        .select('*, chapters(id, chapter_contents(count))')
+                        .select('*, chapters(id, chapter_contents(count)), course_tags(tags(id, name, color))')
                         .in('id', courseIds);
 
                     const linkedCourses = (courseData || [])
@@ -145,7 +146,7 @@ export default function MyLearning() {
                 if (purchasedProductIds.length > 0) {
                     const { data: allowedProductCourses } = await supabase
                         .from('courses')
-                        .select('*, chapters(id, chapter_contents(count))')
+                        .select('*, chapters(id, chapter_contents(count)), course_tags(tags(id, name, color))')
                         .overlaps('allowed_products', purchasedProductIds);
 
                     if (allowedProductCourses && allowedProductCourses.length > 0) {
@@ -168,7 +169,7 @@ export default function MyLearning() {
             let publicCourses = [];
             const { data: publicCoursesData } = await supabase
                 .from('courses')
-                .select('*, chapters(id, chapter_contents(count))')
+                .select('*, chapters(id, chapter_contents(count)), course_tags(tags(id, name, color))')
                 .eq('is_public', true)
                 .eq('institute_id', ORG_CONFIG.id);
 
@@ -253,6 +254,38 @@ export default function MyLearning() {
         };
     }, [courses]);
 
+    // Dynamic tags extracted from user's enrolled courses
+    const dynamicTags = useMemo(() => {
+        const tagMap = new Map();
+        courses.forEach(item => {
+            const course = item.courses || item;
+            const tags = (course.course_tags || []).map(ct => ct.tags).filter(Boolean);
+            tags.forEach(tag => {
+                if (!tag?.name) return;
+                const existing = tagMap.get(tag.id);
+                if (existing) {
+                    existing.count++;
+                } else {
+                    tagMap.set(tag.id, {
+                        id: tag.id,
+                        name: tag.name.trim(),
+                        color: tag.color || '#2563EB',
+                        count: 1
+                    });
+                }
+            });
+        });
+
+        return Array.from(tagMap.values())
+            .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+            .map(tag => ({
+                key: `tag:${tag.id}`,
+                label: tag.name,
+                color: tag.color,
+                count: tag.count
+            }));
+    }, [courses]);
+
     // Dynamic categories extracted from user's enrolled courses
     const categories = useMemo(() => {
         const catMap = new Map();
@@ -278,8 +311,9 @@ export default function MyLearning() {
         if (counts.expired > 0) {
             tabs.push({ key: 'expired', label: 'Expired', count: counts.expired });
         }
-        return [...tabs, ...categories];
-    }, [counts, categories]);
+        // Tags come first as primary subject/branch filters, then any categories
+        return [...tabs, ...dynamicTags, ...categories];
+    }, [counts, dynamicTags, categories]);
 
     const filteredCourses = useMemo(() => {
         let result = courses;
@@ -289,6 +323,13 @@ export default function MyLearning() {
             result = result.filter(item => !item.isExpired);
         } else if (activeFilter === 'expired') {
             result = result.filter(item => item.isExpired);
+        } else if (activeFilter.startsWith('tag:')) {
+            const targetTagId = Number(activeFilter.slice(4));
+            result = result.filter(item => {
+                const c = item.courses || item;
+                const tags = (c?.course_tags || []).map(ct => ct.tags).filter(Boolean);
+                return tags.some(t => t.id === targetTagId);
+            });
         } else if (activeFilter.startsWith('cat:')) {
             const targetCat = activeFilter.slice(4).toLowerCase();
             result = result.filter(item => {
@@ -297,15 +338,17 @@ export default function MyLearning() {
             });
         }
 
-        // Apply search query
+        // Apply search query across title, category, description, and tags
         const query = searchQuery.trim().toLowerCase();
         if (query) {
             result = result.filter(item => {
                 const c = item.courses || item;
+                const tags = (c?.course_tags || []).map(ct => ct.tags).filter(Boolean);
                 const titleMatch = (c?.title || '').toLowerCase().includes(query);
                 const catMatch = (c?.category || '').toLowerCase().includes(query);
                 const descMatch = (c?.description || '').toLowerCase().includes(query);
-                return titleMatch || catMatch || descMatch;
+                const tagMatch = tags.some(t => (t.name || '').toLowerCase().includes(query));
+                return titleMatch || catMatch || descMatch || tagMatch;
             });
         }
 
@@ -318,11 +361,12 @@ export default function MyLearning() {
         const progress = item.progress || 0;
         const iconOrThumb = course.image || course.thumbnail_url || course.thumbnail || course.image_url;
         const isExpired = Boolean(item.isExpired);
+        const courseTags = (course.course_tags || []).map(ct => ct.tags).filter(Boolean);
 
         return (
             <TouchableOpacity
                 className="bg-white border-b border-gray-100 flex-row"
-                style={{ height: 80 }}
+                style={{ minHeight: 84 }}
                 onPress={() => {
                     if (isExpired) {
                         Alert.alert(
@@ -368,21 +412,45 @@ export default function MyLearning() {
                         {course.title}
                     </Text>
 
-                    <View className="flex-row items-center">
-                        <View className={`${isExpired ? 'bg-rose-50 border-rose-200' : course.is_public ? 'bg-green-50 border-green-200' : 'bg-amber-50 border-amber-200'} border px-2 py-0.5 rounded mr-2`}>
-                            <Text className={`text-[10px] ${isExpired ? 'text-rose-600' : course.is_public ? 'text-green-600' : 'text-amber-600'} font-bold`}>
+                    <View className="flex-row items-center flex-wrap gap-1">
+                        <View className={`${isExpired ? 'bg-rose-50 border-rose-200' : course.is_public ? 'bg-green-50 border-green-200' : 'bg-amber-50 border-amber-200'} border px-1.5 py-0.5 rounded mr-1`}>
+                            <Text className={`text-[9px] ${isExpired ? 'text-rose-600' : course.is_public ? 'text-green-600' : 'text-amber-600'} font-bold`}>
                                 {isExpired ? 'EXPIRED' : (course.is_public ? 'FREE' : 'PAID')}
                             </Text>
                         </View>
-                        {course.category ? (
-                            <View className="bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded mr-2 max-w-[120px]">
-                                <Text className="text-[10px] text-slate-600 font-medium" numberOfLines={1}>
+                        {/* Course Tags */}
+                        {courseTags.slice(0, 2).map(tag => (
+                            <View
+                                key={tag.id}
+                                style={{
+                                    backgroundColor: (tag.color || '#2563EB') + '15',
+                                    borderColor: (tag.color || '#2563EB') + '40'
+                                }}
+                                className="border px-1.5 py-0.5 rounded mr-1 max-w-[110px]"
+                            >
+                                <Text
+                                    style={{ color: tag.color || '#2563EB' }}
+                                    className="text-[9px] font-semibold"
+                                    numberOfLines={1}
+                                >
+                                    {tag.name}
+                                </Text>
+                            </View>
+                        ))}
+                        {courseTags.length > 2 && (
+                            <Text className="text-[9px] text-slate-400 mr-1 font-medium">
+                                +{courseTags.length - 2}
+                            </Text>
+                        )}
+                        {courseTags.length === 0 && course.category && course.category.toLowerCase() !== 'general' && (
+                            <View className="bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded mr-1 max-w-[100px]">
+                                <Text className="text-[9px] text-slate-600 font-medium" numberOfLines={1}>
                                     {course.category}
                                 </Text>
                             </View>
-                        ) : null}
-                        <Text className="text-xs text-slate-400 font-medium">
-                            {chapCount} {chapCount === 1 ? 'Chapter' : 'Chapters'}
+                        )}
+                        <Text className="text-[11px] text-slate-400 font-medium">
+                            {chapCount} {chapCount === 1 ? 'Ch' : 'Chs'}
                         </Text>
                     </View>
                 </View>
@@ -460,15 +528,27 @@ export default function MyLearning() {
                     >
                         {filterTabs.map(tab => {
                             const isActive = activeFilter === tab.key;
+                            const isTag = Boolean(tab.color && tab.key.startsWith('tag:'));
                             return (
                                 <TouchableOpacity
                                     key={tab.key}
                                     activeOpacity={0.8}
                                     onPress={() => setActiveFilter(tab.key)}
+                                    style={
+                                        isActive
+                                            ? { backgroundColor: isTag ? tab.color : '#2563EB' }
+                                            : {}
+                                    }
                                     className={`flex-row items-center py-1 px-2.5 rounded-full ${
-                                        isActive ? 'bg-blue-600' : 'bg-slate-100'
+                                        isActive ? '' : 'bg-slate-100'
                                     }`}
                                 >
+                                    {isTag && !isActive && (
+                                        <View
+                                            style={{ backgroundColor: tab.color }}
+                                            className="w-2 h-2 rounded-full mr-1.5"
+                                        />
+                                    )}
                                     <Text
                                         className={`text-[11px] font-semibold ${
                                             isActive ? 'text-white' : 'text-slate-600'
@@ -477,8 +557,13 @@ export default function MyLearning() {
                                         {tab.label}
                                     </Text>
                                     <View
-                                        className={`ml-1 px-1.5 py-0.2 rounded-full ${
-                                            isActive ? 'bg-blue-500' : 'bg-slate-200'
+                                        style={
+                                            isActive
+                                                ? { backgroundColor: 'rgba(255, 255, 255, 0.25)' }
+                                                : {}
+                                        }
+                                        className={`ml-1.5 px-1.5 py-0.2 rounded-full ${
+                                            isActive ? '' : 'bg-slate-200'
                                         }`}
                                     >
                                         <Text
