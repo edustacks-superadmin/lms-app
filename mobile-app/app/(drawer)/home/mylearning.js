@@ -1,5 +1,6 @@
-import React, { useEffect, useState, useCallback, useMemo } from 'react';
+import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { View, Text, FlatList, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, RefreshControl, Image, Alert } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter, useNavigation } from 'expo-router';
 import { DrawerActions, useFocusEffect } from '@react-navigation/native';
 import { supabase } from '../../../lib/supabase';
@@ -7,6 +8,8 @@ import { ORG_CONFIG } from '../../../config/organization';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+
+const MYLEARNING_CACHE_KEY = '@mylearning_courses_cache';
 
 export default function MyLearning() {
     const router = useRouter();
@@ -17,38 +20,64 @@ export default function MyLearning() {
     const [refreshing, setRefreshing] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [activeFilter, setActiveFilter] = useState('all');
+    const lastFetchRef = useRef(0);
 
     // Helper to check if course allows mobile
     const isMobileAllowed = (course) => {
         if (!course) return false;
-        // Check if allowed_platforms exists and includes 'mobile'
-        // If the column doesn't exist yet (cached data?), default to allow
-        if (!course.allowed_platforms) return true;
-        return course.allowed_platforms.includes('mobile');
+        if (course.allowed_platforms && Array.isArray(course.allowed_platforms)) {
+            return course.allowed_platforms.includes('mobile');
+        }
+        if (course.platform_availability && typeof course.platform_availability === 'object') {
+            return course.platform_availability.mobile !== false;
+        }
+        return true;
     };
 
-    // Auto-refresh courses and thumbnails whenever student returns to My Courses / Learn tab
+    // Hydrate immediately from cache on mount (0ms instant display)
+    useEffect(() => {
+        const hydrateFromCache = async () => {
+            try {
+                const cachedRaw = await AsyncStorage.getItem(MYLEARNING_CACHE_KEY);
+                if (cachedRaw) {
+                    const cached = JSON.parse(cachedRaw);
+                    if (Array.isArray(cached.courses) && cached.courses.length > 0) {
+                        setCourses(cached.courses);
+                        if (Array.isArray(cached.allTags)) {
+                            setAllTags(cached.allTags);
+                        }
+                        setLoading(false);
+                    }
+                }
+            } catch (e) {
+                console.log('Error reading mylearning cache:', e);
+            }
+        };
+        hydrateFromCache();
+    }, []);
+
+    // Refresh courses whenever student returns to My Courses / Learn tab (throttled to 15s to avoid duplicate hits)
     useFocusEffect(
         useCallback(() => {
-            fetchEnrolledCourses(courses.length > 0);
-        }, [courses.length])
+            const now = Date.now();
+            if (now - lastFetchRef.current > 15000) {
+                fetchEnrolledCourses(true);
+            }
+        }, [])
     );
 
     const fetchEnrolledCourses = async (silent = false) => {
         try {
-            if (!silent) {
+            lastFetchRef.current = Date.now();
+            if (!silent && courses.length === 0) {
                 setLoading(true);
             }
 
-            // Fetch Institute Tags dictionary for direct course.tags resolution
-            supabase
+            // Launch Tags fetch in parallel
+            const tagsPromise = supabase
                 .from('tags')
                 .select('id, name, color')
-                .eq('institute_id', ORG_CONFIG.id)
-                .then(({ data }) => {
-                    if (data) setAllTags(data);
-                })
-                .catch(() => {});
+                .eq('institute_id', ORG_CONFIG.id);
 
             const { data: { user } } = await supabase.auth.getUser();
 
@@ -70,98 +99,102 @@ export default function MyLearning() {
                 return;
             }
 
-            // 2. Fetch Batches & Valid Subscriptions
-            const { data: batchMemberships } = await supabase
-                .from('batch_members')
-                .select('batch_id')
-                .eq('member_id', member.id);
-
-            const studentBatches = (batchMemberships || []).map(bm => bm.batch_id);
-            let validBatches = [];
-
-            if (studentBatches.length > 0) {
-                const { data: subscriptions } = await supabase
-                    .from('subscriptions')
-                    .select('batch_id, status, expires_on')
-                    .eq('member_id', member.id)
-                    .in('batch_id', studentBatches);
-
-                const today = new Date().toISOString().split('T')[0];
-                validBatches = (subscriptions || [])
-                    .filter(sub => {
-                        if (sub.status !== 'Active') return false;
-                        if (sub.expires_on && sub.expires_on < today) return false;
-                        return true;
-                    })
-                    .map(sub => sub.batch_id);
-            }
-
-            // 3. Manual Enrollments
-            const { data: manualEnrollments } = await supabase
-                .from('enrollments')
-                .select(`
-                    *,
-                    courses:course_id (
+            // Parallelize all course sources + tags query simultaneously
+            const [
+                tagsResult,
+                manualEnrollmentsResult,
+                batchCoursesResult,
+                productCoursesResult,
+                publicCoursesResult
+            ] = await Promise.all([
+                tagsPromise,
+                // Stream 1: Manual Enrollments (lightweight chapters(id) instead of heavy chapter_contents count aggregate)
+                supabase
+                    .from('enrollments')
+                    .select(`
                         *,
-                        chapters:chapters(id, chapter_contents(count))
-                    )
-                `)
-                .eq('member_id', member.id)
-                .in('status', ['active', 'completed']);
+                        courses:course_id (
+                            id, title, image, tags, allowed_platforms, platform_availability, allowed_products, category,
+                            chapters:chapters(id)
+                        )
+                    `)
+                    .eq('member_id', member.id)
+                    .in('status', ['active', 'completed']),
 
-            // Filter out courses not allowed on mobile
-            const filteredManualEnrollments = (manualEnrollments || []).filter(enrollment =>
-                isMobileAllowed(enrollment.courses)
-            );
+                // Stream 2: Batch Memberships & Batches Courses
+                (async () => {
+                    try {
+                        const [bmRes, subsRes] = await Promise.all([
+                            supabase.from('batch_members').select('batch_id').eq('member_id', member.id),
+                            supabase.from('subscriptions').select('batch_id, status, expires_on').eq('member_id', member.id)
+                        ]);
 
-            // 4. Batch Courses (Linked via batch_courses)
-            let batchCourses = [];
-            if (validBatches.length > 0) {
-                const { data: batchCourseLinks } = await supabase
-                    .from('batch_courses')
-                    .select('course_id')
-                    .in('batch_id', validBatches);
+                        const studentBatches = (bmRes.data || []).map(bm => bm.batch_id);
+                        if (studentBatches.length === 0) return [];
 
-                if (batchCourseLinks && batchCourseLinks.length > 0) {
-                    const courseIds = batchCourseLinks.map(bc => bc.course_id);
-                    const { data: courseData } = await supabase
-                        .from('courses')
-                        .select('*, chapters(id, chapter_contents(count))')
-                        .in('id', courseIds);
+                        const today = new Date().toISOString().split('T')[0];
+                        const validBatches = (subsRes.data || [])
+                            .filter(sub => studentBatches.includes(sub.batch_id))
+                            .filter(sub => {
+                                if (sub.status !== 'Active') return false;
+                                if (sub.expires_on && sub.expires_on < today) return false;
+                                return true;
+                            })
+                            .map(sub => sub.batch_id);
 
-                    const linkedCourses = (courseData || [])
-                        .filter(c => isMobileAllowed(c))
-                        .map(course => ({
-                            id: `batch-${course.id}`,
-                            course_id: course.id,
-                            progress: 0,
-                            status: 'active',
-                            enrolled_at: new Date().toISOString(),
-                            source: 'batch',
-                            courses: course
-                        }));
-                    batchCourses = [...batchCourses, ...linkedCourses];
-                }
-            }
+                        if (validBatches.length === 0) return [];
 
-            // 5. Product/Order Based Courses
-            let productCourses = [];
-            const { data: orders } = await supabase
-                .from('orders')
-                .select('product_id')
-                .or(`member_id.eq.${member.id},user_id.eq.${member.id},user_email.ilike.${member.email}`)
-                .eq('status', 'completed');
+                        const { data: batchCourseLinks } = await supabase
+                            .from('batch_courses')
+                            .select('course_id')
+                            .in('batch_id', validBatches);
 
-            if (orders && orders.length > 0) {
-                const purchasedProductIds = orders.map(o => o.product_id).filter(Boolean);
-                if (purchasedProductIds.length > 0) {
-                    const { data: allowedProductCourses } = await supabase
-                        .from('courses')
-                        .select('*, chapters(id, chapter_contents(count))')
-                        .overlaps('allowed_products', purchasedProductIds);
+                        if (!batchCourseLinks || batchCourseLinks.length === 0) return [];
+                        const courseIds = [...new Set(batchCourseLinks.map(bc => bc.course_id))];
 
-                    if (allowedProductCourses && allowedProductCourses.length > 0) {
-                        productCourses = allowedProductCourses
+                        const { data: courseData } = await supabase
+                            .from('courses')
+                            .select('id, title, image, tags, allowed_platforms, platform_availability, allowed_products, category, chapters(id)')
+                            .in('id', courseIds);
+
+                        return (courseData || [])
+                            .filter(c => isMobileAllowed(c))
+                            .map(course => ({
+                                id: `batch-${course.id}`,
+                                course_id: course.id,
+                                progress: 0,
+                                status: 'active',
+                                enrolled_at: new Date().toISOString(),
+                                source: 'batch',
+                                courses: course
+                            }));
+                    } catch (e) {
+                        console.error('Error fetching batch courses:', e);
+                        return [];
+                    }
+                })(),
+
+                // Stream 3: Product / Order Based Courses
+                (async () => {
+                    try {
+                        const { data: orders } = await supabase
+                            .from('orders')
+                            .select('product_id')
+                            .or(`member_id.eq.${member.id},user_id.eq.${member.id},user_email.ilike.${member.email}`)
+                            .eq('status', 'completed');
+
+                        if (!orders || orders.length === 0) return [];
+                        const purchasedProductIds = orders.map(o => o.product_id).filter(Boolean);
+                        if (purchasedProductIds.length === 0) return [];
+
+                        const { data: allowedProductCourses } = await supabase
+                            .from('courses')
+                            .select('id, title, image, tags, allowed_platforms, platform_availability, allowed_products, category, chapters(id)')
+                            .overlaps('allowed_products', purchasedProductIds);
+
+                        if (!allowedProductCourses || allowedProductCourses.length === 0) return [];
+
+                        return allowedProductCourses
                             .filter(c => isMobileAllowed(c))
                             .map(course => ({
                                 id: `product-allowed-${course.id}`,
@@ -172,38 +205,57 @@ export default function MyLearning() {
                                 source: 'product',
                                 courses: course
                             }));
+                    } catch (e) {
+                        console.error('Error fetching product courses:', e);
+                        return [];
                     }
-                }
+                })(),
+
+                // Stream 4: Public Courses
+                (async () => {
+                    try {
+                        const { data: publicCoursesData } = await supabase
+                            .from('courses')
+                            .select('id, title, image, tags, allowed_platforms, platform_availability, allowed_products, category, chapters(id)')
+                            .eq('is_public', true)
+                            .eq('institute_id', ORG_CONFIG.id);
+
+                        if (!publicCoursesData) return [];
+
+                        return publicCoursesData
+                            .filter(c => isMobileAllowed(c))
+                            .map(course => ({
+                                id: `public-${course.id}`,
+                                course_id: course.id,
+                                progress: 0,
+                                status: 'active',
+                                enrolled_at: new Date().toISOString(),
+                                source: 'public',
+                                courses: course
+                            }));
+                    } catch (e) {
+                        console.error('Error fetching public courses:', e);
+                        return [];
+                    }
+                })()
+            ]);
+
+            // Save tags
+            if (tagsResult?.data) {
+                setAllTags(tagsResult.data);
             }
 
-            // 6. Public Courses
-            let publicCourses = [];
-            const { data: publicCoursesData } = await supabase
-                .from('courses')
-                .select('*, chapters(id, chapter_contents(count))')
-                .eq('is_public', true)
-                .eq('institute_id', ORG_CONFIG.id);
-
-            if (publicCoursesData) {
-                publicCourses = publicCoursesData
-                    .filter(c => isMobileAllowed(c))
-                    .map(course => ({
-                        id: `public-${course.id}`,
-                        course_id: course.id,
-                        progress: 0,
-                        status: 'active',
-                        enrolled_at: new Date().toISOString(),
-                        source: 'public',
-                        courses: course
-                    }));
-            }
+            // Filter manual enrollments
+            const filteredManualEnrollments = (manualEnrollmentsResult?.data || []).filter(enrollment =>
+                isMobileAllowed(enrollment.courses)
+            );
 
             // Merge & Deduplicate
             const allCourses = [
-                ...(filteredManualEnrollments || []),
-                ...batchCourses,
-                ...productCourses,
-                ...publicCourses
+                ...filteredManualEnrollments,
+                ...(batchCoursesResult || []),
+                ...(productCoursesResult || []),
+                ...(publicCoursesResult || [])
             ];
 
             const courseMap = new Map();
@@ -223,7 +275,14 @@ export default function MyLearning() {
                 }
             });
 
-            setCourses(Array.from(courseMap.values()));
+            const mergedList = Array.from(courseMap.values());
+            setCourses(mergedList);
+
+            // Save fresh snapshot to cache for instant 0ms next load
+            AsyncStorage.setItem(
+                MYLEARNING_CACHE_KEY,
+                JSON.stringify({ courses: mergedList, allTags: tagsResult?.data || allTags, timestamp: Date.now() })
+            ).catch(() => {});
 
         } catch (error) {
             console.error('Error fetching courses:', error);

@@ -180,7 +180,8 @@ export default function CoursePlayer() {
             if (courseError) throw courseError;
 
             // Check Platform restriction
-            if (courseData.allowed_platforms && !courseData.allowed_platforms.includes('mobile')) {
+            const mobileAllowed = (courseData.allowed_platforms && Array.isArray(courseData.allowed_platforms)) ? courseData.allowed_platforms.includes('mobile') : (courseData.platform_availability && typeof courseData.platform_availability === 'object' ? courseData.platform_availability.mobile !== false : true);
+            if (!mobileAllowed) {
                 alert('This content is not available on the mobile app. Please access it via the web browser.');
                 if (router.canGoBack()) {
                     router.back();
