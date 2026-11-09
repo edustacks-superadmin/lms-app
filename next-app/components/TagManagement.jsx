@@ -1,13 +1,13 @@
+'use client';
+
 import React, { useState, useEffect } from 'react';
 import { useTags } from '../context/TagContext';
-import { Plus, Edit, Trash2, Tag as TagIcon } from 'lucide-react';
+import { Plus, Edit, Trash2, Tag as TagIcon, BookOpen } from 'lucide-react';
+import AssignCoursesToTagModal from './AssignCoursesToTagModal';
+import { getTagCourseCountsAction } from '../app/actions/tag';
 
 const TagManagement = () => {
     const { tags, loading, addTag, updateTag, deleteTag, fetchTags } = useTags();
-
-    useEffect(() => {
-        fetchTags();
-    }, []);
 
     const [showForm, setShowForm] = useState(false);
     const [editingTag, setEditingTag] = useState(null);
@@ -16,6 +16,26 @@ const TagManagement = () => {
         color: '#2196f3',
         type: 'all'
     });
+
+    // Tag course counts & assign modal state
+    const [tagCourseCounts, setTagCourseCounts] = useState({});
+    const [assignModalTag, setAssignModalTag] = useState(null);
+
+    const loadCourseCounts = async () => {
+        try {
+            const res = await getTagCourseCountsAction();
+            if (res.success) {
+                setTagCourseCounts(res.data || {});
+            }
+        } catch (err) {
+            console.error('Failed to load tag course counts:', err);
+        }
+    };
+
+    useEffect(() => {
+        fetchTags();
+        loadCourseCounts();
+    }, []);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -26,6 +46,7 @@ const TagManagement = () => {
                 await addTag(formData);
             }
             resetForm();
+            loadCourseCounts();
         } catch (error) {
             console.error('Error saving tag:', error);
         }
@@ -44,6 +65,7 @@ const TagManagement = () => {
     const handleDelete = async (id) => {
         if (window.confirm('Are you sure you want to delete this tag? This will remove it from all courses and exams.')) {
             await deleteTag(id);
+            loadCourseCounts();
         }
     };
 
@@ -59,6 +81,7 @@ const TagManagement = () => {
 
     return (
         <div className="p-6 max-w-7xl mx-auto min-h-screen bg-slate-50/30">
+            {/* Header */}
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8">
                 <div>
                     <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Tag Management</h1>
@@ -68,12 +91,17 @@ const TagManagement = () => {
                 </div>
                 <button
                     onClick={() => setShowForm(!showForm)}
-                    className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all active:scale-95 shadow-lg ${showForm ? 'bg-slate-100 text-slate-700 hover:bg-slate-200' : 'bg-blue-600 text-white hover:bg-blue-700 shadow-blue-500/25'}`}
+                    className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all active:scale-95 shadow-lg cursor-pointer ${
+                        showForm
+                            ? 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                            : 'bg-blue-600 text-white hover:bg-blue-700 shadow-blue-500/25'
+                    }`}
                 >
                     {showForm ? 'Cancel' : <><Plus size={18} strokeWidth={3} /> Add Tag</>}
                 </button>
             </div>
 
+            {/* Create / Edit Form */}
             {showForm && (
                 <div className="bg-white p-6 rounded-2xl shadow-xl border border-slate-200 mb-8 animate-in fade-in slide-in-from-top-4 duration-300">
                     <h2 className="text-lg font-bold text-slate-900 mb-6 flex items-center gap-2">
@@ -90,7 +118,7 @@ const TagManagement = () => {
                                     type="text"
                                     value={formData.name}
                                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                                    placeholder="e.g. Bestseller, Post-Draft"
+                                    placeholder="e.g. Bestseller, APPSC, Technical"
                                     className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition-all text-sm font-medium"
                                     required
                                 />
@@ -104,7 +132,12 @@ const TagManagement = () => {
                                         const currentTypes = formData.type ? formData.type.split(',') : ['all'];
                                         const isChecked = currentTypes.includes(typeVal);
                                         return (
-                                            <label key={typeVal} className={`flex items-center gap-2 px-3 py-1.5 rounded-lg cursor-pointer text-xs font-bold transition-colors ${isChecked ? 'bg-blue-50 text-blue-700' : 'hover:bg-slate-100 text-slate-400'}`}>
+                                            <label
+                                                key={typeVal}
+                                                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg cursor-pointer text-xs font-bold transition-colors ${
+                                                    isChecked ? 'bg-blue-50 text-blue-700' : 'hover:bg-slate-100 text-slate-400'
+                                                }`}
+                                            >
                                                 <input
                                                     type="checkbox"
                                                     checked={isChecked}
@@ -155,7 +188,9 @@ const TagManagement = () => {
                                         type="button"
                                         onClick={() => setFormData({ ...formData, color: preset.color })}
                                         title={preset.name}
-                                        className={`w-8 h-8 rounded-lg transition-all active:scale-90 ${formData.color === preset.color ? 'ring-4 ring-slate-900 ring-offset-2' : 'hover:scale-110'}`}
+                                        className={`w-8 h-8 rounded-lg transition-all active:scale-90 cursor-pointer ${
+                                            formData.color === preset.color ? 'ring-4 ring-slate-900 ring-offset-2' : 'hover:scale-110'
+                                        }`}
                                         style={{ backgroundColor: preset.color }}
                                     />
                                 ))}
@@ -172,10 +207,17 @@ const TagManagement = () => {
                         </div>
 
                         <div className="flex gap-3 pt-4 border-t border-slate-100">
-                            <button type="submit" className="flex-1 md:flex-none px-8 py-3 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 active:scale-95 shadow-lg shadow-blue-500/20 transition-all">
+                            <button
+                                type="submit"
+                                className="flex-1 md:flex-none px-8 py-3 bg-blue-600 text-white rounded-xl text-sm font-bold hover:bg-blue-700 active:scale-95 shadow-lg shadow-blue-500/20 transition-all cursor-pointer"
+                            >
                                 {editingTag ? 'Update Tag' : 'Create Tag'}
                             </button>
-                            <button type="button" onClick={resetForm} className="flex-1 md:flex-none px-8 py-3 bg-slate-100 text-slate-600 rounded-xl text-sm font-bold hover:bg-slate-200 active:scale-95 transition-all">
+                            <button
+                                type="button"
+                                onClick={resetForm}
+                                className="flex-1 md:flex-none px-8 py-3 bg-slate-100 text-slate-600 rounded-xl text-sm font-bold hover:bg-slate-200 active:scale-95 transition-all cursor-pointer"
+                            >
                                 Cancel
                             </button>
                         </div>
@@ -183,13 +225,17 @@ const TagManagement = () => {
                 </div>
             )}
 
+            {/* Tags Table */}
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
                 {tags.length === 0 ? (
                     <div className="p-20 text-center bg-slate-50/20">
                         <TagIcon size={40} className="mx-auto text-slate-300 opacity-50 mb-4" />
                         <h3 className="text-slate-900 font-bold text-lg">No tags found</h3>
                         <p className="text-slate-500 text-sm mt-1 mb-8">Create your first tag to start organizing content.</p>
-                        <button onClick={() => setShowForm(true)} className="px-5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors shadow-sm">
+                        <button
+                            onClick={() => setShowForm(true)}
+                            className="px-5 py-2.5 bg-white border border-slate-200 rounded-xl text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
+                        >
                             Add First Tag
                         </button>
                     </div>
@@ -201,64 +247,109 @@ const TagManagement = () => {
                                     <th className="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Tag Identity</th>
                                     <th className="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Assigned Types</th>
                                     <th className="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Color Hex</th>
+                                    <th className="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest">Tagged Courses</th>
                                     <th className="px-6 py-4 text-[10px] font-bold text-slate-400 uppercase tracking-widest text-right">Actions</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {tags.map((tag) => (
-                                    <tr key={tag.id} className="group hover:bg-slate-50/50 transition-colors">
-                                        <td className="px-6 py-5">
-                                            <div className="flex items-center gap-3">
-                                                <div className="w-2.5 h-2.5 rounded-full shadow-sm" style={{ backgroundColor: tag.color }} />
-                                                <span
-                                                    className="px-3 py-1 rounded-lg text-xs font-bold leading-none flex items-center shadow-sm"
-                                                    style={{
-                                                        backgroundColor: tag.color + '10',
-                                                        color: tag.color,
-                                                        border: `1px solid ${tag.color}25`
-                                                    }}
-                                                >
-                                                    {tag.name}
-                                                </span>
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-5">
-                                            <div className="flex flex-wrap gap-1.5">
-                                                {(tag.type || 'all').split(',').map(t => (
-                                                    <span key={t} className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 border border-slate-200 capitalize">
-                                                        {t}
+                                {tags.map((tag) => {
+                                    const courseCount = tagCourseCounts[tag.id] || 0;
+                                    return (
+                                        <tr key={tag.id} className="group hover:bg-slate-50/50 transition-colors">
+                                            {/* Tag Identity */}
+                                            <td className="px-6 py-5">
+                                                <div className="flex items-center gap-3">
+                                                    <div className="w-2.5 h-2.5 rounded-full shadow-sm" style={{ backgroundColor: tag.color }} />
+                                                    <span
+                                                        className="px-3 py-1 rounded-lg text-xs font-bold leading-none flex items-center shadow-sm"
+                                                        style={{
+                                                            backgroundColor: tag.color + '10',
+                                                            color: tag.color,
+                                                            border: `1px solid ${tag.color}25`
+                                                        }}
+                                                    >
+                                                        {tag.name}
                                                     </span>
-                                                ))}
-                                            </div>
-                                        </td>
-                                        <td className="px-6 py-5">
-                                            <code className="text-[11px] font-bold text-slate-400 bg-slate-100 px-2 py-1 rounded uppercase tracking-wider">{tag.color}</code>
-                                        </td>
-                                        <td className="px-6 py-5">
-                                            <div className="flex gap-2 justify-end opacity-0 group-hover:opacity-100 transition-opacity">
+                                                </div>
+                                            </td>
+
+                                            {/* Assigned Types */}
+                                            <td className="px-6 py-5">
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {(tag.type || 'all').split(',').map(t => (
+                                                        <span key={t} className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-500 border border-slate-200 capitalize">
+                                                            {t}
+                                                        </span>
+                                                    ))}
+                                                </div>
+                                            </td>
+
+                                            {/* Color Hex */}
+                                            <td className="px-6 py-5">
+                                                <code className="text-[11px] font-bold text-slate-400 bg-slate-100 px-2 py-1 rounded uppercase tracking-wider">{tag.color}</code>
+                                            </td>
+
+                                            {/* Tagged Courses Count / Quick Assign */}
+                                            <td className="px-6 py-5">
                                                 <button
-                                                    onClick={() => handleEdit(tag)}
-                                                    className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all"
-                                                    title="Edit Properties"
+                                                    type="button"
+                                                    onClick={() => setAssignModalTag(tag)}
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold bg-slate-50 hover:bg-blue-50 text-slate-600 hover:text-blue-600 transition-colors border border-slate-200 cursor-pointer"
+                                                    title={`Manage courses assigned to ${tag.name}`}
                                                 >
-                                                    <Edit size={16} />
+                                                    <BookOpen size={13} className="text-slate-400 group-hover:text-blue-500" />
+                                                    <span>
+                                                        {courseCount} Course{courseCount === 1 ? '' : 's'}
+                                                    </span>
                                                 </button>
-                                                <button
-                                                    onClick={() => handleDelete(tag.id)}
-                                                    className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all"
-                                                    title="Remove Tag"
-                                                >
-                                                    <Trash2 size={16} />
-                                                </button>
-                                            </div>
-                                        </td>
-                                    </tr>
-                                ))}
+                                            </td>
+
+                                            {/* Actions */}
+                                            <td className="px-6 py-5">
+                                                <div className="flex gap-2 justify-end items-center">
+                                                    <button
+                                                        onClick={() => setAssignModalTag(tag)}
+                                                        className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors cursor-pointer"
+                                                        title={`Assign or unassign courses for ${tag.name}`}
+                                                    >
+                                                        <BookOpen size={14} />
+                                                        <span>Assign Courses</span>
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleEdit(tag)}
+                                                        className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all cursor-pointer"
+                                                        title="Edit Tag Properties"
+                                                    >
+                                                        <Edit size={16} />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => handleDelete(tag.id)}
+                                                        className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all cursor-pointer"
+                                                        title="Remove Tag"
+                                                    >
+                                                        <Trash2 size={16} />
+                                                    </button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
                             </tbody>
                         </table>
                     </div>
                 )}
             </div>
+
+            {/* Assign Courses to Tag Modal */}
+            <AssignCoursesToTagModal
+                isOpen={!!assignModalTag}
+                tag={assignModalTag}
+                onClose={() => setAssignModalTag(null)}
+                onSuccess={() => {
+                    loadCourseCounts();
+                    fetchTags();
+                }}
+            />
         </div>
     );
 };
