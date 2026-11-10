@@ -49,16 +49,39 @@ const CourseChapters = () => {
     }, [institute?.id]);
 
     // ... existing state definitions ...
-    // Layout View State
-    const [layoutView, setLayoutView] = useState('list'); // 'list' | 'split'
+    // Layout View State: Default to 'split' (Master-Detail view)
+    const [layoutView, setLayoutView] = useState(() => {
+        if (typeof window !== 'undefined') {
+            const saved = localStorage.getItem('course_chapters_layout');
+            if (saved === 'list' || saved === 'split') return saved;
+        }
+        return 'split';
+    });
     const [selectedChapterId, setSelectedChapterId] = useState(null);
+
+    const changeLayoutView = (view) => {
+        setLayoutView(view);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('course_chapters_layout', view);
+        }
+    };
 
     // Initialize selected chapter for split view
     useEffect(() => {
-        if (layoutView === 'split' && !selectedChapterId && rootChapters.length > 0) {
-            setSelectedChapterId(rootChapters[0].id);
+        if (layoutView === 'split' && !selectedChapterId && chapters.length > 0) {
+            const openParam = searchParams?.get('open');
+            if (openParam) {
+                const firstId = parseInt(openParam.split(',')[0]);
+                if (firstId && chapters.some(c => c.id === firstId)) {
+                    setSelectedChapterId(firstId);
+                    return;
+                }
+            }
+            if (rootChapters.length > 0) {
+                setSelectedChapterId(rootChapters[0].id);
+            }
         }
-    }, [layoutView, rootChapters, selectedChapterId]);
+    }, [layoutView, rootChapters, selectedChapterId, searchParams, chapters]);
 
     // AI Exam Generator Modal State
     const [showAiExamModal, setShowAiExamModal] = useState(false);
@@ -864,14 +887,14 @@ const CourseChapters = () => {
                         </button>
                         <div className="w-px h-5 bg-slate-200 mx-1"></div>
                         <button
-                            onClick={() => setLayoutView('list')}
+                            onClick={() => changeLayoutView('list')}
                             className={`p-2 rounded-md transition-all ${layoutView === 'list' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}
                             title="List View"
                         >
                             <LayoutList size={20} />
                         </button>
                         <button
-                            onClick={() => setLayoutView('split')}
+                            onClick={() => changeLayoutView('split')}
                             className={`p-2 rounded-md transition-all ${layoutView === 'split' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}
                             title="Split View (Master-Detail)"
                         >
