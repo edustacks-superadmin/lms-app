@@ -38,6 +38,7 @@ export default function BulkAIExplanationModal({
     const [currentStatus, setCurrentStatus] = useState('');
     const [error, setError] = useState(null);
     const [rectifiedCount, setRectifiedCount] = useState(0);
+    const [skippedCount, setSkippedCount] = useState(0);
 
     // Results state
     const [isCompleted, setIsCompleted] = useState(false);
@@ -88,6 +89,7 @@ export default function BulkAIExplanationModal({
         setProgress(0);
         setProcessedCount(0);
         setRectifiedCount(0);
+        setSkippedCount(0);
         setRecentExplanations([]);
         abortRef.current = false;
 
@@ -166,8 +168,13 @@ export default function BulkAIExplanationModal({
 
                 if (!batchRes.ok) {
                     const errJson = await batchRes.json().catch(() => ({}));
-                    console.error('Batch error:', errJson);
-                    throw new Error(errJson.error || `Batch ${currentBatchNum} failed`);
+                    console.warn(`Batch ${currentBatchNum} skipped due to error:`, errJson.error);
+                    setSkippedCount(prev => prev + batchIds.length);
+                    setCurrentStatus(`Batch ${currentBatchNum} had an issue (${errJson.error || 'Server busy'}). Skipping to next batch...`);
+                    const completed = Math.min(i + BATCH_SIZE, targetIds.length);
+                    setProcessedCount(completed);
+                    setProgress(Math.round((completed / targetIds.length) * 100));
+                    continue;
                 }
 
                 const batchResult = await batchRes.json();
@@ -464,8 +471,9 @@ export default function BulkAIExplanationModal({
                             <div className="p-4 bg-emerald-50/70 rounded-xl border border-emerald-200 text-left text-xs text-emerald-900 space-y-1">
                                 <div className="font-semibold">Summary:</div>
                                 <div>• Total Questions Processed: <strong>{processedCount}</strong></div>
-                                <div>• Explanations Added / Updated: <strong>{processedCount}</strong></div>
+                                <div>• Explanations Added / Updated: <strong>{processedCount - skippedCount}</strong></div>
                                 {mode === 'full_rectify' && <div>• Answers Corrected / Rectified: <strong>{rectifiedCount}</strong></div>}
+                                {skippedCount > 0 && <div>• Skipped questions (due to provider issues): <strong className="text-amber-700">{skippedCount}</strong></div>}
                                 <div>• KaTeX Math & Step Formatting: Applied</div>
                             </div>
                         </div>

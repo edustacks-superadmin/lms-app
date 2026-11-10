@@ -244,10 +244,18 @@ export function safeParseAIJson(rawContent) {
         for (let i = 0; i < candidate.length; i++) {
             const c = candidate[i];
             if (escaped) {
-                if (/[a-zA-Z]/.test(c)) {
-                    out += '\\' + c; // Double backslash for LaTeX command: \\ + c -> \c in parsed JSON
-                } else {
+                const nextChar = (i + 1 < candidate.length) ? candidate[i + 1] : '';
+                const isAlreadyEscapedQuoteOrSlash = (c === '"' || c === '\\' || c === '/');
+                const isPureNewline = (c === 'n' && !/[a-zA-Z]/.test(nextChar));
+                const isPureReturn = (c === 'r' && !/[a-zA-Z]/.test(nextChar));
+                const isUnicodeHex = (c === 'u' && /^[0-9a-fA-F]{4}/.test(candidate.substring(i + 1, i + 5)));
+
+                if (isAlreadyEscapedQuoteOrSlash || isPureNewline || isPureReturn || isUnicodeHex) {
                     out += c;
+                } else {
+                    // Unescaped LaTeX backslash: \(, \), \[, \], \{, \}, \frac, \sqrt, \text, \theta, \, etc.
+                    // Double the backslash so JSON receives \\c which parses to \c
+                    out += '\\' + c;
                 }
                 escaped = false;
                 continue;
