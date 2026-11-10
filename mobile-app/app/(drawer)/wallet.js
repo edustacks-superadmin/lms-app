@@ -18,6 +18,7 @@ import { StatusBar } from 'expo-status-bar';
 import { supabase } from '../../lib/supabase';
 import { ORG_CONFIG, getApiUrl } from '../../config/organization';
 import RazorpayCheckout from 'react-native-razorpay';
+import RazorpayQrModal from '../../components/RazorpayQrModal';
 
 export default function WalletScreen() {
     const router = useRouter();
@@ -30,6 +31,9 @@ export default function WalletScreen() {
     const [processing, setProcessing] = useState(false);
     const [currentUser, setCurrentUser] = useState(null);
     const [currentMember, setCurrentMember] = useState(null);
+    const [qrModalVisible, setQrModalVisible] = useState(false);
+    const [qrOrderData, setQrOrderData] = useState(null);
+    const [qrLoading, setQrLoading] = useState(false);
 
     const fetchWallet = async (isRefresh = false) => {
         try {
@@ -176,6 +180,92 @@ export default function WalletScreen() {
             if (err?.code !== 0 && !err?.message?.includes('cancelled') && !err?.description?.includes('cancelled')) {
                 Alert.alert('Recharge Incomplete', err.message || 'Payment could not be completed');
             }
+        } finally {
+            setProcessing(false);
+        }
+    };
+
+    
+    const handleOpenRechargeQr = async () => {
+        const numAmount = parseFloat(customAmount);
+        if (isNaN(numAmount) || numAmount < 50) {
+            Alert.alert('Invalid Amount', 'Minimum recharge amount is ₹50');
+            return;
+        }
+        if (!currentUser || !currentMember) {
+            Alert.alert('Session Error', 'Please log in again to recharge wallet');
+            return;
+        }
+
+        setQrLoading(true);
+        try {
+            const orderRes = await fetch(getApiUrl('/api/student/wallet/recharge/create-order'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    amount: numAmount,
+                    memberId: currentMember.id,
+                    email: currentUser.email,
+                    userId: currentUser.id
+                })
+            });
+            const orderData = await orderRes.json();
+            if (!orderData.success) {
+                throw new Error(orderData.error || 'Failed to create recharge order');
+            }
+            setQrOrderData({
+                orderId: orderData.orderId,
+                amount: orderData.amount,
+                currency: 'INR',
+                keyId: orderData.keyId,
+                numAmount: numAmount,
+                bonusAmount: orderData.bonusAmount,
+                description: `Wallet Recharge: ₹${numAmount} (+${orderData.bonusAmount} Bonus)`,
+                prefill: {
+                    email: currentUser.email || '',
+                    contact: currentUser.phone || '',
+                    name: currentMember.first_name || currentUser.email?.split('@')[0] || 'Aspirant'
+                }
+            });
+            setQrModalVisible(true);
+        } catch (err) {
+            console.error('Failed to open wallet QR:', err);
+            Alert.alert('Recharge Error', err.message || 'Could not generate QR code');
+        } finally {
+            setQrLoading(false);
+        }
+    };
+
+    const handleWalletQrSuccess = async (paymentData) => {
+        setQrModalVisible(false);
+        setProcessing(true);
+        try {
+            const verifyRes = await fetch(getApiUrl('/api/student/wallet/recharge/verify'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    razorpayOrderId: paymentData.razorpay_order_id,
+                    razorpayPaymentId: paymentData.razorpay_payment_id,
+                    razorpaySignature: paymentData.razorpay_signature,
+                    rechargeAmount: qrOrderData?.numAmount,
+                    memberId: currentMember.id,
+                    email: currentUser.email,
+                    userId: currentUser.id
+                })
+            });
+            const verifyData = await verifyRes.json();
+            if (verifyData.success) {
+                Alert.alert(
+                    'Recharge Successful! 🎉',
+                    `₹${qrOrderData?.numAmount} has been credited to your wallet.${verifyData.bonusCredited > 0 ? ` (+₹${verifyData.bonusCredited} bonus coins added)` : ''}`
+                );
+                fetchWallet(true);
+            } else {
+                Alert.alert('Verification Issue', verifyData.error || 'Payment succeeded but balance update is processing.');
+            }
+        } catch (err) {
+            console.error('Wallet QR verification error:', err);
+            Alert.alert('Verification Pending', 'Payment received. Balance will update shortly.');
         } finally {
             setProcessing(false);
         }
@@ -344,6 +434,31 @@ export default function WalletScreen() {
                         </>
                     )}
                 </TouchableOpacity>
+                <TouchableOpacity
+                    onPress={handleOpenRechargeQr}
+                    disabled={processing || qrLoading || Number(customAmount) < 50}
+                    style={styles.qrBtn}
+                >
+                    {qrLoading ? (
+                        <ActivityIndicator color="#2563eb" size="small" />
+                    ) : (
+                        <>
+                            <Ionicons name="qr-code-outline" size={17} color="#2563eb" />
+                            <Text style={styles.qrBtnText}>Scan QR to Pay (Father / Mother Phone)</Text>
+                        </>
+                    )}
+                </TouchableOpacity>
+
+                <RazorpayQrModal
+                    visible={qrModalVisible}
+                    onClose={() => setQrModalVisible(false)}
+                    orderData={qrOrderData}
+                    onSuccess={handleWalletQrSuccess}
+                    onError={(msg) => {
+                        setQrModalVisible(false);
+                        Alert.alert('Payment Incomplete', msg || 'QR payment was not completed');
+                    }}
+                />
             </View>
 
             {/* Refer & Earn Promo Banner */}
@@ -488,5 +603,7 @@ const styles = StyleSheet.create({
     txBalanceAfter: { fontSize: 9, color: '#94a3b8', marginTop: 1 },
     emptyTransactions: { alignItems: 'center', paddingVertical: 24 },
     emptyTitle: { fontSize: 13, fontWeight: '700', color: '#64748b', marginTop: 6 },
-    emptySubtitle: { fontSize: 11, color: '#94a3b8', marginTop: 2 }
+    emptySubtitle: { fontSize: 11, color: '#94a3b8', marginTop: 2 },
+    qrBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, backgroundColor: '#eff6ff', height: 46, borderRadius: 14, borderWidth: 1, borderColor: '#bfdbfe', marginTop: 8 },
+    qrBtnText: { color: '#1d4ed8', fontSize: 13, fontWeight: '800' }
 });

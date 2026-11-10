@@ -6,6 +6,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ORG_CONFIG, getApiUrl } from '../config/organization';
 import { initiatePayment } from '../lib/payment';
+import RazorpayQrModal from '../components/RazorpayQrModal';
 
 export default function Checkout() {
     const { productId } = useLocalSearchParams();
@@ -45,6 +46,9 @@ export default function Checkout() {
     const [subtotal, setSubtotal] = useState(0);
     const [discount, setDiscount] = useState(0);
     const [total, setTotal] = useState(0);
+    const [qrModalVisible, setQrModalVisible] = useState(false);
+    const [qrOrderData, setQrOrderData] = useState(null);
+    const [qrLoading, setQrLoading] = useState(false);
 
     useEffect(() => {
         fetchData();
@@ -315,6 +319,80 @@ export default function Checkout() {
             } finally {
                 setProcessing(false);
             }
+        }
+    };
+
+    
+    const handleOpenQrCode = async () => {
+        if (total <= 0) return;
+        setQrLoading(true);
+        try {
+            const response = await fetch(getApiUrl('/api/razorpay/create-order'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    productId: product.id,
+                    userId: user?.id,
+                    userEmail: user?.email,
+                    couponCode: appliedCoupon?.code
+                })
+            });
+            const orderData = await response.json();
+            if (!orderData.success) {
+                throw new Error(orderData.error || 'Failed to create payment order');
+            }
+            setQrOrderData({
+                orderId: orderData.orderId,
+                amount: orderData.amount,
+                currency: orderData.currency || 'INR',
+                keyId: orderData.keyId,
+                dbOrderId: orderData.dbOrderId,
+                description: `Purchase ${product.title}`,
+                prefill: {
+                    email: user?.email || '',
+                    contact: user?.phone || '',
+                    name: user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Student'
+                }
+            });
+            setQrModalVisible(true);
+        } catch (err) {
+            console.error('Failed to launch QR payment:', err);
+            Alert.alert('Payment Error', err.message || 'Could not generate QR code');
+        } finally {
+            setQrLoading(false);
+        }
+    };
+
+    const handleQrSuccess = async (paymentData) => {
+        setQrModalVisible(false);
+        setProcessing(true);
+        try {
+            const verifyResponse = await fetch(getApiUrl('/api/razorpay/verify'), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    orderId: paymentData.razorpay_order_id,
+                    paymentId: paymentData.razorpay_payment_id,
+                    signature: paymentData.razorpay_signature,
+                    instituteId: product.institute_id || 10,
+                    dbOrderId: qrOrderData?.dbOrderId
+                })
+            });
+            const verifyData = await verifyResponse.json();
+            if (verifyData.success) {
+                Alert.alert(
+                    'Payment Successful! 🎉',
+                    `You have successfully purchased ${product.title}.`,
+                    [{ text: 'Go to My Courses', onPress: () => navigateToMyCourses() }]
+                );
+            } else {
+                Alert.alert('Verification Issue', verifyData.error || 'Payment succeeded but course enrollment is pending verification.');
+            }
+        } catch (err) {
+            console.error('QR verification error:', err);
+            Alert.alert('Verification Pending', 'Payment received. Your courses will be updated shortly.');
+        } finally {
+            setProcessing(false);
         }
     };
 
@@ -656,6 +734,46 @@ export default function Checkout() {
                         </Text>
                     )}
                 </TouchableOpacity>
+                {total > 0 && (
+                    <TouchableOpacity
+                        style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: 6,
+                            paddingVertical: 12,
+                            marginTop: 10,
+                            borderRadius: 14,
+                            backgroundColor: '#f5f3ff',
+                            borderWidth: 1,
+                            borderColor: '#ddd6fe'
+                        }}
+                        onPress={handleOpenQrCode}
+                        disabled={processing || qrLoading}
+                    >
+                        {qrLoading ? (
+                            <ActivityIndicator size="small" color="#7c3aed" />
+                        ) : (
+                            <>
+                                <Ionicons name="qr-code-outline" size={18} color="#7c3aed" />
+                                <Text style={{ fontSize: 13, fontWeight: '800', color: '#6d28d9' }}>
+                                    Scan QR Code (Father / Mother Phone)
+                                </Text>
+                            </>
+                        )}
+                    </TouchableOpacity>
+                )}
+
+                <RazorpayQrModal
+                    visible={qrModalVisible}
+                    onClose={() => setQrModalVisible(false)}
+                    orderData={qrOrderData}
+                    onSuccess={handleQrSuccess}
+                    onError={(msg) => {
+                        setQrModalVisible(false);
+                        Alert.alert('Payment Incomplete', msg || 'QR payment was not completed');
+                    }}
+                />
             </View>
         </SafeAreaView>
     );
