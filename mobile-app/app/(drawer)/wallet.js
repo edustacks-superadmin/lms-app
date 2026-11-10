@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { supabase } from '../../lib/supabase';
 import { ORG_CONFIG, getApiUrl } from '../../config/organization';
 import RazorpayCheckout from 'react-native-razorpay';
@@ -181,30 +183,34 @@ export default function WalletScreen() {
 
     if (loading) {
         return (
-            <View style={styles.centerContainer}>
+            <SafeAreaView style={styles.centerContainer} edges={['top', 'left', 'right']}>
+                <StatusBar style="dark" />
                 <ActivityIndicator size="large" color={ORG_CONFIG.colors.primary} />
                 <Text style={styles.loadingText}>Loading Your Wallet...</Text>
-            </View>
+            </SafeAreaView>
         );
     }
 
     return (
-        <ScrollView
-            style={styles.container}
-            contentContainerStyle={styles.contentContainer}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => fetchWallet(true)} />}
-        >
-            {/* Top Navigation Bar */}
-            <View style={styles.topBar}>
-                <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
-                    <Ionicons name="arrow-back" size={24} color="#1e293b" />
-                </TouchableOpacity>
-                <Text style={styles.topBarTitle}>My Wallet</Text>
-                <TouchableOpacity onPress={() => router.push('/(drawer)/refer')} style={styles.referBtn}>
-                    <Ionicons name="gift-outline" size={18} color="#7c3aed" />
-                    <Text style={styles.referBtnText}>Refer</Text>
-                </TouchableOpacity>
-            </View>
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#f8fafc' }} edges={['top', 'left', 'right']}>
+            <StatusBar style="dark" />
+            <ScrollView
+                style={styles.container}
+                contentContainerStyle={styles.contentContainer}
+                refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => fetchWallet(true)} />}
+                showsVerticalScrollIndicator={false}
+            >
+                {/* Top Navigation Bar */}
+                <View style={styles.topBar}>
+                    <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
+                        <Ionicons name="arrow-back" size={24} color="#1e293b" />
+                    </TouchableOpacity>
+                    <Text style={styles.topBarTitle}>My Wallet</Text>
+                    <TouchableOpacity onPress={() => router.push('/(drawer)/refer')} style={styles.referBtn}>
+                        <Ionicons name="gift-outline" size={18} color="#7c3aed" />
+                        <Text style={styles.referBtnText}>Refer</Text>
+                    </TouchableOpacity>
+                </View>
 
             {/* Gradient Balance Card */}
             <View style={styles.balanceCard}>
@@ -403,7 +409,8 @@ export default function WalletScreen() {
                 </View>
             </View>
         </ScrollView>
-    );
+    </SafeAreaView>
+);
 }
 
 const styles = StyleSheet.create({
@@ -411,7 +418,7 @@ const styles = StyleSheet.create({
     contentContainer: { padding: 16, paddingBottom: 40 },
     centerContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#f8fafc' },
     loadingText: { marginTop: 12, fontSize: 14, color: '#64748b', fontWeight: '600' },
-    topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 },
+    topBar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16, paddingTop: 4 },
     backBtn: { padding: 8, borderRadius: 12, backgroundColor: '#fff', borderWidth: 1, borderColor: '#e2e8f0' },
     topBarTitle: { fontSize: 20, fontWeight: '800', color: '#0f172a' },
     referBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#f5f3ff', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 12, borderWidth: 1, borderColor: '#ddd6fe' },
