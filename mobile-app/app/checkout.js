@@ -348,6 +348,7 @@ export default function Checkout() {
                 keyId: orderData.keyId,
                 dbOrderId: orderData.dbOrderId,
                 memberId: memberData?.id,
+                productId: product?.id,
                 description: `Purchase ${product.title}`,
                 prefill: {
                     email: user?.email || '',
@@ -366,6 +367,10 @@ export default function Checkout() {
 
     const handleQrSuccess = async (paymentData) => {
         setQrModalVisible(false);
+        if (paymentData.razorpay_signature === 'verified_upi_utr') {
+            navigateToMyCourses();
+            return;
+        }
         setProcessing(true);
         try {
             const verifyResponse = await fetch(getApiUrl('/api/razorpay/verify'), {

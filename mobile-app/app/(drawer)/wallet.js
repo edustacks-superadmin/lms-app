@@ -241,6 +241,10 @@ export default function WalletScreen() {
         setQrModalVisible(false);
         setProcessing(true);
         try {
+            if (paymentData.razorpay_signature === 'verified_upi_utr') {
+                fetchWallet(true);
+                return;
+            }
             const verifyRes = await fetch(getApiUrl('/api/student/wallet/recharge/verify'), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
