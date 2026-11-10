@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, Alert, ActivityIndicator, ScrollView, KeyboardAvoidingView, Platform, Image } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../lib/supabase';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,6 +14,8 @@ import * as ImagePicker from 'expo-image-picker';
 
 export default function SignupScreen() {
     const router = useRouter();
+    const params = useLocalSearchParams();
+    const [referralCode, setReferralCode] = useState((params.ref || params.code || '').toString().trim().toUpperCase());
     const [fields, setFields] = useState([]);
     const [formData, setFormData] = useState({});
     const [countryCodes, setCountryCodes] = useState({});
@@ -37,6 +40,12 @@ export default function SignupScreen() {
                 router.replace('/home');
             }
         });
+
+        if (!referralCode) {
+            AsyncStorage.getItem('pending_referral_code').then(saved => {
+                if (saved) setReferralCode(saved.trim().toUpperCase());
+            });
+        }
 
         fetchRegistrationFields();
     }, []);
@@ -261,7 +270,25 @@ export default function SignupScreen() {
                         .eq('email', email);
                 }
 
-                // 5. Send welcome email
+                // 5. Auto-apply referral code if present
+                if (referralCode) {
+                    try {
+                        await fetch(getApiUrl('/api/student/referral'), {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                referralCode,
+                                email,
+                                userId: authData.user.id
+                            })
+                        });
+                        await AsyncStorage.removeItem('pending_referral_code');
+                    } catch (e) {
+                        console.warn('Failed to auto-apply referral:', e);
+                    }
+                }
+
+                // 6. Send welcome email
                 await sendWelcomeEmail(email, firstName, lastName);
 
                 Alert.alert(
@@ -504,6 +531,19 @@ export default function SignupScreen() {
                         <Text className="text-2xl font-bold text-slate-900 text-center">{ORG_CONFIG.name}</Text>
                         <Text className="text-sm text-slate-500 mt-1">Create your student account</Text>
                     </View>
+
+                    {/* Referral Bonus Banner */}
+                    {referralCode ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#f5f3ff', borderWidth: 1, borderColor: '#ddd6fe', padding: 12, borderRadius: 16, marginBottom: 16 }}>
+                            <View style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#7c3aed', alignItems: 'center', justifyContent: 'center' }}>
+                                <Ionicons name="gift" size={20} color="#fff" />
+                            </View>
+                            <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: 13, fontWeight: '800', color: '#5b21b6' }}>Invite Code: {referralCode}</Text>
+                                <Text style={{ fontSize: 11, color: '#7c3aed', marginTop: 1 }}>₹50 instant welcome discount unlocked!</Text>
+                            </View>
+                        </View>
+                    ) : null}
 
                     {fieldsLoading ? (
                         <View className="py-10">
