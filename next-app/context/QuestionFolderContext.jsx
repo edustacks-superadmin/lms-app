@@ -351,7 +351,7 @@ export const QuestionFolderProvider = ({ children }) => {
         }
     };
 
-    const getFolderQuestions = async (folderId, { page = 1, limit = 200, search = '' } = {}) => {
+    const getFolderQuestions = async (folderId, { page = 1, limit = 2000, search = '' } = {}) => {
         try {
             const params = new URLSearchParams({
                 page: page.toString(),
