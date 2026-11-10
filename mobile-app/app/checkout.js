@@ -347,6 +347,7 @@ export default function Checkout() {
                 currency: orderData.currency || 'INR',
                 keyId: orderData.keyId,
                 dbOrderId: orderData.dbOrderId,
+                memberId: memberData?.id,
                 description: `Purchase ${product.title}`,
                 prefill: {
                     email: user?.email || '',

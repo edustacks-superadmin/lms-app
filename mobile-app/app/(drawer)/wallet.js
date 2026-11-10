@@ -218,6 +218,7 @@ export default function WalletScreen() {
                 amount: orderData.amount,
                 currency: 'INR',
                 keyId: orderData.keyId,
+                memberId: currentMember.id,
                 numAmount: numAmount,
                 bonusAmount: orderData.bonusAmount,
                 description: `Wallet Recharge: ₹${numAmount} (+${orderData.bonusAmount} Bonus)`,

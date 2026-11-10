@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
     Modal,
     View,
@@ -24,27 +24,34 @@ export default function RazorpayQrModal({
 }) {
     const [sharingLink, setSharingLink] = useState(false);
     const [loadingWebView, setLoadingWebView] = useState(true);
+    const [paymentVerified, setPaymentVerified] = useState(false);
+    const pollTimerRef = useRef(null);
 
-    if (!visible || !orderData) return null;
-
-    // Build the checkout HTML with Razorpay Checkout JS
-    const checkoutHtml = `
+    // Build the checkout HTML with forced desktop dimensions so Razorpay renders:
+    // 1. Dynamic UPI QR Code (for GPay / PhonePe / Paytm / BHIM)
+    // 2. "Enter UPI ID" input (to type parent's VPA / UPI ID)
+    const checkoutHtml = !orderData ? '' : `
       <!DOCTYPE html>
       <html>
         <head>
           <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+          <meta name="viewport" content="width=680, initial-scale=0.55, maximum-scale=1.0, user-scalable=no">
+          <script>
+            // Spoof desktop dimensions so Razorpay activates its desktop UPI QR Code & Enter UPI ID flows
+            Object.defineProperty(window, 'innerWidth', { get: function() { return 680; }, configurable: true });
+            Object.defineProperty(window, 'outerWidth', { get: function() { return 680; }, configurable: true });
+            Object.defineProperty(screen, 'width', { get: function() { return 680; }, configurable: true });
+          </script>
           <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
           <style>
             * { box-sizing: border-box; }
             html, body {
               margin: 0;
               padding: 0;
-              width: 100%;
-              height: 100%;
-              background: #ffffff;
+              width: 680px;
+              min-width: 680px;
+              background: #f8fafc;
               font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-              overflow-x: hidden;
             }
             .razorpay-container {
               position: fixed !important;
@@ -54,7 +61,7 @@ export default function RazorpayQrModal({
               height: 100% !important;
             }
             .razorpay-backdrop {
-              background: #ffffff !important;
+              background: #f8fafc !important;
             }
             #loader {
               display: flex;
@@ -64,11 +71,11 @@ export default function RazorpayQrModal({
               height: 100vh;
               color: #334155;
               text-align: center;
-              padding: 20px;
+              padding: 24px;
             }
             .spinner {
-              width: 38px;
-              height: 38px;
+              width: 44px;
+              height: 44px;
               border: 4px solid #e2e8f0;
               border-top-color: #2563eb;
               border-radius: 50%;
@@ -82,8 +89,8 @@ export default function RazorpayQrModal({
         <body>
           <div id="loader">
             <div class="spinner"></div>
-            <p style="font-weight: 800; font-size: 15px; margin-top: 14px; color: #0f172a;">Generating Secure Dynamic UPI QR...</p>
-            <p style="font-size: 12px; color: #64748b; margin-top: -6px;">Scan with Google Pay, PhonePe, or Paytm</p>
+            <p style="font-weight: 800; font-size: 18px; margin-top: 18px; color: #0f172a;">Generating Dynamic UPI QR...</p>
+            <p style="font-size: 14px; color: #64748b; margin-top: -6px;">Supports Google Pay, PhonePe, Paytm, BHIM</p>
           </div>
 
           <script>
@@ -103,19 +110,28 @@ export default function RazorpayQrModal({
               config: {
                 display: {
                   blocks: {
-                    upi: {
-                      name: "Pay via UPI / QR Code",
+                    upi_qr: {
+                      name: "Scan Dynamic UPI QR / Enter UPI ID",
                       instruments: [
                         {
                           method: "upi",
-                          flows: ["qr", "intent", "collect"]
+                          flows: ["qr", "collect"],
+                          apps: ["google_pay", "phonepe", "paytm", "bhim"]
                         }
+                      ]
+                    },
+                    other_methods: {
+                      name: "Cards / Netbanking / Wallets",
+                      instruments: [
+                        { method: "card" },
+                        { method: "netbanking" },
+                        { method: "wallet" }
                       ]
                     }
                   },
-                  sequence: ["block.upi"],
+                  sequence: ["block.upi_qr", "block.other_methods"],
                   preferences: {
-                    show_default_blocks: true
+                    show_default_blocks: false
                   }
                 }
               },
@@ -166,10 +182,64 @@ export default function RazorpayQrModal({
       </html>
     `;
 
+    // Real-time backend status polling every 3 seconds
+    // Detects when parent scans QR, enters UPI ID, or uses WhatsApp link
+    useEffect(() => {
+        if (!visible || !orderData?.orderId || paymentVerified) {
+            if (pollTimerRef.current) {
+                clearInterval(pollTimerRef.current);
+                pollTimerRef.current = null;
+            }
+            return;
+        }
+
+        const checkStatus = async () => {
+            try {
+                const res = await fetch(getApiUrl('/api/razorpay/check-payment-status'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        orderId: orderData.orderId,
+                        memberId: orderData.memberId,
+                        isWalletRecharge: !!orderData.numAmount,
+                        rechargeAmount: orderData.numAmount
+                    })
+                });
+                const data = await res.json();
+                if (data.success && data.paid) {
+                    setPaymentVerified(true);
+                    if (pollTimerRef.current) {
+                        clearInterval(pollTimerRef.current);
+                        pollTimerRef.current = null;
+                    }
+                    onSuccess && onSuccess({
+                        razorpay_order_id: data.orderId,
+                        razorpay_payment_id: data.paymentId,
+                        razorpay_signature: data.signature
+                    });
+                }
+            } catch (err) {
+                // Polling retry silently
+            }
+        };
+
+        pollTimerRef.current = setInterval(checkStatus, 3000);
+
+        return () => {
+            if (pollTimerRef.current) {
+                clearInterval(pollTimerRef.current);
+                pollTimerRef.current = null;
+            }
+        };
+    }, [visible, orderData?.orderId, paymentVerified]);
+
+    if (!visible || !orderData) return null;
+
     const handleMessage = (event) => {
         try {
             const data = JSON.parse(event.nativeEvent.data);
             if (data.type === 'success') {
+                setPaymentVerified(true);
                 onSuccess && onSuccess({
                     razorpay_order_id: data.razorpay_order_id,
                     razorpay_payment_id: data.razorpay_payment_id,
@@ -241,7 +311,7 @@ export default function RazorpayQrModal({
                             <Ionicons name="qr-code-outline" size={20} color="#2563eb" />
                         </View>
                         <View>
-                            <Text style={styles.headerTitle}>Scan UPI QR Code</Text>
+                            <Text style={styles.headerTitle}>Scan UPI QR / Enter UPI ID</Text>
                             <Text style={styles.headerSubtitle}>Point parent's GPay / PhonePe to scan & pay</Text>
                         </View>
                     </View>
@@ -254,7 +324,7 @@ export default function RazorpayQrModal({
                 <View style={styles.infoBar}>
                     <Ionicons name="shield-checkmark" size={15} color="#059669" />
                     <Text style={styles.infoText}>
-                        Live NPCI QR • Amount: <Text style={{ fontWeight: '800' }}>₹{(orderData.amount / 100).toFixed(2)}</Text>
+                        Live Dynamic UPI QR • Amount: <Text style={{ fontWeight: '800' }}>₹{(orderData.amount / 100).toFixed(2)}</Text>
                     </Text>
                 </View>
 
@@ -262,7 +332,14 @@ export default function RazorpayQrModal({
                 <View style={styles.webViewContainer}>
                     <WebView
                         source={{ html: checkoutHtml }}
-                        userAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                        userAgent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36"
+                        injectedJavaScriptBeforeContentLoaded={`
+                            Object.defineProperty(window, 'innerWidth', { get: function() { return 680; }, configurable: true });
+                            Object.defineProperty(window, 'outerWidth', { get: function() { return 680; }, configurable: true });
+                            Object.defineProperty(screen, 'width', { get: function() { return 680; }, configurable: true });
+                            true;
+                        `}
+                        scalesPageToFit={true}
                         onMessage={handleMessage}
                         onLoadEnd={() => setLoadingWebView(false)}
                         javaScriptEnabled={true}
@@ -280,7 +357,7 @@ export default function RazorpayQrModal({
 
                 {/* Footer: Alternative for Remote Parents */}
                 <View style={styles.footer}>
-                    <Text style={styles.footerPrompt}>Parent in another city or at work?</Text>
+                    <Text style={styles.footerPrompt}>Parent in another room, city, or at work?</Text>
                     <TouchableOpacity
                         onPress={handleSharePaymentLink}
                         disabled={sharingLink}
