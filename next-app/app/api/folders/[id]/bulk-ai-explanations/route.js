@@ -73,7 +73,8 @@ export async function POST(request, { params }) {
         const {
             action = 'process_batch',
             questionIds = [],
-            mode = 'explanations_only' // 'explanations_only' | 'full_rectify'
+            mode = 'explanations_only', // 'explanations_only' | 'full_rectify'
+            provider: requestedProvider = 'nvidia'
         } = body;
 
         // Action 1: Get Target Questions according to user selection / options
@@ -203,10 +204,10 @@ IMPORTANT:
 - Escape all backslashes in LaTeX formulas (e.g. \\\\frac, \\\\sqrt, \\\\theta, \\\\text) so the JSON is strictly valid.
 - Do NOT insert unescaped raw newlines inside string values.`;
 
-            const { parsed, provider } = await callAI({
+            const { parsed, provider: usedProvider } = await callAI({
                 prompt,
                 systemPrompt: 'You are an expert engineering exam auditor and educator. Output strictly a valid JSON object with a results array matching the schema.',
-                provider: 'nvidia',
+                provider: requestedProvider || 'nvidia',
                 jsonMode: true
             });
 

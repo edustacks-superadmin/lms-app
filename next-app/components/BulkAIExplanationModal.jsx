@@ -17,6 +17,7 @@ export default function BulkAIExplanationModal({
 }) {
     // Mode state: 'explanations_only' or 'full_rectify'
     const [mode, setMode] = useState('explanations_only');
+    const [provider, setProvider] = useState('nvidia');
 
     // Scope state: 'selected' | 'only_missing' | 'all'
     const [scope, setScope] = useState(selectedQuestionIds && selectedQuestionIds.length > 0 ? 'selected' : 'only_missing');
@@ -148,7 +149,8 @@ export default function BulkAIExplanationModal({
                     body: JSON.stringify({
                         action: 'process_batch',
                         questionIds: batchIds,
-                        mode
+                        mode,
+                        provider
                     })
                 });
 
@@ -161,7 +163,8 @@ export default function BulkAIExplanationModal({
                         body: JSON.stringify({
                             action: 'process_batch',
                             questionIds: batchIds,
-                            mode
+                            mode,
+                            provider
                         })
                     });
                 }
@@ -389,6 +392,106 @@ export default function BulkAIExplanationModal({
                                         <span>
                                             All questions in this folder ({stats.totalQuestions} questions - will overwrite existing explanations)
                                         </span>
+                                    </label>
+                                </div>
+                            </div>
+
+
+                            {/* AI Engine Selection */}
+                            <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
+                                        3. AI Engine / Model
+                                    </label>
+                                    <span className="text-[11px] text-slate-500">Auto-failover enabled</span>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <label
+                                        onClick={() => setProvider('nvidia')}
+                                        className={`p-2.5 rounded-xl border-2 transition-all cursor-pointer flex items-center justify-between ${
+                                            provider === 'nvidia'
+                                                ? 'border-indigo-600 bg-indigo-50/50 shadow-xs'
+                                                : 'border-slate-200 hover:border-slate-300 bg-white'
+                                        }`}
+                                    >
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-sm">🟢</span>
+                                            <div>
+                                                <div className="text-xs font-bold text-slate-800">NVIDIA Llama 3.3 70B</div>
+                                                <div className="text-[10px] text-slate-500">High accuracy cloud model</div>
+                                            </div>
+                                        </div>
+                                        <div className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
+                                            provider === 'nvidia' ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300'
+                                        }`}>
+                                            {provider === 'nvidia' && <div className="w-1 h-1 rounded-full bg-white" />}
+                                        </div>
+                                    </label>
+
+                                    <label
+                                        onClick={() => setProvider('ollama')}
+                                        className={`p-2.5 rounded-xl border-2 transition-all cursor-pointer flex items-center justify-between ${
+                                            provider === 'ollama'
+                                                ? 'border-indigo-600 bg-indigo-50/50 shadow-xs'
+                                                : 'border-slate-200 hover:border-slate-300 bg-white'
+                                        }`}
+                                    >
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-sm">💻</span>
+                                            <div>
+                                                <div className="text-xs font-bold text-slate-800">Local Ollama (Qwen 2.5 7B)</div>
+                                                <div className="text-[10px] text-emerald-600 font-semibold">100% Free / Local CPU</div>
+                                            </div>
+                                        </div>
+                                        <div className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
+                                            provider === 'ollama' ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300'
+                                        }`}>
+                                            {provider === 'ollama' && <div className="w-1 h-1 rounded-full bg-white" />}
+                                        </div>
+                                    </label>
+
+                                    <label
+                                        onClick={() => setProvider('groq')}
+                                        className={`p-2.5 rounded-xl border-2 transition-all cursor-pointer flex items-center justify-between ${
+                                            provider === 'groq'
+                                                ? 'border-indigo-600 bg-indigo-50/50 shadow-xs'
+                                                : 'border-slate-200 hover:border-slate-300 bg-white'
+                                        }`}
+                                    >
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-sm">⚡</span>
+                                            <div>
+                                                <div className="text-xs font-bold text-slate-800">Groq (Llama 3.1 8B)</div>
+                                                <div className="text-[10px] text-slate-500">Ultra-fast ~2-3s</div>
+                                            </div>
+                                        </div>
+                                        <div className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
+                                            provider === 'groq' ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300'
+                                        }`}>
+                                            {provider === 'groq' && <div className="w-1 h-1 rounded-full bg-white" />}
+                                        </div>
+                                    </label>
+
+                                    <label
+                                        onClick={() => setProvider('deepseek')}
+                                        className={`p-2.5 rounded-xl border-2 transition-all cursor-pointer flex items-center justify-between ${
+                                            provider === 'deepseek'
+                                                ? 'border-indigo-600 bg-indigo-50/50 shadow-xs'
+                                                : 'border-slate-200 hover:border-slate-300 bg-white'
+                                        }`}
+                                    >
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-sm">🧠</span>
+                                            <div>
+                                                <div className="text-xs font-bold text-slate-800">DeepSeek Chat</div>
+                                                <div className="text-[10px] text-slate-500">Deep reasoning engine</div>
+                                            </div>
+                                        </div>
+                                        <div className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
+                                            provider === 'deepseek' ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300'
+                                        }`}>
+                                            {provider === 'deepseek' && <div className="w-1 h-1 rounded-full bg-white" />}
+                                        </div>
                                     </label>
                                 </div>
                             </div>

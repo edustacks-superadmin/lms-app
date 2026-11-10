@@ -137,11 +137,64 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
         return content;
     };
 
+    const tryOllama = async () => {
+        const ollamaHost = process.env.OLLAMA_HOST || 'http://127.0.0.1:11434';
+        const ollamaModel = process.env.OLLAMA_MODEL || 'qwen2.5:7b';
+
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 120000); // 120s timeout for local CPU
+
+        try {
+            const res = await fetch(`${ollamaHost}/api/chat`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                signal: controller.signal,
+                body: JSON.stringify({
+                    model: ollamaModel,
+                    messages: [
+                        {
+                            role: 'system',
+                            content: (systemPrompt || 'You are an expert exam question setter.') +
+                                (jsonMode ? '\n\nIMPORTANT: Respond with ONLY a valid JSON object matching the requested schema. Do not include markdown codeblocks or conversational text.' : '')
+                        },
+                        { role: 'user', content: prompt }
+                    ],
+                    format: jsonMode ? 'json' : undefined,
+                    stream: false,
+                    options: {
+                        temperature: 0.25,
+                        num_predict: 4096
+                    }
+                })
+            });
+
+            if (!res.ok) {
+                const errText = await res.text();
+                throw new Error(`Ollama API Error (${res.status}): ${errText}`);
+            }
+
+            const data = await res.json();
+            const content = data.message?.content;
+            if (!content) throw new Error('Ollama returned empty completion');
+            return content;
+        } finally {
+            clearTimeout(timeout);
+        }
+    };
+
+
     let rawContent = null;
     let chosenProvider = provider;
 
     // Resilient 3-way provider chain (Prioritize NVIDIA and DeepSeek over Groq)
-    const providersChain = provider === 'groq'
+    const providersChain = provider === 'ollama'
+        ? [
+            { name: 'ollama', fn: tryOllama },
+            { name: 'nvidia', fn: tryNvidia },
+            { name: 'deepseek', fn: tryDeepSeek },
+            { name: 'groq', fn: tryGroq }
+          ]
+        : provider === 'groq'
         ? [
             { name: 'groq', fn: tryGroq },
             { name: 'nvidia', fn: tryNvidia },
@@ -156,7 +209,8 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
         : [
             { name: 'nvidia', fn: tryNvidia },
             { name: 'deepseek', fn: tryDeepSeek },
-            { name: 'groq', fn: tryGroq }
+            { name: 'groq', fn: tryGroq },
+            { name: 'ollama', fn: tryOllama }
           ];
 
     const errors = [];

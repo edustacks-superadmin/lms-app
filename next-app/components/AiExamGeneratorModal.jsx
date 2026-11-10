@@ -581,6 +581,7 @@ export default function AiExamGeneratorModal({ isOpen, onClose, initialCourseId,
                                                 className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs font-semibold text-slate-800 bg-white"
                                             >
                                                 <option value="nvidia">🟢 NVIDIA (Llama 3.3 70B - Recommended)</option>
+                                                <option value="ollama">💻 Local Ollama (Qwen 2.5 7B - 100% Free Offline)</option>
                                                 <option value="groq">⚡ Groq (Ultra-Fast ~3s)</option>
                                                 <option value="deepseek">🧠 DeepSeek (Deep Reasoning)</option>
                                             </select>
@@ -1047,6 +1048,7 @@ export default function AiExamGeneratorModal({ isOpen, onClose, initialCourseId,
                                                 className="w-full px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white text-slate-800"
                                             >
                                                 <option value="nvidia">🟢 NVIDIA (Llama 3.3 70B - Recommended)</option>
+                                                <option value="ollama">💻 Local Ollama (Qwen 2.5 7B - Free)</option>
                                                 <option value="groq">⚡ Groq (Fastest)</option>
                                                 <option value="deepseek">🧠 DeepSeek</option>
                                             </select>
