@@ -20,6 +20,17 @@ export async function GET(request) {
             });
         }
 
+        // Quick fetch of all subjects for dropdowns / parent selectors
+        const all = searchParams.get('all') === 'true';
+        if (all) {
+            const allSubjects = await prisma.subjects.findMany({
+                where: { institute_id: instituteId },
+                select: { id: true, name: true, parent_id: true },
+                orderBy: { name: 'asc' }
+            });
+            return NextResponse.json({ subjects: allSubjects });
+        }
+
         // If searching, we fetch flat list matching search
         if (search) {
             // Count total matching

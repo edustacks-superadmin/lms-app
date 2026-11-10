@@ -408,23 +408,56 @@ const SubjectList = () => {
     );
 };
 
-const CreateSubjectModal = ({ subject, subjects, onClose, onSuccess }) => {
+const CreateSubjectModal = ({ subject, subjects: fallbackSubjects, onClose, onSuccess }) => {
     const { addSubject, updateSubject } = useSubjects();
+    const { institute } = useInstitute();
     const [formData, setFormData] = useState({
         name: subject?.name || '',
         parent_id: subject?.parent_id || null
     });
+    const [allInstituteSubjects, setAllInstituteSubjects] = useState([]);
+    const [loadingParents, setLoadingParents] = useState(false);
+    const [parentFilter, setParentFilter] = useState('');
     const [error, setError] = useState(null);
     const [saving, setSaving] = useState(false);
+
+    useEffect(() => {
+        if (!institute?.id) return;
+        setLoadingParents(true);
+        fetch(`/api/subjects?all=true&instituteId=${institute.id}`)
+            .then(res => res.json())
+            .then(data => {
+                if (Array.isArray(data.subjects)) {
+                    setAllInstituteSubjects(data.subjects);
+                }
+            })
+            .catch(err => console.error('Error fetching parent subjects:', err))
+            .finally(() => setLoadingParents(false));
+    }, [institute?.id]);
+
+    const availableParents = useMemo(() => {
+        const source = allInstituteSubjects.length > 0 ? allInstituteSubjects : (fallbackSubjects || []);
+        let filtered = source.filter(s => s.id !== subject?.id);
+        if (parentFilter.trim()) {
+            const q = parentFilter.trim().toLowerCase();
+            filtered = filtered.filter(s => s.name?.toLowerCase().includes(q));
+        }
+        return filtered;
+    }, [allInstituteSubjects, fallbackSubjects, subject?.id, parentFilter]);
 
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError(null);
         setSaving(true);
 
+        const payload = {
+            name: formData.name.trim(),
+            parent_id: formData.parent_id ? Number(formData.parent_id) : null
+        };
+
         const result = subject
-            ? await updateSubject(subject.id, formData)
-            : await addSubject(formData);
+            ? await updateSubject(subject.id, payload)
+            : await addSubject(payload);
 
         setSaving(false);
 
@@ -468,22 +501,57 @@ const CreateSubjectModal = ({ subject, subjects, onClose, onSuccess }) => {
 
                     <form onSubmit={handleSubmit} className="space-y-5">
                         <div className="space-y-1.5">
-                            <label className="block text-sm font-semibold text-slate-700">
-                                Parent Subject
-                            </label>
+                            <div className="flex justify-between items-center">
+                                <label className="block text-sm font-semibold text-slate-700">
+                                    Parent Subject
+                                </label>
+                                {availableParents.length > 0 && (
+                                    <span className="text-[11px] text-slate-400 font-medium">
+                                        {availableParents.length} available
+                                    </span>
+                                )}
+                            </div>
+
+                            {/* Search filter for finding parent subjects quickly */}
+                            <div className="relative mb-1.5">
+                                <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                <input
+                                    type="text"
+                                    placeholder="Filter parent options (e.g. Civil, Surveying)..."
+                                    value={parentFilter}
+                                    onChange={(e) => setParentFilter(e.target.value)}
+                                    className="w-full pl-8 pr-7 py-1.5 border border-slate-200 rounded-lg text-xs bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-slate-400"
+                                />
+                                {parentFilter && (
+                                    <button
+                                        type="button"
+                                        onClick={() => setParentFilter('')}
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 text-xs"
+                                    >
+                                        ✕
+                                    </button>
+                                )}
+                            </div>
+
                             <div className="relative">
                                 <select
-                                    className="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition-all appearance-none bg-white"
+                                    className="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition-all appearance-none bg-white font-medium text-slate-800"
                                     value={formData.parent_id || ''}
-                                    onChange={(e) => setFormData({ ...formData, parent_id: e.target.value || null })}
+                                    onChange={(e) => setFormData({ ...formData, parent_id: e.target.value ? Number(e.target.value) : null })}
+                                    disabled={loadingParents}
                                 >
-                                    <option value="">None (Top Level)</option>
-                                    {subjects.filter(s => s.id !== subject?.id).map(sub => (
-                                        <option key={sub.id} value={sub.id}>{sub.name}</option>
+                                    <option value="">None (Top Level Subject)</option>
+                                    {availableParents.map(sub => (
+                                        <option key={sub.id} value={sub.id}>
+                                            {sub.parent_id ? `↳ ${sub.name}` : `📁 ${sub.name}`}
+                                        </option>
                                     ))}
                                 </select>
                                 <ChevronDown size={16} className="absolute right-4 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                             </div>
+                            <p className="text-[11px] text-slate-500 leading-normal pt-0.5">
+                                Leave as <strong>None (Top Level Subject)</strong> to create a main subject, or select a subject above to place this unit under it.
+                            </p>
                         </div>
 
                         <div className="space-y-1.5">
