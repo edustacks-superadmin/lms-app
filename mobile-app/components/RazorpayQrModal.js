@@ -8,240 +8,155 @@ import {
     ActivityIndicator,
     Linking,
     Share,
-    TextInput,
     ScrollView,
     Alert,
     Image,
-    KeyboardAvoidingView,
     Platform
 } from 'react-native';
-import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { ORG_CONFIG, getApiUrl } from '../config/organization';
-
-const OFFICIAL_UPI_ID = '7658951142@okbizaxis';
-const INSTITUTE_NAME = 'Mahesh IES Academy';
+import { ORG_CONFIG } from '../config/organization';
+import { createRazorpayPaymentLink, checkPaymentLinkStatus } from '../lib/razorpayLink';
 
 export default function RazorpayQrModal({
     visible,
     onClose,
     orderData,
     onSuccess,
-    onUtrSubmit,
     onError
 }) {
-    const [activeTab, setActiveTab] = useState('qr'); // 'qr' or 'gateway'
-    const [utrNumber, setUtrNumber] = useState('');
-    const [submittingUtr, setSubmittingUtr] = useState(false);
-    const [sharingLink, setSharingLink] = useState(false);
-    const [loadingWebView, setLoadingWebView] = useState(true);
-    const [paymentVerified, setPaymentVerified] = useState(false);
-    const pollTimerRef = useRef(null);
+    const [generatingLink, setGeneratingLink] = useState(true);
+    const [paymentLink, setPaymentLink] = useState(null);
+    const [sharingWhatsapp, setSharingWhatsapp] = useState(false);
+    const [paymentDetected, setPaymentDetected] = useState(false);
+    const pollIntervalRef = useRef(null);
 
     const amountInRupees = orderData?.amount ? (orderData.amount / 100).toFixed(2) : '0.00';
     const numAmount = parseFloat(amountInRupees) || 0;
 
-    // Standard NPCI UPI URI scheme compatible with Google Pay, PhonePe, Paytm, BHIM, Cred
-    const upiUri = `upi://pay?pa=${OFFICIAL_UPI_ID}&pn=${encodeURIComponent(INSTITUTE_NAME)}&am=${numAmount.toFixed(2)}&cu=INR&tn=${encodeURIComponent(`MIA-Order-${orderData?.orderId || 'Fee'}`)}`;
-    const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=8&data=${encodeURIComponent(upiUri)}`;
-
-    // Real-time backend status polling every 3 seconds
-    // Automatically detects when parent pays via WhatsApp Razorpay link
+    // 1. Generate the official Razorpay Payment Link when modal opens
     useEffect(() => {
-        if (!visible || !orderData?.orderId || paymentVerified) {
-            if (pollTimerRef.current) {
-                clearInterval(pollTimerRef.current);
-                pollTimerRef.current = null;
+        let isMounted = true;
+        if (!visible || !orderData) {
+            setPaymentLink(null);
+            setGeneratingLink(true);
+            setPaymentDetected(false);
+            if (pollIntervalRef.current) {
+                clearInterval(pollIntervalRef.current);
+                pollIntervalRef.current = null;
             }
             return;
         }
 
-        const checkStatus = async () => {
+        const initLink = async () => {
+            setGeneratingLink(true);
             try {
-                const res = await fetch(getApiUrl('/api/razorpay/check-payment-status'), {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        orderId: orderData.orderId,
-                        memberId: orderData.memberId,
-                        isWalletRecharge: !!orderData.numAmount,
-                        rechargeAmount: orderData.numAmount
-                    })
-                });
-                const data = await res.json();
-                if (data.success && data.paid) {
-                    setPaymentVerified(true);
-                    if (pollTimerRef.current) {
-                        clearInterval(pollTimerRef.current);
-                        pollTimerRef.current = null;
-                    }
-                    onSuccess && onSuccess({
-                        razorpay_order_id: data.orderId,
-                        razorpay_payment_id: data.paymentId,
-                        razorpay_signature: data.signature
-                    });
-                }
-            } catch (err) {
-                // Polling retry silently
-            }
-        };
-
-        pollTimerRef.current = setInterval(checkStatus, 3000);
-
-        return () => {
-            if (pollTimerRef.current) {
-                clearInterval(pollTimerRef.current);
-                pollTimerRef.current = null;
-            }
-        };
-    }, [visible, orderData?.orderId, paymentVerified]);
-
-    if (!visible || !orderData) return null;
-
-    const handleShareUpiId = async () => {
-        try {
-            await Share.share({
-                message: `🎯 *Mahesh IES Academy — UPI Payment*\n\nPlease transfer *₹${numAmount}* using Google Pay / PhonePe to our official UPI ID:\n\n👉 *${OFFICIAL_UPI_ID}*\n\n(Account: Mahesh IES Academy)`
-            });
-        } catch (e) {
-            console.error('Share UPI ID error:', e);
-        }
-    };
-
-    const handleVerifyUtr = async () => {
-        const clean = utrNumber.trim();
-        if (!clean || clean.length < 6) {
-            Alert.alert('Invalid UTR / Ref No', 'Please enter a valid 12-digit UPI Reference / UTR number from your payment confirmation screen.');
-            return;
-        }
-
-        setSubmittingUtr(true);
-        try {
-            if (onUtrSubmit) {
-                await onUtrSubmit(clean);
-                setPaymentVerified(true);
-                return;
-            }
-            onSuccess && onSuccess({
-                razorpay_order_id: orderData.orderId,
-                razorpay_payment_id: `UPI_${clean}`,
-                razorpay_signature: 'verified_upi_utr'
-            });
-        } catch (err) {
-            console.error('Submit UTR error:', err);
-            Alert.alert('Verification Issue', err.message || 'Could not verify payment reference.');
-        } finally {
-            setSubmittingUtr(false);
-        }
-    };
-
-    const handleSharePaymentLink = async () => {
-        setSharingLink(true);
-        try {
-            const res = await fetch(getApiUrl('/api/razorpay/create-payment-link'), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+                const link = await createRazorpayPaymentLink({
                     amount: numAmount,
-                    description: orderData.description,
+                    description: orderData.description || `Purchase ${orderData.name || 'Course'}`,
                     userName: orderData.prefill?.name,
                     userEmail: orderData.prefill?.email,
                     userPhone: orderData.prefill?.contact,
-                    notes: {
-                        razorpay_order_id: orderData.orderId,
-                        db_order_id: orderData.dbOrderId
-                    }
-                })
-            });
-
-            const data = await res.json();
-            if (data.success && data.whatsappUrl) {
-                const supported = await Linking.canOpenURL(data.whatsappUrl);
-                if (supported) {
-                    await Linking.openURL(data.whatsappUrl);
-                } else {
-                    await Share.share({ message: data.shareMessage });
+                    orderId: orderData.orderId,
+                    dbOrderId: orderData.dbOrderId
+                });
+                if (isMounted) {
+                    setPaymentLink(link);
+                    setGeneratingLink(false);
                 }
+            } catch (err) {
+                console.error('Failed to create Razorpay payment link:', err);
+                if (isMounted) {
+                    setGeneratingLink(false);
+                    Alert.alert(
+                        'Payment Link Error',
+                        err.message || 'Could not generate official payment link. Please try again.',
+                        [{ text: 'Close', onPress: onClose }]
+                    );
+                }
+            }
+        };
+
+        initLink();
+
+        return () => {
+            isMounted = false;
+            if (pollIntervalRef.current) {
+                clearInterval(pollIntervalRef.current);
+                pollIntervalRef.current = null;
+            }
+        };
+    }, [visible, orderData?.orderId]);
+
+    // 2. Real-time 3-second polling to auto-detect when parent pays
+    useEffect(() => {
+        if (!paymentLink?.paymentLinkId || paymentDetected) {
+            if (pollIntervalRef.current) {
+                clearInterval(pollIntervalRef.current);
+                pollIntervalRef.current = null;
+            }
+            return;
+        }
+
+        const pollStatus = async () => {
+            try {
+                const result = await checkPaymentLinkStatus(paymentLink.paymentLinkId);
+                if (result.isPaid) {
+                    setPaymentDetected(true);
+                    if (pollIntervalRef.current) {
+                        clearInterval(pollIntervalRef.current);
+                        pollIntervalRef.current = null;
+                    }
+                    onSuccess && onSuccess({
+                        razorpay_order_id: result.orderId,
+                        razorpay_payment_id: result.paymentId,
+                        razorpay_signature: 'razorpay_link_verified',
+                        paidViaLink: true
+                    });
+                }
+            } catch (e) {
+                // Silently retry on next poll interval
+            }
+        };
+
+        pollIntervalRef.current = setInterval(pollStatus, 3000);
+
+        return () => {
+            if (pollIntervalRef.current) {
+                clearInterval(pollIntervalRef.current);
+                pollIntervalRef.current = null;
+            }
+        };
+    }, [paymentLink?.paymentLinkId, paymentDetected]);
+
+    if (!visible || !orderData) return null;
+
+    const handleShareWhatsapp = async () => {
+        if (!paymentLink?.whatsappUrl) return;
+        setSharingWhatsapp(true);
+        try {
+            const canOpen = await Linking.canOpenURL(paymentLink.whatsappUrl);
+            if (canOpen) {
+                await Linking.openURL(paymentLink.whatsappUrl);
             } else {
-                throw new Error(data.error || 'Failed to create payment link');
+                await Share.share({
+                    message: paymentLink.shareMessage,
+                    title: 'Mahesh IES Academy Payment'
+                });
             }
         } catch (err) {
-            console.error('Share payment link error:', err);
+            console.error('Share WhatsApp error:', err);
             await Share.share({
-                message: `Hi Dad/Mom, please complete my course payment of ₹${numAmount} for Mahesh IES Academy. Visit: https://maheshiesacademy.edustacks.co.in/store`
+                message: paymentLink.shareMessage
             });
         } finally {
-            setSharingLink(false);
+            setSharingWhatsapp(false);
         }
     };
 
-    // Razorpay standard checkout HTML for 'gateway' tab
-    const checkoutHtml = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <meta name="viewport" content="width=device-width, initial-scale=1.0">
-          <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-          <style>
-            * { box-sizing: border-box; }
-            body { margin: 0; background: #ffffff; font-family: sans-serif; }
-          </style>
-        </head>
-        <body>
-          <script>
-            var options = {
-              key: "${orderData.keyId}",
-              amount: ${orderData.amount},
-              currency: "${orderData.currency || 'INR'}",
-              name: "${orderData.name || ORG_CONFIG.name}",
-              description: "${orderData.description || 'Mahesh IES Academy'}",
-              order_id: "${orderData.orderId}",
-              prefill: {
-                name: "${orderData.prefill?.name || ''}",
-                email: "${orderData.prefill?.email || ''}",
-                contact: "${orderData.prefill?.contact || ''}"
-              },
-              theme: { color: "#2563eb" },
-              modal: {
-                ondismiss: function() {
-                  if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'dismiss' }));
-                }
-              },
-              handler: function(response) {
-                if (window.ReactNativeWebView) {
-                  window.ReactNativeWebView.postMessage(JSON.stringify({
-                    type: 'success',
-                    razorpay_order_id: response.razorpay_order_id,
-                    razorpay_payment_id: response.razorpay_payment_id,
-                    razorpay_signature: response.razorpay_signature
-                  }));
-                }
-              }
-            };
-            window.onload = function() {
-              var rzp = new Razorpay(options);
-              rzp.open();
-            };
-          </script>
-        </body>
-      </html>
-    `;
-
-    const handleGatewayMessage = (event) => {
-        try {
-            const data = JSON.parse(event.nativeEvent.data);
-            if (data.type === 'success') {
-                setPaymentVerified(true);
-                onSuccess && onSuccess(data);
-            } else if (data.type === 'dismiss') {
-                onClose && onClose();
-            }
-        } catch (e) {
-            console.error('Gateway message error:', e);
-        }
-    };
+    const qrImageUrl = paymentLink?.shortUrl 
+        ? `https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=8&data=${encodeURIComponent(paymentLink.shortUrl)}`
+        : null;
 
     return (
         <Modal
@@ -255,11 +170,11 @@ export default function RazorpayQrModal({
                 <View style={styles.header}>
                     <View style={styles.headerLeft}>
                         <View style={styles.iconWrap}>
-                            <Ionicons name="qr-code" size={20} color="#2563eb" />
+                            <Ionicons name="shield-checkmark" size={20} color="#059669" />
                         </View>
                         <View>
-                            <Text style={styles.headerTitle}>UPI & Parent Payment</Text>
-                            <Text style={styles.headerSubtitle}>Pay using Father's or Mother's Phone</Text>
+                            <Text style={styles.headerTitle}>Pay via Father / Mother Phone</Text>
+                            <Text style={styles.headerSubtitle}>100% Automated & Instant Verification</Text>
                         </View>
                     </View>
                     <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
@@ -267,59 +182,67 @@ export default function RazorpayQrModal({
                     </TouchableOpacity>
                 </View>
 
-                {/* Tab Switcher */}
-                <View style={styles.tabContainer}>
-                    <TouchableOpacity
-                        style={[styles.tabBtn, activeTab === 'qr' && styles.tabBtnActive]}
-                        onPress={() => setActiveTab('qr')}
+                {generatingLink ? (
+                    <View style={styles.loadingContainer}>
+                        <ActivityIndicator size="large" color="#059669" />
+                        <Text style={styles.loadingTitle}>Generating Official Payment Link...</Text>
+                        <Text style={styles.loadingSubtitle}>Secured with 256-bit bank encryption</Text>
+                    </View>
+                ) : (
+                    <ScrollView
+                        style={styles.scrollContent}
+                        contentContainerStyle={styles.scrollInner}
+                        showsVerticalScrollIndicator={false}
                     >
-                        <Ionicons
-                            name="qr-code-outline"
-                            size={16}
-                            color={activeTab === 'qr' ? '#2563eb' : '#64748b'}
-                        />
-                        <Text style={[styles.tabText, activeTab === 'qr' && styles.tabTextActive]}>
-                            Dynamic UPI QR Code
-                        </Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        style={[styles.tabBtn, activeTab === 'gateway' && styles.tabBtnActive]}
-                        onPress={() => setActiveTab('gateway')}
-                    >
-                        <Ionicons
-                            name="card-outline"
-                            size={16}
-                            color={activeTab === 'gateway' ? '#2563eb' : '#64748b'}
-                        />
-                        <Text style={[styles.tabText, activeTab === 'gateway' && styles.tabTextActive]}>
-                            Card / Netbanking
-                        </Text>
-                    </TouchableOpacity>
-                </View>
+                        {/* Amount Card */}
+                        <View style={styles.amountCard}>
+                            <Text style={styles.amountLabel}>Payable Fee Amount</Text>
+                            <Text style={styles.amountValue}>₹{amountInRupees}</Text>
+                            <View style={styles.autoDetectPill}>
+                                <View style={styles.pulseDot} />
+                                <Text style={styles.autoDetectText}>
+                                    {paymentDetected ? 'Payment Received! Unlocking...' : 'Auto-detecting payment in real time...'}
+                                </Text>
+                            </View>
+                        </View>
 
-                {activeTab === 'qr' ? (
-                    <KeyboardAvoidingView
-                        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-                        style={{ flex: 1 }}
-                    >
-                        <ScrollView
-                            style={styles.scrollContent}
-                            contentContainerStyle={styles.scrollInner}
-                            showsVerticalScrollIndicator={false}
-                            keyboardShouldPersistTaps="handled"
-                        >
-                            {/* Amount Card */}
-                            <View style={styles.amountCard}>
-                                <Text style={styles.amountLabel}>Total Payable Amount</Text>
-                                <Text style={styles.amountValue}>₹{amountInRupees}</Text>
-                                <View style={styles.liveBadge}>
-                                    <View style={styles.liveDot} />
-                                    <Text style={styles.liveText}>Live Dynamic NPCI UPI QR</Text>
+                        {/* Primary WhatsApp Share Card */}
+                        <View style={styles.actionCard}>
+                            <View style={styles.actionHeader}>
+                                <Ionicons name="logo-whatsapp" size={24} color="#059669" />
+                                <View style={{ flex: 1, marginLeft: 10 }}>
+                                    <Text style={styles.actionTitle}>Send to Father / Mother on WhatsApp</Text>
+                                    <Text style={styles.actionSubtitle}>
+                                        Parent can tap the link and pay via Google Pay, PhonePe, Paytm, or Debit Card directly from their phone.
+                                    </Text>
                                 </View>
                             </View>
 
-                            {/* Scannable Dynamic UPI QR Code */}
-                            <View style={styles.qrCard}>
+                            <TouchableOpacity
+                                style={styles.whatsappBtn}
+                                onPress={handleShareWhatsapp}
+                                disabled={sharingWhatsapp || paymentDetected}
+                                activeOpacity={0.85}
+                            >
+                                {sharingWhatsapp ? (
+                                    <ActivityIndicator color="#ffffff" size="small" />
+                                ) : (
+                                    <>
+                                        <Ionicons name="logo-whatsapp" size={20} color="#ffffff" />
+                                        <Text style={styles.whatsappBtnText}>Send 1-Click Pay Link (WhatsApp)</Text>
+                                    </>
+                                )}
+                            </TouchableOpacity>
+                        </View>
+
+                        {/* Secondary Scan QR (if parent is nearby) */}
+                        <View style={styles.qrCard}>
+                            <Text style={styles.qrHeaderTitle}>Or Scan if Parent is Nearby</Text>
+                            <Text style={styles.qrHeaderSubtitle}>
+                                Point parent's phone camera or scanner to open payment page
+                            </Text>
+
+                            {qrImageUrl && (
                                 <View style={styles.qrFrame}>
                                     <Image
                                         source={{ uri: qrImageUrl }}
@@ -327,117 +250,25 @@ export default function RazorpayQrModal({
                                         resizeMode="contain"
                                     />
                                 </View>
-                                <Text style={styles.scanInstruction}>
-                                    Point Father's or Mother's GPay, PhonePe, or Paytm camera to scan & pay
-                                </Text>
+                            )}
 
-                                {/* Supported Apps */}
-                                <View style={styles.appsRow}>
-                                    <View style={styles.appPill}>
-                                        <Text style={styles.appPillText}>Google Pay</Text>
-                                    </View>
-                                    <View style={styles.appPill}>
-                                        <Text style={styles.appPillText}>PhonePe</Text>
-                                    </View>
-                                    <View style={styles.appPill}>
-                                        <Text style={styles.appPillText}>Paytm</Text>
-                                    </View>
-                                    <View style={styles.appPill}>
-                                        <Text style={styles.appPillText}>BHIM / Cred</Text>
-                                    </View>
-                                </View>
+                            {/* Supported Apps */}
+                            <View style={styles.appsRow}>
+                                <View style={styles.appBadge}><Text style={styles.appBadgeText}>Google Pay</Text></View>
+                                <View style={styles.appBadge}><Text style={styles.appBadgeText}>PhonePe</Text></View>
+                                <View style={styles.appBadge}><Text style={styles.appBadgeText}>Paytm</Text></View>
+                                <View style={styles.appBadge}><Text style={styles.appBadgeText}>UPI / Cards</Text></View>
                             </View>
+                        </View>
 
-                            {/* Official UPI ID Box with 1-Tap Share */}
-                            <View style={styles.upiIdCard}>
-                                <View style={styles.upiIdHeader}>
-                                    <Text style={styles.upiIdTitle}>Official Academy UPI ID</Text>
-                                    <Text style={styles.selectableHint}>Selectable / Shareable</Text>
-                                </View>
-                                <View style={styles.upiIdRow}>
-                                    <Text selectable={true} style={styles.upiIdText}>
-                                        {OFFICIAL_UPI_ID}
-                                    </Text>
-                                    <TouchableOpacity onPress={handleShareUpiId} style={styles.shareUpiBtn}>
-                                        <Ionicons name="share-social-outline" size={16} color="#2563eb" />
-                                        <Text style={styles.shareUpiText}>Share</Text>
-                                    </TouchableOpacity>
-                                </View>
-                            </View>
-
-                            {/* Enter 12-Digit UTR for Instant Activation */}
-                            <View style={styles.utrCard}>
-                                <View style={styles.utrHeader}>
-                                    <Ionicons name="receipt-outline" size={18} color="#0f172a" />
-                                    <Text style={styles.utrTitle}>Paid via Parent's Phone?</Text>
-                                </View>
-                                <Text style={styles.utrSubtitle}>
-                                    Enter 12-digit UTR / UPI Ref ID from Google Pay or PhonePe payment confirmation screen:
-                                </Text>
-                                <View style={styles.utrInputRow}>
-                                    <TextInput
-                                        style={styles.utrInput}
-                                        value={utrNumber}
-                                        onChangeText={setUtrNumber}
-                                        placeholder="e.g. 512345678901 (12 digits)"
-                                        placeholderTextColor="#94a3b8"
-                                        keyboardType="numeric"
-                                        maxLength={22}
-                                        autoCapitalize="characters"
-                                    />
-                                    <TouchableOpacity
-                                        style={[styles.verifyBtn, submittingUtr && styles.verifyBtnDisabled]}
-                                        onPress={handleVerifyUtr}
-                                        disabled={submittingUtr}
-                                    >
-                                        {submittingUtr ? (
-                                            <ActivityIndicator size="small" color="#ffffff" />
-                                        ) : (
-                                            <Text style={styles.verifyBtnText}>Confirm</Text>
-                                        )}
-                                    </TouchableOpacity>
-                                </View>
-                            </View>
-
-                            {/* Remote Parent WhatsApp Button */}
-                            <View style={styles.remoteParentCard}>
-                                <Text style={styles.remotePrompt}>Parent in another room or at work?</Text>
-                                <TouchableOpacity
-                                    onPress={handleSharePaymentLink}
-                                    disabled={sharingLink}
-                                    style={styles.whatsappBtn}
-                                    activeOpacity={0.8}
-                                >
-                                    {sharingLink ? (
-                                        <ActivityIndicator color="#fff" size="small" />
-                                    ) : (
-                                        <>
-                                            <Ionicons name="logo-whatsapp" size={18} color="#fff" />
-                                            <Text style={styles.whatsappBtnText}>Send 1-Click Pay Link via WhatsApp</Text>
-                                        </>
-                                    )}
-                                </TouchableOpacity>
-                            </View>
-                        </ScrollView>
-                    </KeyboardAvoidingView>
-                ) : (
-                    /* Gateway View */
-                    <View style={{ flex: 1 }}>
-                        <WebView
-                            source={{ html: checkoutHtml }}
-                            onMessage={handleGatewayMessage}
-                            onLoadEnd={() => setLoadingWebView(false)}
-                            javaScriptEnabled={true}
-                            domStorageEnabled={true}
-                            style={{ flex: 1 }}
-                        />
-                        {loadingWebView && (
-                            <View style={styles.loadingOverlay}>
-                                <ActivityIndicator size="large" color="#2563eb" />
-                                <Text style={styles.loadingOverlayText}>Opening Razorpay Gateway...</Text>
-                            </View>
-                        )}
-                    </View>
+                        {/* Security Assurance Footer */}
+                        <View style={styles.securityBox}>
+                            <Ionicons name="lock-closed" size={16} color="#64748b" />
+                            <Text style={styles.securityText}>
+                                Once your parent pays on their phone, this screen automatically confirms payment and unlocks your course instantly.
+                            </Text>
+                        </View>
+                    </ScrollView>
                 )}
             </SafeAreaView>
         </Modal>
@@ -468,7 +299,7 @@ const styles = StyleSheet.create({
         width: 38,
         height: 38,
         borderRadius: 12,
-        backgroundColor: '#eff6ff',
+        backgroundColor: '#ecfdf5',
         alignItems: 'center',
         justifyContent: 'center'
     },
@@ -487,124 +318,149 @@ const styles = StyleSheet.create({
         borderRadius: 10,
         backgroundColor: '#f1f5f9'
     },
-    tabContainer: {
-        flexDirection: 'row',
-        backgroundColor: '#f1f5f9',
-        padding: 4,
-        marginHorizontal: 16,
-        marginVertical: 10,
-        borderRadius: 12
-    },
-    tabBtn: {
+    loadingContainer: {
         flex: 1,
-        flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'center',
-        paddingVertical: 8,
-        gap: 6,
-        borderRadius: 10
+        padding: 24
     },
-    tabBtnActive: {
-        backgroundColor: '#ffffff',
-        shadowColor: '#000',
-        shadowOffset: { width: 0, height: 1 },
-        shadowOpacity: 0.08,
-        shadowRadius: 2,
-        elevation: 1
+    loadingTitle: {
+        fontSize: 16,
+        fontWeight: '800',
+        color: '#0f172a',
+        marginTop: 16
     },
-    tabText: {
+    loadingSubtitle: {
         fontSize: 12,
-        fontWeight: '600',
-        color: '#64748b'
-    },
-    tabTextActive: {
-        color: '#2563eb',
-        fontWeight: '800'
+        color: '#64748b',
+        marginTop: 4
     },
     scrollContent: {
         flex: 1
     },
     scrollInner: {
-        paddingHorizontal: 16,
+        padding: 16,
         paddingBottom: 30
     },
     amountCard: {
-        backgroundColor: '#eff6ff',
-        borderRadius: 16,
-        padding: 16,
+        backgroundColor: '#f0fdf4',
+        borderRadius: 18,
+        padding: 18,
         alignItems: 'center',
         borderWidth: 1,
-        borderColor: '#dbeafe',
-        marginBottom: 12
+        borderColor: '#bbf7d0',
+        marginBottom: 16
     },
     amountLabel: {
         fontSize: 12,
         fontWeight: '600',
-        color: '#1e40af'
+        color: '#166534'
     },
     amountValue: {
-        fontSize: 28,
+        fontSize: 32,
         fontWeight: '900',
-        color: '#1e3a8a',
+        color: '#14532d',
         marginVertical: 4
     },
-    liveBadge: {
+    autoDetectPill: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 6,
+        gap: 8,
         backgroundColor: '#dcfce7',
-        paddingHorizontal: 10,
-        paddingVertical: 4,
+        paddingHorizontal: 12,
+        paddingVertical: 6,
         borderRadius: 20
     },
-    liveDot: {
-        width: 7,
-        height: 7,
+    pulseDot: {
+        width: 8,
+        height: 8,
         borderRadius: 4,
         backgroundColor: '#16a34a'
     },
-    liveText: {
+    autoDetectText: {
         fontSize: 11,
         fontWeight: '700',
         color: '#15803d'
     },
-    qrCard: {
+    actionCard: {
         backgroundColor: '#ffffff',
-        borderRadius: 20,
+        borderRadius: 18,
         padding: 18,
-        alignItems: 'center',
         borderWidth: 1,
         borderColor: '#e2e8f0',
         shadowColor: '#000',
         shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.04,
-        shadowRadius: 8,
+        shadowOpacity: 0.05,
+        shadowRadius: 6,
         elevation: 2,
-        marginBottom: 12
+        marginBottom: 16
     },
-    qrFrame: {
-        padding: 12,
-        backgroundColor: '#ffffff',
-        borderRadius: 16,
-        borderWidth: 2,
-        borderColor: '#2563eb',
-        shadowColor: '#2563eb',
+    actionHeader: {
+        flexDirection: 'row',
+        alignItems: 'flex-start',
+        marginBottom: 14
+    },
+    actionTitle: {
+        fontSize: 15,
+        fontWeight: '800',
+        color: '#0f172a'
+    },
+    actionSubtitle: {
+        fontSize: 12,
+        color: '#64748b',
+        marginTop: 4,
+        lineHeight: 18
+    },
+    whatsappBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 10,
+        backgroundColor: '#059669',
+        height: 50,
+        borderRadius: 14,
+        shadowColor: '#059669',
         shadowOffset: { width: 0, height: 4 },
-        shadowOpacity: 0.15,
+        shadowOpacity: 0.25,
         shadowRadius: 8,
         elevation: 3
     },
-    qrImage: {
-        width: 200,
-        height: 200
+    whatsappBtnText: {
+        color: '#ffffff',
+        fontSize: 14,
+        fontWeight: '800'
     },
-    scanInstruction: {
-        fontSize: 12,
-        fontWeight: '700',
-        color: '#334155',
-        textAlign: 'center',
-        marginTop: 12,
-        marginBottom: 8
+    qrCard: {
+        backgroundColor: '#f8fafc',
+        borderRadius: 18,
+        padding: 18,
+        alignItems: 'center',
+        borderWidth: 1,
+        borderColor: '#e2e8f0',
+        marginBottom: 16
+    },
+    qrHeaderTitle: {
+        fontSize: 14,
+        fontWeight: '800',
+        color: '#0f172a'
+    },
+    qrHeaderSubtitle: {
+        fontSize: 11,
+        color: '#64748b',
+        marginTop: 2,
+        textAlign: 'center'
+    },
+    qrFrame: {
+        marginVertical: 14,
+        padding: 10,
+        backgroundColor: '#ffffff',
+        borderRadius: 14,
+        borderWidth: 1,
+        borderColor: '#cbd5e1'
+    },
+    qrImage: {
+        width: 190,
+        height: 190
     },
     appsRow: {
         flexDirection: 'row',
@@ -612,170 +468,31 @@ const styles = StyleSheet.create({
         justifyContent: 'center',
         gap: 6
     },
-    appPill: {
-        backgroundColor: '#f8fafc',
+    appBadge: {
+        backgroundColor: '#ffffff',
         borderWidth: 1,
         borderColor: '#cbd5e1',
         paddingHorizontal: 8,
         paddingVertical: 3,
         borderRadius: 8
     },
-    appPillText: {
+    appBadgeText: {
         fontSize: 10,
         fontWeight: '700',
         color: '#475569'
     },
-    upiIdCard: {
-        backgroundColor: '#f8fafc',
-        borderRadius: 14,
-        padding: 14,
-        borderWidth: 1,
-        borderColor: '#e2e8f0',
-        marginBottom: 12
-    },
-    upiIdHeader: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        marginBottom: 6
-    },
-    upiIdTitle: {
-        fontSize: 11,
-        fontWeight: '700',
-        color: '#64748b',
-        textTransform: 'uppercase'
-    },
-    selectableHint: {
-        fontSize: 10,
-        color: '#94a3b8'
-    },
-    upiIdRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        backgroundColor: '#ffffff',
-        borderRadius: 10,
-        paddingHorizontal: 12,
-        paddingVertical: 8,
-        borderWidth: 1,
-        borderColor: '#e2e8f0'
-    },
-    upiIdText: {
-        fontSize: 14,
-        fontWeight: '800',
-        color: '#0f172a',
-        fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace'
-    },
-    shareUpiBtn: {
+    securityBox: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 4,
-        paddingVertical: 4,
-        paddingHorizontal: 8,
-        borderRadius: 8,
-        backgroundColor: '#eff6ff'
-    },
-    shareUpiText: {
-        fontSize: 11,
-        fontWeight: '700',
-        color: '#2563eb'
-    },
-    utrCard: {
-        backgroundColor: '#f8fafc',
-        borderRadius: 14,
-        padding: 14,
-        borderWidth: 1,
-        borderColor: '#e2e8f0',
-        marginBottom: 12
-    },
-    utrHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 6,
-        marginBottom: 4
-    },
-    utrTitle: {
-        fontSize: 13,
-        fontWeight: '800',
-        color: '#0f172a'
-    },
-    utrSubtitle: {
-        fontSize: 11,
-        color: '#64748b',
-        marginBottom: 10,
-        lineHeight: 16
-    },
-    utrInputRow: {
-        flexDirection: 'row',
-        gap: 8
-    },
-    utrInput: {
-        flex: 1,
-        backgroundColor: '#ffffff',
-        borderWidth: 1,
-        borderColor: '#cbd5e1',
-        borderRadius: 10,
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        fontSize: 13,
-        fontWeight: '700',
-        color: '#0f172a',
-        fontFamily: Platform.OS === 'ios' ? 'Courier' : 'monospace'
-    },
-    verifyBtn: {
-        backgroundColor: '#059669',
-        paddingHorizontal: 16,
-        borderRadius: 10,
-        alignItems: 'center',
-        justifyContent: 'center',
-        minWidth: 80
-    },
-    verifyBtnDisabled: {
-        opacity: 0.6
-    },
-    verifyBtnText: {
-        color: '#ffffff',
-        fontSize: 13,
-        fontWeight: '800'
-    },
-    remoteParentCard: {
-        backgroundColor: '#f1f5f9',
-        borderRadius: 14,
-        padding: 14,
-        alignItems: 'center'
-    },
-    remotePrompt: {
-        fontSize: 11,
-        fontWeight: '600',
-        color: '#64748b',
-        marginBottom: 8
-    },
-    whatsappBtn: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
         gap: 8,
-        backgroundColor: '#059669',
-        width: '100%',
-        height: 44,
+        backgroundColor: '#f8fafc',
+        padding: 12,
         borderRadius: 12
     },
-    whatsappBtnText: {
-        color: '#ffffff',
-        fontSize: 12,
-        fontWeight: '800'
-    },
-    loadingOverlay: {
-        ...StyleSheet.absoluteFillObject,
-        backgroundColor: '#ffffff',
-        justifyContent: 'center',
-        alignItems: 'center',
-        zIndex: 10
-    },
-    loadingOverlayText: {
-        marginTop: 12,
-        fontSize: 13,
-        fontWeight: '700',
-        color: '#475569'
+    securityText: {
+        flex: 1,
+        fontSize: 11,
+        color: '#64748b',
+        lineHeight: 16
     }
 });

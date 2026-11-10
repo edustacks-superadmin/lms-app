@@ -237,7 +237,8 @@ export default function WalletScreen() {
         }
     };
 
-    const handleUtrWallet = async (utr) => {
+    const handleWalletQrSuccess = async (paymentData) => {
+        setQrModalVisible(false);
         setProcessing(true);
         try {
             const rechargeVal = parseFloat(customAmount);
@@ -257,58 +258,18 @@ export default function WalletScreen() {
                 type: 'credit',
                 amount: totalCredit,
                 balance_after: newBal,
-                description: `UPI QR Recharge: ₹${rechargeVal}${bonusVal > 0 ? ` (+₹${bonusVal} Bonus)` : ''} (UTR: ${utr})`,
+                description: `Parent Razorpay Link Recharge: ₹${rechargeVal}${bonusVal > 0 ? ` (+₹${bonusVal} Bonus)` : ''}`,
                 created_at: new Date().toISOString()
             });
 
-            setQrModalVisible(false);
             Alert.alert(
                 'Recharge Successful! 🎉',
-                `₹${totalCredit} has been credited to your wallet!`,
+                `Your parent's payment of ₹${rechargeVal} was received. ₹${totalCredit} has been credited to your wallet!`,
                 [{ text: 'OK', onPress: () => fetchWallet(true) }]
             );
         } catch (err) {
-            console.error('UTR wallet error:', err);
-            Alert.alert('Recharge Error', err.message || 'Could not credit wallet. Please contact support.');
-        } finally {
-            setProcessing(false);
-        }
-    };
-
-    const handleWalletQrSuccess = async (paymentData) => {
-        setQrModalVisible(false);
-        setProcessing(true);
-        try {
-            if (paymentData.razorpay_signature === 'verified_upi_utr') {
-                fetchWallet(true);
-                return;
-            }
-            const verifyRes = await fetch(getApiUrl('/api/student/wallet/recharge/verify'), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    razorpayOrderId: paymentData.razorpay_order_id,
-                    razorpayPaymentId: paymentData.razorpay_payment_id,
-                    razorpaySignature: paymentData.razorpay_signature,
-                    rechargeAmount: qrOrderData?.numAmount,
-                    memberId: currentMember.id,
-                    email: currentUser.email,
-                    userId: currentUser.id
-                })
-            });
-            const verifyData = await verifyRes.json();
-            if (verifyData.success) {
-                Alert.alert(
-                    'Recharge Successful! 🎉',
-                    `₹${qrOrderData?.numAmount} has been credited to your wallet.${verifyData.bonusCredited > 0 ? ` (+₹${verifyData.bonusCredited} bonus coins added)` : ''}`
-                );
-                fetchWallet(true);
-            } else {
-                Alert.alert('Verification Issue', verifyData.error || 'Payment succeeded but balance update is processing.');
-            }
-        } catch (err) {
-            console.error('Wallet QR verification error:', err);
-            Alert.alert('Verification Pending', 'Payment received. Balance will update shortly.');
+            console.error('Wallet QR success error:', err);
+            fetchWallet(true);
         } finally {
             setProcessing(false);
         }
@@ -486,8 +447,8 @@ export default function WalletScreen() {
                         <ActivityIndicator color="#2563eb" size="small" />
                     ) : (
                         <>
-                            <Ionicons name="qr-code-outline" size={17} color="#2563eb" />
-                            <Text style={styles.qrBtnText}>Scan QR to Pay (Father / Mother Phone)</Text>
+                            <Ionicons name="logo-whatsapp" size={17} color="#2563eb" />
+                            <Text style={styles.qrBtnText}>Pay via Parent / Another Phone (WhatsApp)</Text>
                         </>
                     )}
                 </TouchableOpacity>
@@ -497,10 +458,9 @@ export default function WalletScreen() {
                     onClose={() => setQrModalVisible(false)}
                     orderData={qrOrderData}
                     onSuccess={handleWalletQrSuccess}
-                    onUtrSubmit={handleUtrWallet}
                     onError={(msg) => {
                         setQrModalVisible(false);
-                        Alert.alert('Payment Incomplete', msg || 'QR payment was not completed');
+                        Alert.alert('Payment Incomplete', msg || 'Payment was not completed');
                     }}
                 />
             </View>
