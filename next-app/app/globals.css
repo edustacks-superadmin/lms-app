@@ -1,3 +1,4 @@
+@import url('https://fonts.googleapis.com/css2?family=Comic+Neue:ital,wght@0,300;0,400;0,700;1,400;1,700&family=Kalam:wght@300;400;700&family=Patrick+Hand&display=swap');
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
@@ -979,4 +980,25 @@ div[dangerouslySetInnerHTML] ul > li,
   .enotes-prose ol {
     padding-left: 1.1rem !important;
   }
+}
+
+/* eNotes Scoped Font Theme Switcher (Affects only eNotes reader) */
+.enotes-font-comic,
+.enotes-font-comic :not(.katex, .katex *) {
+  font-family: 'Comic Neue', 'Comic Sans MS', 'Chalkboard SE', cursive, sans-serif !important;
+}
+
+.enotes-font-kalam,
+.enotes-font-kalam :not(.katex, .katex *) {
+  font-family: 'Kalam', cursive, sans-serif !important;
+}
+
+.enotes-font-hand,
+.enotes-font-hand :not(.katex, .katex *) {
+  font-family: 'Patrick Hand', cursive, sans-serif !important;
+}
+
+.enotes-font-sans,
+.enotes-font-sans :not(.katex, .katex *) {
+  font-family: var(--font-geist-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
 }

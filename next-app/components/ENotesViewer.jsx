@@ -125,6 +125,13 @@ export default function ENotesViewer({
 
     const [activeHeadingIndex, setActiveHeadingIndex] = useState(0);
     const [fontSize, setFontSize] = useState('base'); // 'sm' | 'base' | 'lg'
+    const [fontFamily, setFontFamily] = useState(() => {
+        if (typeof window !== 'undefined') {
+            const saved = localStorage.getItem('enotes_font_family');
+            if (saved === 'comic' || saved === 'kalam' || saved === 'sans') return saved;
+        }
+        return 'comic';
+    });
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [bookmarkedHeadings, setBookmarkedHeadings] = useState(new Set());
 
@@ -228,6 +235,21 @@ export default function ENotesViewer({
         }
     };
 
+    const changeFontFamily = (family) => {
+        setFontFamily(family);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('enotes_font_family', family);
+        }
+    };
+
+    const getFontFamilyClass = () => {
+        switch (fontFamily) {
+            case 'comic': return 'enotes-font-comic';
+            case 'kalam': return 'enotes-font-kalam';
+            default: return 'enotes-font-sans';
+        }
+    };
+
     if (loading) {
         return (
             <div className="flex flex-col items-center justify-center min-h-[420px] bg-slate-50 p-8 rounded-2xl">
@@ -308,6 +330,43 @@ export default function ENotesViewer({
                     </div>
 
                     <div className="flex items-center gap-1.5 shrink-0">
+                        {/* Font theme toggle */}
+                        <div className="flex items-center border border-slate-200 rounded-lg bg-slate-50 p-0.5 text-xs font-semibold">
+                            <button
+                                onClick={() => changeFontFamily('comic')}
+                                className={`flex items-center gap-1 px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                                    fontFamily === 'comic'
+                                        ? 'bg-amber-100 text-amber-900 shadow-xs font-bold'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                                title="Handwritten Notes Font (Comic Neue / Whiteboard Style)"
+                            >
+                                <span>✍️ Notes</span>
+                            </button>
+                            <button
+                                onClick={() => changeFontFamily('kalam')}
+                                className={`hidden sm:flex items-center gap-1 px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                                    fontFamily === 'kalam'
+                                        ? 'bg-indigo-100 text-indigo-900 shadow-xs font-bold'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                                title="Pen Handwriting Font (Kalam)"
+                            >
+                                <span>🖊️ Kalam</span>
+                            </button>
+                            <button
+                                onClick={() => changeFontFamily('sans')}
+                                className={`flex items-center gap-1 px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                                    fontFamily === 'sans'
+                                        ? 'bg-white text-slate-900 shadow-xs font-bold'
+                                        : 'text-slate-600 hover:text-slate-900'
+                                }`}
+                                title="Standard Clean Font"
+                            >
+                                <span>Standard</span>
+                            </button>
+                        </div>
+
                         {/* Font size control */}
                         <div className="flex items-center border border-slate-200 rounded-lg bg-slate-50 p-0.5 text-xs font-semibold">
                             <button
@@ -447,7 +506,7 @@ export default function ENotesViewer({
                 ref={contentScrollRef}
                 className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-2.5 sm:px-8 sm:py-8 md:px-12 lg:px-20 bg-white sm:bg-slate-50/50"
             >
-                <div className="max-w-4xl mx-auto pb-12 sm:pb-16">
+                <div className={`max-w-4xl mx-auto pb-12 sm:pb-16 ${getFontFamilyClass()}`}>
                     {/* Active Topic Header Card (Compact, No Card Overhead) */}
                     <div className="bg-transparent sm:bg-white rounded-xl sm:rounded-2xl border-0 sm:border sm:border-slate-200 p-0 sm:p-6 shadow-none sm:shadow-xs mb-2.5 sm:mb-6 border-b border-slate-100 sm:border-b-slate-200 pb-2 sm:pb-6">
                         <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-slate-500 font-medium mb-1">
@@ -496,7 +555,7 @@ export default function ENotesViewer({
 
                     {/* Main Content Area (Rendered Markdown + LaTeX) */}
                     <div className="bg-white rounded-xl sm:rounded-2xl border-0 sm:border sm:border-slate-200 p-0 sm:p-10 shadow-none sm:shadow-xs mb-5 sm:mb-10">
-                        <div className={`enotes-prose max-w-none ${getFontSizeClass()}`}>
+                        <div className={`enotes-prose max-w-none ${getFontSizeClass()} ${getFontFamilyClass()}`}>
                             <MathText>{renderedContent}</MathText>
                         </div>
                     </div>
