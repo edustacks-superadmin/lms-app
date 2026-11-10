@@ -7,7 +7,7 @@ const requiresWebView = (str) => {
     if (!str || typeof str !== 'string') return false;
 
     // 1. Math formulas & LaTeX commands/delimiters
-    if (/\\\(|\\\[|\$\$|\\frac|\\sqrt|\\sum|\\int|\\begin|\\partial|\\Delta|\\nabla|\\times|\\pm|\\leq|\\geq|\\neq|\\approx|\\infty|\\alpha|\\beta|\\gamma|\\theta|\\pi|\\sigma|\\tau|\\mu|\\rho|\\lambda|\\omega|<math|<span[^>]*class=["'][^"']*math-tex/i.test(str)) {
+    if (/\\\(|\\\[|\$\$|\\frac|\\dfrac|\\cfrac|\\sqrt|\\sum|\\int|\\begin|\\partial|\\Delta|\\nabla|\\times|\\div|\\pm|\\mp|\\cdot|\\leq|\\geq|\\neq|\\approx|\\infty|\\alpha|\\beta|\\gamma|\\theta|\\pi|\\sigma|\\tau|\\mu|\\rho|\\lambda|\\omega|\\degree|°|<math|<span[^>]*class=["'][^"']*math-tex/i.test(str)) {
         return true;
     }
 
@@ -16,12 +16,17 @@ const requiresWebView = (str) => {
         return true;
     }
 
-    // 3. Complex HTML structures (tables, images, media, code)
+    // 3. Any backslash LaTeX command followed by letters (e.g. \dfrac, \over, \text, \vec, \bar, \sin, \cos)
+    if (/\\[a-zA-Z]+/i.test(str)) {
+        return true;
+    }
+
+    // 4. Complex HTML structures (tables, images, media, code)
     if (/<(table|thead|tbody|tr|th|td|img|svg|canvas|iframe|video|audio|code|pre|blockquote|ul|ol|li)/i.test(str)) {
         return true;
     }
 
-    // 4. Superscript/subscript tags
+    // 5. Superscript/subscript tags
     if (/<(sup|sub)/i.test(str)) {
         return true;
     }
@@ -48,7 +53,7 @@ const stripSimpleHtml = (html) => {
         .trim();
 };
 
-const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, fontSize, isQuestion = false, isOption = false, align = 'left', fontWeight, pointerEvents = 'none' }) => {
+const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, fontSize, isQuestion = false, isOption = false, align = 'left', fontWeight, color, pointerEvents = 'none' }) => {
     const { width: winWidth, height: winHeight } = useWindowDimensions();
     const isTablet = Math.min(winWidth, winHeight) >= 600 || winWidth >= 768;
     const defaultFontSize = isTablet ? 20 : 16;
@@ -84,8 +89,13 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
     const katexHtml = useMemo(() => {
         let safeContent = content || '';
 
-        // Check if content actually contains math/LaTeX notation
-        const hasMath = /\\\(|\\\[|\$\$|\\frac|\\sqrt|\\sum|\\int|<span[^>]*class=["']math-tex["']|<math/i.test(safeContent);
+        // If content has plain newlines without HTML block tags, convert them to <br/>
+        if (!/<(p|br|div|table|ul|ol|li)/i.test(safeContent)) {
+            safeContent = safeContent.replace(/\r\n|\r|\n/g, '<br/>');
+        }
+
+        // Always enable KaTeX when WebView is rendered for rich math equations
+        const hasMath = true;
 
         // Promote standalone paragraph formulas (<p>\( ... \)</p> or <div>\( ... \)</div>)
         // to display equations (\[ ... \]) so they get proper block display and dedicated horizontal scrolling.
@@ -124,7 +134,7 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
               margin: 0;
               padding: 0;
               background-color: transparent;
-              color: ${isQuestion ? '#0f172a' : '#1e293b'} !important;
+              color: ${color || (isQuestion ? '#0f172a' : '#1e293b')} !important;
               font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
               font-size: ${effectiveFontSize}px !important;
               font-weight: ${effectiveWeight};
@@ -476,7 +486,7 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
         </body>
       </html>
     `;
-    }, [content, effectiveFontSize, isQuestion, isOption, align, effectiveWeight]);
+    }, [content, effectiveFontSize, isQuestion, isOption, align, effectiveWeight, color]);
 
     // Fast-path: When there is no math, tables, images, or complex tags, render lightning-fast native Text
     // This avoids spawning costly Chromium WebView instances for simple text options and questions.
@@ -484,7 +494,7 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
         const textContent = (
             <Text
                 style={{
-                    color: isQuestion ? '#0f172a' : '#1e293b',
+                    color: color || (isQuestion ? '#0f172a' : '#1e293b'),
                     fontSize: effectiveFontSize,
                     fontWeight: String(effectiveWeight),
                     lineHeight: Math.round(effectiveFontSize * (isQuestion ? 1.55 : 1.45)),

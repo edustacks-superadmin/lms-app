@@ -41,7 +41,10 @@ export async function GET(request) {
         }
 
         const url = new URL(request.url);
-        const baseUrl = `${url.protocol}//${url.host}`;
+        let baseUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL || 'https://maheshiesacademy.edustacks.co.in';
+        if (url.host && !url.host.includes('localhost') && !url.host.includes('127.0.0.1')) {
+            baseUrl = `${url.protocol}//${url.host}`;
+        }
         const dashboard = await getReferralDashboard(memberId, baseUrl);
 
         return NextResponse.json({

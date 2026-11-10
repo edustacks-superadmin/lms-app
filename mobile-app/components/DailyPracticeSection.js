@@ -78,30 +78,16 @@ function getPast7DaysList(todayStr) {
 
 function CleanRichText({ content, fontSize = 13, isBold = false, color = '#1e293b', isOption = false, align = 'left' }) {
     if (!content) return null;
-    const hasMath = content.includes('$') || 
-                    content.includes('\\(') || 
-                    content.includes('\\[') || 
-                    content.includes('\\frac') || 
-                    content.includes('\\dfrac') || 
-                    content.includes('\\Rightarrow') || 
-                    content.includes('\\times') ||
-                    content.includes('\\pm') ||
-                    content.includes('math-tex');
-    if (hasMath) {
-        return <MathWebView content={content} fontSize={fontSize} isQuestion={isBold} isOption={isOption} align={align} />;
-    }
-
     return (
-        <Text
-            style={{
-                fontSize,
-                fontWeight: isBold ? '700' : '400',
-                color,
-                lineHeight: fontSize * 1.45
-            }}
-        >
-            {stripHtml(content)}
-        </Text>
+        <MathWebView
+            content={content}
+            fontSize={fontSize}
+            isQuestion={isBold}
+            isOption={isOption}
+            align={align}
+            fontWeight={isBold ? 700 : 400}
+            color={color}
+        />
     );
 }
 
@@ -113,7 +99,8 @@ function BilingualOptionText({ text, rawText, textColor = '#1e293b', isCorrect =
     const content = rawText || text || '';
     const plain = stripHtml(content);
 
-    if (plain.includes(' / ')) {
+    // Only split bilingual option if it is not inside LaTeX formula / math
+    if (plain.includes(' / ') && !content.includes('\\') && !content.includes('$')) {
         const parts = plain.split(' / ');
         const english = parts[0].trim();
         const tamil = parts.slice(1).join(' / ').trim();
@@ -121,9 +108,7 @@ function BilingualOptionText({ text, rawText, textColor = '#1e293b', isCorrect =
         return (
             <View style={{ flex: 1, paddingVertical: 1 }}>
                 <CleanRichText content={english} fontSize={13} isBold={false} color={textColor} isOption={true} align="left" />
-                <Text style={{ fontSize: 11, fontWeight: '500', color: isCorrect ? '#047857' : '#64748b', marginTop: 1, lineHeight: 16 }}>
-                    {stripHtml(tamil)}
-                </Text>
+                <CleanRichText content={tamil} fontSize={11} color={isCorrect ? '#047857' : '#64748b'} isOption={true} align="left" />
             </View>
         );
     }

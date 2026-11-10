@@ -100,7 +100,11 @@ export async function getReferralDashboard(memberId, baseUrl = 'https://maheshie
         take: 30
     });
 
-    const shareUrl = `${baseUrl}/join?ref=${profile.referral_code}`;
+    const effectiveBaseUrl = (baseUrl && !baseUrl.includes('localhost') && !baseUrl.includes('127.0.0.1'))
+        ? baseUrl.replace(/\/$/, '')
+        : (process.env.NEXT_PUBLIC_APP_URL || 'https://maheshiesacademy.edustacks.co.in').replace(/\/$/, '');
+
+    const shareUrl = `${effectiveBaseUrl}/join?ref=${profile.referral_code}`;
     const shareMessage = `🎯 Join Mahesh IES Academy with my invite code *${profile.referral_code}* and get special discounts on Civil Engineering / APPSC / TSPSC test series and courses!\n\nRegister here: ${shareUrl}`;
 
     return {

@@ -81,7 +81,17 @@ export default function ReferScreen() {
 
     const handleShareWhatsApp = async () => {
         if (!referralData) return;
-        const msg = referralData.shareMessage || `Join Mahesh IES Academy with my code ${referralData.referralCode} to get discounts!`;
+        const publicUrl = ORG_CONFIG.webUrl || 'https://maheshiesacademy.edustacks.co.in';
+        let shareUrl = referralData.shareUrl;
+        if (!shareUrl || shareUrl.includes('localhost') || shareUrl.includes('127.0.0.1')) {
+            shareUrl = `${publicUrl}/join?ref=${referralData.referralCode}`;
+        }
+
+        let msg = referralData.shareMessage || `🎯 Join Mahesh IES Academy with my invite code *${referralData.referralCode}* and get special discounts on Civil Engineering / APPSC / TSPSC test series and courses!\n\nRegister here: ${shareUrl}`;
+        if (msg.includes('localhost') || msg.includes('127.0.0.1')) {
+            msg = msg.replace(/https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/gi, publicUrl);
+        }
+
         const url = `whatsapp://send?text=${encodeURIComponent(msg)}`;
 
         try {
@@ -99,11 +109,21 @@ export default function ReferScreen() {
 
     const handleNativeShare = async () => {
         if (!referralData) return;
-        const msg = referralData.shareMessage || `Join Mahesh IES Academy with my code ${referralData.referralCode} to get discounts!`;
+        const publicUrl = ORG_CONFIG.webUrl || 'https://maheshiesacademy.edustacks.co.in';
+        let shareUrl = referralData.shareUrl;
+        if (!shareUrl || shareUrl.includes('localhost') || shareUrl.includes('127.0.0.1')) {
+            shareUrl = `${publicUrl}/join?ref=${referralData.referralCode}`;
+        }
+
+        let msg = referralData.shareMessage || `🎯 Join Mahesh IES Academy with my invite code *${referralData.referralCode}* and get special discounts on Civil Engineering / APPSC / TSPSC test series and courses!\n\nRegister here: ${shareUrl}`;
+        if (msg.includes('localhost') || msg.includes('127.0.0.1')) {
+            msg = msg.replace(/https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/gi, publicUrl);
+        }
+
         try {
             await Share.share({
                 message: msg,
-                url: referralData.shareUrl,
+                url: shareUrl,
                 title: 'Invite Friends to Mahesh IES Academy'
             });
         } catch (err) {
