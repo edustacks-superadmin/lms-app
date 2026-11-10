@@ -176,28 +176,85 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
     }
 
     if (jsonMode) {
-        // Strip markdown code fences if model returned ```json ... ```
-        let clean = rawContent.trim();
-        if (clean.startsWith('```')) {
-            clean = clean.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-        }
         try {
-            const parsed = JSON.parse(clean);
+            const parsed = safeParseAIJson(rawContent);
             return { parsed, provider: chosenProvider };
         } catch (e) {
-            // Attempt to find outermost JSON object
-            const firstBrace = clean.indexOf('{');
-            const lastBrace = clean.lastIndexOf('}');
-            if (firstBrace !== -1 && lastBrace !== -1) {
-                const sub = clean.substring(firstBrace, lastBrace + 1);
-                const parsed = JSON.parse(sub);
-                return { parsed, provider: chosenProvider };
-            }
             throw new Error(`Failed to parse AI response as JSON: ${e.message}\nRaw: ${rawContent.substring(0, 300)}...`);
         }
     }
 
     return { content: rawContent, provider: chosenProvider };
+}
+
+/**
+ * Robust JSON Parser for AI Outputs
+ * Handles markdown fences, outermost object/array isolation,
+ * unescaped LaTeX math backslashes (\frac, \sqrt, \theta), and control characters.
+ */
+export function safeParseAIJson(rawContent) {
+    if (!rawContent || typeof rawContent !== 'string') {
+        throw new Error('Empty AI response');
+    }
+
+    let clean = rawContent.trim();
+    clean = clean.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+
+    // 1. Direct standard parse
+    try {
+        return JSON.parse(clean);
+    } catch (e1) {
+        // Fall through to structure extraction
+    }
+
+    // 2. Locate outermost JSON structure (Array [ ... ] or Object { ... })
+    const firstBrace = clean.indexOf('{');
+    const firstBracket = clean.indexOf('[');
+
+    let candidate = clean;
+
+    if (firstBracket !== -1 && (firstBrace === -1 || firstBracket < firstBrace)) {
+        // Array comes first
+        const lastBracket = clean.lastIndexOf(']');
+        if (lastBracket !== -1 && lastBracket > firstBracket) {
+            candidate = clean.substring(firstBracket, lastBracket + 1);
+        }
+    } else if (firstBrace !== -1) {
+        // Object comes first
+        const lastBrace = clean.lastIndexOf('}');
+        if (lastBrace !== -1 && lastBrace > firstBrace) {
+            candidate = clean.substring(firstBrace, lastBrace + 1);
+        }
+    }
+
+    // Try isolated candidate
+    try {
+        return JSON.parse(candidate);
+    } catch (e2) {
+        // Fall through to LaTeX escape repair
+    }
+
+    // 3. Repair unescaped LaTeX backslashes: e.g. \frac, \sqrt, \theta, \alpha, \text
+    // Double any single backslash that is followed by a letter [a-zA-Z]
+    try {
+        const repaired = candidate.replace(/(?<!\\)\\(?!\\)([a-zA-Z])/g, '\\\\$1');
+        return JSON.parse(repaired);
+    } catch (e3) {
+        // 4. Sanitize unescaped control characters inside JSON strings
+        try {
+            const cleaned = candidate
+                .replace(/(?<!\\)\\(?!\\)([a-zA-Z])/g, '\\\\$1')
+                .replace(/[\u0000-\u001F\u007F-\u009F]/g, (match) => {
+                    if (match === '\n') return '\\n';
+                    if (match === '\r') return '\\r';
+                    if (match === '\t') return '\\t';
+                    return '';
+                });
+            return JSON.parse(cleaned);
+        } catch (e4) {
+            throw new Error(`Invalid JSON output: ${e2.message || e1.message}`);
+        }
+    }
 }
 
 /**

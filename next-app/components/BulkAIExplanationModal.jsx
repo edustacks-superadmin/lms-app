@@ -140,7 +140,7 @@ export default function BulkAIExplanationModal({
 
                 setCurrentStatus(`Generating explanations for questions ${i + 1}–${Math.min(i + BATCH_SIZE, targetIds.length)} of ${targetIds.length} (Batch ${currentBatchNum}/${totalBatches})...`);
 
-                const batchRes = await fetch(`/api/folders/${folderId}/bulk-ai-explanations`, {
+                let batchRes = await fetch(`/api/folders/${folderId}/bulk-ai-explanations`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -151,9 +151,22 @@ export default function BulkAIExplanationModal({
                 });
 
                 if (!batchRes.ok) {
+                    console.warn(`Batch ${currentBatchNum} failed, retrying in 1.5s...`);
+                    await new Promise(res => setTimeout(res, 1500));
+                    batchRes = await fetch(`/api/folders/${folderId}/bulk-ai-explanations`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            action: 'process_batch',
+                            questionIds: batchIds,
+                            mode
+                        })
+                    });
+                }
+
+                if (!batchRes.ok) {
                     const errJson = await batchRes.json().catch(() => ({}));
                     console.error('Batch error:', errJson);
-                    // Instead of aborting all, record status and proceed or retry
                     throw new Error(errJson.error || `Batch ${currentBatchNum} failed`);
                 }
 

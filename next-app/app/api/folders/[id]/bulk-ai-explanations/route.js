@@ -187,25 +187,30 @@ ${mode === 'full_rectify' ? `
 ` : ''}
 
 OUTPUT FORMAT:
-Return valid JSON ONLY as an array of objects matching this exact structure:
-[
-  {
-    "id": number,
-    "explanation": "string containing rich HTML and LaTeX",
-    "correct_label": "a" | "b" | "c" | "d",
-    ${mode === 'full_rectify' ? '"rectified_question_text": "string",' : ''}
-    "summary": "Brief 1-sentence note of what was explained or rectified"
-  }
-]`;
+Return valid JSON ONLY as a single object with a "results" array matching this exact structure:
+{
+  "results": [
+    {
+      "id": number,
+      "explanation": "string containing rich HTML and KaTeX LaTeX math",
+      "correct_label": "a" | "b" | "c" | "d",
+      ${mode === 'full_rectify' ? '"rectified_question_text": "string",' : ''}
+      "summary": "Brief 1-sentence note of what was explained or rectified"
+    }
+  ]
+}
+IMPORTANT:
+- Escape all backslashes in LaTeX formulas (e.g. \\\\frac, \\\\sqrt, \\\\theta, \\\\text) so the JSON is strictly valid.
+- Do NOT insert unescaped raw newlines inside string values.`;
 
             const { parsed, provider } = await callAI({
                 prompt,
-                systemPrompt: 'You are an expert engineering exam auditor and educator. Output strictly a valid JSON array matching the schema.',
+                systemPrompt: 'You are an expert engineering exam auditor and educator. Output strictly a valid JSON object with a results array matching the schema.',
                 provider: 'nvidia',
                 jsonMode: true
             });
 
-            const resultsArray = Array.isArray(parsed) ? parsed : (parsed?.questions || parsed?.results || []);
+            const resultsArray = Array.isArray(parsed) ? parsed : (parsed?.results || parsed?.questions || []);
             const resultMap = new Map();
             resultsArray.forEach(item => {
                 if (item?.id) {
