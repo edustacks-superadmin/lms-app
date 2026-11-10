@@ -46,6 +46,7 @@ export const ChapterProvider = ({ children }) => {
             // Calculate total_marks for exams if not set
             const chaptersWithCalculatedMarks = await Promise.all(data.map(async (chapter) => {
                 const contentsWithMarks = await Promise.all((chapter.chapter_contents || []).map(async (content) => {
+                    let updatedContent = { ...content };
                     if (content.type === 'exam' && content.exams && (!content.exams.total_marks || content.exams.total_marks === 0)) {
                         // Fetch question count and calculate total marks
                         const { data: questions, error: qError } = await supabase
@@ -74,7 +75,7 @@ export const ChapterProvider = ({ children }) => {
                             }
                         }
                     }
-                    return content;
+                    return updatedContent;
                 }));
 
                 return {

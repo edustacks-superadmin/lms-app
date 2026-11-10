@@ -268,16 +268,32 @@ const CourseChapters = () => {
 
 
     useEffect(() => {
-        if (courses.length > 0) {
+        if (!id) return;
+
+        // Fetch chapters immediately when course ID is known
+        if (lastFetchedId.current !== id) {
+            fetchChapters(id);
+            lastFetchedId.current = id;
+        }
+
+        // Try getting course from existing courses list cache
+        if (courses && courses.length > 0) {
             const courseData = courses.find(c => c.id == id);
             if (courseData) {
                 setCourse(courseData);
-                if (lastFetchedId.current !== id) {
-                    fetchChapters(id);
-                    lastFetchedId.current = id;
-                }
+                return;
             }
         }
+
+        // If not found in memory (direct URL navigation or pagination), fetch directly from API
+        fetch(`/api/admin/courses/${id}`)
+            .then(res => res.ok ? res.json() : null)
+            .then(data => {
+                if (data && !data.error) {
+                    setCourse(data);
+                }
+            })
+            .catch(err => console.error('Error fetching course details:', err));
     }, [id, courses, fetchChapters]);
 
     // Initialize expanded state: from URL 'open' param OR default all expanded
