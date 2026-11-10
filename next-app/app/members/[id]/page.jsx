@@ -31,7 +31,7 @@ import React, { useState, useEffect, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { useUsers } from '../../../context/UserContext';
 import { supabase } from '../../../supabaseClient';
-import { ChevronLeft, Edit, Mail, Phone, MapPin, Calendar, User, Shield, Layers, Plus, ShoppingBag, Monitor, Smartphone, Globe, Trash2, MoreVertical, Key, TrendingUp, Award } from 'lucide-react';
+import { ChevronLeft, Edit, Mail, Phone, MapPin, Calendar, User, Shield, Layers, Plus, ShoppingBag, Monitor, Smartphone, Globe, Trash2, MoreVertical, Key, TrendingUp, Award, Wallet, Gift, Sparkles, CheckCircle, ArrowDownLeft, ArrowUpRight } from 'lucide-react';
 import { getUserSessions, revokeSession, revokeAllSessions } from '../../actions/user';
 import ConfirmationModal from '../../../components/ConfirmationModal';
 import RecordOfflineAttemptModal from '../../../components/RecordOfflineAttemptModal';
@@ -71,6 +71,34 @@ const MemberDetails = ({ params }) => {
         onConfirm: () => { }
     });
     const { updateUser, updateUserPassword } = useUsers();
+
+    // Wallet management states
+    const [walletData, setWalletData] = useState(null);
+    const [loadingWallet, setLoadingWallet] = useState(false);
+    const [awardWalletModalOpen, setAwardWalletModalOpen] = useState(false);
+
+    const fetchWallet = async () => {
+        const memberId = user?.id || id;
+        if (!memberId) return;
+        setLoadingWallet(true);
+        try {
+            const res = await fetch(`/api/admin/members/${memberId}/wallet`);
+            const data = await res.json();
+            if (data.success) {
+                setWalletData(data.wallet);
+            }
+        } catch (err) {
+            console.error('Error fetching member wallet:', err);
+        } finally {
+            setLoadingWallet(false);
+        }
+    };
+
+    useEffect(() => {
+        if (id) {
+            fetchWallet();
+        }
+    }, [id]);
 
     // Fetch member directly from database
     useEffect(() => {
@@ -686,6 +714,125 @@ const MemberDetails = ({ params }) => {
                     </div>
                 </div>
 
+                {/* Mahesh IES Student Wallet Section */}
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200 mt-8 max-w-5xl mx-auto overflow-hidden">
+                    <div className="p-8">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
+                            <div className="flex items-center gap-3">
+                                <div className="w-11 h-11 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600 shadow-sm">
+                                    <Wallet size={24} />
+                                </div>
+                                <div>
+                                    <div className="flex items-center gap-2">
+                                        <h3 className="text-lg font-bold text-slate-900">Mahesh IES Wallet</h3>
+                                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 tracking-wide">
+                                            ACTIVE
+                                        </span>
+                                    </div>
+                                    <p className="text-xs text-slate-500 mt-0.5">
+                                        Student can apply this wallet balance for course and test series purchases
+                                    </p>
+                                </div>
+                            </div>
+
+                            <button
+                                onClick={() => setAwardWalletModalOpen(true)}
+                                className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold text-sm shadow-sm transition-colors self-start sm:self-auto cursor-pointer"
+                            >
+                                <Award size={17} /> Award Wallet Cash / Prize 🏆
+                            </button>
+                        </div>
+
+                        {/* Balance Metric Cards */}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+                            <div className="bg-gradient-to-br from-emerald-500/10 via-emerald-50/50 to-teal-50 border border-emerald-200 rounded-xl p-4">
+                                <span className="text-xs font-bold text-emerald-800 uppercase tracking-wider">Total Available Balance</span>
+                                <div className="text-3xl font-black text-emerald-700 mt-1">
+                                    ₹{(walletData?.totalBalance || 0).toFixed(2)}
+                                </div>
+                                <span className="text-[11px] text-emerald-600 font-medium">Usable on Mobile App & Web Checkout</span>
+                            </div>
+
+                            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Reward / Scholarship Cash</span>
+                                <div className="text-2xl font-bold text-slate-800 mt-1">
+                                    ₹{(walletData?.rewardBalance || 0).toFixed(2)}
+                                </div>
+                                <span className="text-[11px] text-slate-500">Test topper prizes & referral rewards</span>
+                            </div>
+
+                            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                                <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">Direct Deposit Cash</span>
+                                <div className="text-2xl font-bold text-slate-800 mt-1">
+                                    ₹{(walletData?.depositBalance || 0).toFixed(2)}
+                                </div>
+                                <span className="text-[11px] text-slate-500">Student self-recharges</span>
+                            </div>
+                        </div>
+
+                        {/* Recent Transactions Table */}
+                        <div>
+                            <div className="flex items-center justify-between mb-3">
+                                <h4 className="text-xs font-bold text-slate-500 uppercase tracking-wider">
+                                    Recent Wallet Transactions
+                                </h4>
+                                {loadingWallet && (
+                                    <span className="text-xs text-slate-400">Refreshing wallet...</span>
+                                )}
+                            </div>
+
+                            {walletData?.transactions && walletData.transactions.length > 0 ? (
+                                <div className="border border-slate-200 rounded-lg overflow-x-auto">
+                                    <table className="w-full text-left border-collapse text-sm">
+                                        <thead>
+                                            <tr className="bg-slate-50 border-b border-slate-200 text-xs font-bold text-slate-500 uppercase">
+                                                <th className="px-4 py-2.5">Date</th>
+                                                <th className="px-4 py-2.5">Type</th>
+                                                <th className="px-4 py-2.5">Reason / Description</th>
+                                                <th className="px-4 py-2.5 text-right">Amount</th>
+                                                <th className="px-4 py-2.5 text-right">Balance After</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-100">
+                                            {walletData.transactions.slice(0, 5).map(tx => (
+                                                <tr key={tx.id} className="hover:bg-slate-50">
+                                                    <td className="px-4 py-3 text-slate-600 text-xs whitespace-nowrap">
+                                                        {new Date(tx.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                                                    </td>
+                                                    <td className="px-4 py-3">
+                                                        <span className={`px-2 py-0.5 rounded text-[11px] font-bold ${
+                                                            tx.type === 'CREDIT' 
+                                                                ? 'bg-emerald-100 text-emerald-800' 
+                                                                : 'bg-slate-100 text-slate-700'
+                                                        }`}>
+                                                            {tx.source === 'TEST_TOPPER_REWARD' ? '🏆 Test Prize' : (tx.source || tx.type)}
+                                                        </span>
+                                                    </td>
+                                                    <td className="px-4 py-3 text-slate-900 font-medium">
+                                                        {tx.description}
+                                                    </td>
+                                                    <td className={`px-4 py-3 text-right font-bold ${
+                                                        tx.type === 'CREDIT' ? 'text-emerald-600' : 'text-slate-800'
+                                                    }`}>
+                                                        {tx.type === 'CREDIT' ? `+₹${tx.amount.toFixed(2)}` : `-₹${tx.amount.toFixed(2)}`}
+                                                    </td>
+                                                    <td className="px-4 py-3 text-right text-slate-500 text-xs font-semibold">
+                                                        ₹{tx.balanceAfter.toFixed(2)}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            ) : (
+                                <div className="text-center py-6 border border-dashed border-slate-200 rounded-lg text-slate-500 text-xs bg-slate-50/50">
+                                    No wallet transactions yet. Click <strong>"Award Wallet Cash / Prize"</strong> above to credit this student.
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+
                 {/* Subscriptions Section */}
                 <div className="bg-white rounded-xl shadow-sm border border-slate-200 mt-8 overflow-visible max-w-5xl mx-auto">
                     <div className="p-8 overflow-visible">
@@ -1042,6 +1189,26 @@ const MemberDetails = ({ params }) => {
                         fetchExamData();
                     }}
                 />
+
+                {/* Award Wallet Cash / Prize Modal */}
+                {awardWalletModalOpen && (
+                    <AwardWalletModal
+                        user={user}
+                        onClose={() => setAwardWalletModalOpen(false)}
+                        onSuccess={(data) => {
+                            setWalletData(data.wallet);
+                            setConfirmationModal({
+                                isOpen: true,
+                                title: 'Wallet Credited Successfully! 🎉',
+                                message: data.message || 'The student wallet has been credited successfully.',
+                                confirmText: 'Done',
+                                cancelText: null,
+                                isDanger: false,
+                                onConfirm: () => {}
+                            });
+                        }}
+                    />
+                )}
             </div>
         </div>
 
@@ -1150,6 +1317,211 @@ const ChangePasswordModal = ({ user, onClose }) => {
                         </div>
                     </form>
                 )}
+            </div>
+        </div>
+    );
+};
+
+const AwardWalletModal = ({ user, onClose, onSuccess }) => {
+    const [amount, setAmount] = useState('250');
+    const [source, setSource] = useState('TEST_TOPPER_REWARD');
+    const [balanceType, setBalanceType] = useState('REWARD');
+    const [description, setDescription] = useState('Rank 1 Cash Prize — APPSC Mock Test 🏆');
+    const [submitting, setSubmitting] = useState(false);
+    const [error, setError] = useState(null);
+
+    const quickAmounts = [100, 250, 500, 1000];
+    const quickReasons = [
+        '🥇 Rank 1 Cash Prize — Test Series',
+        '🥈 Rank 2 Cash Prize — Test Series',
+        '🥉 Rank 3 Cash Prize — Test Series',
+        '⭐ Weekly Mock Test Topper Award',
+        '🎓 Merit Scholarship Cash',
+        '🤝 Referral Champion Special Bonus'
+    ];
+
+    const handleSubmit = async (e) => {
+        e.preventDefault();
+        const num = parseFloat(amount);
+        if (isNaN(num) || num <= 0) {
+            setError('Please enter a valid amount');
+            return;
+        }
+
+        setSubmitting(true);
+        setError(null);
+        try {
+            const res = await fetch(`/api/admin/members/${user.id}/wallet`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    amount: num,
+                    balanceType,
+                    source,
+                    description: description || 'Awarded by Admin'
+                })
+            });
+
+            const data = await res.json();
+            if (!data.success) {
+                throw new Error(data.error || 'Failed to credit wallet');
+            }
+
+            onSuccess(data);
+            onClose();
+        } catch (err) {
+            console.error('Error awarding wallet cash:', err);
+            setError(err.message || 'Failed to credit wallet');
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    return (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 backdrop-blur-sm">
+            <div className="bg-white rounded-2xl shadow-2xl w-full max-w-lg p-6 animate-in zoom-in-95 fade-in duration-200">
+                <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+                    <div className="flex items-center gap-2.5">
+                        <div className="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center border border-emerald-200 shadow-sm">
+                            <Award size={22} />
+                        </div>
+                        <div>
+                            <h3 className="text-lg font-bold text-slate-900">Award Wallet Cash / Prize</h3>
+                            <p className="text-xs text-slate-500">
+                                Credit cash directly into {user?.display_name || user?.first_name || user?.email}'s wallet
+                            </p>
+                        </div>
+                    </div>
+                    <button
+                        onClick={onClose}
+                        className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition-colors"
+                    >
+                        ✕
+                    </button>
+                </div>
+
+                <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+                    {error && (
+                        <div className="p-3 bg-red-50 text-red-600 text-xs rounded-lg border border-red-200">
+                            {error}
+                        </div>
+                    )}
+
+                    {/* Amount Input & Presets */}
+                    <div>
+                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">
+                            Prize Amount (₹)
+                        </label>
+                        <div className="relative">
+                            <span className="absolute left-3.5 top-2.5 text-slate-400 font-bold text-base">₹</span>
+                            <input
+                                type="number"
+                                min="1"
+                                step="1"
+                                value={amount}
+                                onChange={(e) => setAmount(e.target.value)}
+                                placeholder="Enter amount"
+                                className="w-full pl-8 pr-4 py-2.5 border border-slate-300 rounded-lg text-slate-900 font-bold text-lg outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                                required
+                            />
+                        </div>
+                        <div className="flex items-center gap-2 mt-2">
+                            <span className="text-[11px] text-slate-400 font-medium">Quick Presets:</span>
+                            {quickAmounts.map(preset => (
+                                <button
+                                    key={preset}
+                                    type="button"
+                                    onClick={() => setAmount(String(preset))}
+                                    className={`px-3 py-1 text-xs font-bold rounded-md border transition-all cursor-pointer ${
+                                        amount === String(preset)
+                                            ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
+                                            : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                                    }`}
+                                >
+                                    ₹{preset}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Reason / Note with Quick Buttons */}
+                    <div>
+                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">
+                            Reason / Description
+                        </label>
+                        <input
+                            type="text"
+                            value={description}
+                            onChange={(e) => setDescription(e.target.value)}
+                            placeholder="e.g. Rank 1 Prize — APPSC Mock 1"
+                            className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-slate-900 text-sm outline-none focus:ring-2 focus:ring-emerald-500 focus:border-emerald-500"
+                            required
+                        />
+                        <div className="flex flex-wrap gap-1.5 mt-2">
+                            {quickReasons.map(r => (
+                                <button
+                                    key={r}
+                                    type="button"
+                                    onClick={() => setDescription(r)}
+                                    className="px-2.5 py-1 text-[11px] bg-slate-100 text-slate-700 rounded-md border border-slate-200 hover:bg-emerald-50 hover:text-emerald-700 hover:border-emerald-200 transition-colors cursor-pointer"
+                                >
+                                    {r}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    {/* Balance Category */}
+                    <div className="grid grid-cols-2 gap-3 pt-1">
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">
+                                Award Category
+                            </label>
+                            <select
+                                value={source}
+                                onChange={(e) => setSource(e.target.value)}
+                                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-medium text-slate-800 outline-none bg-white"
+                            >
+                                <option value="TEST_TOPPER_REWARD">🏆 Test Topper / Merit Prize</option>
+                                <option value="ADMIN_ADJUSTMENT">⚙️ Admin Goodwill Adjustment</option>
+                                <option value="SCHOLARSHIP">🎓 Scholarship Grant</option>
+                                <option value="REFERRAL_BONUS">🤝 Referral / Influencer Bonus</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wide mb-1.5">
+                                Wallet Ledger Type
+                            </label>
+                            <select
+                                value={balanceType}
+                                onChange={(e) => setBalanceType(e.target.value)}
+                                className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-medium text-slate-800 outline-none bg-white"
+                            >
+                                <option value="REWARD">Reward / Scholarship Balance</option>
+                                <option value="DEPOSIT">Direct Deposit Balance</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    {/* Action Buttons */}
+                    <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                        <button
+                            type="button"
+                            onClick={onClose}
+                            className="px-4 py-2 border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+                            disabled={submitting}
+                        >
+                            Cancel
+                        </button>
+                        <button
+                            type="submit"
+                            disabled={submitting}
+                            className="inline-flex items-center gap-2 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-sm font-bold shadow-sm transition-colors disabled:opacity-50 cursor-pointer"
+                        >
+                            {submitting ? 'Crediting Wallet...' : `Confirm & Credit ₹${amount}`}
+                        </button>
+                    </div>
+                </form>
             </div>
         </div>
     );
