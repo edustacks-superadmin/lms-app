@@ -6,6 +6,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ORG_CONFIG, getApiUrl } from '../config/organization';
 import { initiatePayment } from '../lib/payment';
+import { getMemberWallet, debitStudentWallet, fulfillStudentEnrollment } from '../lib/walletPayment';
+import { createRazorpayStandardOrder } from '../lib/razorpayLink';
+import RazorpayCheckout from 'react-native-razorpay';
 import RazorpayQrModal from '../components/RazorpayQrModal';
 
 export default function Checkout() {
@@ -46,6 +49,13 @@ export default function Checkout() {
     const [subtotal, setSubtotal] = useState(0);
     const [discount, setDiscount] = useState(0);
     const [total, setTotal] = useState(0);
+
+    // Wallet Split-Payment states
+    const [walletData, setWalletData] = useState(null);
+    const [walletBalance, setWalletBalance] = useState(0);
+    const [useWallet, setUseWallet] = useState(true);
+    const [walletDeduction, setWalletDeduction] = useState(0);
+
     const [qrModalVisible, setQrModalVisible] = useState(false);
     const [qrOrderData, setQrOrderData] = useState(null);
     const [qrLoading, setQrLoading] = useState(false);
@@ -58,7 +68,7 @@ export default function Checkout() {
         if (product) {
             calculatePrices();
         }
-    }, [product, appliedCoupon]);
+    }, [product, appliedCoupon, useWallet, walletBalance]);
 
     const fetchData = async () => {
         try {
@@ -87,6 +97,19 @@ export default function Checkout() {
                 member = emailMember;
             }
             setMemberData(member);
+
+            // Fetch student wallet balance
+            if (member?.id) {
+                try {
+                    const w = await getMemberWallet(member.id);
+                    if (w) {
+                        setWalletData(w);
+                        setWalletBalance(w.total_balance || 0);
+                    }
+                } catch (wErr) {
+                    console.error('Wallet fetch error in checkout:', wErr);
+                }
+            }
 
             // Get product
             const { data: productData, error } = await supabase
@@ -146,9 +169,8 @@ export default function Checkout() {
         const basePrice = product.price || 0;
         setSubtotal(basePrice);
 
+        let discountAmount = 0;
         if (appliedCoupon) {
-            let discountAmount = 0;
-
             if (appliedCoupon.discount_type === 'percentage' || appliedCoupon.discount_type === 'percent') {
                 discountAmount = (basePrice * appliedCoupon.discount_value) / 100;
 
@@ -159,13 +181,19 @@ export default function Checkout() {
             } else {
                 discountAmount = appliedCoupon.discount_value;
             }
-
-            setDiscount(discountAmount);
-            setTotal(Math.max(0, basePrice - discountAmount));
-        } else {
-            setDiscount(0);
-            setTotal(basePrice);
         }
+
+        setDiscount(discountAmount);
+        const discountedPrice = Math.max(0, basePrice - discountAmount);
+
+        let wDeduct = 0;
+        if (useWallet && walletBalance > 0) {
+            wDeduct = Math.min(walletBalance, discountedPrice);
+        }
+        setWalletDeduction(wDeduct);
+
+        const finalPayable = Math.max(0, discountedPrice - wDeduct);
+        setTotal(finalPayable);
     };
 
     const validateCoupon = async (customCode = null) => {
@@ -293,14 +321,136 @@ export default function Checkout() {
 
 
 
+    const handlePayWithWallet = async () => {
+        Alert.alert(
+            'Unlock with Wallet',
+            `Deduct ₹${walletDeduction.toFixed(2)} from your Mahesh IES Wallet to unlock "${product.title}" immediately?`,
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Confirm & Unlock',
+                    onPress: async () => {
+                        setProcessing(true);
+                        try {
+                            const debitRes = await debitStudentWallet({
+                                memberId: memberData.id,
+                                amount: walletDeduction,
+                                source: 'PURCHASE',
+                                description: `Full wallet payment for ${product.title}`
+                            });
+
+                            if (!debitRes.success) {
+                                throw new Error(debitRes.error || 'Failed to debit wallet');
+                            }
+
+                            await fulfillStudentEnrollment({
+                                memberId: memberData.id,
+                                productId: product.id,
+                                product,
+                                userEmail: user.email,
+                                userName: user?.user_metadata?.full_name || memberData.first_name || 'Student',
+                                amountPaid: 0,
+                                walletDeducted: walletDeduction,
+                                paymentMethod: 'wallet',
+                                razorpayPaymentId: `WLT_${debitRes.transactionId}`
+                            });
+
+                            setWalletBalance(debitRes.newBalance);
+
+                            Alert.alert(
+                                'Course Unlocked! 🎉',
+                                `₹${walletDeduction.toFixed(2)} deducted from your wallet balance.\nRemaining wallet balance: ₹${debitRes.newBalance.toFixed(2)}.\n\nYour course access is now active!`,
+                                [{ text: 'Go to My Courses', onPress: () => navigateToMyCourses() }]
+                            );
+                        } catch (err) {
+                            console.error('Wallet payment error:', err);
+                            Alert.alert('Payment Error', err.message || 'Could not complete wallet purchase');
+                        } finally {
+                            setProcessing(false);
+                        }
+                    }
+                }
+            ]
+        );
+    };
+
     const handleProceedToPay = async () => {
         if (total === 0) {
-            // Free enrollment
-            await createFreeEnrollment();
-        } else {
-            // Paid Product - Razorpay Flow
-            setProcessing(true);
-            try {
+            if (walletDeduction > 0) {
+                await handlePayWithWallet();
+            } else {
+                await createFreeEnrollment();
+            }
+            return;
+        }
+
+        // Paid Product Flow
+        setProcessing(true);
+        try {
+            if (walletDeduction > 0) {
+                // Split Payment Flow: Part Wallet + Part In-App Razorpay
+                const standardOrder = await createRazorpayStandardOrder({
+                    amount: total,
+                    receipt: `spl_${Date.now()}`,
+                    notes: {
+                        product_id: String(product.id),
+                        member_id: String(memberData?.id || ''),
+                        wallet_deducted: String(walletDeduction)
+                    }
+                });
+
+                const options = {
+                    description: `Purchase ${product.title} (₹${walletDeduction} wallet + ₹${total.toFixed(2)} online)`,
+                    image: product.image_url || 'https://xalbtjoykovnlbjeddtv.supabase.co/storage/v1/object/public/institute-assets/logo_1765636679232.jpg',
+                    currency: 'INR',
+                    key: standardOrder.keyId,
+                    amount: standardOrder.amount,
+                    name: ORG_CONFIG.name,
+                    order_id: standardOrder.orderId,
+                    prefill: {
+                        email: user?.email || '',
+                        contact: user?.phone || '',
+                        name: user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Student'
+                    },
+                    theme: { color: ORG_CONFIG.colors.primary }
+                };
+
+                const paymentData = await RazorpayCheckout.open(options);
+
+                // Online payment succeeded! Now debit wallet
+                const debitRes = await debitStudentWallet({
+                    memberId: memberData.id,
+                    amount: walletDeduction,
+                    source: 'PURCHASE',
+                    referenceId: paymentData.razorpay_payment_id,
+                    description: `Split payment for ${product.title} (₹${walletDeduction} wallet + ₹${total} Razorpay)`
+                });
+
+                if (debitRes.success) {
+                    setWalletBalance(debitRes.newBalance);
+                }
+
+                // Fulfill enrollment and create order
+                await fulfillStudentEnrollment({
+                    memberId: memberData.id,
+                    productId: product.id,
+                    product,
+                    userEmail: user.email,
+                    userName: user?.user_metadata?.full_name || memberData.first_name || 'Student',
+                    razorpayOrderId: paymentData.razorpay_order_id,
+                    razorpayPaymentId: paymentData.razorpay_payment_id,
+                    amountPaid: total,
+                    walletDeducted: walletDeduction,
+                    paymentMethod: 'wallet_split'
+                });
+
+                Alert.alert(
+                    'Payment Successful! 🎉',
+                    `Split payment complete!\n• ₹${walletDeduction.toFixed(2)} from Wallet\n• ₹${total.toFixed(2)} via UPI / Card\n\nYou now have full access to ${product.title}!`,
+                    [{ text: 'Go to My Courses', onPress: () => navigateToMyCourses() }]
+                );
+            } else {
+                // Standard full payment without wallet deduction
                 const result = await initiatePayment({ ...product, finalPrice: total }, user, appliedCoupon?.code);
 
                 if (result.success) {
@@ -309,47 +459,57 @@ export default function Checkout() {
                         `You have successfully purchased ${product.title}.`,
                         [{ text: 'Go to My Courses', onPress: () => navigateToMyCourses() }]
                     );
-                } else {
-                    // Start of manual error handling if needed, but initiatePayment usually alerts errors.
-                    console.log("Payment failed or cancelled");
                 }
-            } catch (error) {
-                console.error('Payment Flow Error:', error);
-                Alert.alert('Error', 'Payment failed to initialize');
-            } finally {
-                setProcessing(false);
             }
+        } catch (error) {
+            console.log('Payment Flow Error:', error);
+            if (error?.code !== 0 && !String(error?.description || '').toLowerCase().includes('cancel')) {
+                Alert.alert('Payment Incomplete', error?.description || error?.message || 'Payment could not be completed');
+            }
+        } finally {
+            setProcessing(false);
         }
     };
 
-    
     const handleOpenQrCode = async () => {
         if (total <= 0) return;
         setQrLoading(true);
         try {
-            const response = await fetch(getApiUrl('/api/razorpay/create-order'), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    productId: product.id,
-                    userId: user?.id,
-                    userEmail: user?.email,
-                    couponCode: appliedCoupon?.code
+            // Create pending order for the split amount
+            const { data: dbOrder, error: dbErr } = await supabase
+                .from('orders')
+                .insert({
+                    member_id: memberData?.id,
+                    user_id: memberData?.id,
+                    user_email: user?.email,
+                    product_id: product?.id,
+                    amount: total,
+                    original_price: product?.price || total,
+                    discount_amount: discount + walletDeduction,
+                    coupon_code: appliedCoupon?.code || null,
+                    status: 'pending',
+                    payment_method: walletDeduction > 0 ? 'wallet_split' : 'razorpay_parent_link',
+                    payment_notes: walletDeduction > 0
+                        ? `Split payment: ₹${walletDeduction.toFixed(2)} from Wallet + ₹${total.toFixed(2)} pending parent link`
+                        : 'Pending parent payment link',
+                    institute_id: 10
                 })
-            });
-            const orderData = await response.json();
-            if (!orderData.success) {
-                throw new Error(orderData.error || 'Failed to create payment order');
-            }
+                .select()
+                .single();
+
+            if (dbErr) throw dbErr;
+
             setQrOrderData({
-                orderId: orderData.orderId,
-                amount: orderData.amount,
-                currency: orderData.currency || 'INR',
-                keyId: orderData.keyId,
-                dbOrderId: orderData.dbOrderId,
+                orderId: `plink_${dbOrder.id}_${Date.now()}`,
+                amount: Math.round(total * 100),
+                currency: 'INR',
+                dbOrderId: dbOrder.id,
                 memberId: memberData?.id,
                 productId: product?.id,
-                description: `Purchase ${product.title}`,
+                walletDeduction: walletDeduction,
+                description: walletDeduction > 0
+                    ? `Purchase ${product.title} (₹${walletDeduction} Wallet + ₹${total.toFixed(2)} Remainder)`
+                    : `Purchase ${product.title}`,
                 prefill: {
                     email: user?.email || '',
                     contact: user?.phone || '',
@@ -359,7 +519,7 @@ export default function Checkout() {
             setQrModalVisible(true);
         } catch (err) {
             console.error('Failed to launch QR payment:', err);
-            Alert.alert('Payment Error', err.message || 'Could not generate QR code');
+            Alert.alert('Payment Error', err.message || 'Could not generate payment link');
         } finally {
             setQrLoading(false);
         }
@@ -369,85 +529,42 @@ export default function Checkout() {
         setQrModalVisible(false);
         setProcessing(true);
         try {
-            // 1. Update order in Supabase
-            if (qrOrderData?.dbOrderId) {
-                await supabase.from('orders').update({
-                    status: 'completed',
-                    payment_method: 'razorpay_parent_link',
-                    razorpay_payment_id: paymentData.razorpay_payment_id,
-                    payment_notes: `Paid by parent via Razorpay Link (${paymentData.razorpay_payment_id})`,
-                    payment_verified_at: new Date().toISOString()
-                }).eq('id', qrOrderData.dbOrderId);
-            }
+            const wDeduct = qrOrderData?.walletDeduction || 0;
 
-            // 2. Fetch linked courses & enroll
-            const { data: courses, error: coursesError } = await supabase
-                .from('courses')
-                .select('id, title, allowed_products')
-                .contains('allowed_products', [parseInt(productId)]);
-
-            if (courses && courses.length > 0) {
-                let expiresAt = null;
-                if (product.validity_type === 'Fixed (calendar date)' && product.validity) {
-                    expiresAt = new Date(`${product.validity}T23:59:59.999Z`).toISOString();
-                } else if (product.validity_type === 'Relative (in days)' && product.validity) {
-                    const days = parseInt(product.validity, 10);
-                    if (!isNaN(days) && days > 0) {
-                        expiresAt = new Date(Date.now() + days * 86400000).toISOString();
-                    }
-                }
-
-                const now = new Date();
-                const { data: existingEnrollments } = await supabase
-                    .from('enrollments')
-                    .select('id, course_id, expires_at, cycle_number')
-                    .eq('member_id', memberData.id)
-                    .in('course_id', courses.map(c => c.id));
-
-                for (const course of courses) {
-                    const existing = (existingEnrollments || []).find(e => e.course_id === course.id);
-                    if (!existing) {
-                        await supabase.from('enrollments').insert({
-                            member_id: memberData.id,
-                            course_id: course.id,
-                            status: 'active',
-                            enrolled_at: new Date().toISOString(),
-                            expires_at: expiresAt,
-                            cycle_number: 1,
-                            progress: 0
-                        });
-                    } else if (existing.expires_at && new Date(existing.expires_at) < now) {
-                        await supabase.from('enrollments').update({
-                            status: 'active',
-                            enrolled_at: new Date().toISOString(),
-                            expires_at: expiresAt,
-                            cycle_number: (existing.cycle_number || 1) + 1
-                        }).eq('id', existing.id);
-                    }
-                }
-            }
-
-            // 3. Send email confirmation via live /api/order/confirm
-            try {
-                await fetch(getApiUrl('/api/order/confirm'), {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        email: user.email,
-                        student_name: user?.user_metadata?.full_name || 'Student',
-                        course_name: product.title,
-                        order_id: paymentData.razorpay_order_id,
-                        order_amount: total,
-                        is_free: false
-                    })
+            if (wDeduct > 0) {
+                // Deduct wallet balance
+                const debitRes = await debitStudentWallet({
+                    memberId: memberData.id,
+                    amount: wDeduct,
+                    source: 'PURCHASE',
+                    referenceId: paymentData.razorpay_payment_id,
+                    description: `Split payment for ${product.title} (₹${wDeduct} Wallet + ₹${total.toFixed(2)} Parent Link)`
                 });
-            } catch (emailErr) {
-                console.warn('Order confirmation email warning:', emailErr);
+                if (debitRes.success) {
+                    setWalletBalance(debitRes.newBalance);
+                }
             }
+
+            // Fulfill enrollment and update order
+            await fulfillStudentEnrollment({
+                memberId: memberData.id,
+                productId: product.id,
+                product,
+                userEmail: user.email,
+                userName: user?.user_metadata?.full_name || memberData.first_name || 'Student',
+                dbOrderId: qrOrderData?.dbOrderId,
+                razorpayOrderId: paymentData.razorpay_order_id,
+                razorpayPaymentId: paymentData.razorpay_payment_id,
+                amountPaid: total,
+                walletDeducted: wDeduct,
+                paymentMethod: wDeduct > 0 ? 'wallet_split' : 'razorpay_parent_link'
+            });
 
             Alert.alert(
                 'Payment Received! 🎉',
-                `Your parent's payment of ₹${total.toFixed(2)} has been received and your course access is now active!`,
+                wDeduct > 0
+                    ? `Payment received! ₹${wDeduct.toFixed(2)} was deducted from your wallet and ₹${total.toFixed(2)} was paid by parent. Your course access is now active!`
+                    : `Your parent's payment of ₹${total.toFixed(2)} has been received and your course access is now active!`,
                 [{ text: 'Go to My Courses', onPress: () => navigateToMyCourses() }]
             );
         } catch (err) {
@@ -740,6 +857,95 @@ export default function Checkout() {
                     )}
                 </View>
 
+                {/* Mahesh IES Wallet Split-Payment Section */}
+                {walletBalance > 0 ? (
+                    <View className="bg-white p-4 mb-4 border-b border-gray-100">
+                        <View className="flex-row items-center justify-between">
+                            <View className="flex-row items-center flex-1 mr-3">
+                                <View className="w-10 h-10 rounded-xl bg-emerald-50 items-center justify-center border border-emerald-200">
+                                    <Ionicons name="wallet" size={22} color="#059669" />
+                                </View>
+                                <View className="ml-3 flex-1">
+                                    <View className="flex-row items-center gap-2">
+                                        <Text className="text-base font-bold text-slate-900">
+                                            Mahesh IES Wallet
+                                        </Text>
+                                        <View className="bg-emerald-100 px-2 py-0.5 rounded-full">
+                                            <Text className="text-[10px] font-extrabold text-emerald-800 tracking-wider">
+                                                ACTIVE
+                                            </Text>
+                                        </View>
+                                    </View>
+                                    <Text className="text-xs text-slate-500 mt-0.5">
+                                        Available Balance: <Text className="font-bold text-emerald-600">₹{walletBalance.toFixed(2)}</Text>
+                                    </Text>
+                                </View>
+                            </View>
+
+                            {/* Custom Interactive Toggle Button */}
+                            <TouchableOpacity
+                                onPress={() => setUseWallet(prev => !prev)}
+                                activeOpacity={0.7}
+                                style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    paddingHorizontal: 12,
+                                    paddingVertical: 7,
+                                    borderRadius: 20,
+                                    backgroundColor: useWallet ? '#ecfdf5' : '#f1f5f9',
+                                    borderWidth: 1.5,
+                                    borderColor: useWallet ? '#10b981' : '#cbd5e1'
+                                }}
+                            >
+                                <Ionicons
+                                    name={useWallet ? "checkmark-circle" : "ellipse-outline"}
+                                    size={16}
+                                    color={useWallet ? "#059669" : "#64748b"}
+                                />
+                                <Text style={{
+                                    fontSize: 12,
+                                    fontWeight: '700',
+                                    color: useWallet ? '#065f46' : '#64748b',
+                                    marginLeft: 4
+                                }}>
+                                    {useWallet ? 'Applied' : 'Apply'}
+                                </Text>
+                            </TouchableOpacity>
+                        </View>
+
+                        {useWallet && walletDeduction > 0 && (
+                            <View className="mt-3 pt-3 border-t border-dashed border-emerald-200 flex-row items-center justify-between">
+                                <View className="flex-row items-center flex-1 mr-2">
+                                    <Ionicons name="sparkles" size={14} color="#059669" />
+                                    <Text className="text-xs font-semibold text-emerald-700 ml-1.5 flex-1">
+                                        {total === 0
+                                            ? '100% of course fee covered by your wallet balance!'
+                                            : `₹${walletDeduction.toFixed(2)} wallet cash applied as instant discount!`}
+                                    </Text>
+                                </View>
+                                <Text className="text-xs font-bold text-emerald-700">
+                                    -₹{walletDeduction.toFixed(2)}
+                                </Text>
+                            </View>
+                        )}
+                    </View>
+                ) : (
+                    <View className="bg-amber-50 mx-4 mb-4 p-3.5 rounded-xl border border-amber-200 flex-row items-center justify-between">
+                        <View className="flex-row items-center flex-1 mr-2">
+                            <Ionicons name="gift-outline" size={20} color="#d97706" />
+                            <Text className="text-xs text-amber-900 ml-2.5 flex-1 leading-4">
+                                Invite friends to earn <Text className="font-extrabold text-amber-700">₹100 wallet cash</Text> per friend!
+                            </Text>
+                        </View>
+                        <TouchableOpacity
+                            onPress={() => router.push('/(drawer)/refer')}
+                            className="bg-amber-600 px-3 py-1.5 rounded-lg shadow-sm"
+                        >
+                            <Text className="text-[11px] font-bold text-white">Refer & Earn</Text>
+                        </TouchableOpacity>
+                    </View>
+                )}
+
                 {/* Price Breakdown */}
                 <View className="bg-white p-4">
                     <Text className="text-base font-semibold text-slate-900 mb-4">
@@ -759,16 +965,36 @@ export default function Checkout() {
                             </View>
                         )}
 
+                        {walletDeduction > 0 && useWallet && (
+                            <View className="flex-row justify-between items-center">
+                                <View className="flex-row items-center">
+                                    <Ionicons name="wallet-outline" size={15} color="#059669" />
+                                    <Text className="text-emerald-700 font-medium ml-1.5">Mahesh IES Wallet (Applied)</Text>
+                                </View>
+                                <Text className="text-emerald-700 font-bold">-₹{walletDeduction.toFixed(2)}</Text>
+                            </View>
+                        )}
+
                         <View className="border-t border-gray-200 pt-3 mt-2">
                             <View className="flex-row justify-between items-center">
-                                <Text className="text-lg font-bold text-slate-900">Total</Text>
+                                <Text className="text-lg font-bold text-slate-900">
+                                    {walletDeduction > 0 && total > 0 ? 'Remaining to Pay' : 'Total'}
+                                </Text>
                                 <Text className="text-2xl font-bold text-blue-600">
                                     ₹{total.toFixed(2)}
                                 </Text>
                             </View>
                         </View>
 
-                        {discount > 0 && (
+                        {walletDeduction > 0 && useWallet && (
+                            <View className="bg-emerald-50 p-3 rounded-lg border border-emerald-200">
+                                <Text className="text-center text-emerald-800 font-semibold text-xs">
+                                    🎉 Saved ₹{walletDeduction.toFixed(2)} using your Mahesh IES Wallet!
+                                </Text>
+                            </View>
+                        )}
+
+                        {discount > 0 && walletDeduction === 0 && (
                             <View className="bg-green-50 p-3 rounded-lg">
                                 <Text className="text-center text-green-700 font-medium text-sm">
                                     🎉 You saved ₹{discount.toFixed(2)}!
@@ -784,19 +1010,45 @@ export default function Checkout() {
                 className="p-4 bg-white border-t border-gray-200"
                 style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
             >
-                <TouchableOpacity
-                    className={`py-4 rounded-xl items-center ${processing ? 'bg-blue-400' : 'bg-blue-600'}`}
-                    onPress={handleProceedToPay}
-                    disabled={processing}
-                >
-                    {processing ? (
-                        <ActivityIndicator size="small" color="#fff" />
-                    ) : (
-                        <Text className="text-white font-bold text-lg">
-                            {total === 0 ? 'Enroll for Free' : `Proceed to Pay ₹${total.toFixed(2)}`}
-                        </Text>
-                    )}
-                </TouchableOpacity>
+                {/* When total is 0 because of 100% wallet coverage */}
+                {total === 0 && subtotal > 0 && walletDeduction > 0 ? (
+                    <TouchableOpacity
+                        className={`py-4 rounded-xl items-center flex-row justify-center gap-2 ${processing ? 'bg-emerald-400' : 'bg-emerald-600'}`}
+                        onPress={handlePayWithWallet}
+                        disabled={processing}
+                    >
+                        {processing ? (
+                            <ActivityIndicator size="small" color="#fff" />
+                        ) : (
+                            <>
+                                <Ionicons name="flash" size={20} color="#fff" />
+                                <Text className="text-white font-bold text-base">
+                                    ⚡ Unlock with Wallet (₹{walletDeduction.toFixed(2)})
+                                </Text>
+                            </>
+                        )}
+                    </TouchableOpacity>
+                ) : (
+                    /* Regular Free Enrollment or Online Split Payment */
+                    <TouchableOpacity
+                        className={`py-4 rounded-xl items-center ${processing ? 'bg-blue-400' : 'bg-blue-600'}`}
+                        onPress={handleProceedToPay}
+                        disabled={processing}
+                    >
+                        {processing ? (
+                            <ActivityIndicator size="small" color="#fff" />
+                        ) : (
+                            <Text className="text-white font-bold text-lg">
+                                {total === 0 
+                                    ? 'Enroll for Free' 
+                                    : (walletDeduction > 0 
+                                        ? `Proceed to Pay Remaining ₹${total.toFixed(2)}` 
+                                        : `Proceed to Pay ₹${total.toFixed(2)}`)}
+                            </Text>
+                        )}
+                    </TouchableOpacity>
+                )}
+
                 {total > 0 && (
                     <TouchableOpacity
                         style={{
@@ -820,7 +1072,9 @@ export default function Checkout() {
                             <>
                                 <Ionicons name="logo-whatsapp" size={19} color="#16a34a" />
                                 <Text style={{ fontSize: 13, fontWeight: '800', color: '#15803d' }}>
-                                    Pay via Father / Mother Phone (WhatsApp)
+                                    {walletDeduction > 0
+                                        ? `Pay Remainder (₹${total.toFixed(2)}) via Parent Phone`
+                                        : 'Pay via Father / Mother Phone (WhatsApp)'}
                                 </Text>
                             </>
                         )}

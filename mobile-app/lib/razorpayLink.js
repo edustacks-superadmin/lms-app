@@ -4,7 +4,7 @@ const RAZORPAY_API_BASE = 'https://api.razorpay.com/v1';
 
 let cachedAuth = null;
 
-async function getRazorpayAuth() {
+export async function getRazorpayAuth() {
     if (cachedAuth) return cachedAuth;
     const { data: settings, error } = await supabase
         .from('institute_settings')
@@ -27,6 +27,45 @@ async function getRazorpayAuth() {
         authHeader: `Basic ${base64}`
     };
     return cachedAuth;
+}
+
+/**
+ * Creates an official Razorpay Standard Order for direct in-app checkout.
+ */
+export async function createRazorpayStandardOrder({
+    amount, // in Rupees (e.g. 99)
+    receipt,
+    notes = {}
+}) {
+    const auth = await getRazorpayAuth();
+    const amountInPaise = Math.round(Number(amount) * 100);
+
+    const res = await fetch(`${RAZORPAY_API_BASE}/orders`, {
+        method: 'POST',
+        headers: {
+            'Authorization': auth.authHeader,
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            amount: amountInPaise,
+            currency: 'INR',
+            receipt: receipt || `rcpt_${Date.now()}`,
+            notes
+        })
+    });
+
+    if (!res.ok) {
+        const errData = await res.json().catch(() => ({}));
+        throw new Error(errData?.error?.description || 'Failed to initialize payment order');
+    }
+
+    const data = await res.json();
+    return {
+        orderId: data.id,
+        amount: data.amount,
+        currency: data.currency,
+        keyId: auth.keyId
+    };
 }
 
 /**
