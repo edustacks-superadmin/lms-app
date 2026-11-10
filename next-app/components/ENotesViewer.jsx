@@ -177,11 +177,62 @@ export default function ENotesViewer({
 
     const activeHeading = headings[activeHeadingIndex] || headings[0] || null;
 
-    // Convert active content to rendered HTML
-    const renderedContent = useMemo(() => {
-        if (!activeHeading?.content) return '';
-        return renderMarkdownNotes(activeHeading.content);
-    }, [activeHeading?.content]);
+    // Pre-render all topics for seamless continuous scrolling
+    const renderedHeadings = useMemo(() => {
+        return headings.map((h, idx) => ({
+            ...h,
+            index: idx,
+            html: renderMarkdownNotes(h.content || '')
+        }));
+    }, [headings]);
+
+    const isProgrammaticScroll = useRef(false);
+    const [scrollProgress, setScrollProgress] = useState(0);
+
+    const scrollToTopic = (idx) => {
+        if (idx < 0 || idx >= headings.length) return;
+        setActiveHeadingIndex(idx);
+        isProgrammaticScroll.current = true;
+        const el = document.getElementById(`enotes-topic-${idx}`);
+        if (el) {
+            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+        setTimeout(() => {
+            isProgrammaticScroll.current = false;
+        }, 800);
+    };
+
+    const handleScroll = (e) => {
+        const container = e.currentTarget;
+        if (!container) return;
+
+        // 1. Calculate reading depth percentage
+        const { scrollTop, scrollHeight, clientHeight } = container;
+        const maxScroll = scrollHeight - clientHeight;
+        if (maxScroll > 0) {
+            setScrollProgress(Math.min(100, Math.max(0, (scrollTop / maxScroll) * 100)));
+        }
+
+        // 2. Scroll-spy to detect active topic
+        if (isProgrammaticScroll.current) return;
+
+        const containerRect = container.getBoundingClientRect();
+        const threshold = containerRect.top + 160;
+
+        let currentIdx = 0;
+        for (let i = 0; i < headings.length; i++) {
+            const el = document.getElementById(`enotes-topic-${i}`);
+            if (el) {
+                const rect = el.getBoundingClientRect();
+                if (rect.top <= threshold) {
+                    currentIdx = i;
+                } else {
+                    break;
+                }
+            }
+        }
+        setActiveHeadingIndex(currentIdx);
+    };
 
     // Keyboard navigation
     useEffect(() => {
@@ -190,9 +241,9 @@ export default function ENotesViewer({
                 return;
             }
             if (e.key === 'ArrowLeft' && activeHeadingIndex > 0) {
-                setActiveHeadingIndex(prev => prev - 1);
+                scrollToTopic(activeHeadingIndex - 1);
             } else if (e.key === 'ArrowRight' && activeHeadingIndex < headings.length - 1) {
-                setActiveHeadingIndex(prev => prev + 1);
+                scrollToTopic(activeHeadingIndex + 1);
             } else if (e.key === 'Escape' && onClose && !isEmbedded) {
                 onClose();
             }
@@ -201,13 +252,6 @@ export default function ENotesViewer({
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
     }, [activeHeadingIndex, headings.length, onClose, isEmbedded]);
-
-    // Scroll reading area to top on heading change
-    useEffect(() => {
-        if (contentScrollRef.current) {
-            contentScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
-        }
-    }, [activeHeadingIndex]);
 
     const toggleBookmark = (id) => {
         setBookmarkedHeadings(prev => {
@@ -435,7 +479,7 @@ export default function ENotesViewer({
                             <select
                                 id="heading-dropdown"
                                 value={activeHeadingIndex}
-                                onChange={(e) => setActiveHeadingIndex(Number(e.target.value))}
+                                onChange={(e) => scrollToTopic(Number(e.target.value))}
                                 className="w-full bg-slate-100 sm:bg-slate-50 hover:bg-slate-200/60 border border-slate-200 sm:border-slate-300 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-100 rounded-lg py-1 px-2 text-xs font-semibold text-slate-800 cursor-pointer transition-all truncate pr-6"
                             >
                                 {headings.map((h, idx) => {
@@ -455,7 +499,7 @@ export default function ENotesViewer({
                     {/* Right: Topic Navigation & Bookmark */}
                     <div className="flex items-center gap-1 shrink-0">
                         <button
-                            onClick={() => setActiveHeadingIndex(prev => Math.max(0, prev - 1))}
+                            onClick={() => scrollToTopic(Math.max(0, activeHeadingIndex - 1))}
                             disabled={isFirst}
                             className="p-1 sm:px-2.5 sm:py-1 text-xs font-semibold rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-2xs cursor-pointer flex items-center"
                             title="Previous Topic"
@@ -469,7 +513,7 @@ export default function ENotesViewer({
                         </span>
 
                         <button
-                            onClick={() => setActiveHeadingIndex(prev => Math.min(totalHeadings - 1, prev + 1))}
+                            onClick={() => scrollToTopic(Math.min(totalHeadings - 1, activeHeadingIndex + 1))}
                             disabled={isLast}
                             className="p-1 sm:px-2.5 sm:py-1 text-xs font-semibold rounded-md bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-2xs cursor-pointer flex items-center"
                             title="Next Topic"
@@ -495,114 +539,134 @@ export default function ENotesViewer({
                 {/* Micro Progress Bar */}
                 <div className="w-full h-0.5 bg-slate-100 rounded-full mt-1 sm:mt-1.5 overflow-hidden">
                     <div
-                        className="h-full bg-indigo-600 transition-all duration-300 rounded-full"
-                        style={{ width: `${progressPercent}%` }}
+                        className="h-full bg-indigo-600 transition-all duration-150 rounded-full"
+                        style={{ width: `${scrollProgress || Math.round(((activeHeadingIndex + 1) / totalHeadings) * 100)}%` }}
                     />
                 </div>
             </header>
 
-            {/* Reading Content Pane (Dedicated Scroll Area) */}
+            {/* Reading Content Pane (Continuous Document Flow) */}
             <main
                 ref={contentScrollRef}
-                className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-2.5 sm:px-8 sm:py-8 md:px-12 lg:px-20 bg-white sm:bg-slate-50/50"
+                onScroll={handleScroll}
+                className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-2.5 sm:px-8 sm:py-8 md:px-12 lg:px-20 bg-white sm:bg-slate-50/50 scroll-smooth"
             >
-                <div className={`max-w-4xl mx-auto pb-12 sm:pb-16 ${getFontFamilyClass()}`}>
-                    {/* Active Topic Header Card (Compact, No Card Overhead) */}
-                    <div className="bg-transparent sm:bg-white rounded-xl sm:rounded-2xl border-0 sm:border sm:border-slate-200 p-0 sm:p-6 shadow-none sm:shadow-xs mb-2.5 sm:mb-6 border-b border-slate-100 sm:border-b-slate-200 pb-2 sm:pb-6">
-                        <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-slate-500 font-medium mb-1">
-                            {activeHeading.tag && (
-                                <span className="font-bold uppercase tracking-wider text-indigo-700 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded">
-                                    {activeHeading.tag}
-                                </span>
-                            )}
-                            {activeHeading.readTime && (
-                                <span>• {activeHeading.readTime}</span>
-                            )}
-                        </div>
+                <div className={`max-w-4xl mx-auto pb-16 sm:pb-24 space-y-8 sm:space-y-12 ${getFontFamilyClass()}`}>
+                    {renderedHeadings.map((h, idx) => {
+                        const isLastTopic = idx === headings.length - 1;
 
-                        <h1 className="text-base sm:text-xl md:text-2xl font-bold text-slate-900 leading-snug">
-                            {activeHeading.heading}
-                        </h1>
+                        return (
+                            <section
+                                key={h.id || idx}
+                                id={`enotes-topic-${idx}`}
+                                className="scroll-mt-4 sm:scroll-mt-8"
+                            >
+                                {/* Topic Header Card */}
+                                <div className="bg-transparent sm:bg-white rounded-xl sm:rounded-2xl border-0 sm:border sm:border-slate-200 p-0 sm:p-6 shadow-none sm:shadow-xs mb-2.5 sm:mb-6 border-b border-slate-100 sm:border-b-slate-200 pb-2 sm:pb-6">
+                                    <div className="flex items-center justify-between gap-2 mb-1">
+                                        <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-slate-500 font-medium">
+                                            <span className="font-bold text-slate-400">
+                                                Topic {idx + 1} of {totalHeadings}
+                                            </span>
+                                            {h.tag && (
+                                                <span className="font-bold uppercase tracking-wider text-indigo-700 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded">
+                                                    {h.tag}
+                                                </span>
+                                            )}
+                                            {h.readTime && (
+                                                <span>• {h.readTime}</span>
+                                            )}
+                                        </div>
 
-                        {activeHeading.summary && (
-                            <p className="mt-1 text-xs sm:text-sm text-slate-500 font-normal leading-normal">
-                                {activeHeading.summary}
-                            </p>
-                        )}
-                    </div>
+                                        <button
+                                            onClick={() => toggleBookmark(h.id || idx)}
+                                            className={`p-1 rounded-md border transition-colors cursor-pointer ${
+                                                bookmarkedHeadings.has(h.id || idx)
+                                                    ? 'bg-amber-50 border-amber-200 text-amber-600'
+                                                    : 'border-slate-200 text-slate-300 hover:text-slate-600'
+                                            }`}
+                                            title="Bookmark topic"
+                                        >
+                                            <Bookmark size={13} />
+                                        </button>
+                                    </div>
 
-                    {/* High-Yield Key Takeaways Banner (if provided) */}
-                    {activeHeading.keyTakeaways && activeHeading.keyTakeaways.length > 0 && (
-                        <div className="bg-gradient-to-br from-amber-50/90 to-yellow-50/70 border-l-4 border-amber-500 rounded-xl sm:rounded-2xl p-3 sm:p-6 mb-3 sm:mb-8 shadow-xs">
-                            <div className="flex items-center gap-1.5 mb-1.5 sm:mb-3">
-                                <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-amber-500 text-white flex items-center justify-center font-bold text-xs shadow-xs">
-                                    <Sparkles size={12} />
+                                    <h2 className="text-base sm:text-xl md:text-2xl font-bold text-slate-900 leading-snug">
+                                        {h.heading}
+                                    </h2>
+
+                                    {h.summary && (
+                                        <p className="mt-1 text-xs sm:text-sm text-slate-500 font-normal leading-normal">
+                                            {h.summary}
+                                        </p>
+                                    )}
                                 </div>
-                                <h3 className="text-xs sm:text-sm font-bold text-amber-950 uppercase tracking-wider">
-                                    High-Yield Exam Takeaways
-                                </h3>
-                            </div>
-                            <ul className="space-y-1.5 sm:space-y-2">
-                                {activeHeading.keyTakeaways.map((takeaway, tIdx) => (
-                                    <li key={tIdx} className="flex items-start gap-2 text-xs sm:text-sm text-amber-950 leading-snug font-medium">
-                                        <span className="w-1.5 h-1.5 rounded-full bg-amber-600 mt-1.5 shrink-0" />
-                                        <div className="flex-1"><MathText>{renderMarkdownNotes(takeaway)}</MathText></div>
-                                    </li>
-                                ))}
-                            </ul>
-                        </div>
-                    )}
 
-                    {/* Main Content Area (Rendered Markdown + LaTeX) */}
-                    <div className="bg-white rounded-xl sm:rounded-2xl border-0 sm:border sm:border-slate-200 p-0 sm:p-10 shadow-none sm:shadow-xs mb-5 sm:mb-10">
-                        <div className={`enotes-prose max-w-none ${getFontSizeClass()} ${getFontFamilyClass()}`}>
-                            <MathText>{renderedContent}</MathText>
-                        </div>
-                    </div>
+                                {/* High-Yield Key Takeaways Banner (if provided) */}
+                                {h.keyTakeaways && h.keyTakeaways.length > 0 && (
+                                    <div className="bg-gradient-to-br from-amber-50/90 to-yellow-50/70 border-l-4 border-amber-500 rounded-xl sm:rounded-2xl p-3 sm:p-6 mb-3 sm:mb-8 shadow-xs">
+                                        <div className="flex items-center gap-1.5 mb-1.5 sm:mb-3">
+                                            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-amber-500 text-white flex items-center justify-center font-bold text-xs shadow-xs">
+                                                <Sparkles size={12} />
+                                            </div>
+                                            <h3 className="text-xs sm:text-sm font-bold text-amber-950 uppercase tracking-wider">
+                                                High-Yield Exam Takeaways
+                                            </h3>
+                                        </div>
+                                        <ul className="space-y-1.5 sm:space-y-2">
+                                            {h.keyTakeaways.map((takeaway, tIdx) => (
+                                                <li key={tIdx} className="flex items-start gap-2 text-xs sm:text-sm text-amber-950 leading-snug font-medium">
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-600 mt-1.5 shrink-0" />
+                                                    <div className="flex-1"><MathText>{renderMarkdownNotes(takeaway)}</MathText></div>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                )}
 
-                    {/* Bottom Topic Navigation Card */}
-                    <div className="bg-slate-50 sm:bg-white rounded-xl sm:rounded-2xl border border-slate-200 p-2.5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-2 sm:gap-4">
-                        {/* Prev Card */}
-                        <div className="w-full sm:w-1/2">
-                            {!isFirst && headings[activeHeadingIndex - 1] ? (
-                                <button
-                                    onClick={() => setActiveHeadingIndex(prev => prev - 1)}
-                                    className="w-full text-left p-2.5 sm:p-3.5 rounded-lg sm:rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 transition-all group cursor-pointer"
-                                >
-                                    <div className="text-[11px] font-semibold text-slate-500 group-hover:text-indigo-600 flex items-center gap-1">
-                                        <ChevronLeft size={12} /> Previous Topic
+                                {/* Main Content Area (Rendered Markdown + LaTeX) */}
+                                <div className="bg-white rounded-xl sm:rounded-2xl border-0 sm:border sm:border-slate-200 p-0 sm:p-10 shadow-none sm:shadow-xs mb-6 sm:mb-8">
+                                    <div className={`enotes-prose max-w-none ${getFontSizeClass()} ${getFontFamilyClass()}`}>
+                                        <MathText>{h.html}</MathText>
                                     </div>
-                                    <div className="text-xs sm:text-sm font-bold text-slate-800 truncate mt-0.5">
-                                        {headings[activeHeadingIndex - 1].heading}
-                                    </div>
-                                </button>
-                            ) : (
-                                <div className="text-xs text-slate-400 italic p-2 sm:p-3 text-center sm:text-left">
-                                    Beginning of this module
                                 </div>
-                            )}
-                        </div>
 
-                        {/* Next Card */}
-                        <div className="w-full sm:w-1/2">
-                            {!isLast && headings[activeHeadingIndex + 1] ? (
-                                <button
-                                    onClick={() => setActiveHeadingIndex(prev => prev + 1)}
-                                    className="w-full text-right p-2.5 sm:p-3.5 rounded-lg sm:rounded-xl border border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/40 transition-all group cursor-pointer"
-                                >
-                                    <div className="text-[11px] font-semibold text-slate-500 group-hover:text-indigo-600 flex items-center justify-end gap-1">
-                                        Next Topic <ChevronRight size={12} />
+                                {/* Clean Section Divider connecting to next topic */}
+                                {!isLastTopic && (
+                                    <div className="relative py-4 my-2 flex items-center justify-center">
+                                        <div className="absolute inset-0 flex items-center" aria-hidden="true">
+                                            <div className="w-full border-t border-slate-200/80" />
+                                        </div>
+                                        <button
+                                            onClick={() => scrollToTopic(idx + 1)}
+                                            className="relative z-10 bg-white sm:bg-slate-50 hover:bg-slate-100 px-3.5 py-1 text-[11px] font-semibold text-slate-500 hover:text-indigo-600 rounded-full border border-slate-200 shadow-2xs transition-all cursor-pointer flex items-center gap-1"
+                                        >
+                                            <span>Continue to Topic {idx + 2}</span>
+                                            <span className="text-indigo-500 font-bold">↓</span>
+                                        </button>
                                     </div>
-                                    <div className="text-xs sm:text-sm font-bold text-slate-800 truncate mt-0.5">
-                                        {headings[activeHeadingIndex + 1].heading}
-                                    </div>
-                                </button>
-                            ) : (
-                                <div className="text-xs text-emerald-600 font-semibold p-2 sm:p-3 text-center sm:text-right flex items-center justify-center sm:justify-end gap-1">
-                                    <Check size={14} /> You completed all topics!
-                                </div>
-                            )}
+                                )}
+                            </section>
+                        );
+                    })}
+
+                    {/* Completion Card at the End of All Topics */}
+                    <div className="p-6 sm:p-8 bg-gradient-to-br from-emerald-50 to-teal-50 rounded-2xl border border-emerald-200 text-center shadow-xs">
+                        <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-3 shadow-2xs">
+                            <Check size={24} />
                         </div>
+                        <h3 className="text-base sm:text-lg font-bold text-slate-800">
+                            You've Completed All {totalHeadings} Topics!
+                        </h3>
+                        <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-md mx-auto">
+                            Great job reviewing this entire eNotes module. Use the dropdown at the top anytime to jump back to any key concept or formula.
+                        </p>
+                        <button
+                            onClick={() => scrollToTopic(0)}
+                            className="mt-4 px-4 py-2 bg-white text-emerald-700 hover:bg-emerald-100 border border-emerald-300 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer inline-flex items-center gap-1.5"
+                        >
+                            <span>Back to Beginning ↑</span>
+                        </button>
                     </div>
                 </div>
             </main>
