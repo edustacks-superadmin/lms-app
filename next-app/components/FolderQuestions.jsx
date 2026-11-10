@@ -2,13 +2,14 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Search, Trash2, Plus, X, Edit2, Upload, CheckCircle, FileQuestion, Filter, Sparkles } from 'lucide-react';
+import { ArrowLeft, Search, Trash2, Plus, X, Edit2, Upload, CheckCircle, FileQuestion, Filter, Sparkles, Zap } from 'lucide-react';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
 import { useQuestions } from '../context/QuestionContext';
 import MathText from './MathText';
 import AdvancedPagination from './AdvancedPagination';
 import QuestionUsages from './QuestionUsages';
 import ClassifyFolderSubjectsModal from './ClassifyFolderSubjectsModal';
+import BulkAIExplanationModal from './BulkAIExplanationModal';
 
 const sortOptions = (options) => {
     if (!options || !Array.isArray(options)) return [];
@@ -39,6 +40,7 @@ const FolderQuestions = () => {
     const [searchTerm, setSearchTerm] = useState('');
     const [showAddModal, setShowAddModal] = useState(false);
     const [showClassifyModal, setShowClassifyModal] = useState(false);
+    const [showBulkAIModal, setShowBulkAIModal] = useState(false);
     const [draggedIndex, setDraggedIndex] = useState(null);
     const [selectedQuestionIds, setSelectedQuestionIds] = useState(new Set());
 
@@ -195,15 +197,33 @@ const FolderQuestions = () => {
 
                 <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
                     {selectedQuestionIds.size > 0 && (
-                        <button
-                            onClick={handleBulkDelete}
-                            className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 bg-red-600 text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-red-700 transition-colors shadow-sm cursor-pointer"
-                        >
-                            <Trash2 size={15} />
-                            <span>Delete ({selectedQuestionIds.size})</span>
-                        </button>
+                        <div className="flex items-center gap-2 w-full sm:w-auto">
+                            <button
+                                onClick={() => setShowBulkAIModal(true)}
+                                className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 text-white text-xs sm:text-sm font-semibold rounded-lg hover:from-indigo-700 hover:to-purple-700 transition-all shadow-sm cursor-pointer"
+                                title="Generate AI explanations for selected questions"
+                            >
+                                <Sparkles size={15} />
+                                <span>AI Explain ({selectedQuestionIds.size})</span>
+                            </button>
+                            <button
+                                onClick={handleBulkDelete}
+                                className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 bg-red-600 text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-red-700 transition-colors shadow-sm cursor-pointer"
+                            >
+                                <Trash2 size={15} />
+                                <span>Delete ({selectedQuestionIds.size})</span>
+                            </button>
+                        </div>
                     )}
                     <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+                        <button
+                            onClick={() => setShowBulkAIModal(true)}
+                            className="flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs sm:text-sm font-semibold rounded-lg hover:from-emerald-700 hover:to-teal-700 transition-all shadow-sm shadow-emerald-500/20 cursor-pointer"
+                            title="Generate AI explanations for questions in this folder"
+                        >
+                            <Zap size={15} />
+                            <span className="truncate font-semibold">Bulk AI Explain</span>
+                        </button>
                         <button
                             onClick={() => setShowClassifyModal(true)}
                             className="flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 text-white text-xs sm:text-sm font-medium rounded-lg hover:from-indigo-700 hover:to-purple-700 transition-all shadow-sm shadow-indigo-500/20 cursor-pointer"
@@ -466,6 +486,20 @@ const FolderQuestions = () => {
                     onClose={() => setShowClassifyModal(false)}
                     folderId={id}
                     totalQuestions={totalQuestions}
+                    onComplete={() => {
+                        loadFolderQuestions();
+                    }}
+                />
+            )}
+
+            {/* Bulk AI Explanation & Rectify Modal */}
+            {showBulkAIModal && (
+                <BulkAIExplanationModal
+                    isOpen={showBulkAIModal}
+                    onClose={() => setShowBulkAIModal(false)}
+                    folderId={id}
+                    folderName={folder?.name || ''}
+                    selectedQuestionIds={Array.from(selectedQuestionIds)}
                     onComplete={() => {
                         loadFolderQuestions();
                     }}
