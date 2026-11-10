@@ -28,6 +28,7 @@ export default function RazorpayQrModal({
     onClose,
     orderData,
     onSuccess,
+    onUtrSubmit,
     onError
 }) {
     const [activeTab, setActiveTab] = useState('qr'); // 'qr' or 'gateway'
@@ -117,47 +118,19 @@ export default function RazorpayQrModal({
 
         setSubmittingUtr(true);
         try {
-            const res = await fetch(getApiUrl('/api/student/checkout/submit-upi-payment'), {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    orderId: orderData.orderId,
-                    dbOrderId: orderData.dbOrderId,
-                    memberId: orderData.memberId,
-                    userEmail: orderData.prefill?.email,
-                    amount: numAmount,
-                    utr: clean,
-                    productId: orderData.productId,
-                    isWalletRecharge: !!orderData.numAmount,
-                    numAmount: orderData.numAmount
-                })
-            });
-
-            const data = await res.json();
-            if (data.success) {
+            if (onUtrSubmit) {
+                await onUtrSubmit(clean);
                 setPaymentVerified(true);
-                Alert.alert(
-                    'Payment Confirmed! 🎉',
-                    data.message || 'Your access has been activated successfully.',
-                    [
-                        {
-                            text: 'Continue',
-                            onPress: () => {
-                                onSuccess && onSuccess({
-                                    razorpay_order_id: orderData.orderId,
-                                    razorpay_payment_id: `UPI_${clean}`,
-                                    razorpay_signature: 'verified_upi_utr'
-                                });
-                            }
-                        }
-                    ]
-                );
-            } else {
-                Alert.alert('Verification Issue', data.error || 'Could not verify UTR. Please check the number and try again.');
+                return;
             }
+            onSuccess && onSuccess({
+                razorpay_order_id: orderData.orderId,
+                razorpay_payment_id: `UPI_${clean}`,
+                razorpay_signature: 'verified_upi_utr'
+            });
         } catch (err) {
             console.error('Submit UTR error:', err);
-            Alert.alert('Network Error', 'Could not submit payment reference. Please check your internet connection.');
+            Alert.alert('Verification Issue', err.message || 'Could not verify payment reference.');
         } finally {
             setSubmittingUtr(false);
         }

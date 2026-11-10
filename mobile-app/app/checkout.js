@@ -365,6 +365,102 @@ export default function Checkout() {
         }
     };
 
+    const handleUtrSubmit = async (utr) => {
+        setProcessing(true);
+        try {
+            // 1. Update order in Supabase
+            if (qrOrderData?.dbOrderId) {
+                await supabase.from('orders').update({
+                    status: 'completed',
+                    payment_method: 'upi_qr',
+                    payment_notes: `Paid via Dynamic UPI QR - UTR: ${utr}`,
+                    payment_verified_at: new Date().toISOString()
+                }).eq('id', qrOrderData.dbOrderId);
+            }
+
+            // 2. Fetch linked courses
+            const { data: courses, error: coursesError } = await supabase
+                .from('courses')
+                .select('id, title, allowed_products')
+                .contains('allowed_products', [parseInt(productId)]);
+
+            if (coursesError) throw coursesError;
+
+            // 3. Compute expiry
+            let expiresAt = null;
+            if (product.validity_type === 'Fixed (calendar date)' && product.validity) {
+                expiresAt = new Date(`${product.validity}T23:59:59.999Z`).toISOString();
+            } else if (product.validity_type === 'Relative (in days)' && product.validity) {
+                const days = parseInt(product.validity, 10);
+                if (!isNaN(days) && days > 0) {
+                    expiresAt = new Date(Date.now() + days * 86400000).toISOString();
+                }
+            }
+
+            // 4. Enroll in courses
+            const now = new Date();
+            const { data: existingEnrollments } = await supabase
+                .from('enrollments')
+                .select('id, course_id, expires_at, cycle_number')
+                .eq('member_id', memberData.id)
+                .in('course_id', courses.map(c => c.id));
+
+            for (const course of courses) {
+                const existing = (existingEnrollments || []).find(e => e.course_id === course.id);
+                if (!existing) {
+                    const { error: insertErr } = await supabase.from('enrollments').insert({
+                        member_id: memberData.id,
+                        course_id: course.id,
+                        status: 'active',
+                        enrolled_at: new Date().toISOString(),
+                        expires_at: expiresAt,
+                        cycle_number: 1,
+                        progress: 0
+                    });
+                    if (insertErr && insertErr.code !== '23505') throw insertErr;
+                } else if (existing.expires_at && new Date(existing.expires_at) < now) {
+                    const { error: updateErr } = await supabase.from('enrollments').update({
+                        status: 'active',
+                        enrolled_at: new Date().toISOString(),
+                        expires_at: expiresAt,
+                        cycle_number: (existing.cycle_number || 1) + 1
+                    }).eq('id', existing.id);
+                    if (updateErr) throw updateErr;
+                }
+            }
+
+            // 5. Send confirmation email via existing /api/order/confirm
+            try {
+                await fetch(getApiUrl('/api/order/confirm'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        email: user.email,
+                        student_name: user?.user_metadata?.full_name || 'Student',
+                        course_name: product.title,
+                        order_id: qrOrderData?.orderId || `UPI-${utr}`,
+                        order_amount: total,
+                        is_free: false
+                    })
+                });
+            } catch (emailErr) {
+                console.warn('Order confirmation email warning:', emailErr);
+            }
+
+            setQrModalVisible(false);
+            Alert.alert(
+                'Payment Confirmed! 🎉',
+                `Your payment of ₹${total.toFixed(2)} (UTR: ${utr}) has been confirmed and course access has been activated!`,
+                [{ text: 'Go to My Courses', onPress: () => navigateToMyCourses() }]
+            );
+        } catch (err) {
+            console.error('UTR checkout error:', err);
+            Alert.alert('Activation Error', err.message || 'Could not activate course access. Please contact support.');
+        } finally {
+            setProcessing(false);
+        }
+    };
+
     const handleQrSuccess = async (paymentData) => {
         setQrModalVisible(false);
         if (paymentData.razorpay_signature === 'verified_upi_utr') {
@@ -775,6 +871,7 @@ export default function Checkout() {
                     onClose={() => setQrModalVisible(false)}
                     orderData={qrOrderData}
                     onSuccess={handleQrSuccess}
+                    onUtrSubmit={handleUtrSubmit}
                     onError={(msg) => {
                         setQrModalVisible(false);
                         Alert.alert('Payment Incomplete', msg || 'QR payment was not completed');

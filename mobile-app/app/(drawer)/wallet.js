@@ -237,6 +237,44 @@ export default function WalletScreen() {
         }
     };
 
+    const handleUtrWallet = async (utr) => {
+        setProcessing(true);
+        try {
+            const rechargeVal = parseFloat(customAmount);
+            const bonusVal = calculateBonus(rechargeVal);
+            const totalCredit = rechargeVal + bonusVal;
+            const currentBal = Number(walletData?.balance || 0);
+            const newBal = currentBal + totalCredit;
+
+            await supabase.from('wallets').upsert({
+                member_id: currentMember.id,
+                balance: newBal,
+                updated_at: new Date().toISOString()
+            });
+
+            await supabase.from('wallet_transactions').insert({
+                wallet_id: walletData?.id || currentMember.id,
+                type: 'credit',
+                amount: totalCredit,
+                balance_after: newBal,
+                description: `UPI QR Recharge: ₹${rechargeVal}${bonusVal > 0 ? ` (+₹${bonusVal} Bonus)` : ''} (UTR: ${utr})`,
+                created_at: new Date().toISOString()
+            });
+
+            setQrModalVisible(false);
+            Alert.alert(
+                'Recharge Successful! 🎉',
+                `₹${totalCredit} has been credited to your wallet!`,
+                [{ text: 'OK', onPress: () => fetchWallet(true) }]
+            );
+        } catch (err) {
+            console.error('UTR wallet error:', err);
+            Alert.alert('Recharge Error', err.message || 'Could not credit wallet. Please contact support.');
+        } finally {
+            setProcessing(false);
+        }
+    };
+
     const handleWalletQrSuccess = async (paymentData) => {
         setQrModalVisible(false);
         setProcessing(true);
@@ -459,6 +497,7 @@ export default function WalletScreen() {
                     onClose={() => setQrModalVisible(false)}
                     orderData={qrOrderData}
                     onSuccess={handleWalletQrSuccess}
+                    onUtrSubmit={handleUtrWallet}
                     onError={(msg) => {
                         setQrModalVisible(false);
                         Alert.alert('Payment Incomplete', msg || 'QR payment was not completed');
