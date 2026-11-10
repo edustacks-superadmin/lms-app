@@ -38,6 +38,8 @@ const CheckoutPage = () => {
     const [checkoutItems, setCheckoutItems] = useState([]);
     const [subtotal, setSubtotal] = useState(0);
     const [paymentMethod, setPaymentMethod] = useState('razorpay');
+    const [walletData, setWalletData] = useState(null);
+    const [loadingWallet, setLoadingWallet] = useState(false);
     const [couponCode, setCouponCode] = useState('');
     const [discountDetails, setDiscountDetails] = useState(null);
     const [isValidatingCoupon, setIsValidatingCoupon] = useState(false);
@@ -50,6 +52,26 @@ const CheckoutPage = () => {
     const [missingFields, setMissingFields] = useState([]);
 
     const UPI_ID = institute?.upi_id || 'maheshies@okaxis';
+
+    // Fetch student wallet balance
+    useEffect(() => {
+        if (currentUser?.email || currentUser?.id) {
+            setLoadingWallet(true);
+            fetch(`/api/student/wallet?email=${encodeURIComponent(currentUser.email || '')}&userId=${currentUser.id || ''}`)
+                .then(res => res.json())
+                .then(data => {
+                    if (data.success && data.wallet) {
+                        setWalletData(data.wallet);
+                        // Auto-select wallet if balance covers order!
+                        if (data.wallet.totalBalance >= subtotal && subtotal > 0) {
+                            setPaymentMethod('wallet');
+                        }
+                    }
+                })
+                .catch(console.error)
+                .finally(() => setLoadingWallet(false));
+        }
+    }, [currentUser?.email, currentUser?.id, subtotal]);
 
     useEffect(() => {
         if (!initialized) return;
@@ -164,6 +186,43 @@ const CheckoutPage = () => {
             rzp.open();
         } catch (err) {
             showToast(err.message || 'Payment failed', 'error');
+            setIsProcessing(false);
+        }
+    };
+
+    const handleWalletPayment = async () => {
+        const finalPrice = discountDetails ? discountDetails.finalPrice : subtotal;
+        if (!walletData || walletData.totalBalance < finalPrice) {
+            showToast('Insufficient wallet balance. Please recharge your wallet or choose Online Payment.', 'error');
+            return;
+        }
+
+        setIsProcessing(true);
+        try {
+            const productIds = checkoutItems.map(item => item.product_id || item.id);
+            const res = await fetch('/api/student/checkout/wallet-pay', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    productIds,
+                    userId: currentUser?.id,
+                    userEmail: currentUser?.email,
+                    couponCode: discountDetails?.code || couponCode
+                })
+            });
+
+            const data = await res.json();
+            if (data.success) {
+                setOrderComplete(true);
+                clearCart();
+                showToast('Payment successful with wallet! Courses activated.', 'success');
+            } else {
+                showToast(data.error || 'Wallet payment failed', 'error');
+            }
+        } catch (err) {
+            console.error('Wallet payment error:', err);
+            showToast(err.message || 'Payment processing failed', 'error');
+        } finally {
             setIsProcessing(false);
         }
     };
@@ -336,39 +395,65 @@ const CheckoutPage = () => {
                                     <h2 className="text-xl font-bold text-slate-900">Select Payment Method</h2>
                                 </div>
                                 <div className="p-6">
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                                         <button
-                                            onClick={() => setPaymentMethod('razorpay')}
-                                            className={`p-6 rounded-2xl border-2 transition-all flex items-start gap-4 text-left ${paymentMethod === 'razorpay'
-                                                ? 'border-blue-600 bg-blue-50/50'
-                                                : 'border-slate-100 hover:border-slate-200'
+                                            onClick={() => setPaymentMethod('wallet')}
+                                            className={`p-5 rounded-2xl border-2 transition-all flex items-start gap-3.5 text-left cursor-pointer ${paymentMethod === 'wallet'
+                                                ? 'border-blue-600 bg-blue-50/50 shadow-xs'
+                                                : 'border-slate-100 hover:border-slate-200 bg-white'
                                                 }`}
                                         >
-                                            <div className={`p-3 rounded-xl ${paymentMethod === 'razorpay' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-400'}`}>
-                                                <CreditCard size={24} />
+                                            <div className={`p-3 rounded-xl shrink-0 ${paymentMethod === 'wallet' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                                                <Wallet size={22} />
                                             </div>
-                                            <div>
-                                                <h3 className="font-bold text-slate-900">Online Payment</h3>
-                                                <p className="text-sm text-slate-500 mt-1">Pay via UPI, Cards, NetBanking. Instant Access.</p>
+                                            <div className="flex-1 min-w-0">
+                                                <div className="flex items-center justify-between">
+                                                    <h3 className="font-bold text-slate-900 text-sm">Self Wallet</h3>
+                                                    {paymentMethod === 'wallet' && <CheckCircle2 size={18} className="text-blue-600 shrink-0" />}
+                                                </div>
+                                                <div className="text-xs font-bold text-blue-600 mt-1">
+                                                    ₹{walletData ? walletData.totalBalance.toFixed(2) : '0.00'} Available
+                                                </div>
+                                                <p className="text-[11px] text-slate-500 mt-0.5">Instant 1-click checkout</p>
                                             </div>
-                                            {paymentMethod === 'razorpay' && <CheckCircle2 size={20} className="ml-auto text-blue-600" />}
+                                        </button>
+
+                                        <button
+                                            onClick={() => setPaymentMethod('razorpay')}
+                                            className={`p-5 rounded-2xl border-2 transition-all flex items-start gap-3.5 text-left cursor-pointer ${paymentMethod === 'razorpay'
+                                                ? 'border-blue-600 bg-blue-50/50 shadow-xs'
+                                                : 'border-slate-100 hover:border-slate-200 bg-white'
+                                                }`}
+                                        >
+                                            <div className={`p-3 rounded-xl shrink-0 ${paymentMethod === 'razorpay' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                                                <CreditCard size={22} />
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                                <div className="flex items-center justify-between">
+                                                    <h3 className="font-bold text-slate-900 text-sm">Online UPI / Cards</h3>
+                                                    {paymentMethod === 'razorpay' && <CheckCircle2 size={18} className="text-blue-600 shrink-0" />}
+                                                </div>
+                                                <p className="text-[11px] text-slate-500 mt-1">GPay, PhonePe, Cards</p>
+                                            </div>
                                         </button>
 
                                         <button
                                             onClick={() => setPaymentMethod('upi')}
-                                            className={`p-6 rounded-2xl border-2 transition-all flex items-start gap-4 text-left ${paymentMethod === 'upi'
-                                                ? 'border-blue-600 bg-blue-50/50'
-                                                : 'border-slate-100 hover:border-slate-200'
+                                            className={`p-5 rounded-2xl border-2 transition-all flex items-start gap-3.5 text-left cursor-pointer ${paymentMethod === 'upi'
+                                                ? 'border-blue-600 bg-blue-50/50 shadow-xs'
+                                                : 'border-slate-100 hover:border-slate-200 bg-white'
                                                 }`}
                                         >
-                                            <div className={`p-3 rounded-xl ${paymentMethod === 'upi' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-400'}`}>
-                                                <Smartphone size={24} />
+                                            <div className={`p-3 rounded-xl shrink-0 ${paymentMethod === 'upi' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-500'}`}>
+                                                <Smartphone size={22} />
                                             </div>
-                                            <div>
-                                                <h3 className="font-bold text-slate-900">Manual UPI</h3>
-                                                <p className="text-sm text-slate-500 mt-1">Pay to ID/QR and upload UTR. Admin Activation.</p>
+                                            <div className="flex-1 min-w-0">
+                                                <div className="flex items-center justify-between">
+                                                    <h3 className="font-bold text-slate-900 text-sm">Manual QR</h3>
+                                                    {paymentMethod === 'upi' && <CheckCircle2 size={18} className="text-blue-600 shrink-0" />}
+                                                </div>
+                                                <p className="text-[11px] text-slate-500 mt-1">Upload UTR slip</p>
                                             </div>
-                                            {paymentMethod === 'upi' && <CheckCircle2 size={20} className="ml-auto text-blue-600" />}
                                         </button>
                                     </div>
 
@@ -478,9 +563,9 @@ const CheckoutPage = () => {
                                     </div>
 
                                     <button
-                                        onClick={paymentMethod === 'razorpay' ? handleRazorpayPayment : handleManualUPI}
+                                        onClick={paymentMethod === 'wallet' ? handleWalletPayment : paymentMethod === 'razorpay' ? handleRazorpayPayment : handleManualUPI}
                                         disabled={isProcessing || (paymentMethod === 'razorpay' && !razorpayLoaded)}
-                                        className="w-full bg-blue-600 hover:bg-blue-700 text-white py-4 rounded-2xl font-black text-lg shadow-lg shadow-blue-200 transition-all active:scale-95 flex items-center justify-center gap-2 mt-4 disabled:opacity-70 disabled:cursor-not-allowed"
+                                        className="w-full bg-blue-600 hover:bg-blue-700 text-white py-4 rounded-2xl font-black text-lg shadow-lg shadow-blue-200 transition-all active:scale-95 flex items-center justify-center gap-2 mt-4 disabled:opacity-70 disabled:cursor-not-allowed cursor-pointer"
                                     >
                                         {isProcessing ? (
                                             <Loader2 size={24} className="animate-spin" />
@@ -492,7 +577,7 @@ const CheckoutPage = () => {
                                         ) : (
                                             <>
                                                 <ShieldCheck size={22} />
-                                                {paymentMethod === 'razorpay' ? 'Secure Pay' : 'Submit Proof'}
+                                                {paymentMethod === 'wallet' ? 'Pay Instantly with Wallet' : paymentMethod === 'razorpay' ? 'Secure Pay' : 'Submit Proof'}
                                             </>
                                         )}
                                     </button>

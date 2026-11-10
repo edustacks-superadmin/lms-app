@@ -1120,6 +1120,10 @@ model members {
   member_orders          orders[]
   push_tokens            push_tokens[]
   subscriptions          subscriptions[]
+  student_wallet         student_wallets?
+  referral_profile       referral_profiles?
+  referrals_made         referral_logs[]          @relation("ReferrerLogs")
+  referred_by            referral_logs?           @relation("RefereeLog")
 
   @@index([auth_user_id], map: "idx_members_auth_user_id")
   @@index([custom_data], map: "idx_members_custom_data", type: Gin)
@@ -2267,4 +2271,73 @@ enum one_time_token_type {
   phone_change_token
 
   @@schema("auth")
+}
+
+
+model student_wallets {
+  id               Int                   @id @default(autoincrement())
+  member_id        Int                   @unique
+  deposit_balance  Decimal               @default(0.00) @db.Decimal(10, 2)
+  reward_balance   Decimal               @default(0.00) @db.Decimal(10, 2)
+  total_balance    Decimal               @default(0.00) @db.Decimal(10, 2)
+  currency         String                @default("INR") @db.VarChar(10)
+  status           String                @default("active") @db.VarChar(20)
+  created_at       DateTime              @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime              @default(now()) @updatedAt @db.Timestamptz(6)
+  member           members               @relation(fields: [member_id], references: [id], onDelete: Cascade)
+  transactions     wallet_transactions[]
+
+  @@schema("public")
+}
+
+model wallet_transactions {
+  id            String          @id @db.VarChar(64)
+  wallet_id     Int
+  amount        Decimal         @db.Decimal(10, 2)
+  balance_type  String          @default("DEPOSIT") @db.VarChar(20)
+  type          String          @db.VarChar(20)
+  source        String          @db.VarChar(32)
+  reference_id  String?         @db.VarChar(128)
+  balance_after Decimal         @db.Decimal(10, 2)
+  description   String
+  created_at    DateTime        @default(now()) @db.Timestamptz(6)
+  wallet        student_wallets @relation(fields: [wallet_id], references: [id], onDelete: Cascade)
+
+  @@index([wallet_id], map: "idx_wallet_tx_wallet_id")
+  @@index([created_at(sort: Desc)], map: "idx_wallet_tx_created")
+  @@schema("public")
+}
+
+model referral_profiles {
+  id                   Int      @id @default(autoincrement())
+  member_id            Int      @unique
+  referral_code        String   @unique @db.VarChar(32)
+  total_invites        Int      @default(0)
+  successful_referrals Int      @default(0)
+  total_earned         Decimal  @default(0.00) @db.Decimal(10, 2)
+  current_tier         String   @default("BRONZE") @db.VarChar(32)
+  created_at           DateTime @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+  member               members  @relation(fields: [member_id], references: [id], onDelete: Cascade)
+
+  @@index([referral_code], map: "idx_referral_profiles_code")
+  @@schema("public")
+}
+
+model referral_logs {
+  id                  String    @id @db.VarChar(64)
+  referrer_member_id  Int
+  referee_member_id   Int       @unique
+  referral_code       String    @db.VarChar(32)
+  status              String    @default("REGISTERED") @db.VarChar(32)
+  qualifying_order_id String?   @db.VarChar(128)
+  reward_amount       Decimal   @default(0.00) @db.Decimal(10, 2)
+  created_at          DateTime  @default(now()) @db.Timestamptz(6)
+  rewarded_at         DateTime? @db.Timestamptz(6)
+  referrer            members   @relation("ReferrerLogs", fields: [referrer_member_id], references: [id], onDelete: Cascade)
+  referee             members   @relation("RefereeLog", fields: [referee_member_id], references: [id], onDelete: Cascade)
+
+  @@index([referrer_member_id], map: "idx_referral_logs_referrer")
+  @@index([referral_code], map: "idx_referral_logs_code")
+  @@schema("public")
 }

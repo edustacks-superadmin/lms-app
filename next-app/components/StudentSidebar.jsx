@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { User, LogOut, Bookmark, BarChart2, MessageSquare, X, Sparkles, Shield, LayoutDashboard, BookOpen, FileText, ShoppingCart, Trophy, Users } from 'lucide-react';
+import { User, LogOut, Bookmark, BarChart2, MessageSquare, X, Sparkles, Shield, LayoutDashboard, BookOpen, FileText, ShoppingCart, Trophy, Users, Wallet, Gift } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '../context/AuthContext';
 import { useSidebar } from '../context/SidebarContext';
@@ -87,6 +87,18 @@ const StudentSidebar = () => {
                             onClick={() => handleNavigate('/student/cart')}
                         >
                             <ShoppingCart size={18} /> Cart
+                        </button>
+                        <button
+                            className={getButtonClass('/student/wallet')}
+                            onClick={() => handleNavigate('/student/wallet')}
+                        >
+                            <Wallet size={18} /> My Wallet
+                        </button>
+                        <button
+                            className={getButtonClass('/student/refer')}
+                            onClick={() => handleNavigate('/student/refer')}
+                        >
+                            <Gift size={18} /> Refer & Earn
                         </button>
                         {isFeatureEnabled('leaderboard') && (
                             <button

@@ -73,6 +73,19 @@ export async function POST(request) {
                     .single();
 
                 if (member) {
+                    // Trigger referral reward check if referee makes qualifying purchase
+                    try {
+                        const { rewardReferralOnPurchase } = await import('@/lib/server/referralService');
+                        const totalSpent = updatedOrders.reduce((sum, o) => sum + Number(o.total_amount || 0), 0);
+                        await rewardReferralOnPurchase({
+                            refereeMemberId: member.id,
+                            orderId: orderId,
+                            orderAmount: totalSpent
+                        });
+                    } catch (refErr) {
+                        console.error('Referral reward trigger failed:', refErr);
+                    }
+
                     // Process each order for enrollment
                     const enrollmentPromises = updatedOrders.map(async (order) => {
                         // Find courses linked to this product
