@@ -200,11 +200,11 @@ export function safeParseAIJson(rawContent) {
     let clean = rawContent.trim();
     clean = clean.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
 
-    // 1. Direct standard parse
+    // 1. Direct standard parse attempt
     try {
         return JSON.parse(clean);
     } catch (e1) {
-        // Fall through to structure extraction
+        // Fall through
     }
 
     // 2. Locate outermost JSON structure (Array [ ... ] or Object { ... })
@@ -231,29 +231,59 @@ export function safeParseAIJson(rawContent) {
     try {
         return JSON.parse(candidate);
     } catch (e2) {
-        // Fall through to LaTeX escape repair
+        // Fall through
     }
 
-    // 3. Repair unescaped LaTeX backslashes: e.g. \frac, \sqrt, \theta, \alpha, \text
-    // Double any single backslash that is followed by a letter [a-zA-Z]
+    // 3. Single-pass String Sanitizer:
+    // - Escapes unescaped control characters (\n, \r, \t) ONLY inside JSON string literals
+    // - Doubles single backslashes before LaTeX letters (e.g. \frac, \sqrt, \theta, \alpha, \text)
     try {
-        const repaired = candidate.replace(/(?<!\\)\\(?!\\)([a-zA-Z])/g, '\\\\$1');
-        return JSON.parse(repaired);
-    } catch (e3) {
-        // 4. Sanitize unescaped control characters inside JSON strings
-        try {
-            const cleaned = candidate
-                .replace(/(?<!\\)\\(?!\\)([a-zA-Z])/g, '\\\\$1')
-                .replace(/[\u0000-\u001F\u007F-\u009F]/g, (match) => {
-                    if (match === '\n') return '\\n';
-                    if (match === '\r') return '\\r';
-                    if (match === '\t') return '\\t';
-                    return '';
-                });
-            return JSON.parse(cleaned);
-        } catch (e4) {
-            throw new Error(`Invalid JSON output: ${e2.message || e1.message}`);
+        let inString = false;
+        let escaped = false;
+        let out = '';
+        for (let i = 0; i < candidate.length; i++) {
+            const c = candidate[i];
+            if (escaped) {
+                if (/[a-zA-Z]/.test(c)) {
+                    out += '\\' + c; // Double backslash for LaTeX command: \\ + c -> \c in parsed JSON
+                } else {
+                    out += c;
+                }
+                escaped = false;
+                continue;
+            }
+            if (c === '\\') {
+                out += c;
+                escaped = true;
+                continue;
+            }
+            if (c === '"') {
+                inString = !inString;
+                out += c;
+                continue;
+            }
+            if (inString) {
+                if (c === '\n') {
+                    out += '\\n';
+                    continue;
+                }
+                if (c === '\r') {
+                    out += '\\r';
+                    continue;
+                }
+                if (c === '\t') {
+                    out += '\\t';
+                    continue;
+                }
+                if (c.charCodeAt(0) < 32) {
+                    continue; // Skip raw unprintable ASCII control codes
+                }
+            }
+            out += c;
         }
+        return JSON.parse(out);
+    } catch (e3) {
+        throw new Error(`Failed to parse AI response as JSON: ${e3.message}`);
     }
 }
 
