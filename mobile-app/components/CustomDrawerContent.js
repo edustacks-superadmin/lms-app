@@ -145,6 +145,38 @@ export default function CustomDrawerContent(props) {
                         }}
                     />
 
+                    {/* My Wallet */}
+                    <DrawerItem
+                        label="My Wallet"
+                        labelStyle={styles.menuItemLabel}
+                        icon={({ color, size }) => (
+                            <Ionicons name="wallet-outline" size={22} color="#2563eb" />
+                        )}
+                        onPress={() => {
+                            props.navigation.closeDrawer();
+                            router.push('/(drawer)/wallet');
+                        }}
+                    />
+
+                    {/* Refer & Earn */}
+                    <DrawerItem
+                        label={() => (
+                            <View style={styles.menuItemRow}>
+                                <Text style={styles.menuItemLabel}>Refer & Earn</Text>
+                                <View style={[styles.badge, { backgroundColor: '#7c3aed' }]}>
+                                    <Text style={styles.badgeText}>₹100</Text>
+                                </View>
+                            </View>
+                        )}
+                        icon={({ color, size }) => (
+                            <Ionicons name="gift-outline" size={22} color="#7c3aed" />
+                        )}
+                        onPress={() => {
+                            props.navigation.closeDrawer();
+                            router.push('/(drawer)/refer');
+                        }}
+                    />
+
                     {/* Bookmarks */}
                     {isFeatureEnabled(appConfig, 'bookmarksEnabled') && (
                         <DrawerItem

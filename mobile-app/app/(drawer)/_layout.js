@@ -39,6 +39,20 @@ export default function DrawerLayout() {
                         title: 'Bookmarks',
                     }}
                 />
+                <Drawer.Screen
+                    name="wallet"
+                    options={{
+                        drawerLabel: 'My Wallet',
+                        title: 'My Wallet',
+                    }}
+                />
+                <Drawer.Screen
+                    name="refer"
+                    options={{
+                        drawerLabel: 'Refer & Earn',
+                        title: 'Refer & Earn',
+                    }}
+                />
             </Drawer>
         </GestureHandlerRootView>
     );
