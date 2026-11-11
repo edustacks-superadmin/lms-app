@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
     BookOpen, Settings, Lock, Copy, Users, DollarSign,
     FileText, Tag, Layers, GraduationCap, ClipboardList,
@@ -8,12 +8,34 @@ import {
 } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useChapters } from '../context/ChapterContext';
+import { useCourses } from '../context/CourseContext';
 
 const CourseManageSidebar = ({ courseId }) => {
     const router = useRouter();
     const pathname = usePathname();
     const id = courseId; // Passed from parent page
     const { chapters, fetchChapters } = useChapters();
+    const { courses } = useCourses();
+    const [courseTitle, setCourseTitle] = useState('');
+
+    useEffect(() => {
+        if (!id) return;
+        const match = courses?.find((c) => c.id == id);
+        if (match?.title || match?.name) {
+            setCourseTitle(match.title || match.name);
+            return;
+        }
+        let cancelled = false;
+        fetch(`/api/admin/courses/${id}`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (!cancelled && data && !data.error) {
+                    setCourseTitle(data.title || data.name || '');
+                }
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [id, courses]);
 
     const lastFetchedId = React.useRef(null);
 
@@ -65,11 +87,17 @@ const CourseManageSidebar = ({ courseId }) => {
             <div className="p-4">
                 <button
                     onClick={() => router.push('/courses')}
-                    className="flex items-center gap-2 text-slate-500 hover:text-slate-800 hover:bg-slate-50 px-3 py-2 rounded-lg transition-colors mb-6 text-sm font-medium w-full"
+                    className="flex items-center gap-2 text-slate-500 hover:text-slate-800 hover:bg-slate-50 px-3 py-2 rounded-lg transition-colors mb-3 text-sm font-medium w-full"
                 >
                     <ArrowLeft size={16} />
                     <span>Back to Courses</span>
                 </button>
+                {courseTitle && (
+                    <div className="mb-4 px-3 py-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-0.5">Course</span>
+                        <p className="text-xs font-bold text-slate-800 leading-snug line-clamp-2" title={courseTitle}>{courseTitle}</p>
+                    </div>
+                )}
 
                 <div className="space-y-1">
                     {menuItems.map((item, index) => {

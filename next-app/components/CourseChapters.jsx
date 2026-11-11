@@ -887,8 +887,20 @@ const CourseChapters = () => {
         <div className="w-full max-w-6xl mx-auto pb-20">
             {/* Header */}
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
-                <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Course Content</h1>
+                <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 mb-1">
+                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
+                            Course Content
+                        </span>
+                        {id && (
+                            <span className="text-xs font-medium text-slate-400">
+                                ID #{id}
+                            </span>
+                        )}
+                    </div>
+                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight break-words">
+                        {course?.title || course?.name || 'Course Content'}
+                    </h1>
                     <p className="text-slate-500 mt-1">Organize your course with chapters and lessons.</p>
                 </div>
 
