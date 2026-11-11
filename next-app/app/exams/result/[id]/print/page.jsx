@@ -5,6 +5,7 @@ import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import { Printer, ArrowLeft, CheckCircle, XCircle } from 'lucide-react';
 import MathText from '../../../../../components/MathText';
 import { supabase } from '../../../../../supabaseClient';
+import { orderExamItems } from '../../../../../lib/examQuestionOrder';
 
 export default function ExamReviewPrintPage({ params }) {
     const resolvedParams = React.use ? React.use(params) : params;
@@ -80,31 +81,44 @@ export default function ExamReviewPrintPage({ params }) {
                     };
                 }
 
-                // 3. Fetch Answers
+                // 3. Fetch Answers (ordered by id ASC to preserve submission order for legacy randomized attempts)
                 const { data: answersData } = await supabase
                     .from('exam_answers')
                     .select('*')
-                    .eq('attempt_id', attempt.id);
+                    .eq('attempt_id', attempt.id)
+                    .order('id', { ascending: true });
                 const answers = answersData || [];
 
                 // 4. Fetch Exam Questions and Options
                 const { data: qLinks } = await supabase
                     .from('exam_questions')
                     .select('question_id, marks')
-                    .eq('exam_id', attempt.exam_id);
+                    .eq('exam_id', attempt.exam_id)
+                    .order('order', { ascending: true })
+                    .order('id', { ascending: true });
 
-                const questionIds = (qLinks || []).map(q => q.question_id);
+                const orderedLinks = orderExamItems(qLinks || [], {
+                    questionOrder: attempt.question_order,
+                    answers,
+                    randomizeQuestions: Boolean(exam?.randomize_questions),
+                    getQuestionId: (link) => link?.question_id
+                });
+
+                const questionIds = orderedLinks.map(q => q.question_id);
                 const marksMap = {};
-                (qLinks || []).forEach(q => {
+                orderedLinks.forEach(q => {
                     marksMap[q.question_id] = q.marks || 1;
                 });
 
                 let processedQuestions = [];
                 if (questionIds.length > 0) {
-                    const { data: questionsData } = await supabase
+                    const { data: rawQuestionsData } = await supabase
                         .from('questions')
                         .select('id, question_text, explanation, subjects(name)')
                         .in('id', questionIds);
+
+                    const questionMap = new Map((rawQuestionsData || []).map(q => [q.id, q]));
+                    const questionsData = questionIds.map(qId => questionMap.get(qId)).filter(Boolean);
 
                     const { data: optionsData } = await supabase
                         .from('question_options')

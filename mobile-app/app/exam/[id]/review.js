@@ -11,6 +11,7 @@ import * as ScreenCapture from 'expo-screen-capture';
 import { isScreenshotProtectionEnabled } from '../../../lib/configService';
 import { filterBilingualQuestion, filterBilingualOption, filterBilingualExplanation, isExamBilingual, hasTeluguText } from '../../../utils/bilingualHelper';
 import { getApiUrl } from '../../../config/organization';
+import { orderExamItems } from '../../../lib/examQuestionOrder';
 
 export default function ExamReviewScreen() {
     const { id } = useLocalSearchParams();
@@ -223,6 +224,7 @@ export default function ExamReviewScreen() {
                 supabase.from('exam_questions')
                     .select('question_id, marks, section_id, is_mandatory')
                     .eq('exam_id', id)
+                    .order('order', { ascending: true })
                     .order('id', { ascending: true })
             ]);
 
@@ -292,7 +294,8 @@ export default function ExamReviewScreen() {
                 supabase
                     .from('exam_answers')
                     .select('question_id, selected_option_index, is_correct')
-                    .eq('attempt_id', attemptData.id),
+                    .eq('attempt_id', attemptData.id)
+                    .order('id', { ascending: true }),
                 supabase
                     .from('questions')
                     .select('id, question_text, question_type, explanation, subject_id')
@@ -396,15 +399,15 @@ export default function ExamReviewScreen() {
                 return [q.id, q];
             }));
 
-            // F. Reconstruct Order (using answers order if available, else standard)
-            // Actually, review should probably follow the same order as the user took it.
-            // But 'randomize' makes that hard unless we stored the order.
-            // For now, we will use the default exam_questions order or shuffle if randomized.
-            // *Correction*: Ideally we stored the Question Order in the attempt.
-            // If we didn't store simple order, we'll just show them in default order.
-            // Given the user wants to "review", default order is acceptable if we can't reproduce exact shuffle.
+            // F. Reconstruct exact question order shown during the attempt
+            const orderedLinks = orderExamItems(qLinks || [], {
+                questionOrder: attemptData?.question_order,
+                answers: answerData,
+                randomizeQuestions: Boolean(examRes.data?.randomize_questions),
+                getQuestionId: (link) => link?.question_id
+            });
 
-            let formattedQuestions = (qLinks || []).map(link => {
+            let formattedQuestions = orderedLinks.map(link => {
                 const q = questionMap.get(link.question_id);
                 if (!q) return null;
 

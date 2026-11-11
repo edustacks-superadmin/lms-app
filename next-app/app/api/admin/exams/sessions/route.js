@@ -138,6 +138,9 @@ export async function DELETE(request) {
                 started_at: session.started_at,
                 submitted_at: new Date().toISOString(),
                 answers: userAnswers,
+                ...(Array.isArray(session.question_order) && session.question_order.length > 0
+                    ? { question_order: session.question_order }
+                    : {}),
                 is_auto_submitted: true,
                 is_quiz_mode: session.is_quiz_mode || false
             }])

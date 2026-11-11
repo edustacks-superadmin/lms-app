@@ -11,6 +11,7 @@ import ReviewPdfModal from './ReviewPdfModal';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../context/AuthContext';
 import { useExams } from '../context/ExamContext';
+import { orderExamItems } from '../lib/examQuestionOrder';
 
 const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
     const params = useParams();
@@ -168,11 +169,12 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                     }
                 }
 
-                // 3. Fetch Answers
+                // 3. Fetch Answers (ordered by id ASC to preserve submission order for legacy randomized mobile attempts)
                 const { data: answersData, error: answersError } = await supabase
                     .from('exam_answers')
                     .select('*')
-                    .eq('attempt_id', currentAttempt.id);
+                    .eq('attempt_id', currentAttempt.id)
+                    .order('id', { ascending: true });
 
                 const answers = answersData || [];
 
@@ -181,7 +183,8 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                     .from('exam_questions')
                     .select('*')
                     .eq('exam_id', currentExamId)
-                    .order('order', { ascending: true });
+                    .order('order', { ascending: true })
+                    .order('id', { ascending: true });
 
                 if (eqError) throw eqError;
 
@@ -252,6 +255,14 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                         }));
                     }
                 }
+
+                // Restore exact question order shown during the attempt
+                qData = orderExamItems(qData, {
+                    questionOrder: currentAttempt.question_order,
+                    answers,
+                    randomizeQuestions: Boolean(exam?.randomize_questions),
+                    getQuestionId: (item) => item?.question_id ?? item?.questions?.id
+                });
 
                 // Fetch Question Peer Stats
                 let questionStats = {};

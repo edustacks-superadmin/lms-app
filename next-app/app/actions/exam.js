@@ -2,6 +2,7 @@
 
 import prisma from '@/lib/prisma';
 import { getAuthenticatedUser } from '@/lib/server/auth';
+import { orderExamItems } from '@/lib/examQuestionOrder';
 
 /**
  * Fetch exam questions with options using Prisma
@@ -209,7 +210,7 @@ export async function getExamSections(examId) {
  * Server-side exam submission and score calculation.
  * Prevents client-side grading tampering and calculates negative marking securely.
  */
-export async function submitExamAttemptAction({ examId, answers, tabSwitches, isAutoSubmitted, courseId }) {
+export async function submitExamAttemptAction({ examId, answers, tabSwitches, isAutoSubmitted, courseId, questionOrder = null }) {
     try {
         const { user, member, isAuthenticated } = await getAuthenticatedUser();
         if (!isAuthenticated || !member) {
@@ -229,10 +230,18 @@ export async function submitExamAttemptAction({ examId, answers, tabSwitches, is
             return { success: false, error: 'Exam not found.' };
         }
 
+        const normalizedQuestionOrder = Array.isArray(questionOrder)
+            ? questionOrder.map(n => parseInt(n, 10)).filter(n => !isNaN(n) && n > 0)
+            : null;
+
         // Fetch exam questions with marks
-        const examQuestions = await prisma.exam_questions.findMany({
+        const rawExamQuestions = await prisma.exam_questions.findMany({
             where: { exam_id: examIdInt },
-            orderBy: { order: 'asc' }
+            orderBy: [{ order: 'asc' }, { id: 'asc' }]
+        });
+        const examQuestions = orderExamItems(rawExamQuestions, {
+            questionOrder: normalizedQuestionOrder,
+            getQuestionId: (eq) => eq.question_id
         });
 
         const questionIds = examQuestions.map(eq => eq.question_id).filter(id => id !== null);
@@ -317,6 +326,9 @@ export async function submitExamAttemptAction({ examId, answers, tabSwitches, is
                 status: 'completed',
                 submitted_at: new Date(),
                 answers: answers || {},
+                ...(normalizedQuestionOrder && normalizedQuestionOrder.length > 0
+                    ? { question_order: normalizedQuestionOrder }
+                    : {}),
                 tab_switches: Number(tabSwitches) || 0,
                 is_auto_submitted: Boolean(isAutoSubmitted),
                 institute_id: member.institute_id || 10

@@ -728,6 +728,7 @@ model exam_attempts {
   started_at         DateTime?           @default(now()) @db.Timestamptz(6)
   submitted_at       DateTime?           @db.Timestamptz(6)
   answers            Json?
+  question_order     Json?
   status             String?             @default("in_progress")
   institute_id       BigInt?             @default(10)
   tab_switches       Int?                @default(0)
@@ -1581,6 +1582,7 @@ model exam_sessions {
   exam_id                Int
   member_id              Int
   answers                Json?     @default("{}")
+  question_order         Json?
   marked_questions       Int[]     @default([])
   current_question_index Int?      @default(0)
   time_left              Int

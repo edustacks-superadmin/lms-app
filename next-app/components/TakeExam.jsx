@@ -449,7 +449,8 @@ const TakeExam = () => {
                 answers: submittedAnswers,
                 tabSwitches: tabSwitchCount,
                 isAutoSubmitted: isAutoSubmitted,
-                courseId: courseId || null
+                courseId: courseId || null,
+                questionOrder: questions.map(q => q.id)
             });
 
             if (!result || !result.success) {

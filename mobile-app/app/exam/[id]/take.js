@@ -14,6 +14,7 @@ import { isScreenshotProtectionEnabled } from '../../../lib/configService';
 import Animated, { useSharedValue, useAnimatedStyle, withSpring, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { filterBilingualQuestion, filterBilingualOption, filterBilingualExplanation, isExamBilingual, hasTeluguText } from '../../../utils/bilingualHelper';
+import { orderExamItems } from '../../../lib/examQuestionOrder';
 
 // Helper: Shuffle Array
 const shuffleArray = (array) => {
@@ -509,6 +510,7 @@ export default function NativeExamScreen() {
                 exam_id: parseInt(id),
                 member_id: memberData.id,
                 answers: (answersRef.current && Object.keys(answersRef.current).length > 0) ? answersRef.current : answers,
+                question_order: ((questionsRef.current && questionsRef.current.length > 0) ? questionsRef.current : questions).map(q => q.id),
                 marked_questions: Array.from(marked),
                 current_question_index: currentIndex,
                 time_left: timeLeft,
@@ -548,7 +550,7 @@ export default function NativeExamScreen() {
             }
 
             // Fetch exam data
-            await fetchExamData(true, existingUser, existingMember);
+            await fetchExamData(true, existingUser, existingMember, session.question_order || null);
 
             console.log('✅ Session restored');
         } catch (error) {
@@ -672,7 +674,7 @@ export default function NativeExamScreen() {
 
     // ===== END SESSION FUNCTIONS =====
 
-    const fetchExamData = async (skipModeSelect = false, existingUser = null, existingMember = null) => {
+    const fetchExamData = async (skipModeSelect = false, existingUser = null, existingMember = null, restoredQuestionOrder = null) => {
         try {
             // 1. Get User (reuse if passed from checkExistingSession)
             let currentUser = existingUser || user;
@@ -805,6 +807,7 @@ export default function NativeExamScreen() {
                 .from('exam_questions')
                 .select('question_id, marks, section_id, is_mandatory')
                 .eq('exam_id', id)
+                .order('order', { ascending: true })
                 .order('id', { ascending: true });
 
             if (linkError) throw linkError;
@@ -869,8 +872,13 @@ export default function NativeExamScreen() {
                 };
             }).filter(q => q !== null);
 
-            // Randomize
-            if (examData.randomize_questions) {
+            // Preserve resumed session order when available; otherwise randomize if configured
+            if (Array.isArray(restoredQuestionOrder) && restoredQuestionOrder.length > 0) {
+                formattedQuestions = orderExamItems(formattedQuestions, {
+                    questionOrder: restoredQuestionOrder,
+                    getQuestionId: (q) => q.id
+                });
+            } else if (examData.randomize_questions) {
                 if (examData.sections && examData.sections.length > 0) {
                     const grouped = {};
                     formattedQuestions.forEach(q => {
@@ -1026,6 +1034,7 @@ export default function NativeExamScreen() {
                     started_at: examStartTime || new Date().toISOString(),
                     submitted_at: new Date().toISOString(),
                     answers: currentAnswers,
+                    question_order: currentQuestions.map(q => q.id),
                     is_auto_submitted: isAuto,
                     is_quiz_mode: quizMode
                 }])
