@@ -35,7 +35,7 @@ const formatTime = (seconds) => {
 };
 
 // Helper: Option Card Component with Animation and Haptics
-const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOptionSelect, quizMode, isTablet, fontSize, bilingualMode, disabled }) => {
+const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOptionSelect, quizMode, isTablet, fontSize, bilingualMode, disabled, deferWebView = false }) => {
     const scale = useSharedValue(1);
     const translateX = useSharedValue(0);
 
@@ -131,6 +131,7 @@ const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOp
                         isOption={true}
                         align="left"
                         style={{ minHeight: 20 }}
+                        deferWebView={deferWebView}
                     />
                 </View>
             </TouchableOpacity>
@@ -147,7 +148,8 @@ const OptionCard = React.memo(({ item, index, isLast, isSelectedOption, handleOp
         prevProps.fontSize === nextProps.fontSize &&
         prevProps.isTablet === nextProps.isTablet &&
         prevProps.bilingualMode === nextProps.bilingualMode &&
-        prevProps.disabled === nextProps.disabled
+        prevProps.disabled === nextProps.disabled &&
+        prevProps.deferWebView === nextProps.deferWebView
     );
 });
 
@@ -1305,6 +1307,7 @@ export default function NativeExamScreen() {
                             fontSize={fontSizes.question}
                             style={{ minHeight: 24 }}
                             onScrollStatusChange={handleMathScrollStatusChange}
+                            deferWebView={Math.abs(index - currentIndex) > 1}
                         />
                     </View>
 
@@ -1328,6 +1331,7 @@ export default function NativeExamScreen() {
                                     fontSize={fontSizes.option}
                                     bilingualMode={effectiveMode}
                                     disabled={timeLeft <= 0 || submitting}
+                                    deferWebView={Math.abs(index - currentIndex) > 1}
                                 />
                             );
                         })}
@@ -1345,6 +1349,7 @@ export default function NativeExamScreen() {
                                 fontSize={fontSizes.explanation}
                                 style={{ minHeight: 20, backgroundColor: 'transparent' }}
                                 onScrollStatusChange={handleMathScrollStatusChange}
+                                deferWebView={Math.abs(index - currentIndex) > 1}
                             />
                         </View>
                     )}
@@ -1469,15 +1474,16 @@ export default function NativeExamScreen() {
             <FlatList
                 ref={flatListRef}
                 data={questions}
+                extraData={currentIndex}
                 renderItem={renderQuestionItem}
                 keyExtractor={item => item.id}
                 horizontal
                 pagingEnabled
                 scrollEnabled={!isMathScrolling}
                 showsHorizontalScrollIndicator={false}
-                initialNumToRender={3}
-                maxToRenderPerBatch={3}
-                windowSize={7}
+                initialNumToRender={1}
+                maxToRenderPerBatch={2}
+                windowSize={3}
                 onMomentumScrollEnd={onScrollEnd}
                 getItemLayout={(data, index) => ({ length: width, offset: width * index, index })}
                 removeClippedSubviews={false}

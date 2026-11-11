@@ -766,6 +766,7 @@ export default function ExamReviewScreen() {
                             fontSize={fontSizes.question}
                             style={{ minHeight: 24 }}
                             onScrollStatusChange={handleMathScrollStatusChange}
+                            deferWebView={Math.abs(index - currentIndex) > 1}
                         />
                     </View>
 
@@ -858,6 +859,7 @@ export default function ExamReviewScreen() {
                                                 align="left"
                                                 style={{ minHeight: 20 }}
                                                 onScrollStatusChange={handleMathScrollStatusChange}
+                                                deferWebView={Math.abs(index - currentIndex) > 1}
                                             />
                                         </View>
                                     </View>
@@ -897,6 +899,7 @@ export default function ExamReviewScreen() {
                                 fontSize={fontSizes.explanation}
                                 style={{ minHeight: 20 }}
                                 onScrollStatusChange={handleMathScrollStatusChange}
+                                deferWebView={Math.abs(index - currentIndex) > 1}
                             />
                         </View>
                     )}
@@ -1111,15 +1114,16 @@ export default function ExamReviewScreen() {
                 <FlatList
                     ref={flatListRef}
                     data={filteredQuestions}
+                    extraData={currentIndex}
                     renderItem={renderQuestionItem}
                     keyExtractor={item => String(item.id)}
                     horizontal
                     pagingEnabled
                     scrollEnabled={!isMathScrolling}
                     showsHorizontalScrollIndicator={false}
-                    initialNumToRender={3}
-                    maxToRenderPerBatch={3}
-                    windowSize={7}
+                    initialNumToRender={1}
+                    maxToRenderPerBatch={2}
+                    windowSize={3}
                     removeClippedSubviews={false}
                     onMomentumScrollEnd={onScrollEnd}
                     getItemLayout={(data, index) => ({ length: width, offset: width * index, index })}

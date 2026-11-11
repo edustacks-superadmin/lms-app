@@ -53,7 +53,7 @@ const stripSimpleHtml = (html) => {
         .trim();
 };
 
-const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, fontSize, isQuestion = false, isOption = false, align = 'left', fontWeight, color, pointerEvents = 'none' }) => {
+const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, fontSize, isQuestion = false, isOption = false, align = 'left', fontWeight, color, pointerEvents = 'none', deferWebView = false }) => {
     const { width: winWidth, height: winHeight } = useWindowDimensions();
     const isTablet = Math.min(winWidth, winHeight) >= 600 || winWidth >= 768;
     const defaultFontSize = isTablet ? 20 : 16;
@@ -68,6 +68,7 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
 
     const minHeight = style?.minHeight || (isTablet ? 26 : 20);
     const [height, setHeight] = useState(minHeight);
+    const [renderKey, setRenderKey] = useState(0);
     const [scrollRects, setScrollRects] = useState([]);
     const [scrolledRects, setScrolledRects] = useState({});
     const webViewRef = useRef(null);
@@ -75,11 +76,12 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
     const scrolledMaskRef = useRef({});
 
     useEffect(() => {
+        setHeight(minHeight);
         setScrollRects([]);
         setScrolledRects({});
         lastScrollXRef.current = {};
         scrolledMaskRef.current = {};
-    }, [content, effectiveFontSize]);
+    }, [content, effectiveFontSize, minHeight]);
 
     const onMessage = (event) => {
         try {
@@ -471,8 +473,21 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
               }
             }
 
-            window.addEventListener('load', function() {
+            var katexStarted = false;
+            function startKaTeX() {
+              if (katexStarted) return;
+              katexStarted = true;
               renderKaTeX();
+            }
+
+            if (document.readyState === 'interactive' || document.readyState === 'complete') {
+              startKaTeX();
+            } else {
+              document.addEventListener('DOMContentLoaded', startKaTeX);
+            }
+
+            window.addEventListener('load', function() {
+              startKaTeX();
               postHeight();
             });
 
@@ -483,7 +498,10 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
               ro.observe(document.body);
             }
 
-            setTimeout(postHeight, 100);
+            setTimeout(function() {
+              startKaTeX();
+              postHeight();
+            }, 100);
             setTimeout(postHeight, 300);
             setTimeout(postHeight, 800);
             setTimeout(postHeight, 1500);
@@ -495,7 +513,10 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
 
     // Fast-path: When there is no math, tables, images, or complex tags, render lightning-fast native Text
     // This avoids spawning costly Chromium WebView instances for simple text options and questions.
-    if (!needsWebView && plainText && plainText.length > 0) {
+    if (!needsWebView) {
+        if (!plainText || plainText.length === 0) {
+            return null;
+        }
         const textContent = (
             <Text
                 style={{
@@ -525,6 +546,27 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
         );
     }
 
+    // Defer heavy Chromium WebView mounting for far off-screen FlatList slides to avoid exceeding Android/iOS WebView pool limits
+    if (deferWebView) {
+        const preview = stripSimpleHtml(content);
+        return (
+            <View pointerEvents={pointerEvents} style={[{ width: '100%', minHeight, justifyContent: 'center' }, style]}>
+                <Text
+                    style={{
+                        color: color || (isQuestion ? '#0f172a' : '#1e293b'),
+                        fontSize: effectiveFontSize,
+                        fontWeight: String(effectiveWeight),
+                        lineHeight: Math.round(effectiveFontSize * (isQuestion ? 1.55 : 1.45)),
+                        opacity: 0.75
+                    }}
+                    numberOfLines={4}
+                >
+                    {preview || ' '}
+                </Text>
+            </View>
+        );
+    }
+
     return (
         <View
             pointerEvents="box-none"
@@ -532,9 +574,12 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
         >
             <View pointerEvents="none" style={{ width: '100%' }}>
                 <WebView
+                    key={`wv-${renderKey}`}
                     ref={webViewRef}
                     source={{ html: katexHtml }}
                     onMessage={onMessage}
+                    onRenderProcessGone={() => setRenderKey(k => k + 1)}
+                    onContentProcessDidTerminate={() => setRenderKey(k => k + 1)}
                     style={[{ width: '100%', height, backgroundColor: 'transparent' }, style]}
                     scrollEnabled={false}
                     nestedScrollEnabled={false}
@@ -546,7 +591,7 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
                     domStorageEnabled={true}
                     cacheEnabled={true}
                     cacheMode={Platform.OS === 'android' ? 'LOAD_CACHE_ELSE_NETWORK' : undefined}
-                    androidLayerType={Platform.OS === 'android' ? 'software' : 'hardware'}
+                    androidLayerType={Platform.OS === 'android' ? 'none' : 'hardware'}
                 />
             </View>
 
