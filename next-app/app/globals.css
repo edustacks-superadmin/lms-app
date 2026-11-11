@@ -761,6 +761,124 @@ div[dangerouslySetInnerHTML] ul > li,
     padding-left: 0.25rem !important;
 }
 
+/* Structured Question Formatting (Match the Following Tables, Assertion & Reason, Statements) */
+.math-text-content p {
+  margin-top: 0;
+  margin-bottom: 0.5rem;
+}
+
+.math-text-content p:last-child {
+  margin-bottom: 0;
+}
+
+.math-text-content .q-match-lead,
+.math-text-content .q-stmt-lead,
+.math-text-content .q-prompt {
+  margin-bottom: 0.5rem;
+  color: #0f172a;
+}
+
+.math-text-content .q-trailing-prompt {
+  margin-top: 0.6rem;
+  margin-bottom: 0.35rem;
+  color: #0f172a;
+}
+
+.math-text-content table,
+.math-text-content table.q-match-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.55rem 0 0.75rem 0;
+  font-size: 0.92em;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  border-radius: 0.5rem;
+  overflow: hidden;
+}
+
+.math-text-content table thead tr {
+  background-color: #f1f5f9;
+}
+
+.math-text-content table th {
+  border: 1px solid #cbd5e1;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  font-weight: 700;
+  color: #1e293b;
+  font-size: 0.9em;
+}
+
+.math-text-content table td {
+  border: 1px solid #e2e8f0;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+  color: #1e293b;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+.math-text-content table tbody tr:nth-child(even) {
+  background-color: #f8fafc;
+}
+
+.math-text-content .q-match-key {
+  font-weight: 700;
+  color: #3730a3;
+  margin-right: 0.25rem;
+}
+
+.math-text-content .q-ar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  margin: 0.4rem 0 0.6rem 0;
+}
+
+.math-text-content .q-ar-item {
+  margin: 0 0 0.4rem 0;
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.5rem;
+  border-left: 3px solid #6366f1;
+  background-color: #f8fafc;
+  font-weight: 500;
+  line-height: 1.55;
+  color: #1e293b;
+}
+
+.math-text-content .q-ar-item.q-ar-reason {
+  border-left-color: #0ea5e9;
+  background-color: #f0f9ff;
+}
+
+.math-text-content .q-ar-item:last-child {
+  margin-bottom: 0;
+}
+
+.math-text-content .q-stmt-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0.35rem 0 0.6rem 0;
+  padding-left: 0.25rem;
+}
+
+.math-text-content .q-stmt-item {
+  margin: 0;
+  padding: 0.2rem 0 0.2rem 0.5rem;
+  border-left: 2px solid #e2e8f0;
+  font-weight: 500;
+  line-height: 1.55;
+  color: #1e293b;
+}
+
+.math-text-content .q-stmt-marker {
+  font-weight: 700;
+  color: #3730a3;
+  margin-right: 0.3rem;
+}
+
 
 /* ==========================================================================
    KaTeX & Mathematical Typography Corrections

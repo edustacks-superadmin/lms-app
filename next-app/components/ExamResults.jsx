@@ -1001,7 +1001,7 @@ ${reviewUrl}`;
                                     )}
                                 </div>
                                 <div className="font-bold">
-                                    <MathText>{q.question}</MathText>
+                                    <MathText formatQuestion>{q.question}</MathText>
                                 </div>
                                 {q.peerStat && q.peerTotalAttempts > 0 && (
                                     <div className="flex flex-wrap items-center gap-2 mt-2 font-normal">

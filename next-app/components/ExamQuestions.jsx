@@ -577,7 +577,7 @@ const ExamQuestions = ({ examId }) => {
 
                                         {/* Question Text */}
                                         <div className="text-sm sm:text-base font-medium text-slate-800 mb-3 sm:mb-4 leading-relaxed min-w-0 break-words overflow-x-auto">
-                                            <MathText>{eq.questions?.question_text}</MathText>
+                                            <MathText formatQuestion>{eq.questions?.question_text}</MathText>
                                         </div>
 
                                         {/* Options Grid */}

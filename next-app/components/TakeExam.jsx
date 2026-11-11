@@ -700,7 +700,7 @@ const TakeExam = () => {
                         </div>
 
                         <div className={`mb-8 leading-relaxed text-slate-800 ${getDataTextSizeClass()}`}>
-                            <MathText>{questions[currentQuestionIndex].question}</MathText>
+                            <MathText formatQuestion>{questions[currentQuestionIndex].question}</MathText>
                         </div>
 
                         <div className="space-y-3 max-w-3xl">

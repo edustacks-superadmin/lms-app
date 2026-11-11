@@ -2,6 +2,7 @@ import React, { useMemo } from 'react';
 import { InlineMath, BlockMath } from 'react-katex';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
+import { formatQuestionHtml } from '@/lib/formatQuestionHtml';
 
 /**
  * MathText Component
@@ -28,10 +29,12 @@ function stripTrailingEmptyHTML(html) {
     return s;
 }
 
-const MathText = ({ children }) => {
+const MathText = ({ children, formatQuestion = false }) => {
     const rawText = String(children || "");
-    const text = stripTrailingEmptyHTML(rawText);
+    const formattedText = formatQuestion ? formatQuestionHtml(rawText) : rawText;
+    const text = stripTrailingEmptyHTML(formattedText);
     const hasHTML = /<[^>]+>/.test(text);
+    const hasBlock = /<(?:p|div|table|ul|ol|blockquote|hr)\b/i.test(text);
 
     const [content, setContent] = React.useState(hasHTML ? text : null);
     const [isClient, setIsClient] = React.useState(false);
@@ -46,10 +49,11 @@ const MathText = ({ children }) => {
     if (!children) return null;
 
     if (hasHTML) {
+        const cls = `${hasBlock ? 'block w-full' : 'inline'} math-text-content`;
         if (!isClient) {
-            return <div dangerouslySetInnerHTML={{ __html: text }} className="inline math-text-content" />;
+            return <div dangerouslySetInnerHTML={{ __html: text }} className={cls} />;
         }
-        return <div dangerouslySetInnerHTML={{ __html: content }} className="inline math-text-content" />;
+        return <div dangerouslySetInnerHTML={{ __html: content }} className={cls} />;
     }
 
     return <PlainMathContent text={text} />;

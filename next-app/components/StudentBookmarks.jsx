@@ -315,7 +315,7 @@ const StudentBookmarks = () => {
                             <div style={{ fontSize: '15px', color: '#1f2937', lineHeight: '1.5', fontWeight: '500' }}>
                                 {/* Debug: Render raw text */}
 
-                                <MathText>{item.question?.question_text || 'Question text not available'}</MathText>
+                                <MathText formatQuestion>{item.question?.question_text || 'Question text not available'}</MathText>
                             </div>
 
                             {/* Options (for MCQ) */}

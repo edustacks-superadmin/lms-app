@@ -103,7 +103,7 @@ const PrintExam = ({ examId }) => {
                                 <div className="flex items-start font-bold text-base flex-1">
                                     <span className="mr-2.5 shrink-0">{index + 1}.</span>
                                     <div className="flex-1">
-                                        {showQuestionText && <MathText>{q.question_text}</MathText>}
+                                        {showQuestionText && <MathText formatQuestion>{q.question_text}</MathText>}
                                         {!showQuestionText && showAnswer && !showExplanation && (
                                             <span>Correct Answer: {q.options?.filter(o => o.is_correct).map(o => o.option_label).join(', ') || 'N/A'}</span>
                                         )}

@@ -532,7 +532,7 @@ const ReportedQuestions = () => {
                                     {selectedReport.exam_questions?.questions ? (
                                         <>
                                             <div className="text-base text-slate-800 leading-relaxed mb-4">
-                                                <MathText>{selectedReport.exam_questions.questions.question_text}</MathText>
+                                                <MathText formatQuestion>{selectedReport.exam_questions.questions.question_text}</MathText>
                                             </div>
                                             <div className="pt-4 border-t border-slate-100 flex gap-6 text-sm text-slate-500">
                                                 <span><span className="font-medium text-slate-700">Question ID:</span> {selectedReport.question_id}</span>

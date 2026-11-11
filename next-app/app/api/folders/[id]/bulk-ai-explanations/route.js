@@ -6,6 +6,7 @@ import {
     extractImageUrlsFromHtml,
     looksLikeMissingImageRefusal
 } from '@/lib/server/aiExamService';
+import { formatQuestionHtml } from '@/lib/formatQuestionHtml';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,7 +79,7 @@ export async function POST(request, { params }) {
         const {
             action = 'process_batch',
             questionIds = [],
-            mode = 'explanations_only', // 'explanations_only' | 'full_rectify'
+            mode = 'explanations_only', // 'explanations_only' | 'full_rectify' | 'format_questions'
             provider: requestedProvider = 'nvidia'
         } = body;
 
@@ -105,7 +106,7 @@ export async function POST(request, { params }) {
                 const selSet = new Set(selectedIds.map(Number));
                 targets = targets.filter(i => selSet.has(i.question_id));
             }
-            if (onlyMissing) {
+            if (onlyMissing && mode !== 'format_questions') {
                 targets = targets.filter(i => {
                     const exp = i.questions?.explanation;
                     return !exp || exp.trim().length < 10;
@@ -140,6 +141,128 @@ export async function POST(request, { params }) {
 
             if (questions.length === 0) {
                 return NextResponse.json({ success: true, count: 0, results: [] });
+            }
+
+            // Fast Question Formatting Mode: formats Match tables, Assertion [A] / Reason [R], and Statements cleanly
+            if (mode === 'format_questions') {
+                const batchResults = [];
+                const aiFallbackQuestions = [];
+
+                for (const q of questions) {
+                    const orig = q.question_text || '';
+                    const detFormatted = formatQuestionHtml(orig);
+
+                    if (detFormatted && detFormatted !== orig) {
+                        await prisma.questions.update({
+                            where: { id: q.id },
+                            data: { question_text: detFormatted }
+                        });
+                        batchResults.push({
+                            id: q.id,
+                            question_id: q.id,
+                            success: true,
+                            rectified: true,
+                            question_text: detFormatted.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140),
+                            explanation_preview: 'Formatted Match / Assertion-Reason / Statement layout cleanly',
+                            summary: 'Formatted question HTML layout'
+                        });
+                    } else {
+                        // Only send to AI if it appears to contain an unstructured Match/Assertion/Statement block that deterministic rules didn't already structure
+                        const alreadyStructured = /<(?:table|ol|ul)\b|class\s*=\s*["'][^"']*(?:q-match-table|q-ar-item|q-stmt-list)/i.test(detFormatted);
+                        const looksLikeSpecialType = /(?:\bmatch\b|\blist\s*[-–]?\s*i\b|\bassertion\b|\breason\b|\bstatements?\s+(?:i|1)\b|\(i\)[\s\S]*\(ii\)|பொருத்துக|கூற்று|காரணம்|ప్రకటన|కారణం|జతపరచ)/i.test(orig);
+                        if (!alreadyStructured && looksLikeSpecialType && !/<img\b/i.test(orig)) {
+                            aiFallbackQuestions.push(q);
+                        } else {
+                            batchResults.push({
+                                id: q.id,
+                                question_id: q.id,
+                                success: true,
+                                rectified: false,
+                                summary: 'Already cleanly formatted'
+                            });
+                        }
+                    }
+                }
+
+                let usedProvider = 'deterministic';
+                if (aiFallbackQuestions.length > 0) {
+                    const formatPayload = aiFallbackQuestions.map(q => ({
+                        id: q.id,
+                        question_text: q.question_text || ''
+                    }));
+                    const formatPrompt = `You are a competitive-exam HTML question formatter.
+Reformat ONLY the HTML structure of these questions cleanly for readability without changing factual meaning, mathematical expressions, or bilingual text (preserve English, Tamil, Telugu text verbatim!).
+
+INPUT BATCH:
+${JSON.stringify(formatPayload, null, 2)}
+
+RULES:
+1. MATCH THE FOLLOWING / LIST-I & LIST-II / PAIRS:
+   Convert into a clean 2-column HTML table:
+   <p class="q-match-lead"><strong>[Lead prompt]</strong></p>
+   <table class="q-match-table"><thead><tr><th>List - I</th><th>List - II</th></tr></thead><tbody><tr><td>(a) ...</td><td>1. ...</td></tr></tbody></table>
+   (Preserve Tamil/Telugu column titles if bilingual, and output separate <p> + <table> for each language.)
+2. ASSERTION & REASON:
+   Put optional intro line in <p class="q-prompt"><strong>...</strong></p>, then separate Assertion and Reason:
+   <div class="q-ar-group"><p class="q-ar-item q-ar-assertion"><strong>Assertion [A]:</strong> ...</p><p class="q-ar-item q-ar-reason"><strong>Reason [R]:</strong> ...</p></div>
+   (Same for கூற்று / காரணம் or ప్రకటన / కారణం.)
+3. STATEMENTS ((i)/(ii)/(iii), (1)/(2)/(3), Statement I/II):
+   Put intro stem in <p class="q-stmt-lead"><strong>...</strong></p>, each statement in its own <p class="q-stmt-item"><strong class="q-stmt-marker">(i)</strong> ...</p> inside <div class="q-stmt-list">...</div>, and any closing prompt ("Which of the above...") in <p class="q-trailing-prompt"><strong>...</strong></p>.
+4. Standard normal single-paragraph MCQs that do not fit these types: return the exact original question_text unchanged.
+
+OUTPUT JSON ONLY:
+{ "results": [{ "id": number, "question_text": "formatted HTML string" }] }`;
+
+                    try {
+                        const { parsed, provider: aiProvider } = await callAI({
+                            prompt: formatPrompt,
+                            systemPrompt: 'You reformat exam question HTML cleanly while preserving all text, languages, and LaTeX math verbatim. Output strict JSON.',
+                            provider: requestedProvider || 'nvidia',
+                            jsonMode: true
+                        });
+                        usedProvider = aiProvider || requestedProvider || 'nvidia';
+                        const aiArr = Array.isArray(parsed) ? parsed : (parsed?.results || []);
+                        const aiMap = new Map(aiArr.filter(x => x?.id).map(x => [Number(x.id), x]));
+
+                        for (const q of aiFallbackQuestions) {
+                            const item = aiMap.get(q.id);
+                            const candidate = item?.question_text ? formatQuestionHtml(item.question_text) : q.question_text;
+                            const changed = Boolean(candidate && candidate !== q.question_text);
+                            if (changed) {
+                                await prisma.questions.update({
+                                    where: { id: q.id },
+                                    data: { question_text: candidate }
+                                });
+                            }
+                            batchResults.push({
+                                id: q.id,
+                                question_id: q.id,
+                                success: true,
+                                rectified: changed,
+                                question_text: candidate.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140),
+                                explanation_preview: changed ? 'Formatted with structured HTML layout' : 'No change needed',
+                                summary: changed ? 'Formatted question layout' : 'Unchanged'
+                            });
+                        }
+                    } catch (aiErr) {
+                        for (const q of aiFallbackQuestions) {
+                            batchResults.push({
+                                id: q.id,
+                                question_id: q.id,
+                                success: true,
+                                rectified: false,
+                                summary: `Skipped AI polish: ${aiErr.message}`
+                            });
+                        }
+                    }
+                }
+
+                return NextResponse.json({
+                    success: true,
+                    provider: usedProvider,
+                    count: batchResults.filter(r => r.success).length,
+                    results: batchResults
+                });
             }
 
             const batchImageUrls = [];
@@ -194,8 +317,11 @@ FORMATTING & ACADEMIC RULES:
    - NEVER refer to option letters in explanations (do NOT say "Option A is correct", "Hence (c) is right"). Explain the principles and values directly.
 
 ${mode === 'full_rectify' ? `
-3. FULL RECTIFY RULES:
-   - Fix OCR typos and formatting in question_text.
+3. FULL RECTIFY & QUESTION FORMATTING RULES:
+   - Fix OCR typos and formatting in question_text while preserving ALL bilingual content (English + Tamil/Telugu) verbatim.
+   - MATCH THE FOLLOWING: Format pairs or List-I / List-II items into a clean 2-column HTML table (<table class="q-match-table"><thead><tr><th>List - I</th><th>List - II</th></tr></thead><tbody>...</tbody></table>), with separate lead <p> + <table> for each language.
+   - ASSERTION & REASON: Separate Assertion [A] and Reason [R] cleanly into <div class="q-ar-group"><p class="q-ar-item q-ar-assertion"><strong>Assertion [A]:</strong> ...</p><p class="q-ar-item q-ar-reason"><strong>Reason [R]:</strong> ...</p></div>.
+   - STATEMENTS: Separate lead-in prompt, individual statements ((i), (ii), Statement I/II) inside <div class="q-stmt-list"><p class="q-stmt-item">...</p></div>, and closing prompt onto clean lines.
    - If a question has attached images, inspect them directly. Transcribe purely text/table/list screenshots into clean HTML, or keep the original <img ...> tag intact for diagrams/charts/circuits. NEVER output placeholder messages like "question text is missing" or "image could not be transcribed".
    - Ensure the correct option is verified and accurate.
    - Return rectified question_text and verified correct_label ('a', 'b', 'c', or 'd').
@@ -242,9 +368,10 @@ IMPORTANT:
                 }
 
                 const cleanedExp = cleanExplanationOptionAgnostic(aiResult.explanation);
-                const safeRectifiedText = (aiResult.rectified_question_text && !looksLikeMissingImageRefusal(aiResult.rectified_question_text))
+                const rawRectifiedText = (aiResult.rectified_question_text && !looksLikeMissingImageRefusal(aiResult.rectified_question_text))
                     ? aiResult.rectified_question_text
                     : q.question_text;
+                const safeRectifiedText = formatQuestionHtml(rawRectifiedText);
 
                 if (mode === 'full_rectify') {
                     // Update question text and explanation
@@ -290,7 +417,7 @@ IMPORTANT:
 
             return NextResponse.json({
                 success: true,
-                provider,
+                provider: usedProvider,
                 count: batchResults.filter(r => r.success).length,
                 results: batchResults
             });

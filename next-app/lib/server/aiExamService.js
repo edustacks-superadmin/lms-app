@@ -1,4 +1,5 @@
 import prisma from '../prisma.js';
+import { formatQuestionHtml } from '../formatQuestionHtml.js';
 
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
@@ -540,14 +541,11 @@ Generate authentic, high-quality Multiple-Choice Questions (MCQs) strictly focus
 
 Formatting Rules:
 1. "question_text": Clean HTML (<p>, <ol>, <table>).
-   - Multi-statement questions: format statements inside:
-     <ol style="margin-left: 20px; margin-top: 6px; margin-bottom: 6px; list-style-type: decimal;">
-       <li style="margin-bottom: 4px;">Statement text</li>
-     </ol>
-     Then ask: "Which of the statements given above is/are correct?"
+   - Multi-statement questions: format statements inside <div class="q-stmt-list"> with each statement in <p class="q-stmt-item"><strong class="q-stmt-marker">(i)</strong> Statement text</p> (or <ol> with decimal/roman numbering matching the options), then ask: "Which of the statements given above is/are correct?" in <p class="q-trailing-prompt"><strong>...</strong></p>.
+   - Assertion & Reason questions: format with <p class="q-ar-item q-ar-assertion"><strong>Assertion [A]:</strong> ...</p><p class="q-ar-item q-ar-reason"><strong>Reason [R]:</strong> ...</p>.
    - Match the following questions: format as a clean comparison table:
-     <table style="width: 100%; border-collapse: collapse; margin-top: 8px; margin-bottom: 8px; border: 1px solid #cbd5e1;">
-       <thead><tr style="background-color: #f1f5f9;"><th style="padding: 6px; border: 1px solid #cbd5e1;">List-I</th><th style="padding: 6px; border: 1px solid #cbd5e1;">List-II</th></tr></thead>
+     <table class="q-match-table">
+       <thead><tr><th>List - I</th><th>List - II</th></tr></thead>
        <tbody>...</tbody>
      </table>
    - Use KaTeX / LaTeX math notation for formulas: \\( formula \\) or $ formula $.
@@ -680,7 +678,7 @@ Remember: Output EXACTLY ${batchCount} unique, high-yield questions strictly on 
 
         return {
             id: `temp_${idx + 1}_${Date.now()}`,
-            question_text: q.question_text || `<p>${q.question || 'Question'}</p>`,
+            question_text: formatQuestionHtml(q.question_text || `<p>${q.question || 'Question'}</p>`),
             options,
             answer: targetCorrect,
             explanation,

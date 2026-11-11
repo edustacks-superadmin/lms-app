@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
     Sparkles, X, Check, AlertCircle, CheckCircle2,
     Loader2, ArrowRight, Zap, BookOpen, CheckSquare, Square,
-    RefreshCw, PauseCircle, PlayCircle, ShieldCheck, AlertTriangle
+    RefreshCw, PauseCircle, PlayCircle, ShieldCheck, AlertTriangle, LayoutList
 } from 'lucide-react';
 
 export default function BulkAIExplanationModal({
@@ -102,8 +102,9 @@ export default function BulkAIExplanationModal({
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     action: 'get_targets',
-                    onlyMissing: scope === 'only_missing',
-                    selectedIds: scope === 'selected' ? selectedQuestionIds : []
+                    onlyMissing: mode !== 'format_questions' && scope === 'only_missing',
+                    selectedIds: scope === 'selected' ? selectedQuestionIds : [],
+                    mode
                 })
             });
 
@@ -126,7 +127,7 @@ export default function BulkAIExplanationModal({
             }
 
             setTotalToProcess(targetIds.length);
-            const BATCH_SIZE = 5; // Optimal for multi-turn LLM reasoning and rich KaTeX math
+            const BATCH_SIZE = mode === 'format_questions' ? 25 : 5; // Larger batches for structural formatting
             let totalRectified = 0;
             const logSamples = [];
 
@@ -141,7 +142,7 @@ export default function BulkAIExplanationModal({
                 const currentBatchNum = Math.floor(i / BATCH_SIZE) + 1;
                 const totalBatches = Math.ceil(targetIds.length / BATCH_SIZE);
 
-                setCurrentStatus(`Generating explanations for questions ${i + 1}–${Math.min(i + BATCH_SIZE, targetIds.length)} of ${targetIds.length} (Batch ${currentBatchNum}/${totalBatches})...`);
+                setCurrentStatus(`${mode === 'format_questions' ? 'Formatting questions' : 'Generating explanations for questions'} ${i + 1}–${Math.min(i + BATCH_SIZE, targetIds.length)} of ${targetIds.length} (Batch ${currentBatchNum}/${totalBatches})...`);
 
                 let batchRes = await fetch(`/api/folders/${folderId}/bulk-ai-explanations`, {
                     method: 'POST',
@@ -283,7 +284,7 @@ export default function BulkAIExplanationModal({
                                 <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                                     1. Select Processing Mode
                                 </label>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                                     <label
                                         onClick={() => setMode('explanations_only')}
                                         className={`relative p-3.5 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
@@ -314,6 +315,40 @@ export default function BulkAIExplanationModal({
                                     </label>
 
                                     <label
+                                        onClick={() => {
+                                            setMode('format_questions');
+                                            if (scope === 'only_missing') {
+                                                setScope(canSelectSelectedScope ? 'selected' : 'all');
+                                            }
+                                        }}
+                                        className={`relative p-3.5 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
+                                            mode === 'format_questions'
+                                                ? 'border-emerald-600 bg-emerald-50/40 shadow-sm'
+                                                : 'border-slate-200 hover:border-slate-300 bg-white'
+                                        }`}
+                                    >
+                                        <div className="flex items-start justify-between">
+                                            <div className="flex items-center gap-2">
+                                                <div className={`p-1.5 rounded-lg ${mode === 'format_questions' ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                                                    <LayoutList size={16} />
+                                                </div>
+                                                <span className="font-semibold text-sm text-slate-800">Format Questions</span>
+                                            </div>
+                                            <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                                                mode === 'format_questions' ? 'border-emerald-600 bg-emerald-600' : 'border-slate-300'
+                                            }`}>
+                                                {mode === 'format_questions' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                            </div>
+                                        </div>
+                                        <p className="text-xs text-slate-500 mt-2">
+                                            Formats Match the Following tables, Assertion [A] / Reason [R], and Statements cleanly. Keeps answers & explanations intact.
+                                        </p>
+                                        <span className="inline-block mt-2 text-[10px] font-semibold text-emerald-700 bg-emerald-100/70 px-2 py-0.5 rounded w-fit">
+                                            Match · A/R · Statements
+                                        </span>
+                                    </label>
+
+                                    <label
                                         onClick={() => setMode('full_rectify')}
                                         className={`relative p-3.5 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
                                             mode === 'full_rectify'
@@ -335,10 +370,10 @@ export default function BulkAIExplanationModal({
                                             </div>
                                         </div>
                                         <p className="text-xs text-slate-500 mt-2">
-                                            Verifies the correct option key, fixes any discrepancies if key was wrong, and generates the explanation.
+                                            Formats question layout, verifies the correct option key, fixes discrepancies, and regenerates the explanation.
                                         </p>
                                         <span className="inline-block mt-2 text-[10px] font-semibold text-purple-700 bg-purple-100/70 px-2 py-0.5 rounded w-fit">
-                                            Answer Verification
+                                            Answer + Layout Audit
                                         </span>
                                     </label>
                                 </div>
@@ -366,19 +401,21 @@ export default function BulkAIExplanationModal({
                                         </label>
                                     )}
 
-                                    <label className="flex items-center gap-2.5 cursor-pointer text-xs font-medium text-slate-700 hover:text-slate-900">
-                                        <input
-                                            type="radio"
-                                            name="scope"
-                                            value="only_missing"
-                                            checked={scope === 'only_missing'}
-                                            onChange={() => setScope('only_missing')}
-                                            className="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
-                                        />
-                                        <span>
-                                            Only questions missing explanations ({stats.withoutExplanationCount} questions)
-                                        </span>
-                                    </label>
+                                    {mode !== 'format_questions' && (
+                                        <label className="flex items-center gap-2.5 cursor-pointer text-xs font-medium text-slate-700 hover:text-slate-900">
+                                            <input
+                                                type="radio"
+                                                name="scope"
+                                                value="only_missing"
+                                                checked={scope === 'only_missing'}
+                                                onChange={() => setScope('only_missing')}
+                                                className="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
+                                            />
+                                            <span>
+                                                Only questions missing explanations ({stats.withoutExplanationCount} questions)
+                                            </span>
+                                        </label>
+                                    )}
 
                                     <label className="flex items-center gap-2.5 cursor-pointer text-xs font-medium text-slate-700 hover:text-slate-900">
                                         <input
@@ -390,7 +427,9 @@ export default function BulkAIExplanationModal({
                                             className="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
                                         />
                                         <span>
-                                            All questions in this folder ({stats.totalQuestions} questions - will overwrite existing explanations)
+                                            {mode === 'format_questions'
+                                                ? `All questions in this folder (${stats.totalQuestions} questions - formats Match, A/R & Statements; preserves explanations)`
+                                                : `All questions in this folder (${stats.totalQuestions} questions - will overwrite existing explanations)`}
                                         </span>
                                     </label>
                                 </div>
@@ -510,7 +549,7 @@ export default function BulkAIExplanationModal({
                     {isProcessing && (
                         <div className="space-y-4 py-4 animate-in fade-in">
                             <div className="flex items-center justify-between text-xs font-semibold text-slate-700">
-                                <span>Generating AI Explanations...</span>
+                                <span>{mode === 'format_questions' ? 'Formatting Question Layouts...' : 'Generating AI Explanations...'}</span>
                                 <span className="text-indigo-600 font-bold">{progress}%</span>
                             </div>
 
@@ -527,9 +566,9 @@ export default function BulkAIExplanationModal({
                                 <span>
                                     Processed <strong className="text-slate-800">{processedCount}</strong> of <strong className="text-slate-800">{totalToProcess}</strong> questions
                                 </span>
-                                {mode === 'full_rectify' && rectifiedCount > 0 && (
+                                {(mode === 'full_rectify' || mode === 'format_questions') && rectifiedCount > 0 && (
                                     <span className="text-purple-600 font-medium">
-                                        Rectified answers: {rectifiedCount}
+                                        {mode === 'format_questions' ? `Formatted: ${rectifiedCount}` : `Rectified answers: ${rectifiedCount}`}
                                     </span>
                                 )}
                             </div>
@@ -566,18 +605,24 @@ export default function BulkAIExplanationModal({
                             <div>
                                 <h3 className="text-base font-bold text-slate-800">Processing Completed Successfully!</h3>
                                 <p className="text-xs text-slate-500 mt-1">
-                                    Added detailed KaTeX explanations to {processedCount} question{processedCount !== 1 ? 's' : ''}.
-                                    {rectifiedCount > 0 && ` Verified and rectified ${rectifiedCount} correct answer option(s).`}
+                                    {mode === 'format_questions'
+                                        ? `Checked ${processedCount} question${processedCount !== 1 ? 's' : ''} and reformatted ${rectifiedCount} Match / Assertion-Reason / Statement question(s).`
+                                        : <>Added detailed KaTeX explanations to {processedCount} question{processedCount !== 1 ? 's' : ''}.{rectifiedCount > 0 && ` Verified and rectified ${rectifiedCount} correct answer option(s).`}</>
+                                    }
                                 </p>
                             </div>
 
                             <div className="p-4 bg-emerald-50/70 rounded-xl border border-emerald-200 text-left text-xs text-emerald-900 space-y-1">
                                 <div className="font-semibold">Summary:</div>
                                 <div>• Total Questions Processed: <strong>{processedCount}</strong></div>
-                                <div>• Explanations Added / Updated: <strong>{processedCount - skippedCount}</strong></div>
+                                {mode === 'format_questions' ? (
+                                    <div>• Questions Reformatted (Match / A-R / Statements): <strong>{rectifiedCount}</strong></div>
+                                ) : (
+                                    <div>• Explanations Added / Updated: <strong>{processedCount - skippedCount}</strong></div>
+                                )}
                                 {mode === 'full_rectify' && <div>• Answers Corrected / Rectified: <strong>{rectifiedCount}</strong></div>}
                                 {skippedCount > 0 && <div>• Skipped questions (due to provider issues): <strong className="text-amber-700">{skippedCount}</strong></div>}
-                                <div>• KaTeX Math & Step Formatting: Applied</div>
+                                <div>• {mode === 'format_questions' ? 'Match Tables, Assertion-Reason & Statement Layout: Applied' : 'KaTeX Math & Step Formatting: Applied'}</div>
                             </div>
                         </div>
                     )}
@@ -614,12 +659,16 @@ export default function BulkAIExplanationModal({
                             ) : (
                                 <button
                                     onClick={handleStartProcessing}
-                                    disabled={isLoadingStats || (scope === 'only_missing' && stats.withoutExplanationCount === 0)}
+                                    disabled={isLoadingStats || (mode !== 'format_questions' && scope === 'only_missing' && stats.withoutExplanationCount === 0)}
                                     className="flex items-center gap-2 px-5 py-2.5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-700 hover:to-purple-700 rounded-xl shadow-md shadow-indigo-500/25 transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                                 >
                                     <Sparkles size={16} />
                                     <span>
-                                        {mode === 'full_rectify' ? 'Start Full Rectify' : 'Generate Explanations'}
+                                        {mode === 'full_rectify'
+                                            ? 'Start Full Rectify'
+                                            : mode === 'format_questions'
+                                                ? 'Format Questions'
+                                                : 'Generate Explanations'}
                                     </span>
                                 </button>
                             )}

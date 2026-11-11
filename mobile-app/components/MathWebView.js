@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { WebView } from 'react-native-webview';
 import { View, Text, TouchableOpacity, Platform, useWindowDimensions, ScrollView } from 'react-native';
+import { formatQuestionHtml } from '../utils/formatQuestionHtml';
 
 // Fast check to see if content requires KaTeX or rich WebView rendering
 const requiresWebView = (str) => {
@@ -41,6 +42,7 @@ const stripSimpleHtml = (html) => {
         .replace(/<br\s*\/?>/gi, '\n')
         .replace(/<\/p>\s*<p[^>]*>/gi, '\n')
         .replace(/<\/div>\s*<div[^>]*>/gi, '\n')
+        .replace(/<\/(?:p|div)>\s*/gi, '\n')
         .replace(/<[^>]+>/g, '')
         .replace(/&nbsp;/g, ' ')
         .replace(/&amp;/g, '&')
@@ -48,8 +50,11 @@ const stripSimpleHtml = (html) => {
         .replace(/&gt;/g, '>')
         .replace(/&quot;/g, '"')
         .replace(/&#39;/g, "'")
-        .replace(/\r\n/g, ' ')
-        .replace(/\s{2,}/g, ' ')
+        .replace(/\r\n/g, '\n')
+        .replace(/[ \t]{2,}/g, ' ')
+        .replace(/[ \t]+\n/g, '\n')
+        .replace(/\n[ \t]+/g, '\n')
+        .replace(/\n{3,}/g, '\n\n')
         .trim();
 };
 
@@ -60,11 +65,15 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
     const effectiveFontSize = fontSize || defaultFontSize;
     const effectiveWeight = isQuestion || fontWeight ? (fontWeight || 600) : 400;
 
-    const needsWebView = useMemo(() => requiresWebView(content), [content]);
+    const processedContent = useMemo(
+        () => (isQuestion && content ? formatQuestionHtml(content) : content),
+        [content, isQuestion]
+    );
+    const needsWebView = useMemo(() => requiresWebView(processedContent), [processedContent]);
     const plainText = useMemo(() => {
         if (needsWebView) return '';
-        return stripSimpleHtml(content);
-    }, [content, needsWebView]);
+        return stripSimpleHtml(processedContent);
+    }, [processedContent, needsWebView]);
 
     const minHeight = style?.minHeight || (isTablet ? 26 : 20);
     const [height, setHeight] = useState(minHeight);
@@ -103,7 +112,7 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
     };
 
     const katexHtml = useMemo(() => {
-        let safeContent = content || '';
+        let safeContent = processedContent || '';
 
         // If content has plain newlines without HTML block tags, convert them to <br/>
         if (!/<(p|br|div|table|ul|ol|li)/i.test(safeContent)) {
@@ -202,6 +211,59 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
             }
             p:empty {
               display: none !important;
+            }
+
+            /* Structured Question Formatting (Tables, Assertion-Reason, Statements) */
+            table, table.q-match-table {
+              width: 100% !important;
+              border-collapse: collapse !important;
+              margin: 8px 0 10px 0 !important;
+              font-size: 0.92em !important;
+              background-color: #ffffff !important;
+              border: 1px solid #cbd5e1 !important;
+            }
+            table th, table.q-match-table th {
+              background-color: #f1f5f9 !important;
+              border: 1px solid #cbd5e1 !important;
+              padding: 7px 9px !important;
+              text-align: left !important;
+              font-weight: 700 !important;
+              color: #0f172a !important;
+            }
+            table td, table.q-match-table td {
+              border: 1px solid #e2e8f0 !important;
+              padding: 7px 9px !important;
+              text-align: left !important;
+              vertical-align: top !important;
+              color: #1e293b !important;
+              font-weight: 500 !important;
+              line-height: 1.45 !important;
+            }
+            .q-match-key, .q-stmt-marker {
+              font-weight: 700 !important;
+              color: #3730a3 !important;
+            }
+            .q-ar-item {
+              margin: 0 0 6px 0 !important;
+              padding: 6px 9px !important;
+              border-left: 3px solid #6366f1 !important;
+              background-color: #f8fafc !important;
+              border-radius: 4px !important;
+              font-weight: 500 !important;
+            }
+            .q-ar-item.q-ar-reason {
+              border-left-color: #0ea5e9 !important;
+              background-color: #f0f9ff !important;
+            }
+            .q-stmt-item {
+              margin: 0 0 5px 0 !important;
+              padding: 2px 0 2px 7px !important;
+              border-left: 2px solid #cbd5e1 !important;
+              font-weight: 500 !important;
+            }
+            .q-trailing-prompt {
+              margin-top: 8px !important;
+              font-weight: 700 !important;
             }
 
             /* === KaTeX Equations & Automatic Line-Wrapping === */
@@ -509,7 +571,7 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
         </body>
       </html>
     `;
-    }, [content, effectiveFontSize, isQuestion, isOption, align, effectiveWeight, color]);
+    }, [processedContent, effectiveFontSize, isQuestion, isOption, align, effectiveWeight, color]);
 
     // Fast-path: When there is no math, tables, images, or complex tags, render lightning-fast native Text
     // This avoids spawning costly Chromium WebView instances for simple text options and questions.

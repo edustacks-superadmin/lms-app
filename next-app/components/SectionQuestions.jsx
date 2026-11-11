@@ -311,7 +311,7 @@ const SectionQuestions = () => {
                                                 </span>
                                             </div>
                                             <div className="text-sm text-slate-800 leading-relaxed font-medium">
-                                                <MathText>{eq.questions?.question_text || 'Question text missing'}</MathText>
+                                                <MathText formatQuestion>{eq.questions?.question_text || 'Question text missing'}</MathText>
                                             </div>
                                         </div>
                                         <button

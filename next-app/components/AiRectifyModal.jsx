@@ -97,13 +97,13 @@ export default function AiRectifyModal({
                             <div className="space-y-1">
                                 <span className="text-xs font-semibold text-slate-400 block">Current:</span>
                                 <div className="p-3 bg-slate-50 rounded-lg text-slate-700 border border-slate-100 min-h-[48px] text-[13px]">
-                                    <MathText>{currentData?.question_text || '(Empty)'}</MathText>
+                                    <MathText formatQuestion>{currentData?.question_text || '(Empty)'}</MathText>
                                 </div>
                             </div>
                             <div className="space-y-1">
                                 <span className="text-xs font-semibold text-indigo-600 block">Rectified:</span>
                                 <div className="p-3 bg-indigo-50/60 rounded-lg text-indigo-950 border border-indigo-100 min-h-[48px] text-[13px] font-medium">
-                                    <MathText>{rectified?.question_text || '(Empty)'}</MathText>
+                                    <MathText formatQuestion>{rectified?.question_text || '(Empty)'}</MathText>
                                 </div>
                             </div>
                         </div>

@@ -270,7 +270,7 @@ const QuestionList = () => {
 
                                 {/* Question Text */}
                                 <div className="text-sm sm:text-base font-medium text-slate-800 leading-relaxed mb-4 sm:mb-5 min-w-0 break-words overflow-x-auto">
-                                    <MathText>{question.question_text}</MathText>
+                                    <MathText formatQuestion>{question.question_text}</MathText>
                                 </div>
 
                                 {/* Options Grid */}

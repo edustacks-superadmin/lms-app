@@ -698,7 +698,7 @@ export default function PYQEbookletViewer({
                 <div className="px-3 pt-3 pb-2.5 sm:px-4 sm:pt-3.5 sm:pb-3">
                   {/* Question Prompt */}
                   <div className="text-slate-900 text-[13.5px] sm:text-sm md:text-[14.5px] font-medium leading-relaxed mb-2.5 whitespace-normal [&_p]:m-0 [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_table]:whitespace-normal">
-                    <MathText>{q.question_text}</MathText>
+                    <MathText formatQuestion>{q.question_text}</MathText>
                   </div>
 
                   {/* Compact Options Grid */}

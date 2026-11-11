@@ -168,7 +168,7 @@ const MobileExamUI = ({
 
                 {/* Row 2: Question Text */}
                 <div className={`mb-6 leading-relaxed text-slate-800 ${textSizeClass}`}>
-                    <MathText>{currentQuestion.question}</MathText>
+                    <MathText formatQuestion>{currentQuestion.question}</MathText>
                 </div>
 
                 {/* Row 3: Options */}
