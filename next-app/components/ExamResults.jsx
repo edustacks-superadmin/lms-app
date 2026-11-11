@@ -971,16 +971,22 @@ ${reviewUrl}`;
                                     <span className="text-xs font-bold text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">
                                         #{idx + 1}
                                     </span>
-                                    {isAdmin && q.questionId && (
-                                        <a
-                                            href={`/questions/edit/${q.questionId}?returnUrl=${encodeURIComponent(currentUrl)}`}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-slate-100 text-slate-700 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-colors"
-                                            title="Click to edit Question in new tab"
-                                        >
-                                            ID: #{q.questionId}
-                                        </a>
+                                    {q.questionId && (
+                                        isAdmin ? (
+                                            <a
+                                                href={`/questions/edit/${q.questionId}?returnUrl=${encodeURIComponent(currentUrl)}`}
+                                                target="_blank"
+                                                rel="noopener noreferrer"
+                                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-slate-100 text-slate-700 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-colors"
+                                                title="Click to edit Question in new tab"
+                                            >
+                                                ID: #{q.questionId}
+                                            </a>
+                                        ) : (
+                                            <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-mono font-bold bg-slate-100 text-slate-600 border border-slate-200">
+                                                ID: #{q.questionId}
+                                            </span>
+                                        )
                                     )}
                                 </div>
                                 <div className="font-bold">

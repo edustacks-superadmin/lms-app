@@ -630,7 +630,12 @@ export default function ExamReviewScreen() {
                 <View className="flex-row justify-between items-center mb-1.5 px-4">
                     <View className="flex-row items-center gap-2">
                         <View>
-                            <Text className="text-gray-500 text-xs font-bold">Q {index + 1}</Text>
+                            <View className="flex-row items-center gap-2">
+                                <Text className="text-gray-500 text-xs font-bold">Q {index + 1}</Text>
+                                <View style={{ backgroundColor: '#f1f5f9', paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 6, borderWidth: 1, borderColor: '#e2e8f0' }}>
+                                    <Text style={{ fontSize: 10, fontWeight: '700', color: '#475569' }}>ID: #{item.id}</Text>
+                                </View>
+                            </View>
                             <View className="flex-row items-center gap-1.5 mt-0.5">
                                 <Text className={`text-xs font-bold ${statusColor}`}>{statusText}</Text>
                                 {statusText === 'Correct' && (
