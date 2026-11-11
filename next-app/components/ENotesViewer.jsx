@@ -9,13 +9,17 @@ import {
     Maximize,
     Minimize,
     Check,
+    CheckCircle2,
     Bookmark,
     Sparkles,
-    Clock,
-    Tag,
     List,
     ArrowLeft,
-    FileText
+    FileText,
+    Search,
+    PanelLeft,
+    Sun,
+    Moon,
+    Type
 } from 'lucide-react';
 import { marked } from 'marked';
 import MathText from './MathText';
@@ -110,6 +114,48 @@ export function normalizeENotesData(rawContent) {
     };
 }
 
+const THEME_CONFIG = {
+    light: {
+        wrapper: 'bg-slate-50 text-slate-900 enotes-theme-light',
+        header: 'bg-white border-slate-200 text-slate-900',
+        sidebar: 'bg-white border-slate-200',
+        main: 'bg-slate-50/70',
+        card: 'bg-white border-slate-200',
+        dividerBand: 'border-red-200/80 bg-red-50/35',
+        subtext: 'text-slate-500',
+        mutedBg: 'bg-slate-100 border-slate-200 text-slate-700',
+        popover: 'bg-white border-slate-200 text-slate-800 shadow-xl',
+        headingMajor: 'text-red-700',
+        headingSub: 'text-blue-900',
+    },
+    sepia: {
+        wrapper: 'bg-[#f6efe2] text-[#3d3021] enotes-theme-sepia',
+        header: 'bg-[#fbf5e9] border-[#e4d5bc] text-[#3d3021]',
+        sidebar: 'bg-[#fbf5e9] border-[#e4d5bc]',
+        main: 'bg-[#f6efe2]',
+        card: 'bg-[#fffdf7] border-[#e6d7be]',
+        dividerBand: 'border-[#dcc6a4] bg-[#f4e8d4]',
+        subtext: 'text-[#78654e]',
+        mutedBg: 'bg-[#f1e5d0] border-[#e0cea9] text-[#4e3d2a]',
+        popover: 'bg-[#fffdf7] border-[#dfd0b8] text-[#3d3021] shadow-xl',
+        headingMajor: 'text-[#9f1239]',
+        headingSub: 'text-[#1e40af]',
+    },
+    dark: {
+        wrapper: 'bg-slate-950 text-slate-100 enotes-theme-dark',
+        header: 'bg-slate-900 border-slate-800 text-slate-100',
+        sidebar: 'bg-slate-900 border-slate-800',
+        main: 'bg-slate-950',
+        card: 'bg-slate-900 border-slate-800',
+        dividerBand: 'border-rose-900/60 bg-rose-950/30',
+        subtext: 'text-slate-400',
+        mutedBg: 'bg-slate-800 border-slate-700 text-slate-200',
+        popover: 'bg-slate-900 border-slate-700 text-slate-100 shadow-2xl',
+        headingMajor: 'text-rose-300',
+        headingSub: 'text-blue-300',
+    }
+};
+
 export default function ENotesViewer({
     content,
     data: initialData,
@@ -124,7 +170,13 @@ export default function ENotesViewer({
     const [error, setError] = useState(null);
 
     const [activeHeadingIndex, setActiveHeadingIndex] = useState(0);
-    const [fontSize, setFontSize] = useState('base'); // 'sm' | 'base' | 'lg'
+    const [fontSize, setFontSize] = useState(() => {
+        if (typeof window !== 'undefined') {
+            const saved = localStorage.getItem('enotes_font_size');
+            if (saved === 'sm' || saved === 'base' || saved === 'lg' || saved === 'xl') return saved;
+        }
+        return 'base';
+    });
     const [fontFamily, setFontFamily] = useState(() => {
         if (typeof window !== 'undefined') {
             const saved = localStorage.getItem('enotes_font_family');
@@ -132,11 +184,48 @@ export default function ENotesViewer({
         }
         return 'comic';
     });
+    const [readingTheme, setReadingTheme] = useState(() => {
+        if (typeof window !== 'undefined') {
+            const saved = localStorage.getItem('enotes_reading_theme');
+            if (saved === 'light' || saved === 'sepia' || saved === 'dark') return saved;
+        }
+        return 'light';
+    });
+
     const [isFullscreen, setIsFullscreen] = useState(false);
+    const [showTypographyMenu, setShowTypographyMenu] = useState(false);
+    const [showDesktopToc, setShowDesktopToc] = useState(() => !isMobileView);
+    const [showMobileToc, setShowMobileToc] = useState(false);
+    const [tocSearch, setTocSearch] = useState('');
+    const [tocFilter, setTocFilter] = useState('all'); // 'all' | 'bookmarked' | 'high-yield' | 'unread'
+    const [focusFilterInMain, setFocusFilterInMain] = useState(false);
+    const [resumedBanner, setResumedBanner] = useState(null);
+
     const [bookmarkedHeadings, setBookmarkedHeadings] = useState(new Set());
+    const [completedHeadings, setCompletedHeadings] = useState(new Set());
+    const [hasHydratedState, setHasHydratedState] = useState(false);
 
     const contentScrollRef = useRef(null);
     const containerRef = useRef(null);
+    const typographyMenuRef = useRef(null);
+    const tocListRef = useRef(null);
+
+    const storageKey = useMemo(() => {
+        const rawKey = content?.id || eNotesData?.id || content?.title || eNotesData?.title || chapterTitle || 'default';
+        return `enotes_progress_${String(rawKey).toLowerCase().replace(/[^a-z0-9_-]+/g, '_').slice(0, 64)}`;
+    }, [content?.id, content?.title, eNotesData?.id, eNotesData?.title, chapterTitle]);
+
+    // Close Aa typography popover on outside click
+    useEffect(() => {
+        if (!showTypographyMenu) return;
+        const onDocClick = (e) => {
+            if (typographyMenuRef.current && !typographyMenuRef.current.contains(e.target)) {
+                setShowTypographyMenu(false);
+            }
+        };
+        document.addEventListener('mousedown', onDocClick);
+        return () => document.removeEventListener('mousedown', onDocClick);
+    }, [showTypographyMenu]);
 
     // Fetch from URL if it's an HTTP URL pointing to a JSON file
     useEffect(() => {
@@ -175,52 +264,125 @@ export default function ENotesViewer({
         return eNotesData?.headings || [];
     }, [eNotesData]);
 
-    const activeHeading = headings[activeHeadingIndex] || headings[0] || null;
-
-    // Pre-render all topics for seamless continuous scrolling
+    // Pre-render all topics & classify structure once
     const renderedHeadings = useMemo(() => {
-        return headings.map((h, idx) => ({
-            ...h,
-            index: idx,
-            html: renderMarkdownNotes(h.content || '')
-        }));
+        return headings.map((h, idx) => {
+            const html = renderMarkdownNotes(h.content || '');
+            const strippedBody = String(h.content || '').replace(/<[^>]*>/g, '').trim();
+            const hasBodyContent = strippedBody.length > 0 || /<img|<table/i.test(html);
+            const hasTakeaways = Array.isArray(h.keyTakeaways) && h.keyTakeaways.length > 0;
+            const isMajorNumbered = /^\s*\d+\.(?!\d)\s+/.test(h.heading || '');
+            const isDividerOnly = !hasBodyContent && !hasTakeaways;
+            const topicKey = h.id ?? idx;
+
+            return {
+                ...h,
+                index: idx,
+                topicKey,
+                html,
+                hasBodyContent,
+                hasTakeaways,
+                isMajorNumbered,
+                isDividerOnly
+            };
+        });
     }, [headings]);
 
+    // Hydrate saved bookmarks, read progress, and resume last-read topic per eNotes module
+    useEffect(() => {
+        if (typeof window === 'undefined' || renderedHeadings.length === 0) return;
+
+        setHasHydratedState(false);
+        try {
+            const raw = localStorage.getItem(storageKey);
+            if (raw) {
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed.bookmarks)) {
+                    setBookmarkedHeadings(new Set(parsed.bookmarks));
+                }
+                if (Array.isArray(parsed.completed)) {
+                    setCompletedHeadings(new Set(parsed.completed));
+                }
+                const savedIdx = Number(parsed.lastTopicIndex);
+                if (Number.isFinite(savedIdx) && savedIdx > 0 && savedIdx < renderedHeadings.length) {
+                    setActiveHeadingIndex(savedIdx);
+                    setResumedBanner(savedIdx + 1);
+                    setTimeout(() => {
+                        const el = document.getElementById(`enotes-topic-${savedIdx}`);
+                        if (el) {
+                            el.scrollIntoView({ behavior: 'auto', block: 'start' });
+                        }
+                    }, 80);
+                    setTimeout(() => setResumedBanner(null), 3200);
+                }
+            }
+        } catch {
+            // Ignore malformed storage entries
+        }
+        setHasHydratedState(true);
+    }, [storageKey, renderedHeadings.length]);
+
+    // Persist bookmarks, completed topics & reading position cleanly
+    useEffect(() => {
+        if (!hasHydratedState || typeof window === 'undefined' || renderedHeadings.length === 0) return;
+        try {
+            localStorage.setItem(storageKey, JSON.stringify({
+                lastTopicIndex: activeHeadingIndex,
+                bookmarks: Array.from(bookmarkedHeadings),
+                completed: Array.from(completedHeadings),
+                updatedAt: Date.now()
+            }));
+        } catch {
+            // Ignore storage quota errors
+        }
+    }, [hasHydratedState, storageKey, activeHeadingIndex, bookmarkedHeadings, completedHeadings, renderedHeadings.length]);
+
+    // Keep active item visible inside the TOC sidebar
+    useEffect(() => {
+        if (!tocListRef.current) return;
+        const activeEl = tocListRef.current.querySelector(`[data-toc-index="${activeHeadingIndex}"]`);
+        if (activeEl && typeof activeEl.scrollIntoView === 'function') {
+            activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        }
+    }, [activeHeadingIndex]);
+
+    const activeHeading = renderedHeadings[activeHeadingIndex] || renderedHeadings[0] || null;
     const isProgrammaticScroll = useRef(false);
     const [scrollProgress, setScrollProgress] = useState(0);
 
     const scrollToTopic = (idx) => {
-        if (idx < 0 || idx >= headings.length) return;
+        if (idx < 0 || idx >= renderedHeadings.length) return;
         setActiveHeadingIndex(idx);
+        setShowMobileToc(false);
         isProgrammaticScroll.current = true;
-        const el = document.getElementById(`enotes-topic-${idx}`);
-        if (el) {
-            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
+        requestAnimationFrame(() => {
+            const el = document.getElementById(`enotes-topic-${idx}`);
+            if (el) {
+                el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+        });
         setTimeout(() => {
             isProgrammaticScroll.current = false;
-        }, 800);
+        }, 750);
     };
 
     const handleScroll = (e) => {
         const container = e.currentTarget;
         if (!container) return;
 
-        // 1. Calculate reading depth percentage
         const { scrollTop, scrollHeight, clientHeight } = container;
         const maxScroll = scrollHeight - clientHeight;
         if (maxScroll > 0) {
             setScrollProgress(Math.min(100, Math.max(0, (scrollTop / maxScroll) * 100)));
         }
 
-        // 2. Scroll-spy to detect active topic
         if (isProgrammaticScroll.current) return;
 
         const containerRect = container.getBoundingClientRect();
-        const threshold = containerRect.top + 160;
+        const threshold = containerRect.top + 130;
 
-        let currentIdx = 0;
-        for (let i = 0; i < headings.length; i++) {
+        let currentIdx = activeHeadingIndex;
+        for (let i = 0; i < renderedHeadings.length; i++) {
             const el = document.getElementById(`enotes-topic-${i}`);
             if (el) {
                 const rect = el.getBoundingClientRect();
@@ -231,7 +393,9 @@ export default function ENotesViewer({
                 }
             }
         }
-        setActiveHeadingIndex(currentIdx);
+        if (currentIdx !== activeHeadingIndex) {
+            setActiveHeadingIndex(currentIdx);
+        }
     };
 
     // Keyboard navigation
@@ -242,22 +406,33 @@ export default function ENotesViewer({
             }
             if (e.key === 'ArrowLeft' && activeHeadingIndex > 0) {
                 scrollToTopic(activeHeadingIndex - 1);
-            } else if (e.key === 'ArrowRight' && activeHeadingIndex < headings.length - 1) {
+            } else if (e.key === 'ArrowRight' && activeHeadingIndex < renderedHeadings.length - 1) {
                 scrollToTopic(activeHeadingIndex + 1);
-            } else if (e.key === 'Escape' && onClose && !isEmbedded) {
-                onClose();
+            } else if (e.key === 'Escape') {
+                if (showTypographyMenu) setShowTypographyMenu(false);
+                else if (showMobileToc) setShowMobileToc(false);
+                else if (onClose && !isEmbedded) onClose();
             }
         };
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [activeHeadingIndex, headings.length, onClose, isEmbedded]);
+    }, [activeHeadingIndex, renderedHeadings.length, onClose, isEmbedded, showTypographyMenu, showMobileToc]);
 
-    const toggleBookmark = (id) => {
+    const toggleBookmark = (key) => {
         setBookmarkedHeadings(prev => {
             const next = new Set(prev);
-            if (next.has(id)) next.delete(id);
-            else next.add(id);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
+            return next;
+        });
+    };
+
+    const toggleCompleted = (key) => {
+        setCompletedHeadings(prev => {
+            const next = new Set(prev);
+            if (next.has(key)) next.delete(key);
+            else next.add(key);
             return next;
         });
     };
@@ -271,11 +446,19 @@ export default function ENotesViewer({
         }
     };
 
+    const changeFontSize = (size) => {
+        setFontSize(size);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('enotes_font_size', size);
+        }
+    };
+
     const getFontSizeClass = () => {
         switch (fontSize) {
-            case 'sm': return 'text-sm leading-snug';
-            case 'lg': return 'text-lg leading-snug';
-            default: return 'text-base leading-snug';
+            case 'sm': return 'text-sm leading-relaxed';
+            case 'lg': return 'text-lg leading-relaxed';
+            case 'xl': return 'text-xl leading-relaxed';
+            default: return 'text-[15.5px] sm:text-base leading-relaxed';
         }
     };
 
@@ -286,6 +469,13 @@ export default function ENotesViewer({
         }
     };
 
+    const changeReadingTheme = (theme) => {
+        setReadingTheme(theme);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('enotes_reading_theme', theme);
+        }
+    };
+
     const getFontFamilyClass = () => {
         switch (fontFamily) {
             case 'comic': return 'enotes-font-comic';
@@ -293,6 +483,43 @@ export default function ENotesViewer({
             default: return 'enotes-font-sans';
         }
     };
+
+    // Filtered outline & optional filtered main view
+    const tocFilteredItems = useMemo(() => {
+        const query = tocSearch.trim().toLowerCase();
+        return renderedHeadings.filter((h) => {
+            if (tocFilter === 'bookmarked' && !bookmarkedHeadings.has(h.topicKey)) return false;
+            if (tocFilter === 'high-yield' && !h.hasTakeaways && !/high/i.test(h.tag || '')) return false;
+            if (tocFilter === 'unread' && (h.isDividerOnly || completedHeadings.has(h.topicKey))) return false;
+            if (query) {
+                const hay = `${h.heading || ''} ${h.summary || ''} ${h.tag || ''}`.toLowerCase();
+                if (!hay.includes(query)) return false;
+            }
+            return true;
+        });
+    }, [renderedHeadings, tocSearch, tocFilter, bookmarkedHeadings, completedHeadings]);
+
+    const mainVisibleItems = useMemo(() => {
+        if (!focusFilterInMain || tocFilter === 'all') return renderedHeadings;
+        return tocFilteredItems;
+    }, [renderedHeadings, focusFilterInMain, tocFilter, tocFilteredItems]);
+
+    const bookmarkedCount = useMemo(
+        () => renderedHeadings.reduce((acc, h) => acc + (bookmarkedHeadings.has(h.topicKey) ? 1 : 0), 0),
+        [renderedHeadings, bookmarkedHeadings]
+    );
+
+    const studyTopicsCount = useMemo(
+        () => renderedHeadings.filter((h) => !h.isDividerOnly).length,
+        [renderedHeadings]
+    );
+
+    const completedCount = useMemo(
+        () => renderedHeadings.reduce((acc, h) => acc + (!h.isDividerOnly && completedHeadings.has(h.topicKey) ? 1 : 0), 0),
+        [renderedHeadings, completedHeadings]
+    );
+
+    const theme = THEME_CONFIG[readingTheme] || THEME_CONFIG.light;
 
     if (loading) {
         return (
@@ -325,169 +552,238 @@ export default function ENotesViewer({
         );
     }
 
-    const totalHeadings = headings.length;
+    const totalHeadings = renderedHeadings.length;
     const isFirst = activeHeadingIndex === 0;
     const isLast = activeHeadingIndex === totalHeadings - 1;
-    const progressPercent = Math.round(((activeHeadingIndex + 1) / totalHeadings) * 100);
+    const activeBookmarked = bookmarkedHeadings.has(activeHeading.topicKey);
+
+    const renderTocContent = (isDrawer = false) => (
+        <div className="flex flex-col h-full">
+            {/* Search Box */}
+            <div className={`p-3 border-b ${readingTheme === 'dark' ? 'border-slate-800' : readingTheme === 'sepia' ? 'border-[#e4d5bc]' : 'border-slate-100'}`}>
+                <div className="flex items-center justify-between mb-2">
+                    <div className="flex items-center gap-1.5">
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Outline</span>
+                        {studyTopicsCount > 0 && (
+                            <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border ${theme.mutedBg}`}>
+                                {completedCount}/{studyTopicsCount} read
+                            </span>
+                        )}
+                    </div>
+                    {isDrawer && (
+                        <button
+                            onClick={() => setShowMobileToc(false)}
+                            className="p-1 rounded-md hover:bg-slate-200/50 cursor-pointer"
+                            title="Close outline"
+                        >
+                            <X size={16} />
+                        </button>
+                    )}
+                </div>
+
+                <div className="relative">
+                    <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                        type="text"
+                        value={tocSearch}
+                        onChange={(e) => setTocSearch(e.target.value)}
+                        placeholder={`Search ${totalHeadings} topics...`}
+                        className={`w-full pl-8 pr-7 py-1.5 text-xs rounded-lg border outline-none transition-colors ${
+                            readingTheme === 'dark'
+                                ? 'bg-slate-800 border-slate-700 text-slate-100 placeholder:text-slate-500 focus:border-blue-500'
+                                : readingTheme === 'sepia'
+                                    ? 'bg-[#fffdf7] border-[#dfd0b8] text-[#3d3021] placeholder:text-[#9c8669] focus:border-amber-600'
+                                    : 'bg-slate-50 border-slate-200 text-slate-800 placeholder:text-slate-400 focus:border-blue-500'
+                        }`}
+                    />
+                    {tocSearch && (
+                        <button
+                            onClick={() => setTocSearch('')}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+                        >
+                            <X size={12} />
+                        </button>
+                    )}
+                </div>
+
+                {/* Filter Chips */}
+                <div className="flex flex-wrap items-center gap-1 mt-2">
+                    {[
+                        { key: 'all', label: 'All' },
+                        { key: 'bookmarked', label: `Saved (${bookmarkedCount})` },
+                        { key: 'high-yield', label: 'High-Yield' },
+                        { key: 'unread', label: 'Unread' }
+                    ].map(tab => {
+                        const active = tocFilter === tab.key;
+                        return (
+                            <button
+                                key={tab.key}
+                                onClick={() => {
+                                    setTocFilter(tab.key);
+                                    if (tab.key === 'all') setFocusFilterInMain(false);
+                                }}
+                                className={`px-2 py-0.5 text-[11px] font-semibold rounded-full border transition-colors cursor-pointer ${
+                                    active
+                                        ? 'bg-blue-600 border-blue-600 text-white'
+                                        : `${theme.mutedBg} hover:opacity-90`
+                                }`}
+                            >
+                                {tab.label}
+                            </button>
+                        );
+                    })}
+                </div>
+
+                {tocFilter !== 'all' && (
+                    <button
+                        onClick={() => setFocusFilterInMain(v => !v)}
+                        className={`mt-2 w-full py-1 px-2 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer flex items-center justify-center gap-1 ${
+                            focusFilterInMain
+                                ? 'bg-amber-50 border-amber-300 text-amber-800'
+                                : `${theme.mutedBg}`
+                        }`}
+                    >
+                        <Check size={11} />
+                        <span>{focusFilterInMain ? 'Showing filtered topics only' : `Show only matching (${tocFilteredItems.length})`}</span>
+                    </button>
+                )}
+            </div>
+
+            {/* Topic Items */}
+            <div ref={!isDrawer ? tocListRef : null} className="flex-1 overflow-y-auto p-2 space-y-0.5">
+                {tocFilteredItems.length === 0 ? (
+                    <div className="text-center py-8 px-3">
+                        <p className={`text-xs ${theme.subtext}`}>No matching topics</p>
+                    </div>
+                ) : (
+                    tocFilteredItems.map((h) => {
+                        const isActive = h.index === activeHeadingIndex;
+                        const isSaved = bookmarkedHeadings.has(h.topicKey);
+                        const isDone = completedHeadings.has(h.topicKey);
+                        const isSectionHeading = h.isMajorNumbered || h.isDividerOnly;
+
+                        return (
+                            <button
+                                key={h.topicKey}
+                                data-toc-index={h.index}
+                                onClick={() => {
+                                    if (focusFilterInMain) {
+                                        setFocusFilterInMain(false);
+                                        setTimeout(() => scrollToTopic(h.index), 40);
+                                    } else {
+                                        scrollToTopic(h.index);
+                                    }
+                                }}
+                                className={`w-full text-left rounded-lg px-2.5 py-1.5 transition-all cursor-pointer flex items-start gap-2 ${
+                                    isSectionHeading ? 'mt-1.5 font-bold' : 'pl-5 font-medium'
+                                } ${
+                                    isActive
+                                        ? readingTheme === 'dark'
+                                            ? 'bg-blue-900/50 text-blue-200 ring-1 ring-blue-700/60'
+                                            : readingTheme === 'sepia'
+                                                ? 'bg-amber-100/90 text-[#3d3021] ring-1 ring-amber-300'
+                                                : 'bg-blue-50 text-blue-800 ring-1 ring-blue-200'
+                                        : readingTheme === 'dark'
+                                            ? 'text-slate-300 hover:bg-slate-800/80'
+                                            : readingTheme === 'sepia'
+                                                ? 'text-[#4e3d2a] hover:bg-[#f1e5d0]'
+                                                : 'text-slate-700 hover:bg-slate-100'
+                                }`}
+                            >
+                                <span className={`text-[10px] mt-0.5 shrink-0 w-5 text-right tabular-nums ${theme.subtext}`}>
+                                    {h.index + 1}.
+                                </span>
+                                <span className={`flex-1 line-clamp-2 ${isSectionHeading ? 'text-xs' : 'text-[11.5px] leading-snug'}`}>
+                                    {h.heading}
+                                </span>
+                                <span className="flex items-center gap-1 shrink-0 mt-0.5">
+                                    {isSaved && <Bookmark size={11} className="text-red-500 fill-red-500" />}
+                                    {isDone && !h.isDividerOnly && <CheckCircle2 size={11} className="text-emerald-600" />}
+                                </span>
+                            </button>
+                        );
+                    })
+                )}
+            </div>
+        </div>
+    );
 
     return (
         <div
             ref={containerRef}
-            className={`flex flex-col bg-slate-50 text-slate-900 font-sans ${
+            className={`flex flex-col font-sans transition-colors duration-200 ${theme.wrapper} ${
                 isEmbedded
                     ? 'w-full rounded-2xl border border-slate-200 shadow-sm min-h-[680px]'
-                    : 'fixed inset-0 z-[99999] bg-white h-screen w-screen overflow-hidden'
+                    : 'fixed inset-0 z-[99999] h-screen w-screen overflow-hidden'
             }`}
         >
-            {/* Ultra-Compact Top Toolbar (Single-row on mobile, 40px height) */}
-            <header className="bg-white border-b border-slate-200 shadow-xs shrink-0 px-2.5 py-1.5 sm:px-6 sm:py-2.5 z-20">
-                {/* Desktop Top Title & Controls (Hidden on Mobile) */}
-                <div className="hidden sm:flex items-center justify-between gap-3 mb-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
+            {/* Slim Adaptive Top Header */}
+            <header className={`border-b shadow-2xs shrink-0 px-2.5 py-1.5 sm:px-5 sm:py-2 z-30 ${theme.header}`}>
+                <div className="flex items-center justify-between gap-2">
+                    {/* Left: Close / Outline Toggle / Title + Compact Topic Jump */}
+                    <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
                         {onClose && !isEmbedded && (
                             <button
                                 onClick={onClose}
-                                className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                                className="p-1.5 rounded-lg hover:bg-slate-500/10 transition-colors cursor-pointer shrink-0"
                                 title="Close eNotes (Esc)"
                             >
-                                <ArrowLeft size={16} />
+                                <ArrowLeft size={17} />
                             </button>
                         )}
-                        <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-700 border border-blue-100 flex items-center justify-center shrink-0">
-                            <BookOpen size={16} />
-                        </div>
-                        <div className="min-w-0">
+
+                        {/* Desktop Sidebar Toggle */}
+                        <button
+                            onClick={() => setShowDesktopToc(v => !v)}
+                            className={`hidden lg:flex items-center gap-1.5 px-2 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer shrink-0 ${
+                                showDesktopToc ? 'bg-blue-600 text-white border-blue-600' : theme.mutedBg
+                            }`}
+                            title={showDesktopToc ? 'Hide Outline' : 'Show Outline'}
+                        >
+                            <PanelLeft size={14} />
+                            <span>Outline</span>
+                        </button>
+
+                        {/* Mobile/Tablet Drawer Toggle */}
+                        <button
+                            onClick={() => setShowMobileToc(true)}
+                            className={`lg:hidden flex items-center gap-1 px-2 py-1 rounded-lg border text-xs font-semibold cursor-pointer shrink-0 ${theme.mutedBg}`}
+                            title="Open Topics Outline"
+                        >
+                            <List size={14} />
+                            <span className="hidden xs:inline">Topics</span>
+                        </button>
+
+                        <div className="hidden md:flex flex-col min-w-0 max-w-xs lg:max-w-sm">
                             <div className="flex items-center gap-1.5">
-                                <span className="text-[10px] font-bold tracking-wider text-red-700 uppercase bg-red-50 border border-red-200 px-1.5 py-0.5 rounded">
+                                <span className="text-[10px] font-bold tracking-wider text-red-600 uppercase bg-red-500/10 border border-red-500/25 px-1.5 py-0.2 rounded">
                                     eNotes
                                 </span>
                                 {chapterTitle && (
-                                    <span className="text-xs text-slate-400 truncate">
-                                        • {chapterTitle}
+                                    <span className={`text-[11px] truncate ${theme.subtext}`}>
+                                        {chapterTitle}
                                     </span>
                                 )}
                             </div>
-                            <h2 className="text-sm font-bold text-slate-900 truncate">
+                            <h2 className="text-xs font-bold truncate">
                                 {eNotesData?.title || content?.title || 'Interactive eNotes'}
                             </h2>
                         </div>
-                    </div>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
-                        {/* Font theme toggle */}
-                        <div className="flex items-center border border-slate-200 rounded-lg bg-slate-50 p-0.5 text-xs font-semibold">
-                            <button
-                                onClick={() => changeFontFamily('comic')}
-                                className={`flex items-center gap-1 px-2 py-0.5 rounded transition-colors cursor-pointer ${
-                                    fontFamily === 'comic'
-                                        ? 'bg-amber-100 text-amber-900 shadow-xs font-bold'
-                                        : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                                title="Handwritten Notes Font (Comic Neue / Whiteboard Style)"
-                            >
-                                <span>✍️ Notes</span>
-                            </button>
-                            <button
-                                onClick={() => changeFontFamily('kalam')}
-                                className={`hidden sm:flex items-center gap-1 px-2 py-0.5 rounded transition-colors cursor-pointer ${
-                                    fontFamily === 'kalam'
-                                        ? 'bg-indigo-100 text-indigo-900 shadow-xs font-bold'
-                                        : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                                title="Pen Handwriting Font (Kalam)"
-                            >
-                                <span>🖊️ Kalam</span>
-                            </button>
-                            <button
-                                onClick={() => changeFontFamily('sans')}
-                                className={`flex items-center gap-1 px-2 py-0.5 rounded transition-colors cursor-pointer ${
-                                    fontFamily === 'sans'
-                                        ? 'bg-white text-slate-900 shadow-xs font-bold'
-                                        : 'text-slate-600 hover:text-slate-900'
-                                }`}
-                                title="Standard Clean Font"
-                            >
-                                <span>Standard</span>
-                            </button>
-                        </div>
-
-                        {/* Font size control */}
-                        <div className="flex items-center border border-slate-200 rounded-lg bg-slate-50 p-0.5 text-xs font-semibold">
-                            <button
-                                onClick={() => setFontSize('sm')}
-                                className={`px-2 py-0.5 rounded transition-colors cursor-pointer ${fontSize === 'sm' ? 'bg-white shadow-xs text-indigo-600 font-bold' : 'text-slate-600 hover:text-slate-900'}`}
-                                title="Small font"
-                            >
-                                A-
-                            </button>
-                            <button
-                                onClick={() => setFontSize('base')}
-                                className={`px-2 py-0.5 rounded transition-colors cursor-pointer ${fontSize === 'base' ? 'bg-white shadow-xs text-indigo-600 font-bold' : 'text-slate-600 hover:text-slate-900'}`}
-                                title="Default font"
-                            >
-                                A
-                            </button>
-                            <button
-                                onClick={() => setFontSize('lg')}
-                                className={`px-2 py-0.5 rounded transition-colors cursor-pointer ${fontSize === 'lg' ? 'bg-white shadow-xs text-indigo-600 font-bold' : 'text-slate-600 hover:text-slate-900'}`}
-                                title="Large font"
-                            >
-                                A+
-                            </button>
-                        </div>
-
-                        {!isEmbedded && !isMobileView && (
-                            <button
-                                onClick={toggleFullscreen}
-                                className="p-1.5 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                                title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
-                            >
-                                {isFullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
-                            </button>
-                        )}
-
-                        {onClose && !isEmbedded && (
-                            <button
-                                onClick={onClose}
-                                className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
-                                title="Close"
-                            >
-                                <X size={18} />
-                            </button>
-                        )}
-                    </div>
-                </div>
-
-                {/* Unified Toolbar Row (Single-row on Mobile) */}
-                <div className="flex items-center justify-between gap-1.5 sm:pt-1.5 sm:border-t sm:border-slate-100">
-                    {/* Left: Mobile Back Button + Dropdown Topic Selector */}
-                    <div className="flex-1 min-w-0 flex items-center gap-1 sm:gap-2">
-                        {onClose && !isEmbedded && (
-                            <button
-                                onClick={onClose}
-                                className="sm:hidden p-1 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-md transition-colors shrink-0 cursor-pointer"
-                                title="Close"
-                            >
-                                <ArrowLeft size={16} />
-                            </button>
-                        )}
-                        <label htmlFor="heading-dropdown" className="hidden sm:flex text-xs font-semibold text-slate-600 whitespace-nowrap items-center gap-1 shrink-0">
-                            <List size={13} className="text-indigo-600" />
-                            <span>Topic:</span>
-                        </label>
-                        <div className="relative flex-1 min-w-0">
+                        {/* Compact Quick-Jump Topic Select */}
+                        <div className="flex-1 min-w-0 max-w-xs sm:max-w-sm md:max-w-md">
                             <select
                                 id="heading-dropdown"
                                 value={activeHeadingIndex}
                                 onChange={(e) => scrollToTopic(Number(e.target.value))}
-                                className="w-full bg-slate-100 sm:bg-slate-50 hover:bg-slate-200/60 border border-slate-200 sm:border-slate-300 focus:border-indigo-500 focus:ring-1 focus:ring-indigo-100 rounded-lg py-1 px-2 text-xs font-semibold text-slate-800 cursor-pointer transition-all truncate pr-6"
+                                className={`w-full border rounded-lg py-1 px-2 text-xs font-semibold cursor-pointer truncate ${theme.mutedBg}`}
                             >
-                                {headings.map((h, idx) => {
+                                {renderedHeadings.map((h, idx) => {
                                     const cleanHeading = /^\d+[\.\-)]\s*/.test(h.heading)
                                         ? h.heading
                                         : `${idx + 1}. ${h.heading}`;
                                     return (
-                                        <option key={h.id || idx} value={idx}>
+                                        <option key={h.topicKey} value={idx}>
                                             ({idx + 1}/{totalHeadings}) {cleanHeading}
                                         </option>
                                     );
@@ -496,203 +792,437 @@ export default function ENotesViewer({
                         </div>
                     </div>
 
-                    {/* Right: Topic Navigation & Bookmark */}
-                    <div className="flex items-center gap-1 shrink-0">
+                    {/* Right: Topic Stepping, Save, Unified Aa Typography & Fullscreen */}
+                    <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
                         <button
                             onClick={() => scrollToTopic(Math.max(0, activeHeadingIndex - 1))}
                             disabled={isFirst}
-                            className="p-1 sm:px-2.5 sm:py-1 text-xs font-semibold rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-2xs cursor-pointer flex items-center"
-                            title="Previous Topic"
+                            className={`p-1 sm:px-2 sm:py-1 text-xs font-semibold rounded-md border disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer flex items-center ${theme.mutedBg}`}
+                            title="Previous Topic (←)"
                         >
                             <ChevronLeft size={14} />
-                            <span className="hidden sm:inline ml-0.5">Prev</span>
+                            <span className="hidden xl:inline ml-0.5">Prev</span>
                         </button>
 
-                        <span className="text-[11px] font-bold text-slate-600 px-0.5 sm:px-1 whitespace-nowrap">
+                        <span className={`text-[11px] font-bold px-1 whitespace-nowrap tabular-nums ${theme.subtext}`}>
                             {activeHeadingIndex + 1}/{totalHeadings}
                         </span>
 
                         <button
                             onClick={() => scrollToTopic(Math.min(totalHeadings - 1, activeHeadingIndex + 1))}
                             disabled={isLast}
-                            className="p-1 sm:px-2.5 sm:py-1 text-xs font-semibold rounded-md bg-blue-700 text-white hover:bg-blue-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-2xs cursor-pointer flex items-center"
-                            title="Next Topic"
+                            className="p-1 sm:px-2 sm:py-1 text-xs font-semibold rounded-md bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer flex items-center"
+                            title="Next Topic (→)"
                         >
-                            <span className="hidden sm:inline mr-0.5">Next</span>
+                            <span className="hidden xl:inline mr-0.5">Next</span>
                             <ChevronRight size={14} />
                         </button>
 
+                        {/* Current Topic Quick Bookmark */}
                         <button
-                            onClick={() => toggleBookmark(activeHeading.id || activeHeadingIndex)}
-                            className={`p-1 sm:p-1.5 rounded-md border transition-colors cursor-pointer ${
-                                bookmarkedHeadings.has(activeHeading.id || activeHeadingIndex)
-                                    ? 'bg-red-50 border-red-300 text-red-600'
-                                    : 'border-slate-200 text-slate-400 hover:text-red-600'
+                            onClick={() => toggleBookmark(activeHeading.topicKey)}
+                            className={`p-1.5 rounded-md border transition-colors cursor-pointer ${
+                                activeBookmarked
+                                    ? 'bg-red-500/15 border-red-400 text-red-600'
+                                    : theme.mutedBg
                             }`}
-                            title="Bookmark topic"
+                            title={activeBookmarked ? 'Remove bookmark' : 'Bookmark current topic'}
                         >
-                            <Bookmark size={14} />
+                            <Bookmark size={14} className={activeBookmarked ? 'fill-current' : ''} />
                         </button>
+
+                        {/* Unified Aa Typography & Theme Popover (Available on both Mobile & Desktop) */}
+                        <div className="relative" ref={typographyMenuRef}>
+                            <button
+                                onClick={() => setShowTypographyMenu(v => !v)}
+                                className={`flex items-center gap-1 px-2 py-1 rounded-md border text-xs font-bold cursor-pointer transition-colors ${
+                                    showTypographyMenu ? 'bg-blue-600 border-blue-600 text-white' : theme.mutedBg
+                                }`}
+                                title="Reading Appearance (Font, Size, Theme)"
+                            >
+                                <Type size={13} />
+                                <span>Aa</span>
+                            </button>
+
+                            {showTypographyMenu && (
+                                <div className={`absolute right-0 mt-2 w-64 rounded-2xl border p-3.5 z-50 ${theme.popover}`}>
+                                    {/* Theme Selector */}
+                                    <div className="mb-3">
+                                        <p className={`text-[10px] font-bold uppercase tracking-wider mb-1.5 ${theme.subtext}`}>
+                                            Reading Theme
+                                        </p>
+                                        <div className="grid grid-cols-3 gap-1.5">
+                                            {[
+                                                { key: 'light', label: 'White', icon: Sun, swatch: 'bg-white text-slate-900 border-slate-300' },
+                                                { key: 'sepia', label: 'Sepia', icon: BookOpen, swatch: 'bg-[#f6efe2] text-[#3d3021] border-[#d6c2a3]' },
+                                                { key: 'dark', label: 'Night', icon: Moon, swatch: 'bg-slate-900 text-slate-100 border-slate-700' },
+                                            ].map(t => {
+                                                const Icon = t.icon;
+                                                const active = readingTheme === t.key;
+                                                return (
+                                                    <button
+                                                        key={t.key}
+                                                        onClick={() => changeReadingTheme(t.key)}
+                                                        className={`py-1.5 px-2 rounded-lg border text-xs font-bold flex items-center justify-center gap-1 cursor-pointer transition-all ${t.swatch} ${
+                                                            active ? 'ring-2 ring-blue-500 ring-offset-1' : 'opacity-80 hover:opacity-100'
+                                                        }`}
+                                                    >
+                                                        <Icon size={12} />
+                                                        <span>{t.label}</span>
+                                                    </button>
+                                                );
+                                            })}
+                                        </div>
+                                    </div>
+
+                                    {/* Font Size */}
+                                    <div className="mb-3">
+                                        <p className={`text-[10px] font-bold uppercase tracking-wider mb-1.5 ${theme.subtext}`}>
+                                            Text Size
+                                        </p>
+                                        <div className="grid grid-cols-4 gap-1">
+                                            {[
+                                                { key: 'sm', label: 'A-' },
+                                                { key: 'base', label: 'A' },
+                                                { key: 'lg', label: 'A+' },
+                                                { key: 'xl', label: 'A++' }
+                                            ].map(sz => (
+                                                <button
+                                                    key={sz.key}
+                                                    onClick={() => changeFontSize(sz.key)}
+                                                    className={`py-1 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
+                                                        fontSize === sz.key
+                                                            ? 'bg-blue-600 border-blue-600 text-white'
+                                                            : theme.mutedBg
+                                                    }`}
+                                                >
+                                                    {sz.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    {/* Handwriting / Standard Font */}
+                                    <div>
+                                        <p className={`text-[10px] font-bold uppercase tracking-wider mb-1.5 ${theme.subtext}`}>
+                                            Font Style
+                                        </p>
+                                        <div className="grid grid-cols-3 gap-1">
+                                            {[
+                                                { key: 'comic', label: '✍️ Notes' },
+                                                { key: 'kalam', label: '🖊️ Kalam' },
+                                                { key: 'sans', label: 'Standard' }
+                                            ].map(ff => (
+                                                <button
+                                                    key={ff.key}
+                                                    onClick={() => changeFontFamily(ff.key)}
+                                                    className={`py-1 px-1.5 rounded-lg border text-[11px] font-semibold cursor-pointer transition-colors ${
+                                                        fontFamily === ff.key
+                                                            ? 'bg-blue-600 border-blue-600 text-white'
+                                                            : theme.mutedBg
+                                                    }`}
+                                                >
+                                                    {ff.label}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        {!isEmbedded && !isMobileView && (
+                            <button
+                                onClick={toggleFullscreen}
+                                className="hidden sm:flex p-1.5 rounded-lg hover:bg-slate-500/10 transition-colors cursor-pointer"
+                                title={isFullscreen ? 'Exit Fullscreen' : 'Fullscreen'}
+                            >
+                                {isFullscreen ? <Minimize size={15} /> : <Maximize size={15} />}
+                            </button>
+                        )}
+
+                        {onClose && !isEmbedded && (
+                            <button
+                                onClick={onClose}
+                                className="hidden sm:flex p-1.5 rounded-lg hover:bg-slate-500/10 transition-colors cursor-pointer"
+                                title="Close"
+                            >
+                                <X size={16} />
+                            </button>
+                        )}
                     </div>
                 </div>
 
                 {/* Micro Progress Bar */}
-                <div className="w-full h-1 bg-slate-100 rounded-full mt-1 sm:mt-1.5 overflow-hidden">
+                <div className={`w-full h-1 rounded-full mt-1.5 overflow-hidden ${readingTheme === 'dark' ? 'bg-slate-800' : 'bg-slate-200/80'}`}>
                     <div
-                        className="h-full bg-gradient-to-r from-blue-700 via-blue-600 to-red-600 transition-all duration-150 rounded-full"
+                        className="h-full bg-gradient-to-r from-blue-600 via-indigo-500 to-rose-500 transition-all duration-150 rounded-full"
                         style={{ width: `${scrollProgress || Math.round(((activeHeadingIndex + 1) / totalHeadings) * 100)}%` }}
                     />
                 </div>
             </header>
 
-            {/* Reading Content Pane (Continuous Document Flow) */}
-            <main
-                ref={contentScrollRef}
-                onScroll={handleScroll}
-                className="flex-1 overflow-y-auto overflow-x-hidden px-3 py-2.5 sm:px-8 sm:py-8 md:px-12 lg:px-20 bg-white sm:bg-slate-50/50 scroll-smooth"
-            >
-                <div className={`max-w-4xl mx-auto pb-16 sm:pb-24 space-y-8 sm:space-y-12 ${getFontFamilyClass()}`}>
-                    {renderedHeadings.map((h, idx) => {
-                        const isLastTopic = idx === headings.length - 1;
-                        const hasBodyContent =
-                            Boolean(h.content && String(h.content).replace(/<[^>]*>/g, '').trim().length > 0) ||
-                            /<img|<table/i.test(h.html || '');
-                        const isMajorSection =
-                            /^\s*\d+\.(?!\d)\s+/.test(h.heading || '') || !hasBodyContent;
+            {/* Body Workspace: Collapsible TOC Sidebar + Focused Reading Canvas */}
+            <div className="flex-1 flex min-h-0 relative">
+                {/* Desktop Outline Sidebar */}
+                {showDesktopToc && (
+                    <aside className={`hidden lg:flex flex-col w-72 shrink-0 border-r ${theme.sidebar}`}>
+                        {renderTocContent(false)}
+                    </aside>
+                )}
 
-                        return (
-                            <section
-                                key={h.id || idx}
-                                id={`enotes-topic-${idx}`}
-                                className="scroll-mt-4 sm:scroll-mt-8"
+                {/* Mobile/Tablet Slide-Over Outline Drawer */}
+                {showMobileToc && (
+                    <div className="fixed inset-0 z-50 lg:hidden flex">
+                        <div
+                            className="fixed inset-0 bg-black/45 backdrop-blur-[1px]"
+                            onClick={() => setShowMobileToc(false)}
+                        />
+                        <aside className={`relative z-10 w-80 max-w-[85vw] h-full border-r shadow-2xl flex flex-col ${theme.sidebar}`}>
+                            {renderTocContent(true)}
+                        </aside>
+                    </div>
+                )}
+
+                {/* Main Reading Content Pane */}
+                <main
+                    ref={contentScrollRef}
+                    onScroll={handleScroll}
+                    className={`flex-1 overflow-y-auto overflow-x-hidden px-3 py-4 sm:px-8 sm:py-6 md:px-12 scroll-smooth ${theme.main}`}
+                >
+                    {resumedBanner && (
+                        <div className="max-w-3xl mx-auto mb-3 flex items-center justify-center">
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-600 text-white shadow-sm">
+                                <BookOpen size={12} />
+                                Resumed where you left off (Topic {resumedBanner})
+                            </span>
+                        </div>
+                    )}
+
+                    {focusFilterInMain && tocFilter !== 'all' && (
+                        <div className="max-w-3xl mx-auto mb-4 flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/90 text-amber-900 text-xs font-semibold">
+                            <span>Filtered View: showing {mainVisibleItems.length} of {totalHeadings} topics</span>
+                            <button
+                                onClick={() => {
+                                    setFocusFilterInMain(false);
+                                    setTocFilter('all');
+                                }}
+                                className="px-2 py-0.5 rounded-md bg-white border border-amber-300 text-amber-800 hover:bg-amber-100 cursor-pointer"
                             >
-                                {/* Topic Header Card (Red accent for Major Sections, Blue accent for Sub-Topics) */}
-                                <div
-                                    className={`rounded-xl sm:rounded-2xl border-l-4 p-2.5 sm:p-6 shadow-none sm:shadow-xs mb-2.5 sm:mb-6 ${
-                                        isMajorSection
-                                            ? 'bg-red-50/40 sm:bg-white border border-slate-200 border-l-red-600'
-                                            : 'bg-blue-50/30 sm:bg-white border border-slate-200 border-l-blue-700'
-                                    }`}
+                                Show All
+                            </button>
+                        </div>
+                    )}
+
+                    <div className={`max-w-3xl mx-auto pb-20 space-y-4 sm:space-y-5 ${getFontFamilyClass()}`}>
+                        {mainVisibleItems.length === 0 ? (
+                            <div className={`rounded-2xl border p-8 text-center ${theme.card}`}>
+                                <p className={`text-sm font-semibold ${theme.subtext}`}>No topics match this filter yet.</p>
+                                <button
+                                    onClick={() => {
+                                        setFocusFilterInMain(false);
+                                        setTocFilter('all');
+                                    }}
+                                    className="mt-3 px-4 py-1.5 rounded-lg bg-blue-600 text-white text-xs font-bold cursor-pointer"
                                 >
-                                    <div className="flex items-center justify-between gap-2 mb-1.5">
-                                        <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-medium">
-                                            <span
-                                                className={`font-bold px-2 py-0.5 rounded-full border ${
-                                                    isMajorSection
-                                                        ? 'bg-red-50 text-red-700 border-red-200'
-                                                        : 'bg-slate-900 text-white border-slate-900'
-                                                }`}
-                                            >
-                                                Topic {idx + 1} of {totalHeadings}
-                                            </span>
-                                            {h.tag && (
-                                                <span className="font-bold uppercase tracking-wider text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded">
-                                                    {h.tag}
+                                    Reset Filter
+                                </button>
+                            </div>
+                        ) : mainVisibleItems.map((h) => {
+                            const idx = h.index;
+                            const isSaved = bookmarkedHeadings.has(h.topicKey);
+                            const isDone = completedHeadings.has(h.topicKey);
+
+                            // Case A: Pure parent section header (no body text & no takeaways) -> Clean airy section divider
+                            if (h.isDividerOnly) {
+                                return (
+                                    <section
+                                        key={h.topicKey}
+                                        id={`enotes-topic-${idx}`}
+                                        className={`scroll-mt-4 sm:scroll-mt-6 mt-5 first:mt-0 rounded-xl border-b-2 px-4 py-3 flex items-center justify-between gap-3 ${theme.dividerBand}`}
+                                    >
+                                        <div className="min-w-0">
+                                            <div className="flex items-center gap-2 mb-0.5">
+                                                <span className="text-[10px] font-bold uppercase tracking-wider text-red-600">
+                                                    Section {idx + 1} of {totalHeadings}
                                                 </span>
-                                            )}
-                                            {h.readTime && (
-                                                <span className="text-slate-600">• {h.readTime}</span>
+                                                {h.tag && (
+                                                    <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 bg-blue-500/10 px-1.5 py-0.5 rounded">
+                                                        {h.tag}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <h2 className={`text-base sm:text-xl font-extrabold tracking-tight leading-snug ${theme.headingMajor}`}>
+                                                {h.heading}
+                                            </h2>
+                                            {h.summary && (
+                                                <p className={`mt-0.5 text-xs sm:text-sm ${theme.subtext}`}>
+                                                    {h.summary}
+                                                </p>
                                             )}
                                         </div>
 
                                         <button
-                                            onClick={() => toggleBookmark(h.id || idx)}
-                                            className={`p-1 rounded-md border transition-colors cursor-pointer ${
-                                                bookmarkedHeadings.has(h.id || idx)
-                                                    ? 'bg-red-50 border-red-300 text-red-600'
-                                                    : 'border-slate-200 text-slate-400 hover:text-red-600'
+                                            onClick={() => toggleBookmark(h.topicKey)}
+                                            className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                                                isSaved ? 'bg-red-500/15 border-red-400 text-red-600' : `${theme.mutedBg} opacity-65 hover:opacity-100`
                                             }`}
-                                            title="Bookmark topic"
+                                            title="Bookmark section"
                                         >
-                                            <Bookmark size={13} />
+                                            <Bookmark size={14} className={isSaved ? 'fill-current' : ''} />
                                         </button>
-                                    </div>
+                                    </section>
+                                );
+                            }
 
-                                    <h2
-                                        className={`text-base sm:text-xl md:text-2xl font-bold leading-snug ${
-                                            isMajorSection ? 'text-red-700' : 'text-blue-800'
+                            // Case B: Unified Study Card (Heading + Takeaways + Prose in ONE cohesive card)
+                            return (
+                                <section
+                                    key={h.topicKey}
+                                    id={`enotes-topic-${idx}`}
+                                    className="scroll-mt-4 sm:scroll-mt-6"
+                                >
+                                    <article
+                                        className={`rounded-2xl border p-4 sm:p-7 shadow-2xs transition-colors ${theme.card} ${
+                                            h.isMajorNumbered ? 'border-l-4 border-l-red-600' : ''
                                         }`}
                                     >
-                                        {h.heading}
-                                    </h2>
+                                        {/* Compact Card Header */}
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                                                    <span className={`text-[10px] font-bold uppercase tracking-wider ${theme.subtext}`}>
+                                                        Topic {idx + 1}
+                                                    </span>
+                                                    {h.tag && (
+                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 bg-blue-500/10 border border-blue-500/20 px-1.5 py-0.5 rounded">
+                                                            {h.tag}
+                                                        </span>
+                                                    )}
+                                                    {h.readTime && (
+                                                        <span className={`text-[10px] ${theme.subtext}`}>• {h.readTime}</span>
+                                                    )}
+                                                </div>
 
-                                    {h.summary && (
-                                        <p className="mt-1 text-xs sm:text-sm text-slate-800 font-normal leading-normal">
-                                            {h.summary}
-                                        </p>
-                                    )}
-                                </div>
+                                                <h2
+                                                    className={`text-base sm:text-xl font-bold leading-snug ${
+                                                        h.isMajorNumbered ? theme.headingMajor : theme.headingSub
+                                                    }`}
+                                                >
+                                                    {h.heading}
+                                                </h2>
 
-                                {/* High-Yield Key Takeaways Banner (if provided) */}
-                                {h.keyTakeaways && h.keyTakeaways.length > 0 && (
-                                    <div className="bg-gradient-to-br from-red-50/90 via-white to-blue-50/70 border border-red-200 border-l-4 border-l-red-600 rounded-xl sm:rounded-2xl p-3 sm:p-6 mb-3 sm:mb-8 shadow-xs">
-                                        <div className="flex items-center gap-1.5 mb-1.5 sm:mb-3">
-                                            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-red-600 text-white flex items-center justify-center font-bold text-xs shadow-xs">
-                                                <Sparkles size={12} />
+                                                {h.summary && (
+                                                    <p className={`mt-1 text-xs sm:text-sm leading-relaxed ${theme.subtext}`}>
+                                                        {h.summary}
+                                                    </p>
+                                                )}
                                             </div>
-                                            <h3 className="text-xs sm:text-sm font-bold text-red-700 uppercase tracking-wider">
-                                                High-Yield Exam Takeaways
-                                            </h3>
-                                        </div>
-                                        <ul className="space-y-1.5 sm:space-y-2">
-                                            {h.keyTakeaways.map((takeaway, tIdx) => (
-                                                <li key={tIdx} className="flex items-start gap-2 text-xs sm:text-sm text-slate-900 leading-snug font-medium">
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-blue-700 mt-1.5 shrink-0" />
-                                                    <div className="flex-1"><MathText>{renderMarkdownNotes(takeaway)}</MathText></div>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    </div>
-                                )}
 
-                                {/* Main Content Area (Classic Red Notebook Margin + Black Body Ink + Blue Key Terms) */}
-                                {hasBodyContent && (
-                                    <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 sm:border-l-4 sm:border-l-red-500 p-3.5 sm:p-10 shadow-none sm:shadow-xs mb-6 sm:mb-8">
-                                        <div className={`enotes-prose max-w-none ${getFontSizeClass()} ${getFontFamilyClass()}`}>
-                                            <MathText>{h.html}</MathText>
+                                            <div className="flex items-center gap-1 shrink-0 pt-0.5">
+                                                <button
+                                                    onClick={() => toggleCompleted(h.topicKey)}
+                                                    className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                                                        isDone
+                                                            ? 'bg-emerald-500/15 border-emerald-400 text-emerald-600'
+                                                            : `${theme.mutedBg} opacity-60 hover:opacity-100`
+                                                    }`}
+                                                    title={isDone ? 'Marked as read' : 'Mark topic as read'}
+                                                >
+                                                    <CheckCircle2 size={14} />
+                                                </button>
+                                                <button
+                                                    onClick={() => toggleBookmark(h.topicKey)}
+                                                    className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                                                        isSaved
+                                                            ? 'bg-red-500/15 border-red-400 text-red-600'
+                                                            : `${theme.mutedBg} opacity-60 hover:opacity-100`
+                                                    }`}
+                                                    title={isSaved ? 'Remove bookmark' : 'Bookmark topic'}
+                                                >
+                                                    <Bookmark size={14} className={isSaved ? 'fill-current' : ''} />
+                                                </button>
+                                            </div>
                                         </div>
-                                    </div>
-                                )}
 
-                                {/* Clean Section Divider connecting to next topic */}
-                                {!isLastTopic && (
-                                    <div className="relative py-4 my-2 flex items-center justify-center">
-                                        <div className="absolute inset-0 flex items-center" aria-hidden="true">
-                                            <div className="w-full border-t border-slate-200/90" />
-                                        </div>
-                                        <button
-                                            onClick={() => scrollToTopic(idx + 1)}
-                                            className="relative z-10 bg-white hover:bg-blue-50 px-3.5 py-1 text-[11px] font-semibold text-slate-900 hover:text-blue-700 rounded-full border border-slate-300 hover:border-blue-300 shadow-2xs transition-all cursor-pointer flex items-center gap-1"
-                                        >
-                                            <span>Continue to Topic {idx + 2}</span>
-                                            <span className="text-red-600 font-bold">↓</span>
-                                        </button>
-                                    </div>
-                                )}
-                            </section>
-                        );
-                    })}
+                                        {/* High-Yield Exam Takeaways inside same card */}
+                                        {h.hasTakeaways && (
+                                            <div className={`mt-4 rounded-xl border border-l-4 border-l-red-600 p-3.5 sm:p-4 ${
+                                                readingTheme === 'dark'
+                                                    ? 'bg-rose-950/25 border-rose-900/50'
+                                                    : readingTheme === 'sepia'
+                                                        ? 'bg-[#f8ecda] border-[#e2c9a6]'
+                                                        : 'bg-red-50/55 border-red-200/80'
+                                            }`}>
+                                                <div className="flex items-center gap-1.5 mb-2">
+                                                    <div className="w-5 h-5 rounded-md bg-red-600 text-white flex items-center justify-center shrink-0">
+                                                        <Sparkles size={11} />
+                                                    </div>
+                                                    <h3 className="text-[11px] font-extrabold text-red-600 uppercase tracking-wider">
+                                                        High-Yield Exam Takeaways
+                                                    </h3>
+                                                </div>
+                                                <ul className="space-y-1.5">
+                                                    {h.keyTakeaways.map((takeaway, tIdx) => (
+                                                        <li key={tIdx} className="flex items-start gap-2 text-xs sm:text-sm leading-relaxed font-medium">
+                                                            <span className="w-1.5 h-1.5 rounded-full bg-blue-600 mt-2 shrink-0" />
+                                                            <div className="flex-1"><MathText>{renderMarkdownNotes(takeaway)}</MathText></div>
+                                                        </li>
+                                                    ))}
+                                                </ul>
+                                            </div>
+                                        )}
 
-                    {/* Completion Card at the End of All Topics */}
-                    <div className="p-6 sm:p-8 bg-gradient-to-br from-emerald-50 to-teal-50 rounded-2xl border border-emerald-200 text-center shadow-xs">
-                        <div className="w-12 h-12 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto mb-3 shadow-2xs">
-                            <Check size={24} />
-                        </div>
-                        <h3 className="text-base sm:text-lg font-bold text-slate-800">
-                            You've Completed All {totalHeadings} Topics!
-                        </h3>
-                        <p className="text-xs sm:text-sm text-slate-500 mt-1 max-w-md mx-auto">
-                            Great job reviewing this entire eNotes module. Use the dropdown at the top anytime to jump back to any key concept or formula.
-                        </p>
-                        <button
-                            onClick={() => scrollToTopic(0)}
-                            className="mt-4 px-4 py-2 bg-white text-emerald-700 hover:bg-emerald-100 border border-emerald-300 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer inline-flex items-center gap-1.5"
-                        >
-                            <span>Back to Beginning ↑</span>
-                        </button>
+                                        {/* Body Prose integrated cleanly in the same card */}
+                                        {h.hasBodyContent && (
+                                            <div className={`mt-4 pt-3.5 border-t ${
+                                                readingTheme === 'dark'
+                                                    ? 'border-slate-800'
+                                                    : readingTheme === 'sepia'
+                                                        ? 'border-[#ecdec6]'
+                                                        : 'border-slate-100'
+                                            }`}>
+                                                <div className={`enotes-prose max-w-none ${getFontSizeClass()} ${getFontFamilyClass()}`}>
+                                                    <MathText>{h.html}</MathText>
+                                                </div>
+                                            </div>
+                                        )}
+                                    </article>
+                                </section>
+                            );
+                        })}
+
+                        {/* Completion Card at the End of All Topics */}
+                        {(!focusFilterInMain || tocFilter === 'all') && (
+                            <div className={`p-6 sm:p-8 rounded-2xl border text-center ${
+                                readingTheme === 'dark'
+                                    ? 'bg-emerald-950/30 border-emerald-900/60'
+                                    : readingTheme === 'sepia'
+                                        ? 'bg-[#eef3e6] border-[#c8d8b7]'
+                                        : 'bg-gradient-to-br from-emerald-50 to-teal-50 border-emerald-200'
+                            }`}>
+                                <div className="w-11 h-11 rounded-full bg-emerald-500/15 text-emerald-600 flex items-center justify-center mx-auto mb-3">
+                                    <Check size={22} />
+                                </div>
+                                <h3 className="text-base sm:text-lg font-bold">
+                                    You've Reached the End ({totalHeadings} Topics)
+                                </h3>
+                                <p className={`text-xs sm:text-sm mt-1 max-w-md mx-auto ${theme.subtext}`}>
+                                    {completedCount > 0
+                                        ? `Marked ${completedCount} of ${studyTopicsCount} study topics as read • ${bookmarkedCount} bookmarked for quick revision.`
+                                        : 'Use the Outline search or Saved bookmarks filter anytime to revise key topics fast.'}
+                                </p>
+                                <button
+                                    onClick={() => scrollToTopic(0)}
+                                    className={`mt-4 px-4 py-2 rounded-xl text-xs font-bold border transition-all cursor-pointer inline-flex items-center gap-1.5 ${theme.mutedBg}`}
+                                >
+                                    <span>Back to Beginning ↑</span>
+                                </button>
+                            </div>
+                        )}
                     </div>
-                </div>
-            </main>
+                </main>
+            </div>
         </div>
     );
 }

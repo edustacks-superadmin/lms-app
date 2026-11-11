@@ -1072,3 +1072,126 @@ div[dangerouslySetInnerHTML] ul > li,
 .enotes-font-sans :not(.katex, .katex *) {
   font-family: var(--font-geist-sans), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif !important;
 }
+
+/* eNotes Warm Sepia & Night Reading Themes */
+.enotes-theme-sepia .enotes-prose,
+.enotes-theme-sepia .enotes-prose p,
+.enotes-theme-sepia .enotes-prose li,
+.enotes-theme-sepia .enotes-prose li > p,
+.enotes-theme-sepia .enotes-prose em,
+.enotes-theme-sepia .enotes-prose i,
+.enotes-theme-sepia .enotes-prose td {
+  color: #3d3021 !important;
+}
+
+.enotes-theme-sepia .enotes-prose strong,
+.enotes-theme-sepia .enotes-prose b,
+.enotes-theme-sepia .enotes-prose h3,
+.enotes-theme-sepia .enotes-prose h4,
+.enotes-theme-sepia .enotes-prose h3 strong,
+.enotes-theme-sepia .enotes-prose h4 strong {
+  color: #1e40af !important;
+}
+
+.enotes-theme-sepia .enotes-prose h1,
+.enotes-theme-sepia .enotes-prose h2,
+.enotes-theme-sepia .enotes-prose h1 strong,
+.enotes-theme-sepia .enotes-prose h2 strong {
+  color: #9f1239 !important;
+  border-bottom-color: #e7d5be;
+}
+
+.enotes-theme-sepia .enotes-prose table {
+  background-color: #fffaf0 !important;
+  border-color: #dfd0b8 !important;
+}
+
+.enotes-theme-sepia .enotes-prose th {
+  background-color: #f3e8d6 !important;
+  color: #3d3021 !important;
+  border-color: #dfd0b8 !important;
+}
+
+.enotes-theme-sepia .enotes-prose tr:nth-child(even) td {
+  background-color: #faf2e4 !important;
+}
+
+.enotes-theme-sepia .enotes-prose blockquote {
+  background-color: #f7ebda !important;
+  border-left-color: #b45309 !important;
+  color: #3d3021 !important;
+}
+
+.enotes-theme-dark .enotes-prose,
+.enotes-theme-dark .enotes-prose p,
+.enotes-theme-dark .enotes-prose li,
+.enotes-theme-dark .enotes-prose li > p,
+.enotes-theme-dark .enotes-prose em,
+.enotes-theme-dark .enotes-prose i,
+.enotes-theme-dark .enotes-prose td {
+  color: #e2e8f0 !important;
+}
+
+.enotes-theme-dark .enotes-prose strong,
+.enotes-theme-dark .enotes-prose b,
+.enotes-theme-dark .enotes-prose h3,
+.enotes-theme-dark .enotes-prose h4,
+.enotes-theme-dark .enotes-prose h3 strong,
+.enotes-theme-dark .enotes-prose h4 strong {
+  color: #60a5fa !important;
+}
+
+.enotes-theme-dark .enotes-prose h1,
+.enotes-theme-dark .enotes-prose h2,
+.enotes-theme-dark .enotes-prose h1 strong,
+.enotes-theme-dark .enotes-prose h2 strong {
+  color: #fda4af !important;
+  border-bottom-color: #334155;
+}
+
+.enotes-theme-dark .enotes-prose h3,
+.enotes-theme-dark .enotes-prose h4 {
+  border-left-color: #60a5fa !important;
+}
+
+.enotes-theme-dark .enotes-prose a {
+  color: #93c5fd !important;
+}
+
+.enotes-theme-dark .enotes-prose code {
+  background-color: #0f172a !important;
+  color: #93c5fd !important;
+  border-color: #334155 !important;
+}
+
+.enotes-theme-dark .enotes-prose blockquote {
+  background-color: rgba(244, 63, 94, 0.1) !important;
+  border-left-color: #fb7185 !important;
+  color: #f1f5f9 !important;
+}
+
+.enotes-theme-dark .enotes-prose blockquote strong,
+.enotes-theme-dark .enotes-prose blockquote b {
+  color: #fda4af !important;
+}
+
+.enotes-theme-dark .enotes-prose table {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+  border-top-color: #fb7185 !important;
+}
+
+.enotes-theme-dark .enotes-prose th {
+  background-color: #1e293b !important;
+  color: #bfdbfe !important;
+  border-color: #334155 !important;
+  border-bottom-color: #3b82f6 !important;
+}
+
+.enotes-theme-dark .enotes-prose td {
+  border-color: #334155 !important;
+}
+
+.enotes-theme-dark .enotes-prose tr:nth-child(even) td {
+  background-color: #162032 !important;
+}
