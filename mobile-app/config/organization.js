@@ -44,8 +44,10 @@ export const ORG_CONFIG = {
 /**
  * Helper function to get full API URL
  */
-export const getApiUrl = (path) => {
-    return `${ORG_CONFIG.webUrl}${path}`;
+export const getApiUrl = (path = '') => {
+    if (!path) return ORG_CONFIG.webUrl;
+    const normalizedPath = String(path).startsWith('/') ? path : `/${path}`;
+    return `${ORG_CONFIG.webUrl}${normalizedPath}`;
 };
 
 /**

@@ -27,41 +27,65 @@ export function clearMobilePresenceOverride(matchSource) {
     setMobilePresenceOverride(null);
 }
 
+function extractNumericId(matchVal, params) {
+    if (matchVal) {
+        const parsed = parseInt(matchVal, 10);
+        if (Number.isFinite(parsed) && parsed > 0) return parsed;
+    }
+    const rawParam = Array.isArray(params?.id) ? params.id[0] : params?.id;
+    const routeId = rawParam ? parseInt(rawParam, 10) : null;
+    return Number.isFinite(routeId) && routeId > 0 ? routeId : null;
+}
+
 function inferMobileActivity(pathname, params) {
     const path = pathname || '/';
-    const routeId = params?.id ? parseInt(Array.isArray(params.id) ? params.id[0] : params.id, 10) : null;
-    const validId = Number.isFinite(routeId) && routeId > 0 ? routeId : null;
 
-    if (/^\/course\/content\//.test(path) && validId) {
-        return {
-            activityType: 'browsing',
-            contentId: validId,
-            screenPath: path
-        };
+    let match = path.match(/^\/course\/content\/(\d+)/);
+    if (match || /^\/course\/content\//.test(path)) {
+        const contentId = extractNumericId(match?.[1], params);
+        if (contentId) {
+            return {
+                activityType: 'browsing',
+                contentId,
+                screenPath: path
+            };
+        }
     }
 
-    if (/^\/courses?\//.test(path) && validId) {
-        return {
-            activityType: 'course',
-            courseId: validId,
-            screenPath: path
-        };
+    match = path.match(/^\/courses?\/(\d+)/);
+    if (match || /^\/courses?\//.test(path)) {
+        const courseId = extractNumericId(match?.[1], params);
+        if (courseId) {
+            return {
+                activityType: 'course',
+                courseId,
+                screenPath: path
+            };
+        }
     }
 
-    if (/^\/exam\/.+\/take/.test(path) && validId) {
-        return {
-            activityType: 'exam',
-            examId: validId,
-            screenPath: path
-        };
+    match = path.match(/^\/exam\/(\d+)\/take/);
+    if (match || /^\/exam\/.+\/take/.test(path)) {
+        const examId = extractNumericId(match?.[1], params);
+        if (examId) {
+            return {
+                activityType: 'exam',
+                examId,
+                screenPath: path
+            };
+        }
     }
 
-    if (/^\/exam\/.+\/review/.test(path) && validId) {
-        return {
-            activityType: 'exam_review',
-            examId: validId,
-            screenPath: path
-        };
+    match = path.match(/^\/exam\/(\d+)\/review/);
+    if (match || /^\/exam\/.+\/review/.test(path)) {
+        const examId = extractNumericId(match?.[1], params);
+        if (examId) {
+            return {
+                activityType: 'exam_review',
+                examId,
+                screenPath: path
+            };
+        }
     }
 
     return {
@@ -90,13 +114,10 @@ export async function reportMobilePresence(payload, force = false) {
         const { data: { session } } = await supabase.auth.getSession();
         if (!session?.access_token) return;
 
-        lastSentSignature = signature;
-        lastSentAt = now;
+        const endpoint = getApiUrl('/api/student/presence');
+        if (!endpoint) return;
 
-        const baseUrl = getApiUrl();
-        if (!baseUrl) return;
-
-        await fetch(`${baseUrl}/api/student/presence`, {
+        const res = await fetch(endpoint, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -107,6 +128,11 @@ export async function reportMobilePresence(payload, force = false) {
                 ...payload
             })
         });
+
+        if (res.ok) {
+            lastSentSignature = signature;
+            lastSentAt = now;
+        }
     } catch {
         // Presence calls must never disrupt mobile navigation or UX
     }
@@ -117,10 +143,20 @@ export function MobilePresenceMonitor() {
     const params = useGlobalSearchParams();
     const [override, setOverride] = useState(currentOverride);
     const [appState, setAppState] = useState(AppState.currentState || 'active');
+    const [authTick, setAuthTick] = useState(0);
 
     useEffect(() => {
         listeners.add(setOverride);
         return () => listeners.delete(setOverride);
+    }, []);
+
+    useEffect(() => {
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event) => {
+            if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION' || event === 'TOKEN_REFRESHED') {
+                setAuthTick((n) => n + 1);
+            }
+        });
+        return () => subscription?.unsubscribe();
     }, []);
 
     useEffect(() => {
@@ -150,7 +186,7 @@ export function MobilePresenceMonitor() {
         }, HEARTBEAT_INTERVAL_MS);
 
         return () => clearInterval(timer);
-    }, [pathname, params?.id, override, appState]);
+    }, [pathname, params?.id, override, appState, authTick]);
 
     return null;
 }

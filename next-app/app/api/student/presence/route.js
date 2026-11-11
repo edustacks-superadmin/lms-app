@@ -98,7 +98,8 @@ export async function POST(request) {
             if (contentRow) {
                 contentTitle = contentTitle || cleanStr(contentRow.title, 255);
                 if (rawActivity === 'browsing' && contentRow.type) {
-                    const mapped = String(contentRow.type).toLowerCase();
+                    const rawType = String(contentRow.type).toLowerCase();
+                    const mapped = rawType === 'ebooklet' ? 'enotes' : rawType === 'file' ? 'pdf' : rawType;
                     if (VALID_ACTIVITIES.has(mapped)) activityType = mapped;
                 }
                 chapterId = chapterId || contentRow.chapter_id || contentRow.chapters?.id || null;

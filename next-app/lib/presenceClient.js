@@ -46,10 +46,7 @@ export async function reportWebPresence(payload, force = false) {
         const { data: { session } } = await supabase.auth.getSession();
         if (!session?.access_token) return;
 
-        lastSentSignature = signature;
-        lastSentAt = now;
-
-        await fetch('/api/student/presence', {
+        const res = await fetch('/api/student/presence', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -60,6 +57,11 @@ export async function reportWebPresence(payload, force = false) {
                 ...payload
             })
         });
+
+        if (res.ok) {
+            lastSentSignature = signature;
+            lastSentAt = now;
+        }
     } catch {
         // Presence failures must never interrupt the student UX
     }
