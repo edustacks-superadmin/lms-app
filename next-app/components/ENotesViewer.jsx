@@ -353,12 +353,12 @@ export default function ENotesViewer({
                                 <ArrowLeft size={16} />
                             </button>
                         )}
-                        <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0">
+                        <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-700 border border-blue-100 flex items-center justify-center shrink-0">
                             <BookOpen size={16} />
                         </div>
                         <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
-                                <span className="text-[10px] font-bold tracking-wider text-indigo-600 uppercase bg-indigo-50 px-1.5 py-0.5 rounded">
+                                <span className="text-[10px] font-bold tracking-wider text-red-700 uppercase bg-red-50 border border-red-200 px-1.5 py-0.5 rounded">
                                     eNotes
                                 </span>
                                 {chapterTitle && (
@@ -515,7 +515,7 @@ export default function ENotesViewer({
                         <button
                             onClick={() => scrollToTopic(Math.min(totalHeadings - 1, activeHeadingIndex + 1))}
                             disabled={isLast}
-                            className="p-1 sm:px-2.5 sm:py-1 text-xs font-semibold rounded-md bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-2xs cursor-pointer flex items-center"
+                            className="p-1 sm:px-2.5 sm:py-1 text-xs font-semibold rounded-md bg-blue-700 text-white hover:bg-blue-800 disabled:opacity-30 disabled:cursor-not-allowed transition-colors shadow-2xs cursor-pointer flex items-center"
                             title="Next Topic"
                         >
                             <span className="hidden sm:inline mr-0.5">Next</span>
@@ -526,8 +526,8 @@ export default function ENotesViewer({
                             onClick={() => toggleBookmark(activeHeading.id || activeHeadingIndex)}
                             className={`p-1 sm:p-1.5 rounded-md border transition-colors cursor-pointer ${
                                 bookmarkedHeadings.has(activeHeading.id || activeHeadingIndex)
-                                    ? 'bg-amber-50 border-amber-200 text-amber-600'
-                                    : 'border-slate-200 text-slate-400 hover:text-slate-600'
+                                    ? 'bg-red-50 border-red-300 text-red-600'
+                                    : 'border-slate-200 text-slate-400 hover:text-red-600'
                             }`}
                             title="Bookmark topic"
                         >
@@ -537,9 +537,9 @@ export default function ENotesViewer({
                 </div>
 
                 {/* Micro Progress Bar */}
-                <div className="w-full h-0.5 bg-slate-100 rounded-full mt-1 sm:mt-1.5 overflow-hidden">
+                <div className="w-full h-1 bg-slate-100 rounded-full mt-1 sm:mt-1.5 overflow-hidden">
                     <div
-                        className="h-full bg-indigo-600 transition-all duration-150 rounded-full"
+                        className="h-full bg-gradient-to-r from-blue-700 via-blue-600 to-red-600 transition-all duration-150 rounded-full"
                         style={{ width: `${scrollProgress || Math.round(((activeHeadingIndex + 1) / totalHeadings) * 100)}%` }}
                     />
                 </div>
@@ -554,6 +554,11 @@ export default function ENotesViewer({
                 <div className={`max-w-4xl mx-auto pb-16 sm:pb-24 space-y-8 sm:space-y-12 ${getFontFamilyClass()}`}>
                     {renderedHeadings.map((h, idx) => {
                         const isLastTopic = idx === headings.length - 1;
+                        const hasBodyContent =
+                            Boolean(h.content && String(h.content).replace(/<[^>]*>/g, '').trim().length > 0) ||
+                            /<img|<table/i.test(h.html || '');
+                        const isMajorSection =
+                            /^\s*\d+\.(?!\d)\s+/.test(h.heading || '') || !hasBodyContent;
 
                         return (
                             <section
@@ -561,20 +566,32 @@ export default function ENotesViewer({
                                 id={`enotes-topic-${idx}`}
                                 className="scroll-mt-4 sm:scroll-mt-8"
                             >
-                                {/* Topic Header Card */}
-                                <div className="bg-transparent sm:bg-white rounded-xl sm:rounded-2xl border-0 sm:border sm:border-slate-200 p-0 sm:p-6 shadow-none sm:shadow-xs mb-2.5 sm:mb-6 border-b border-slate-100 sm:border-b-slate-200 pb-2 sm:pb-6">
-                                    <div className="flex items-center justify-between gap-2 mb-1">
-                                        <div className="flex items-center gap-1.5 text-[10px] sm:text-xs text-slate-500 font-medium">
-                                            <span className="font-bold text-slate-400">
+                                {/* Topic Header Card (Red accent for Major Sections, Blue accent for Sub-Topics) */}
+                                <div
+                                    className={`rounded-xl sm:rounded-2xl border-l-4 p-2.5 sm:p-6 shadow-none sm:shadow-xs mb-2.5 sm:mb-6 ${
+                                        isMajorSection
+                                            ? 'bg-red-50/40 sm:bg-white border border-slate-200 border-l-red-600'
+                                            : 'bg-blue-50/30 sm:bg-white border border-slate-200 border-l-blue-700'
+                                    }`}
+                                >
+                                    <div className="flex items-center justify-between gap-2 mb-1.5">
+                                        <div className="flex items-center gap-1.5 text-[10px] sm:text-xs font-medium">
+                                            <span
+                                                className={`font-bold px-2 py-0.5 rounded-full border ${
+                                                    isMajorSection
+                                                        ? 'bg-red-50 text-red-700 border-red-200'
+                                                        : 'bg-slate-900 text-white border-slate-900'
+                                                }`}
+                                            >
                                                 Topic {idx + 1} of {totalHeadings}
                                             </span>
                                             {h.tag && (
-                                                <span className="font-bold uppercase tracking-wider text-indigo-700 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded">
+                                                <span className="font-bold uppercase tracking-wider text-blue-700 bg-blue-50 border border-blue-200 px-1.5 py-0.5 rounded">
                                                     {h.tag}
                                                 </span>
                                             )}
                                             {h.readTime && (
-                                                <span>• {h.readTime}</span>
+                                                <span className="text-slate-600">• {h.readTime}</span>
                                             )}
                                         </div>
 
@@ -582,8 +599,8 @@ export default function ENotesViewer({
                                             onClick={() => toggleBookmark(h.id || idx)}
                                             className={`p-1 rounded-md border transition-colors cursor-pointer ${
                                                 bookmarkedHeadings.has(h.id || idx)
-                                                    ? 'bg-amber-50 border-amber-200 text-amber-600'
-                                                    : 'border-slate-200 text-slate-300 hover:text-slate-600'
+                                                    ? 'bg-red-50 border-red-300 text-red-600'
+                                                    : 'border-slate-200 text-slate-400 hover:text-red-600'
                                             }`}
                                             title="Bookmark topic"
                                         >
@@ -591,12 +608,16 @@ export default function ENotesViewer({
                                         </button>
                                     </div>
 
-                                    <h2 className="text-base sm:text-xl md:text-2xl font-bold text-slate-900 leading-snug">
+                                    <h2
+                                        className={`text-base sm:text-xl md:text-2xl font-bold leading-snug ${
+                                            isMajorSection ? 'text-red-700' : 'text-blue-800'
+                                        }`}
+                                    >
                                         {h.heading}
                                     </h2>
 
                                     {h.summary && (
-                                        <p className="mt-1 text-xs sm:text-sm text-slate-500 font-normal leading-normal">
+                                        <p className="mt-1 text-xs sm:text-sm text-slate-800 font-normal leading-normal">
                                             {h.summary}
                                         </p>
                                     )}
@@ -604,19 +625,19 @@ export default function ENotesViewer({
 
                                 {/* High-Yield Key Takeaways Banner (if provided) */}
                                 {h.keyTakeaways && h.keyTakeaways.length > 0 && (
-                                    <div className="bg-gradient-to-br from-amber-50/90 to-yellow-50/70 border-l-4 border-amber-500 rounded-xl sm:rounded-2xl p-3 sm:p-6 mb-3 sm:mb-8 shadow-xs">
+                                    <div className="bg-gradient-to-br from-red-50/90 via-white to-blue-50/70 border border-red-200 border-l-4 border-l-red-600 rounded-xl sm:rounded-2xl p-3 sm:p-6 mb-3 sm:mb-8 shadow-xs">
                                         <div className="flex items-center gap-1.5 mb-1.5 sm:mb-3">
-                                            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-amber-500 text-white flex items-center justify-center font-bold text-xs shadow-xs">
+                                            <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-md bg-red-600 text-white flex items-center justify-center font-bold text-xs shadow-xs">
                                                 <Sparkles size={12} />
                                             </div>
-                                            <h3 className="text-xs sm:text-sm font-bold text-amber-950 uppercase tracking-wider">
+                                            <h3 className="text-xs sm:text-sm font-bold text-red-700 uppercase tracking-wider">
                                                 High-Yield Exam Takeaways
                                             </h3>
                                         </div>
                                         <ul className="space-y-1.5 sm:space-y-2">
                                             {h.keyTakeaways.map((takeaway, tIdx) => (
-                                                <li key={tIdx} className="flex items-start gap-2 text-xs sm:text-sm text-amber-950 leading-snug font-medium">
-                                                    <span className="w-1.5 h-1.5 rounded-full bg-amber-600 mt-1.5 shrink-0" />
+                                                <li key={tIdx} className="flex items-start gap-2 text-xs sm:text-sm text-slate-900 leading-snug font-medium">
+                                                    <span className="w-1.5 h-1.5 rounded-full bg-blue-700 mt-1.5 shrink-0" />
                                                     <div className="flex-1"><MathText>{renderMarkdownNotes(takeaway)}</MathText></div>
                                                 </li>
                                             ))}
@@ -624,25 +645,27 @@ export default function ENotesViewer({
                                     </div>
                                 )}
 
-                                {/* Main Content Area (Rendered Markdown + LaTeX) */}
-                                <div className="bg-white rounded-xl sm:rounded-2xl border-0 sm:border sm:border-slate-200 p-0 sm:p-10 shadow-none sm:shadow-xs mb-6 sm:mb-8">
-                                    <div className={`enotes-prose max-w-none ${getFontSizeClass()} ${getFontFamilyClass()}`}>
-                                        <MathText>{h.html}</MathText>
+                                {/* Main Content Area (Classic Red Notebook Margin + Black Body Ink + Blue Key Terms) */}
+                                {hasBodyContent && (
+                                    <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 sm:border-l-4 sm:border-l-red-500 p-3.5 sm:p-10 shadow-none sm:shadow-xs mb-6 sm:mb-8">
+                                        <div className={`enotes-prose max-w-none ${getFontSizeClass()} ${getFontFamilyClass()}`}>
+                                            <MathText>{h.html}</MathText>
+                                        </div>
                                     </div>
-                                </div>
+                                )}
 
                                 {/* Clean Section Divider connecting to next topic */}
                                 {!isLastTopic && (
                                     <div className="relative py-4 my-2 flex items-center justify-center">
                                         <div className="absolute inset-0 flex items-center" aria-hidden="true">
-                                            <div className="w-full border-t border-slate-200/80" />
+                                            <div className="w-full border-t border-slate-200/90" />
                                         </div>
                                         <button
                                             onClick={() => scrollToTopic(idx + 1)}
-                                            className="relative z-10 bg-white sm:bg-slate-50 hover:bg-slate-100 px-3.5 py-1 text-[11px] font-semibold text-slate-500 hover:text-indigo-600 rounded-full border border-slate-200 shadow-2xs transition-all cursor-pointer flex items-center gap-1"
+                                            className="relative z-10 bg-white hover:bg-blue-50 px-3.5 py-1 text-[11px] font-semibold text-slate-900 hover:text-blue-700 rounded-full border border-slate-300 hover:border-blue-300 shadow-2xs transition-all cursor-pointer flex items-center gap-1"
                                         >
                                             <span>Continue to Topic {idx + 2}</span>
-                                            <span className="text-indigo-500 font-bold">↓</span>
+                                            <span className="text-red-600 font-bold">↓</span>
                                         </button>
                                     </div>
                                 )}
