@@ -160,7 +160,7 @@ export default function ExamReviewScreen() {
             setIsMathScrolling(true);
             mathScrollTimeoutRef.current = setTimeout(() => {
                 setIsMathScrolling(false);
-            }, 2500);
+            }, 5000);
         } else {
             setIsMathScrolling(false);
         }
@@ -721,7 +721,7 @@ export default function ExamReviewScreen() {
                 {/* Unified Question, Options & Explanation Container - Edge-to-edge */}
                 <View className="bg-white border-y border-slate-200">
                     {/* Question Section */}
-                    <View className="px-4 py-3" pointerEvents="none">
+                    <View className="px-4 py-3">
                         <MathWebView
                             content={filterBilingualQuestion(item.question, effectiveMode)}
                             isQuestion={true}
@@ -812,13 +812,14 @@ export default function ExamReviewScreen() {
                                         </Text>
                                     </View>
                                     <View className="flex-1 z-10">
-                                        <View pointerEvents="none">
+                                        <View>
                                             <MathWebView
                                                 content={filterBilingualOption(opt.text, effectiveMode)}
                                                 fontSize={fontSizes.option}
                                                 isOption={true}
                                                 align="left"
                                                 style={{ minHeight: 20 }}
+                                                onScrollStatusChange={handleMathScrollStatusChange}
                                             />
                                         </View>
                                     </View>
@@ -848,7 +849,7 @@ export default function ExamReviewScreen() {
 
                     {/* Explanation Section - Seamlessly integrated directly under options with a dividing line */}
                     {item.explanation && (
-                        <View className="bg-blue-50/60 px-4 py-3" pointerEvents="none">
+                        <View className="bg-blue-50/60 px-4 py-3">
                             <View className="flex-row items-center mb-1">
                                 <Ionicons name="information-circle" size={16} color="#2563EB" />
                                 <Text className="font-bold text-blue-800 ml-1.5 text-xs uppercase tracking-wider">Explanation</Text>

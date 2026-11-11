@@ -281,7 +281,7 @@ export default function NativeExamScreen() {
             setIsMathScrolling(true);
             mathScrollTimeoutRef.current = setTimeout(() => {
                 setIsMathScrolling(false);
-            }, 2500);
+            }, 5000);
         } else {
             setIsMathScrolling(false);
         }
@@ -1298,7 +1298,7 @@ export default function NativeExamScreen() {
                 {/* Unified Question & Options with dividing line - Edge-to-edge (no wasted surrounding padding) */}
                 <View className="bg-white border-y border-slate-200">
                     {/* Question Section */}
-                    <View className="px-4 py-3" pointerEvents="none">
+                    <View className="px-4 py-3">
                         <MathWebView
                             content={filterBilingualQuestion(item.question, effectiveMode)}
                             isQuestion={true}
@@ -1335,7 +1335,7 @@ export default function NativeExamScreen() {
 
                     {/* Explanation Box (Quiz Mode Only) - seamlessly attached inside container */}
                     {quizMode && isSelectedOption !== undefined && item.explanation && (
-                        <View className="bg-blue-50/60 px-4 py-3 border-t border-slate-100" pointerEvents="none">
+                        <View className="bg-blue-50/60 px-4 py-3 border-t border-slate-100">
                             <View className="flex-row items-center mb-1">
                                 <Ionicons name="information-circle" size={16} color="#2563EB" />
                                 <Text className="text-blue-700 font-bold ml-1.5 text-xs uppercase tracking-wider">Explanation</Text>

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { WebView } from 'react-native-webview';
 import { View, Text, TouchableOpacity, Platform, useWindowDimensions } from 'react-native';
 
@@ -68,12 +68,19 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
 
     const minHeight = style?.minHeight || (isTablet ? 26 : 20);
     const [height, setHeight] = useState(minHeight);
+    const [hasHorizontalOverflow, setHasHorizontalOverflow] = useState(false);
+
+    useEffect(() => {
+        setHasHorizontalOverflow(false);
+    }, [content]);
 
     const onMessage = (event) => {
         try {
             const data = JSON.parse(event.nativeEvent.data);
             if (data.type === 'height' && typeof data.height === 'number') {
                 setHeight(Math.max(data.height, minHeight));
+            } else if (data.type === 'overflow' && typeof data.hasOverflow === 'boolean') {
+                setHasHorizontalOverflow(data.hasOverflow);
             } else if (data.type === 'mathScroll' && typeof data.active === 'boolean') {
                 if (onScrollStatusChange) {
                     onScrollStatusChange(data.active);
@@ -224,7 +231,7 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
               overflow-y: hidden !important;
               -webkit-overflow-scrolling: touch !important;
               padding: ${isOption ? '1px 0' : '3px 0'} !important;
-              touch-action: pan-x !important;
+              touch-action: pan-x pan-y !important;
               scrollbar-width: thin;
               scrollbar-color: rgba(37, 99, 235, 0.45) transparent;
             }
@@ -251,7 +258,7 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
               overflow-y: hidden !important;
               -webkit-overflow-scrolling: touch !important;
               vertical-align: middle !important;
-              touch-action: pan-x !important;
+              touch-action: pan-x pan-y !important;
               scrollbar-width: thin;
               scrollbar-color: rgba(37, 99, 235, 0.45) transparent;
               padding: 2px 2px !important;
@@ -379,10 +386,36 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
                 }
               } catch (e) {}
 
+              checkHorizontalOverflow();
               postHeight();
             }
 
+            var lastReportedOverflow = null;
+            function checkHorizontalOverflow() {
+              try {
+                var overflowFound = false;
+                var candidates = document.querySelectorAll('.katex-display, .katex-scroll-wrapper, table');
+                for (var idx = 0; idx < candidates.length; idx++) {
+                  if (candidates[idx].scrollWidth > candidates[idx].clientWidth + 2) {
+                    overflowFound = true;
+                    break;
+                  }
+                }
+                if (!overflowFound) {
+                  var c = document.getElementById('content');
+                  if (c && c.scrollWidth > c.clientWidth + 2) {
+                    overflowFound = true;
+                  }
+                }
+                if (overflowFound !== lastReportedOverflow && window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+                  lastReportedOverflow = overflowFound;
+                  window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'overflow', hasOverflow: overflowFound }));
+                }
+              } catch (e) {}
+            }
+
             function postHeight() {
+              checkHorizontalOverflow();
               var content = document.getElementById('content');
               var h = 0;
               if (content) {
@@ -420,10 +453,20 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
             // Handle touch detection for scrollable equations to prevent parent FlatList paging
             function findScrollableParent(target) {
               while (target && target !== document.body && target !== document.documentElement) {
-                if (target.scrollWidth > target.clientWidth + 2) {
-                  return target;
+                if (target.nodeType === 1 && target.scrollWidth > target.clientWidth + 2) {
+                  var isMathBox = target.classList && (
+                    target.classList.contains('katex-display') ||
+                    target.classList.contains('katex-scroll-wrapper')
+                  );
+                  if (isMathBox || target.tagName === 'TABLE') {
+                    return target;
+                  }
+                  var ox = window.getComputedStyle(target).overflowX;
+                  if (ox === 'auto' || ox === 'scroll') {
+                    return target;
+                  }
                 }
-                target = target.parentElement;
+                target = target.parentNode;
               }
               return null;
             }
@@ -442,8 +485,12 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
                 isTouchMoved = false;
               }
               activeScrollElement = findScrollableParent(e.target);
-              if (activeScrollElement && window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-                window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'mathScroll', active: true }));
+              if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+                if (activeScrollElement) {
+                  window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'mathScroll', active: true }));
+                } else if (lastReportedOverflow) {
+                  window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'mathScroll', active: false }));
+                }
               }
             }, { passive: true });
 
@@ -520,14 +567,29 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
         );
     }
 
+    const effectivePointerEvents = hasHorizontalOverflow ? 'auto' : pointerEvents;
+
     return (
-        <View pointerEvents={pointerEvents} style={{ width: '100%', overflow: 'hidden' }}>
+        <View
+            pointerEvents={effectivePointerEvents}
+            style={{ width: '100%', overflow: 'hidden' }}
+            onTouchStart={() => {
+                if (hasHorizontalOverflow && onScrollStatusChange) {
+                    onScrollStatusChange(true);
+                }
+            }}
+            onTouchEnd={() => {
+                if (hasHorizontalOverflow && onScrollStatusChange) {
+                    onScrollStatusChange(false);
+                }
+            }}
+        >
             <WebView
                 source={{ html: katexHtml }}
                 onMessage={onMessage}
                 style={[{ width: '100%', height, backgroundColor: 'transparent' }, style]}
                 scrollEnabled={false}
-                nestedScrollEnabled={false}
+                nestedScrollEnabled={hasHorizontalOverflow}
                 overScrollMode="never"
                 showsVerticalScrollIndicator={false}
                 showsHorizontalScrollIndicator={false}
