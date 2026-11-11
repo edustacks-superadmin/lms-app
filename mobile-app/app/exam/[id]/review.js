@@ -1,11 +1,12 @@
 
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { View, Text, ActivityIndicator, Alert, SafeAreaView, TouchableOpacity, ScrollView, Dimensions, useWindowDimensions, Modal, BackHandler, FlatList, TextInput } from 'react-native';
+import { View, Text, ActivityIndicator, Alert, SafeAreaView, TouchableOpacity, ScrollView, useWindowDimensions, Modal, BackHandler, TextInput } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { supabase } from '../../../lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import MathWebView from '../../../components/MathWebView';
+import QuestionPager from '../../../components/QuestionPager';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ScreenCapture from 'expo-screen-capture';
 import { isScreenshotProtectionEnabled } from '../../../lib/configService';
@@ -126,9 +127,8 @@ export default function ExamReviewScreen() {
     // Active review filter stepping: 'all' | 'incorrect' | 'unattempted' | 'correct' | 'bookmarked'
     const [activeFilter, setActiveFilter] = useState('all');
     const [bookmarks, setBookmarks] = useState(new Set());
-    const pendingScrollQuestionIdRef = useRef(null);
 
-    const matchesReviewFilter = (q, filterKey) => {
+    const matchesReviewFilter = useCallback((q, filterKey) => {
         if (filterKey === 'bookmarked') return bookmarks.has(q.id);
         const ans = userAnswers[q.id];
         const isAttempted = ans?.selected_option_index !== undefined && ans?.selected_option_index !== null;
@@ -136,7 +136,7 @@ export default function ExamReviewScreen() {
         if (filterKey === 'incorrect') return isAttempted && !ans.is_correct;
         if (filterKey === 'unattempted') return !isAttempted;
         return true;
-    };
+    }, [bookmarks, userAnswers]);
 
     const bookmarkedCount = useMemo(
         () => questions.reduce((acc, q) => acc + (bookmarks.has(q.id) ? 1 : 0), 0),
@@ -151,14 +151,11 @@ export default function ExamReviewScreen() {
     const filteredQuestions = useMemo(() => {
         if (activeFilter === 'all') return numberedQuestions;
         return numberedQuestions.filter(q => matchesReviewFilter(q, activeFilter));
-    }, [numberedQuestions, activeFilter, userAnswers, bookmarks]);
+    }, [numberedQuestions, activeFilter, matchesReviewFilter]);
 
     const selectFilter = (nextFilter) => {
-        setActiveFilter(nextFilter);
         setCurrentIndex(0);
-        requestAnimationFrame(() => {
-            flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
-        });
+        setActiveFilter(nextFilter);
     };
 
     // Handle Practice Mistakes
@@ -183,7 +180,7 @@ export default function ExamReviewScreen() {
     };
 
     const [currentIndex, setCurrentIndex] = useState(0);
-    const flatListRef = useRef(null);
+    const pagerRef = useRef(null);
     const [showPalette, setShowPalette] = useState(false);
 
     // Math Equation Horizontal Scroll Locking
@@ -194,10 +191,12 @@ export default function ExamReviewScreen() {
             clearTimeout(mathScrollTimeoutRef.current);
             mathScrollTimeoutRef.current = null;
         }
+        pagerRef.current?.setScrollEnabledImperative?.(!active);
         if (active) {
             setIsMathScrolling(true);
             mathScrollTimeoutRef.current = setTimeout(() => {
                 setIsMathScrolling(false);
+                pagerRef.current?.setScrollEnabledImperative?.(true);
             }, 5000);
         } else {
             setIsMathScrolling(false);
@@ -493,48 +492,22 @@ export default function ExamReviewScreen() {
         }
     };
 
-    const onScrollEnd = (e) => {
-        const contentOffsetX = e.nativeEvent.contentOffset.x;
-        const maxIdx = Math.max(0, filteredQuestions.length - 1);
-        const index = Math.max(0, Math.min(maxIdx, Math.round(contentOffsetX / width)));
-        if (index !== currentIndex) {
-            setCurrentIndex(index);
-        }
-    };
-
-    const scrollToQuestion = (index, animated = true) => {
+    const scrollToQuestion = useCallback((index, animated = true) => {
         if (index < 0 || index >= filteredQuestions.length) return;
-        setCurrentIndex(index);
-        try {
-            flatListRef.current?.scrollToIndex({ index, animated });
-        } catch (e) {
-            flatListRef.current?.scrollToOffset({
-                offset: index * width,
-                animated
-            });
-        }
-    };
+        pagerRef.current?.goToPage(index, animated);
+    }, [filteredQuestions.length]);
+
+    const stepQuestion = useCallback((delta) => {
+        pagerRef.current?.stepPage(delta);
+    }, []);
 
     useEffect(() => {
-        if (pendingScrollQuestionIdRef.current !== null && pendingScrollQuestionIdRef.current !== undefined) {
-            const targetId = pendingScrollQuestionIdRef.current;
-            const targetIdx = filteredQuestions.findIndex(fq => fq.id === targetId);
-            pendingScrollQuestionIdRef.current = null;
-            if (targetIdx !== -1) {
-                requestAnimationFrame(() => {
-                    scrollToQuestion(targetIdx, false);
-                });
-                return;
-            }
-        }
         if (filteredQuestions.length === 0) {
             if (currentIndex !== 0) setCurrentIndex(0);
         } else if (currentIndex >= filteredQuestions.length) {
-            const clamped = filteredQuestions.length - 1;
-            setCurrentIndex(clamped);
-            flatListRef.current?.scrollToOffset({ offset: clamped * width, animated: false });
+            setCurrentIndex(filteredQuestions.length - 1);
         }
-    }, [filteredQuestions, width]);
+    }, [filteredQuestions.length]);
 
     const toggleBookmark = async (questionId) => {
         // Optimistic Update
@@ -655,7 +628,7 @@ export default function ExamReviewScreen() {
         }
     };
 
-    const renderQuestionItem = ({ item, index }) => {
+    const renderQuestionItem = useCallback(({ item, index, deferWebView = false }) => {
         const userAnswer = userAnswers[item.id];
         const selectedIndex = userAnswer?.selected_option_index;
         const isCorrect = userAnswer?.is_correct;
@@ -685,7 +658,6 @@ export default function ExamReviewScreen() {
             <ScrollView
                 className="flex-1 py-2"
                 contentContainerStyle={{ paddingBottom: 100 }}
-                style={{ width: width }}
                 nestedScrollEnabled={true}
             >
 
@@ -766,7 +738,7 @@ export default function ExamReviewScreen() {
                             fontSize={fontSizes.question}
                             style={{ minHeight: 24 }}
                             onScrollStatusChange={handleMathScrollStatusChange}
-                            deferWebView={Math.abs(index - currentIndex) > 1}
+                            deferWebView={deferWebView}
                         />
                     </View>
 
@@ -859,7 +831,7 @@ export default function ExamReviewScreen() {
                                                 align="left"
                                                 style={{ minHeight: 20 }}
                                                 onScrollStatusChange={handleMathScrollStatusChange}
-                                                deferWebView={Math.abs(index - currentIndex) > 1}
+                                                deferWebView={deferWebView}
                                             />
                                         </View>
                                     </View>
@@ -899,7 +871,7 @@ export default function ExamReviewScreen() {
                                 fontSize={fontSizes.explanation}
                                 style={{ minHeight: 20 }}
                                 onScrollStatusChange={handleMathScrollStatusChange}
-                                deferWebView={Math.abs(index - currentIndex) > 1}
+                                deferWebView={deferWebView}
                             />
                         </View>
                     )}
@@ -970,7 +942,7 @@ export default function ExamReviewScreen() {
                 )}
             </ScrollView>
         );
-    };
+    }, [userAnswers, bookmarks, questionLanguageOverrides, bilingualMode, fontSizes, peerStats, peerTotalAttempts, isTablet, exam, handleMathScrollStatusChange]);
 
     if (loading) {
         return (
@@ -1111,29 +1083,16 @@ export default function ExamReviewScreen() {
                     </TouchableOpacity>
                 </View>
             ) : (
-                <FlatList
-                    ref={flatListRef}
+                <QuestionPager
+                    ref={pagerRef}
+                    pagerKey={`review-${activeFilter}-${filteredQuestions.length}`}
                     data={filteredQuestions}
-                    extraData={currentIndex}
-                    renderItem={renderQuestionItem}
                     keyExtractor={item => String(item.id)}
-                    horizontal
-                    pagingEnabled
+                    currentIndex={currentIndex}
+                    onIndexChange={setCurrentIndex}
                     scrollEnabled={!isMathScrolling}
-                    showsHorizontalScrollIndicator={false}
-                    initialNumToRender={1}
-                    maxToRenderPerBatch={2}
-                    windowSize={3}
-                    removeClippedSubviews={false}
-                    onMomentumScrollEnd={onScrollEnd}
-                    getItemLayout={(data, index) => ({ length: width, offset: width * index, index })}
-                    onScrollToIndexFailed={(info) => {
-                        const offset = info.index * width;
-                        flatListRef.current?.scrollToOffset({ offset, animated: false });
-                        setTimeout(() => {
-                            flatListRef.current?.scrollToIndex({ index: info.index, animated: false });
-                        }, 50);
-                    }}
+                    renderPage={renderQuestionItem}
+                    onProgrammaticNavigate={() => handleMathScrollStatusChange(false)}
                 />
             )}
 
@@ -1144,7 +1103,7 @@ export default function ExamReviewScreen() {
             >
                 <TouchableOpacity
                     disabled={currentIndex === 0 || filteredQuestions.length === 0}
-                    onPress={() => scrollToQuestion(currentIndex - 1)}
+                    onPress={() => stepQuestion(-1)}
                     className={`w-11 h-11 items-center justify-center rounded-full border ${currentIndex === 0 || filteredQuestions.length === 0 ? 'border-gray-200 bg-gray-50' : 'border-blue-200 bg-blue-50'}`}
                 >
                     <Ionicons name="arrow-back" size={22} color={currentIndex === 0 || filteredQuestions.length === 0 ? "#cbd5e1" : "#2563EB"} />
@@ -1184,7 +1143,7 @@ export default function ExamReviewScreen() {
 
                 <TouchableOpacity
                     disabled={currentIndex >= filteredQuestions.length - 1 || filteredQuestions.length === 0}
-                    onPress={() => scrollToQuestion(currentIndex + 1)}
+                    onPress={() => stepQuestion(1)}
                     className={`w-11 h-11 items-center justify-center rounded-full ${currentIndex >= filteredQuestions.length - 1 || filteredQuestions.length === 0 ? 'bg-gray-100' : 'bg-blue-600 shadow-md shadow-blue-300'}`}
                 >
                     <Ionicons name="arrow-forward" size={22} color={currentIndex >= filteredQuestions.length - 1 || filteredQuestions.length === 0 ? "#cbd5e1" : "white"} />
@@ -1324,17 +1283,18 @@ export default function ExamReviewScreen() {
                                         key={idx}
                                         onPress={() => {
                                             const nextFilter = matchesReviewFilter(q, paletteFilter) ? paletteFilter : 'all';
+                                            const nextList = nextFilter === 'all'
+                                                ? numberedQuestions
+                                                : numberedQuestions.filter(fq => matchesReviewFilter(fq, nextFilter));
+                                            const targetIdx = Math.max(0, nextList.findIndex(fq => fq.id === q.id));
                                             setShowPalette(false);
                                             if (nextFilter !== activeFilter) {
-                                                pendingScrollQuestionIdRef.current = q.id;
+                                                setCurrentIndex(targetIdx);
                                                 setActiveFilter(nextFilter);
                                             } else {
-                                                const targetIdx = filteredQuestions.findIndex(fq => fq.id === q.id);
-                                                if (targetIdx !== -1) {
-                                                    setTimeout(() => {
-                                                        scrollToQuestion(targetIdx, false);
-                                                    }, 50);
-                                                }
+                                                setTimeout(() => {
+                                                    scrollToQuestion(targetIdx, false);
+                                                }, 50);
                                             }
                                         }}
                                         style={{ position: 'relative' }}

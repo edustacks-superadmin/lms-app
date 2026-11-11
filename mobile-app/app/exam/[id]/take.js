@@ -1,11 +1,12 @@
 
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { View, Text, ActivityIndicator, Alert, SafeAreaView, TouchableOpacity, ScrollView, Dimensions, useWindowDimensions, Modal, BackHandler, FlatList } from 'react-native';
+import { View, Text, ActivityIndicator, Alert, SafeAreaView, TouchableOpacity, ScrollView, useWindowDimensions, Modal, BackHandler } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { supabase } from '../../../lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import MathWebView from '../../../components/MathWebView';
+import QuestionPager from '../../../components/QuestionPager';
 import SubmissionModal from '../../../components/SubmissionModal';
 import ConfirmationModal from '../../../components/ConfirmationModal';
 import * as Haptics from 'expo-haptics';
@@ -279,10 +280,12 @@ export default function NativeExamScreen() {
             clearTimeout(mathScrollTimeoutRef.current);
             mathScrollTimeoutRef.current = null;
         }
+        pagerRef.current?.setScrollEnabledImperative?.(!active);
         if (active) {
             setIsMathScrolling(true);
             mathScrollTimeoutRef.current = setTimeout(() => {
                 setIsMathScrolling(false);
+                pagerRef.current?.setScrollEnabledImperative?.(true);
             }, 5000);
         } else {
             setIsMathScrolling(false);
@@ -1137,30 +1140,17 @@ export default function NativeExamScreen() {
         handleSubmitRef.current = handleSubmit;
     });
 
-    const flatListRef = useRef(null);
-
-    // Sync Current Index on Scroll
-    const onScrollEnd = (e) => {
-        const contentOffsetX = e.nativeEvent.contentOffset.x;
-        const index = Math.round(contentOffsetX / width);
-        if (index !== currentIndex) {
-            setCurrentIndex(index);
-        }
-    };
+    const pagerRef = useRef(null);
 
     // Manual Navigation
-    const scrollToQuestion = (index, animated = true) => {
+    const scrollToQuestion = useCallback((index, animated = true) => {
         if (index < 0 || index >= questions.length) return;
-        setCurrentIndex(index);
-        try {
-            flatListRef.current?.scrollToIndex({ index, animated });
-        } catch (e) {
-            flatListRef.current?.scrollToOffset({
-                offset: index * width,
-                animated
-            });
-        }
-    };
+        pagerRef.current?.goToPage(index, animated);
+    }, [questions.length]);
+
+    const stepQuestion = useCallback((delta) => {
+        pagerRef.current?.stepPage(delta);
+    }, []);
 
     // Safe Haptics Helper - now defined outside render loop
     const triggerHaptics = async (type) => {
@@ -1257,19 +1247,9 @@ export default function NativeExamScreen() {
         });
     };
 
-    if (loading) {
-        return (
-            <View className="flex-1 justify-center items-center bg-white">
-                <ActivityIndicator size="large" color="#2563EB" />
-            </View>
-        );
-    }
+    const isTimeExpired = timeLeft <= 0;
 
-
-
-
-
-    const renderQuestionItem = ({ item, index }) => {
+    const renderQuestionItem = useCallback(({ item, index, deferWebView = false }) => {
         const isSelectedOption = answers[item.id];
         const effectiveMode = questionLanguageOverrides[item.id] || bilingualMode;
         const itemHasTelugu = hasTeluguText(item.question) || (item.options && item.options.some(opt => hasTeluguText(opt)));
@@ -1278,7 +1258,6 @@ export default function NativeExamScreen() {
             <ScrollView
                 className="flex-1 py-2"
                 contentContainerStyle={{ paddingBottom: 150 }} // Add extra padding for Bottom Bar
-                style={{ width: width }}
                 nestedScrollEnabled={true}
             >
                 {/* Question metadata */}
@@ -1307,7 +1286,7 @@ export default function NativeExamScreen() {
                             fontSize={fontSizes.question}
                             style={{ minHeight: 24 }}
                             onScrollStatusChange={handleMathScrollStatusChange}
-                            deferWebView={Math.abs(index - currentIndex) > 1}
+                            deferWebView={deferWebView}
                         />
                     </View>
 
@@ -1330,8 +1309,8 @@ export default function NativeExamScreen() {
                                     isTablet={isTablet}
                                     fontSize={fontSizes.option}
                                     bilingualMode={effectiveMode}
-                                    disabled={timeLeft <= 0 || submitting}
-                                    deferWebView={Math.abs(index - currentIndex) > 1}
+                                    disabled={isTimeExpired || submitting}
+                                    deferWebView={deferWebView}
                                 />
                             );
                         })}
@@ -1349,7 +1328,7 @@ export default function NativeExamScreen() {
                                 fontSize={fontSizes.explanation}
                                 style={{ minHeight: 20, backgroundColor: 'transparent' }}
                                 onScrollStatusChange={handleMathScrollStatusChange}
-                                deferWebView={Math.abs(index - currentIndex) > 1}
+                                deferWebView={deferWebView}
                             />
                         </View>
                     )}
@@ -1366,7 +1345,15 @@ export default function NativeExamScreen() {
                 )}
             </ScrollView>
         );
-    };
+    }, [answers, questionLanguageOverrides, bilingualMode, fontSizes, quizMode, isTablet, exam, questions.length, isTimeExpired, submitting, handleOptionSelect, handleMathScrollStatusChange]);
+
+    if (loading) {
+        return (
+            <View className="flex-1 justify-center items-center bg-white">
+                <ActivityIndicator size="large" color="#2563EB" />
+            </View>
+        );
+    }
 
 
     return (
@@ -1470,30 +1457,17 @@ export default function NativeExamScreen() {
                 </View>
             )}
 
-            {/* Main Content: FlatList for Paging */}
-            <FlatList
-                ref={flatListRef}
+            {/* Main Content: Native Pager for reliable 1-page swipe & bounded WebView window */}
+            <QuestionPager
+                ref={pagerRef}
+                pagerKey={`take-${id}-${questions.length}`}
                 data={questions}
-                extraData={currentIndex}
-                renderItem={renderQuestionItem}
-                keyExtractor={item => item.id}
-                horizontal
-                pagingEnabled
+                keyExtractor={item => String(item.id)}
+                currentIndex={currentIndex}
+                onIndexChange={setCurrentIndex}
                 scrollEnabled={!isMathScrolling}
-                showsHorizontalScrollIndicator={false}
-                initialNumToRender={1}
-                maxToRenderPerBatch={2}
-                windowSize={3}
-                onMomentumScrollEnd={onScrollEnd}
-                getItemLayout={(data, index) => ({ length: width, offset: width * index, index })}
-                removeClippedSubviews={false}
-                onScrollToIndexFailed={(info) => {
-                    const offset = info.index * width;
-                    flatListRef.current?.scrollToOffset({ offset, animated: false });
-                    setTimeout(() => {
-                        flatListRef.current?.scrollToIndex({ index: info.index, animated: false });
-                    }, 50);
-                }}
+                renderPage={renderQuestionItem}
+                onProgrammaticNavigate={() => handleMathScrollStatusChange(false)}
             />
 
             {/* Bottom Bar: Navigation Palette */}
@@ -1503,7 +1477,7 @@ export default function NativeExamScreen() {
             >
                 <TouchableOpacity
                     disabled={currentIndex === 0}
-                    onPress={() => scrollToQuestion(currentIndex - 1)}
+                    onPress={() => stepQuestion(-1)}
                     className={`flex-row items-center px-4 py-3 rounded-xl border ${currentIndex === 0 ? 'border-gray-200 bg-gray-50' : 'border-blue-200 bg-blue-50'}`}
                 >
                     <Ionicons name="arrow-back" size={20} color={currentIndex === 0 ? "#cbd5e1" : "#2563EB"} />
@@ -1529,7 +1503,7 @@ export default function NativeExamScreen() {
                 <TouchableOpacity
                     onPress={() => {
                         if (currentIndex < questions.length - 1) {
-                            scrollToQuestion(currentIndex + 1);
+                            stepQuestion(1);
                         } else {
                             handleSubmit();
                         }
