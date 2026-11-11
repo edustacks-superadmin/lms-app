@@ -27,7 +27,7 @@ const sortOptions = (options) => {
 const QuestionList = () => {
     const router = useRouter();
     const { institute } = useInstitute();
-    const { questions, totalCount, fetchQuestions, deleteQuestion, loading } = useQuestions();
+    const { questions, totalCount, fetchQuestions, deleteQuestion, loading, error } = useQuestions();
     const { subjects, fetchSubjects } = useSubjects();
     const { getQuestionsUsage, fetchFolders } = useQuestionFolders();
     const [questionUsage, setQuestionUsage] = useState({});
@@ -46,27 +46,36 @@ const QuestionList = () => {
         }
     }, []);
 
-    const [filters, setFilters] = useState({
-        subjectId: null,
-        questionType: null,
-        difficultyLevel: null,
-        folderId: null,
-        tags: null,
-    });
+    const [filters, setFilters] = useState(() => ({
+        subjectId: searchParams.get('subjectId'),
+        questionType: searchParams.get('type'),
+        difficultyLevel: searchParams.get('difficulty'),
+        folderId: searchParams.get('folderId'),
+        tags: searchParams.get('tags')
+    }));
 
     useEffect(() => {
         fetchSubjects();
     }, []);
 
-    // Sync filters with URL
+    // Sync filters with URL without triggering duplicate mount fetches
     useEffect(() => {
-        setFilters({
+        const nextFilters = {
             subjectId: searchParams.get('subjectId'),
             questionType: searchParams.get('type'),
             difficultyLevel: searchParams.get('difficulty'),
             folderId: searchParams.get('folderId'),
             tags: searchParams.get('tags')
-        });
+        };
+        setFilters((prev) => (
+            prev.subjectId === nextFilters.subjectId &&
+            prev.questionType === nextFilters.questionType &&
+            prev.difficultyLevel === nextFilters.difficultyLevel &&
+            prev.folderId === nextFilters.folderId &&
+            prev.tags === nextFilters.tags
+                ? prev
+                : nextFilters
+        ));
     }, [searchParams]);
 
     useEffect(() => {
@@ -333,7 +342,20 @@ const QuestionList = () => {
                         </div>
                     ))}
 
-                    {questions.length === 0 && (
+                    {error && questions.length === 0 && (
+                        <div className="bg-red-50 rounded-xl border border-red-200 p-8 sm:p-12 text-center">
+                            <p className="text-base sm:text-lg text-red-700 font-semibold">Failed to load questions</p>
+                            <p className="text-xs sm:text-sm text-red-600 mt-1">{error}</p>
+                            <button
+                                onClick={() => fetchQuestions({ page: currentPage, perPage, search: searchTerm, ...filters })}
+                                className="mt-4 inline-flex items-center px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-colors"
+                            >
+                                Retry
+                            </button>
+                        </div>
+                    )}
+
+                    {!error && !loading && questions.length === 0 && (
                         <div className="bg-white rounded-xl border border-slate-200 p-8 sm:p-16 text-center">
                             <div className="w-12 h-12 sm:w-16 sm:h-16 bg-slate-50 text-slate-300 rounded-full flex items-center justify-center mx-auto mb-4 shadow-sm border border-slate-100">
                                 <FileQuestion size={28} className="sm:w-8 sm:h-8" />

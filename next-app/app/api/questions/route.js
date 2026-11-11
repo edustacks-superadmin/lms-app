@@ -98,7 +98,7 @@ export async function GET(request) {
 
         let query = supabaseAdmin
             .from('questions')
-            .select(selectQuery, search ? {} : { count: 'exact' });
+            .select(selectQuery, search ? {} : { count: 'estimated' });
 
         if (!instituteId) {
             return NextResponse.json({
@@ -138,7 +138,7 @@ export async function GET(request) {
 
         // Execute Main Query
         const { data: questions, error, count } = await query
-            .order('created_at', { ascending: false })
+            .order('id', { ascending: false })
             .range(from, to);
 
         if (error) {
@@ -177,7 +177,7 @@ export async function GET(request) {
         const [optionsResult, tagsResult, statsResult] = await Promise.all([
             supabaseAdmin.from('question_options').select('*').in('question_id', questionIds),
             supabaseAdmin.from('question_tags').select('*').in('question_id', questionIds),
-            supabaseAdmin.rpc('get_questions_stats', { question_ids: questionIds })
+            questionIds.length > 0 && questionIds.every((qId) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(qId))) ? supabaseAdmin.rpc('get_questions_stats', { question_ids: questionIds }) : Promise.resolve({ data: [], error: null })
         ]);
 
         // Process Relations
