@@ -724,7 +724,9 @@ const MemberDetails = ({ params }) => {
                                 </div>
                                 <div>
                                     <div className="flex items-center gap-2">
-                                        <h3 className="text-lg font-bold text-slate-900">Mahesh IES Wallet</h3>
+                                        <h3 className="text-lg font-bold text-slate-900">
+                                            {formatPersonName(user.display_name || user.first_name || user.username || 'Student')} Wallet
+                                        </h3>
                                         <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 tracking-wide">
                                             ACTIVE
                                         </span>
