@@ -69,12 +69,16 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
     const minHeight = style?.minHeight || (isTablet ? 26 : 20);
     const [height, setHeight] = useState(minHeight);
     const [scrollRects, setScrollRects] = useState([]);
+    const [scrolledRects, setScrolledRects] = useState({});
     const webViewRef = useRef(null);
     const lastScrollXRef = useRef({});
+    const scrolledMaskRef = useRef({});
 
     useEffect(() => {
         setScrollRects([]);
+        setScrolledRects({});
         lastScrollXRef.current = {};
+        scrolledMaskRef.current = {};
     }, [content, effectiveFontSize]);
 
     const onMessage = (event) => {
@@ -549,56 +553,120 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
             {/* Native horizontal scrollers overlaid ONLY on overflowing equations/tables so surrounding text keeps vertical + MCQ swipe gestures */}
             {scrollRects.map((rect, idx) => {
                 const maxScrollWidth = Math.max(rect.scrollWidth, rect.width + 1);
+                const showSwipeCue = !scrolledRects[idx];
                 return (
-                    <ScrollView
-                        key={`math-scroll-${idx}-${rect.top}-${rect.width}`}
-                        horizontal
-                        nestedScrollEnabled={true}
-                        showsHorizontalScrollIndicator={false}
-                        overScrollMode="never"
-                        bounces={false}
-                        scrollEventThrottle={16}
-                        style={{
-                            position: 'absolute',
-                            top: rect.top,
-                            left: rect.left,
-                            width: rect.width,
-                            height: rect.height,
-                            zIndex: 20,
-                        }}
-                        contentContainerStyle={{
-                            width: maxScrollWidth,
-                            height: rect.height,
-                        }}
-                        onTouchStart={() => {
-                            if (onScrollStatusChange) onScrollStatusChange(true);
-                        }}
-                        onTouchEnd={() => {
-                            if (onScrollStatusChange) onScrollStatusChange(false);
-                        }}
-                        onTouchCancel={() => {
-                            if (onScrollStatusChange) onScrollStatusChange(false);
-                        }}
-                        onScrollBeginDrag={() => {
-                            if (onScrollStatusChange) onScrollStatusChange(true);
-                        }}
-                        onScrollEndDrag={() => {
-                            if (onScrollStatusChange) onScrollStatusChange(false);
-                        }}
-                        onMomentumScrollEnd={() => {
-                            if (onScrollStatusChange) onScrollStatusChange(false);
-                        }}
-                        onScroll={(e) => {
-                            const x = Math.round(e.nativeEvent.contentOffset.x);
-                            if (lastScrollXRef.current[idx] === x) return;
-                            lastScrollXRef.current[idx] = x;
-                            webViewRef.current?.injectJavaScript(
-                                `window.__setMathScroll&&window.__setMathScroll(${idx},${x});true;`
-                            );
-                        }}
-                    >
-                        <View style={{ width: maxScrollWidth, height: rect.height, backgroundColor: 'transparent' }} />
-                    </ScrollView>
+                    <React.Fragment key={`math-scroll-${idx}-${rect.top}-${rect.width}`}>
+                        <ScrollView
+                            horizontal
+                            nestedScrollEnabled={true}
+                            showsHorizontalScrollIndicator={false}
+                            overScrollMode="never"
+                            bounces={false}
+                            scrollEventThrottle={16}
+                            style={{
+                                position: 'absolute',
+                                top: rect.top,
+                                left: rect.left,
+                                width: rect.width,
+                                height: rect.height,
+                                zIndex: 20,
+                            }}
+                            contentContainerStyle={{
+                                width: maxScrollWidth,
+                                height: rect.height,
+                            }}
+                            onTouchStart={() => {
+                                if (onScrollStatusChange) onScrollStatusChange(true);
+                            }}
+                            onTouchEnd={() => {
+                                if (onScrollStatusChange) onScrollStatusChange(false);
+                            }}
+                            onTouchCancel={() => {
+                                if (onScrollStatusChange) onScrollStatusChange(false);
+                            }}
+                            onScrollBeginDrag={() => {
+                                if (onScrollStatusChange) onScrollStatusChange(true);
+                            }}
+                            onScrollEndDrag={() => {
+                                if (onScrollStatusChange) onScrollStatusChange(false);
+                            }}
+                            onMomentumScrollEnd={() => {
+                                if (onScrollStatusChange) onScrollStatusChange(false);
+                            }}
+                            onScroll={(e) => {
+                                const x = Math.round(e.nativeEvent.contentOffset.x);
+                                if (x > 8 && !scrolledMaskRef.current[idx]) {
+                                    scrolledMaskRef.current[idx] = true;
+                                    setScrolledRects(prev => (prev[idx] ? prev : { ...prev, [idx]: true }));
+                                }
+                                if (lastScrollXRef.current[idx] === x) return;
+                                lastScrollXRef.current[idx] = x;
+                                webViewRef.current?.injectJavaScript(
+                                    `window.__setMathScroll&&window.__setMathScroll(${idx},${x});true;`
+                                );
+                            }}
+                        >
+                            <View style={{ width: maxScrollWidth, height: rect.height, backgroundColor: 'transparent' }} />
+                        </ScrollView>
+
+                        {showSwipeCue && (
+                            <View
+                                pointerEvents="none"
+                                style={{
+                                    position: 'absolute',
+                                    top: rect.top,
+                                    left: rect.left,
+                                    width: rect.width,
+                                    height: rect.height,
+                                    zIndex: 25,
+                                    justifyContent: 'center',
+                                    alignItems: 'flex-end',
+                                }}
+                            >
+                                <View
+                                    style={{
+                                        position: 'absolute',
+                                        top: 0,
+                                        bottom: 0,
+                                        right: 0,
+                                        width: 34,
+                                        backgroundColor: 'rgba(248, 250, 252, 0.42)',
+                                    }}
+                                />
+                                <View
+                                    style={{
+                                        position: 'absolute',
+                                        top: 0,
+                                        bottom: 0,
+                                        right: 0,
+                                        width: 14,
+                                        backgroundColor: 'rgba(248, 250, 252, 0.82)',
+                                        borderRightWidth: 2,
+                                        borderRightColor: 'rgba(59, 130, 246, 0.35)',
+                                    }}
+                                />
+                                <View
+                                    style={{
+                                        backgroundColor: 'rgba(239, 246, 255, 0.94)',
+                                        borderColor: '#bfdbfe',
+                                        borderWidth: 1,
+                                        borderRadius: 999,
+                                        paddingHorizontal: 6,
+                                        paddingVertical: 1.5,
+                                        marginRight: 4,
+                                        shadowColor: '#000',
+                                        shadowOpacity: 0.06,
+                                        shadowRadius: 2,
+                                        elevation: 1,
+                                    }}
+                                >
+                                    <Text style={{ fontSize: 10, fontWeight: '700', color: '#1d4ed8', letterSpacing: 0.2 }}>
+                                        ⇄ Swipe
+                                    </Text>
+                                </View>
+                            </View>
+                        )}
+                    </React.Fragment>
                 );
             })}
         </View>

@@ -120,8 +120,46 @@ export default function ExamReviewScreen() {
         setQuestionLanguageOverrides(prev => ({ ...prev, [questionId]: next }));
     };
 
-    // Palette filter state: 'all' | 'correct' | 'incorrect' | 'unattempted'
+    // Palette filter state: 'all' | 'correct' | 'incorrect' | 'unattempted' | 'bookmarked'
     const [paletteFilter, setPaletteFilter] = useState('all');
+
+    // Active review filter stepping: 'all' | 'incorrect' | 'unattempted' | 'correct' | 'bookmarked'
+    const [activeFilter, setActiveFilter] = useState('all');
+    const [bookmarks, setBookmarks] = useState(new Set());
+    const pendingScrollQuestionIdRef = useRef(null);
+
+    const matchesReviewFilter = (q, filterKey) => {
+        if (filterKey === 'bookmarked') return bookmarks.has(q.id);
+        const ans = userAnswers[q.id];
+        const isAttempted = ans?.selected_option_index !== undefined && ans?.selected_option_index !== null;
+        if (filterKey === 'correct') return isAttempted && !!ans.is_correct;
+        if (filterKey === 'incorrect') return isAttempted && !ans.is_correct;
+        if (filterKey === 'unattempted') return !isAttempted;
+        return true;
+    };
+
+    const bookmarkedCount = useMemo(
+        () => questions.reduce((acc, q) => acc + (bookmarks.has(q.id) ? 1 : 0), 0),
+        [questions, bookmarks]
+    );
+
+    const numberedQuestions = useMemo(
+        () => questions.map((q, idx) => ({ ...q, _originalNumber: idx + 1, _originalIndex: idx })),
+        [questions]
+    );
+
+    const filteredQuestions = useMemo(() => {
+        if (activeFilter === 'all') return numberedQuestions;
+        return numberedQuestions.filter(q => matchesReviewFilter(q, activeFilter));
+    }, [numberedQuestions, activeFilter, userAnswers, bookmarks]);
+
+    const selectFilter = (nextFilter) => {
+        setActiveFilter(nextFilter);
+        setCurrentIndex(0);
+        requestAnimationFrame(() => {
+            flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+        });
+    };
 
     // Handle Practice Mistakes
     const handlePracticeMistakes = () => {
@@ -457,14 +495,15 @@ export default function ExamReviewScreen() {
 
     const onScrollEnd = (e) => {
         const contentOffsetX = e.nativeEvent.contentOffset.x;
-        const index = Math.round(contentOffsetX / width);
+        const maxIdx = Math.max(0, filteredQuestions.length - 1);
+        const index = Math.max(0, Math.min(maxIdx, Math.round(contentOffsetX / width)));
         if (index !== currentIndex) {
             setCurrentIndex(index);
         }
     };
 
     const scrollToQuestion = (index, animated = true) => {
-        if (index < 0 || index >= questions.length) return;
+        if (index < 0 || index >= filteredQuestions.length) return;
         setCurrentIndex(index);
         try {
             flatListRef.current?.scrollToIndex({ index, animated });
@@ -476,7 +515,26 @@ export default function ExamReviewScreen() {
         }
     };
 
-    const [bookmarks, setBookmarks] = useState(new Set());
+    useEffect(() => {
+        if (pendingScrollQuestionIdRef.current !== null && pendingScrollQuestionIdRef.current !== undefined) {
+            const targetId = pendingScrollQuestionIdRef.current;
+            const targetIdx = filteredQuestions.findIndex(fq => fq.id === targetId);
+            pendingScrollQuestionIdRef.current = null;
+            if (targetIdx !== -1) {
+                requestAnimationFrame(() => {
+                    scrollToQuestion(targetIdx, false);
+                });
+                return;
+            }
+        }
+        if (filteredQuestions.length === 0) {
+            if (currentIndex !== 0) setCurrentIndex(0);
+        } else if (currentIndex >= filteredQuestions.length) {
+            const clamped = filteredQuestions.length - 1;
+            setCurrentIndex(clamped);
+            flatListRef.current?.scrollToOffset({ offset: clamped * width, animated: false });
+        }
+    }, [filteredQuestions, width]);
 
     const toggleBookmark = async (questionId) => {
         // Optimistic Update
@@ -612,13 +670,16 @@ export default function ExamReviewScreen() {
             statusColor = isCorrect ? 'text-green-600' : 'text-red-600';
         }
 
-        // Live Peer Statistics & Diagnostics
+        // Live Peer Statistics & Diagnostics (require >= 5 student attempts to avoid small-sample noise)
+        const MIN_COHORT_SAMPLE = 5;
         const qStat = peerStats[item.id];
-        const hasPeerStats = !!(qStat && peerTotalAttempts > 0);
+        const rawPeerAttempts = qStat?.totalAttempts || 0;
+        const hasMeaningfulPeerStats = !!(qStat && peerTotalAttempts >= MIN_COHORT_SAMPLE && rawPeerAttempts >= MIN_COHORT_SAMPLE);
+        const hasLowSamplePeers = !!(qStat && rawPeerAttempts > 0 && !hasMeaningfulPeerStats);
         const isAttempted = selectedIndex !== undefined && selectedIndex !== null;
-        const isSillyMistake = hasPeerStats && isAttempted && !isCorrect && qStat.accuracyPct >= 70;
-        const isRankMaker = hasPeerStats && isAttempted && isCorrect && qStat.accuracyPct < 45;
-        const isMissedEasy = hasPeerStats && !isAttempted && qStat.accuracyPct >= 75;
+        const isSillyMistake = hasMeaningfulPeerStats && isAttempted && !isCorrect && qStat.accuracyPct >= 70;
+        const isRankMaker = hasMeaningfulPeerStats && isAttempted && isCorrect && qStat.accuracyPct < 45;
+        const isMissedEasy = hasMeaningfulPeerStats && !isAttempted && qStat.accuracyPct >= 75;
 
         return (
             <ScrollView
@@ -634,7 +695,7 @@ export default function ExamReviewScreen() {
                     <View className="flex-row items-center gap-2">
                         <View>
                             <View className="flex-row items-center gap-2">
-                                <Text className="text-gray-500 text-xs font-bold">Q {index + 1}</Text>
+                                <Text className="text-gray-500 text-xs font-bold">Q {item._originalNumber || index + 1}</Text>
                                 <View style={{ backgroundColor: '#f1f5f9', paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 6, borderWidth: 1, borderColor: '#e2e8f0' }}>
                                     <Text style={{ fontSize: 10, fontWeight: '700', color: '#475569' }}>ID: #{item.id}</Text>
                                 </View>
@@ -669,50 +730,27 @@ export default function ExamReviewScreen() {
                     </View>
                 </View>
 
-                {/* Peer Accuracy Badge & Diagnostic Tags */}
-                {hasPeerStats && (
+                {/* Concise Diagnostic Tag (percentage lives in Cohort Card below to avoid repetition) */}
+                {(isSillyMistake || isRankMaker || isMissedEasy) && (
                     <View className="flex-row flex-wrap items-center gap-1.5 px-4 mb-2">
-                        <View className={`flex-row items-center px-2 py-0.5 rounded-full border ${
-                            qStat.accuracyPct >= 70
-                                ? 'bg-emerald-50 border-emerald-200'
-                                : qStat.accuracyPct < 45
-                                    ? 'bg-purple-50 border-purple-200'
-                                    : 'bg-blue-50 border-blue-200'
-                        }`}>
-                            <Ionicons
-                                name={qStat.accuracyPct >= 70 ? 'people' : qStat.accuracyPct < 45 ? 'flame' : 'analytics'}
-                                size={12}
-                                color={qStat.accuracyPct >= 70 ? '#059669' : qStat.accuracyPct < 45 ? '#7c3aed' : '#2563eb'}
-                            />
-                            <Text className={`text-[11px] font-bold ml-1 ${
-                                qStat.accuracyPct >= 70
-                                    ? 'text-emerald-700'
-                                    : qStat.accuracyPct < 45
-                                        ? 'text-purple-700'
-                                        : 'text-blue-700'
-                            }`}>
-                                {qStat.accuracyPct}% Peer Accuracy
-                            </Text>
-                        </View>
-
                         {isSillyMistake && (
                             <View className="flex-row items-center px-2 py-0.5 rounded-full bg-amber-50 border border-amber-300">
                                 <Ionicons name="warning" size={12} color="#d97706" />
-                                <Text className="text-[11px] font-bold text-amber-800 ml-1">⚠️ Silly Mistake Alert</Text>
+                                <Text className="text-[11px] font-bold text-amber-800 ml-1">Silly Mistake</Text>
                             </View>
                         )}
 
                         {isRankMaker && (
                             <View className="flex-row items-center px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-200">
                                 <Ionicons name="trophy" size={12} color="#4f46e5" />
-                                <Text className="text-[11px] font-bold text-indigo-800 ml-1">🏆 Rank Decider</Text>
+                                <Text className="text-[11px] font-bold text-indigo-800 ml-1">Rank Decider</Text>
                             </View>
                         )}
 
                         {isMissedEasy && (
                             <View className="flex-row items-center px-2 py-0.5 rounded-full bg-sky-50 border border-sky-200">
                                 <Ionicons name="bulb-outline" size={12} color="#0284c7" />
-                                <Text className="text-[11px] font-bold text-sky-800 ml-1">💡 Missed Easy Q</Text>
+                                <Text className="text-[11px] font-bold text-sky-800 ml-1">Missed Easy Q</Text>
                             </View>
                         )}
                     </View>
@@ -746,8 +784,8 @@ export default function ExamReviewScreen() {
                             const hasExplanationBelow = !!item.explanation;
                             const optionLetter = String.fromCharCode(65 + idx);
 
-                            // Peer selection percentage for this option
-                            const optPct = (hasPeerStats && qStat.breakdown) ? qStat.breakdown[idx] : null;
+                            // Peer selection percentage for this option (suppressed below MIN_COHORT_SAMPLE attempts)
+                            const optPct = (hasMeaningfulPeerStats && qStat.breakdown) ? qStat.breakdown[idx] : null;
 
                             let bgClass = 'bg-white';
                             let badgeBg = 'bg-slate-100 border-slate-300';
@@ -863,8 +901,8 @@ export default function ExamReviewScreen() {
                         </View>
                     )}
 
-                    {/* Cohort Insights Card */}
-                    {hasPeerStats && (
+                    {/* Cohort Insights Card (shown when sample >= MIN_COHORT_SAMPLE; low-sample shows quiet note) */}
+                    {hasMeaningfulPeerStats && (
                         <View className="bg-slate-50/90 border-t border-slate-200 px-4 py-3">
                             <View className="flex-row items-center justify-between">
                                 <View className="flex-row items-center gap-1.5">
@@ -892,17 +930,26 @@ export default function ExamReviewScreen() {
                                 />
                             </View>
 
-                            {/* Dynamic Actionable Diagnostic Note */}
+                            {/* Concise Actionable Insight (non-repetitive) */}
                             <Text className="text-[11px] text-slate-600 mt-2 font-medium leading-4">
                                 {isSillyMistake
-                                    ? '⚠️ Silly Mistake Alert: Over ' + Math.round(qStat.accuracyPct) + '% of students solved this correctly. Revisit the concept to prevent lost marks in easy questions.'
+                                    ? 'Over ' + Math.round(qStat.accuracyPct) + '% of students solved this correctly. Revisit this concept to avoid losing marks on high-accuracy questions.'
                                     : isRankMaker
-                                    ? '🏆 Rank Decider: Only ' + Math.round(qStat.accuracyPct) + '% of students solved this! Your correct answer gives you a huge competitive edge.'
+                                    ? 'Only ' + Math.round(qStat.accuracyPct) + '% of students cracked this! Solving this gives you a strong competitive edge.'
                                     : isMissedEasy
-                                    ? '💡 High-Scoring Question Missed: ' + Math.round(qStat.accuracyPct) + '% of students scored here. Practice pacing so you don\'t skip easy marks.'
+                                    ? Math.round(qStat.accuracyPct) + '% of students scored here. Try not to skip high-accuracy questions during pacing.'
                                     : isCorrect
-                                    ? '✅ Solid Performance: You solved this correctly alongside ' + Math.round(qStat.accuracyPct) + '% of students.'
-                                    : '📖 Cohort Difficulty: ' + (100 - Math.round(qStat.accuracyPct)) + '% of students found this question challenging or got it wrong.'}
+                                    ? 'Solid Performance: You solved this alongside ' + Math.round(qStat.accuracyPct) + '% of peers.'
+                                    : 'Cohort Difficulty: ' + (100 - Math.round(qStat.accuracyPct)) + '% of students found this challenging or answered incorrectly.'}
+                            </Text>
+                        </View>
+                    )}
+
+                    {hasLowSamplePeers && (
+                        <View className="bg-slate-50/70 border-t border-slate-200 px-4 py-2 flex-row items-center gap-1.5">
+                            <Ionicons name="people-outline" size={13} color="#94a3b8" />
+                            <Text className="text-[11px] text-slate-400 font-medium">
+                                Peer insights unlock after {MIN_COHORT_SAMPLE} student attempts ({rawPeerAttempts}/{MIN_COHORT_SAMPLE})
                             </Text>
                         </View>
                     )}
@@ -930,12 +977,31 @@ export default function ExamReviewScreen() {
         );
     }
 
+    const currentItem = filteredQuestions[currentIndex] || null;
+    const currentAnswer = currentItem ? userAnswers[currentItem.id] : null;
+    const isCurrentAttempted = currentAnswer?.selected_option_index !== undefined && currentAnswer?.selected_option_index !== null;
+    const currentStatusBadge = !currentItem
+        ? null
+        : isCurrentAttempted
+            ? (currentAnswer.is_correct
+                ? { label: 'Correct', icon: 'checkmark-circle', color: '#15803d', bg: '#dcfce7', border: '#bbf7d0' }
+                : { label: 'Wrong', icon: 'close-circle', color: '#b91c1c', bg: '#fee2e2', border: '#fecaca' })
+            : { label: 'Skipped', icon: 'ellipse-outline', color: '#475569', bg: '#f1f5f9', border: '#e2e8f0' };
+
+    const reviewFilterTabs = [
+        { key: 'all', label: 'All', count: questions.length, activeBg: 'bg-slate-800 border-slate-800', inactiveBg: 'bg-slate-100 border-slate-200', inactiveText: 'text-slate-700' },
+        { key: 'incorrect', label: 'Wrong', count: reviewStats.incorrect, activeBg: 'bg-rose-600 border-rose-600', inactiveBg: 'bg-rose-50 border-rose-200', inactiveText: 'text-rose-700' },
+        { key: 'unattempted', label: 'Skipped', count: reviewStats.unattempted, activeBg: 'bg-slate-600 border-slate-600', inactiveBg: 'bg-slate-100 border-slate-200', inactiveText: 'text-slate-600' },
+        { key: 'correct', label: 'Correct', count: reviewStats.correct, activeBg: 'bg-emerald-600 border-emerald-600', inactiveBg: 'bg-emerald-50 border-emerald-200', inactiveText: 'text-emerald-700' },
+        { key: 'bookmarked', label: 'Saved', count: bookmarkedCount, activeBg: 'bg-blue-600 border-blue-600', inactiveBg: 'bg-blue-50 border-blue-200', inactiveText: 'text-blue-700' },
+    ];
+
     return (
         <SafeAreaView className="flex-1 bg-gray-50">
             <Stack.Screen options={{ headerShown: false }} />
 
             {/* Single Compact Header - Zero redundant sub-header */}
-            <View className="bg-white pt-12 pb-2.5 px-4 flex-row justify-between items-center shadow-sm z-10">
+            <View className="bg-white pt-12 pb-2 px-4 flex-row justify-between items-center z-10 border-b border-slate-100">
                 <View className="flex-row items-center gap-2">
                     <TouchableOpacity onPress={() => router.back()} className="p-1 -ml-1">
                         <Ionicons name="arrow-back" size={24} color="#333" />
@@ -984,60 +1050,140 @@ export default function ExamReviewScreen() {
                     <TouchableOpacity onPress={() => setShowFontSizeModal(true)} className="px-2 py-1 bg-slate-100 rounded border border-slate-200">
                         <Text className="text-blue-600 font-bold text-xs">A±</Text>
                     </TouchableOpacity>
-                    <TouchableOpacity onPress={() => setShowPalette(true)} className="p-1.5">
+                    <TouchableOpacity
+                        onPress={() => {
+                            setPaletteFilter(activeFilter);
+                            setShowPalette(true);
+                        }}
+                        className="p-1.5"
+                    >
                         <Ionicons name="grid-outline" size={22} color="#333" />
                     </TouchableOpacity>
                 </View>
             </View>
 
-            {/* List */}
-            <FlatList
-                ref={flatListRef}
-                data={questions}
-                renderItem={renderQuestionItem}
-                keyExtractor={item => item.id}
-                horizontal
-                pagingEnabled
-                scrollEnabled={!isMathScrolling}
-                showsHorizontalScrollIndicator={false}
-                initialNumToRender={3}
-                maxToRenderPerBatch={3}
-                windowSize={7}
-                removeClippedSubviews={false}
-                onMomentumScrollEnd={onScrollEnd}
-                getItemLayout={(data, index) => ({ length: width, offset: width * index, index })}
-                onScrollToIndexFailed={(info) => {
-                    const offset = info.index * width;
-                    flatListRef.current?.scrollToOffset({ offset, animated: false });
-                    setTimeout(() => {
-                        flatListRef.current?.scrollToIndex({ index: info.index, animated: false });
-                    }, 50);
-                }}
-            />
+            {/* Compact Filter Stepping Strip */}
+            <View className="bg-white border-b border-slate-200">
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 7, gap: 6, alignItems: 'center' }}
+                >
+                    {reviewFilterTabs.map(tab => {
+                        const isActive = activeFilter === tab.key;
+                        return (
+                            <TouchableOpacity
+                                key={tab.key}
+                                onPress={() => selectFilter(tab.key)}
+                                className={`px-2.5 py-1 rounded-full border flex-row items-center ${isActive ? tab.activeBg : tab.inactiveBg}`}
+                            >
+                                <Text className={`text-[11px] font-bold ${isActive ? 'text-white' : tab.inactiveText}`}>
+                                    {tab.label} ({tab.count})
+                                </Text>
+                            </TouchableOpacity>
+                        );
+                    })}
+                </ScrollView>
+            </View>
 
-            {/* Footer Navigation */}
+            {/* List */}
+            {filteredQuestions.length === 0 ? (
+                <View className="flex-1 items-center justify-center px-8 pb-20">
+                    <View className="w-14 h-14 rounded-full bg-slate-100 items-center justify-center mb-3">
+                        <Ionicons name={activeFilter === 'bookmarked' ? 'bookmark-outline' : 'funnel-outline'} size={26} color="#64748b" />
+                    </View>
+                    <Text className="text-base font-bold text-slate-700 text-center">
+                        No questions in this filter
+                    </Text>
+                    <Text className="text-xs text-slate-500 text-center mt-1 mb-4">
+                        {activeFilter === 'bookmarked'
+                            ? 'Tap Save on any question while reviewing to collect it here.'
+                            : 'Switch back to All to inspect every question in this test.'}
+                    </Text>
+                    <TouchableOpacity
+                        onPress={() => selectFilter('all')}
+                        className="bg-blue-600 px-4 py-2 rounded-full"
+                    >
+                        <Text className="text-white text-xs font-bold">Show All Questions ({questions.length})</Text>
+                    </TouchableOpacity>
+                </View>
+            ) : (
+                <FlatList
+                    ref={flatListRef}
+                    data={filteredQuestions}
+                    renderItem={renderQuestionItem}
+                    keyExtractor={item => String(item.id)}
+                    horizontal
+                    pagingEnabled
+                    scrollEnabled={!isMathScrolling}
+                    showsHorizontalScrollIndicator={false}
+                    initialNumToRender={3}
+                    maxToRenderPerBatch={3}
+                    windowSize={7}
+                    removeClippedSubviews={false}
+                    onMomentumScrollEnd={onScrollEnd}
+                    getItemLayout={(data, index) => ({ length: width, offset: width * index, index })}
+                    onScrollToIndexFailed={(info) => {
+                        const offset = info.index * width;
+                        flatListRef.current?.scrollToOffset({ offset, animated: false });
+                        setTimeout(() => {
+                            flatListRef.current?.scrollToIndex({ index: info.index, animated: false });
+                        }, 50);
+                    }}
+                />
+            )}
+
+            {/* Footer Navigation with Thumb-Zone Palette Trigger & Sticky Status */}
             <View
-                className="absolute bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-5 pt-4 flex-row justify-between items-center shadow-lg"
-                style={{ paddingBottom: Math.max(insets.bottom, 12) + 8 }}
+                className="absolute bottom-0 left-0 right-0 bg-white border-t border-gray-200 px-4 pt-3 flex-row justify-between items-center shadow-lg"
+                style={{ paddingBottom: Math.max(insets.bottom, 12) + 6 }}
             >
                 <TouchableOpacity
-                    disabled={currentIndex === 0}
+                    disabled={currentIndex === 0 || filteredQuestions.length === 0}
                     onPress={() => scrollToQuestion(currentIndex - 1)}
-                    className={`w-12 h-12 items-center justify-center rounded-full border ${currentIndex === 0 ? 'border-gray-200 bg-gray-50' : 'border-blue-200 bg-blue-50'}`}
+                    className={`w-11 h-11 items-center justify-center rounded-full border ${currentIndex === 0 || filteredQuestions.length === 0 ? 'border-gray-200 bg-gray-50' : 'border-blue-200 bg-blue-50'}`}
                 >
-                    <Ionicons name="arrow-back" size={24} color={currentIndex === 0 ? "#cbd5e1" : "#2563EB"} />
+                    <Ionicons name="arrow-back" size={22} color={currentIndex === 0 || filteredQuestions.length === 0 ? "#cbd5e1" : "#2563EB"} />
                 </TouchableOpacity>
 
-                <Text className="font-semibold text-gray-600">
-                    {currentIndex + 1} / {questions.length}
-                </Text>
+                <TouchableOpacity
+                    onPress={() => {
+                        setPaletteFilter(activeFilter);
+                        setShowPalette(true);
+                    }}
+                    activeOpacity={0.75}
+                    className="flex-row items-center gap-2 px-3 py-2 rounded-full bg-slate-100 border border-slate-200"
+                >
+                    {currentStatusBadge && (
+                        <View
+                            style={{
+                                backgroundColor: currentStatusBadge.bg,
+                                borderColor: currentStatusBadge.border,
+                                borderWidth: 1,
+                            }}
+                            className="flex-row items-center px-2 py-0.5 rounded-full gap-1"
+                        >
+                            <Ionicons name={currentStatusBadge.icon} size={12} color={currentStatusBadge.color} />
+                            <Text style={{ color: currentStatusBadge.color, fontSize: 11, fontWeight: '700' }}>
+                                {currentStatusBadge.label}
+                            </Text>
+                        </View>
+                    )}
+
+                    <Text className="font-bold text-xs text-slate-700">
+                        {filteredQuestions.length > 0 ? `${currentIndex + 1} / ${filteredQuestions.length}` : '0 / 0'}
+                        {activeFilter !== 'all' && currentItem ? ` · Q${currentItem._originalNumber}` : ''}
+                    </Text>
+
+                    <Ionicons name="grid-outline" size={14} color="#475569" />
+                </TouchableOpacity>
 
                 <TouchableOpacity
-                    disabled={currentIndex === questions.length - 1}
+                    disabled={currentIndex >= filteredQuestions.length - 1 || filteredQuestions.length === 0}
                     onPress={() => scrollToQuestion(currentIndex + 1)}
-                    className={`w-12 h-12 items-center justify-center rounded-full ${currentIndex === questions.length - 1 ? 'bg-gray-100' : 'bg-blue-600 shadow-md shadow-blue-300'}`}
+                    className={`w-11 h-11 items-center justify-center rounded-full ${currentIndex >= filteredQuestions.length - 1 || filteredQuestions.length === 0 ? 'bg-gray-100' : 'bg-blue-600 shadow-md shadow-blue-300'}`}
                 >
-                    <Ionicons name="arrow-forward" size={24} color={currentIndex === questions.length - 1 ? "#cbd5e1" : "white"} />
+                    <Ionicons name="arrow-forward" size={22} color={currentIndex >= filteredQuestions.length - 1 || filteredQuestions.length === 0 ? "#cbd5e1" : "white"} />
                 </TouchableOpacity>
             </View>
 
@@ -1128,7 +1274,8 @@ export default function ExamReviewScreen() {
                             { key: 'all', label: `All (${questions.length})`, activeBg: 'bg-slate-800', inactiveBg: 'bg-slate-100 text-slate-700' },
                             { key: 'correct', label: `Correct (${reviewStats.correct})`, activeBg: 'bg-green-600', inactiveBg: 'bg-green-50 text-green-800 border border-green-200' },
                             { key: 'incorrect', label: `Incorrect (${reviewStats.incorrect})`, activeBg: 'bg-red-600', inactiveBg: 'bg-red-50 text-red-800 border border-red-200' },
-                            { key: 'unattempted', label: `Unattempted (${reviewStats.unattempted})`, activeBg: 'bg-gray-700', inactiveBg: 'bg-gray-100 text-gray-700 border border-gray-200' }
+                            { key: 'unattempted', label: `Skipped (${reviewStats.unattempted})`, activeBg: 'bg-gray-700', inactiveBg: 'bg-gray-100 text-gray-700 border border-gray-200' },
+                            { key: 'bookmarked', label: `Saved (${bookmarkedCount})`, activeBg: 'bg-blue-600', inactiveBg: 'bg-blue-50 text-blue-800 border border-blue-200' }
                         ].map(tab => {
                             const isActive = paletteFilter === tab.key;
                             return (
@@ -1151,12 +1298,11 @@ export default function ExamReviewScreen() {
                                 const ans = userAnswers[q.id];
                                 const isAttempted = ans?.selected_option_index !== undefined && ans?.selected_option_index !== null;
                                 const isCorrect = ans?.is_correct;
-                                const isCurrent = currentIndex === idx;
+                                const isSaved = bookmarks.has(q.id);
+                                const isCurrent = currentItem?._originalIndex === idx;
 
                                 // Filter check
-                                if (paletteFilter === 'correct' && (!isAttempted || !isCorrect)) return null;
-                                if (paletteFilter === 'incorrect' && (!isAttempted || isCorrect)) return null;
-                                if (paletteFilter === 'unattempted' && isAttempted) return null;
+                                if (!matchesReviewFilter(q, paletteFilter)) return null;
 
                                 let bgColor = 'bg-gray-100';
                                 let textColor = 'text-gray-600';
@@ -1173,14 +1319,37 @@ export default function ExamReviewScreen() {
                                     <TouchableOpacity
                                         key={idx}
                                         onPress={() => {
+                                            const nextFilter = matchesReviewFilter(q, paletteFilter) ? paletteFilter : 'all';
                                             setShowPalette(false);
-                                            setTimeout(() => {
-                                                scrollToQuestion(idx, false);
-                                            }, 50);
+                                            if (nextFilter !== activeFilter) {
+                                                pendingScrollQuestionIdRef.current = q.id;
+                                                setActiveFilter(nextFilter);
+                                            } else {
+                                                const targetIdx = filteredQuestions.findIndex(fq => fq.id === q.id);
+                                                if (targetIdx !== -1) {
+                                                    setTimeout(() => {
+                                                        scrollToQuestion(targetIdx, false);
+                                                    }, 50);
+                                                }
+                                            }
                                         }}
+                                        style={{ position: 'relative' }}
                                         className={`w-12 h-12 rounded-xl items-center justify-center border-2 ${isCurrent ? 'border-blue-600' : 'border-transparent'} ${bgColor}`}
                                     >
                                         <Text className={`font-bold ${textColor}`}>{idx + 1}</Text>
+                                        {isSaved && (
+                                            <View
+                                                style={{
+                                                    position: 'absolute',
+                                                    top: 3,
+                                                    right: 3,
+                                                    width: 6,
+                                                    height: 6,
+                                                    borderRadius: 3,
+                                                    backgroundColor: '#2563EB',
+                                                }}
+                                            />
+                                        )}
                                     </TouchableOpacity>
                                 );
                             })}
