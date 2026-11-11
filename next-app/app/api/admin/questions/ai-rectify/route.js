@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server.js';
-import { callAI } from '@/lib/server/aiExamService';
+import {
+    callAI,
+    extractImageUrlsFromHtml,
+    looksLikeMissingImageRefusal
+} from '@/lib/server/aiExamService';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +18,10 @@ export async function POST(request) {
                 { status: 400 }
             );
         }
+
+        const questionImageUrls = extractImageUrlsFromHtml(question_text);
+        const optionImageUrls = (options || []).flatMap((opt) => extractImageUrlsFromHtml(opt?.option_text));
+        const imageUrls = Array.from(new Set([...questionImageUrls, ...optionImageUrls])).slice(0, 5);
 
         const inputPayload = {
             question_text: question_text || '',
@@ -60,6 +68,11 @@ AUDIT & RECTIFICATION RULES:
 3. QUESTION TEXT:
    - Fix typos, OCR scanning glitches, and grammatical errors.
    - Preserve standard LaTeX notation for variables, equations, and units (e.g. \\(12\\text{ m}^2\\)).
+   - IMAGES & DIAGRAMS:
+     * If question/option images are attached to this request, read and analyze the attached image(s) carefully.
+     * If the image is purely scanned text, matching lists, equations, or a table (without a visual diagram/figure/circuit/graph needed to answer), transcribe it faithfully into clean HTML (<p>, <table>, <thead>, <tbody>, <tr>, <th>, <td>) and KaTeX LaTeX.
+     * If the image contains a geometric diagram, figure, chart, map, or circuit that the student must view, PRESERVE the original <img ...> HTML tag verbatim inside rectified.question_text alongside any cleaned text.
+     * NEVER replace question_text with a placeholder or refusal message such as "The question image could not be transcribed" or "Please provide the text".
 
 4. OPTIONS:
    - Identify if there are DUPLICATE, identical, or nonsensical options.
@@ -96,16 +109,32 @@ Return valid JSON ONLY matching this exact structure:
         const { parsed, provider } = await callAI({
             prompt,
             systemPrompt: 'You are a precise academic question auditor and subject-matter specialist. Output strictly valid JSON matching the schema.',
-            provider: 'nvidia',
-            jsonMode: true
+            provider: imageUrls.length > 0 ? 'anthropic' : 'nvidia',
+            jsonMode: true,
+            imageUrls
         });
+
+        const rectified = parsed?.rectified || null;
+        let issues = Array.isArray(parsed?.issues) ? [...parsed.issues] : [];
+
+        // Never overwrite an image-bearing question with an "image could not be transcribed" placeholder
+        if (rectified && questionImageUrls.length > 0) {
+            if (!rectified.question_text || looksLikeMissingImageRefusal(rectified.question_text)) {
+                rectified.question_text = question_text;
+                issues = issues.filter((item) => !looksLikeMissingImageRefusal(item));
+                issues.unshift('Vision transcription unavailable; preserved original question image');
+            }
+            if (rectified.explanation && looksLikeMissingImageRefusal(rectified.explanation)) {
+                rectified.explanation = explanation || '';
+            }
+        }
 
         return NextResponse.json({
             success: true,
             provider,
-            has_issues: parsed.has_issues ?? (parsed.issues && parsed.issues.length > 0),
-            issues: parsed.issues || [],
-            rectified: parsed.rectified || null
+            has_issues: issues.length > 0 ? true : (parsed?.has_issues ?? false),
+            issues,
+            rectified
         });
     } catch (error) {
         console.error('AI Rectify API Error:', error);

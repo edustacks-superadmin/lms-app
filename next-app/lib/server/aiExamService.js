@@ -3,11 +3,49 @@ import prisma from '../prisma.js';
 const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
 const NVIDIA_API_KEY = process.env.NVIDIA_API_KEY;
+const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
 
-// Available Groq, DeepSeek, and NVIDIA models
+// Available Groq, DeepSeek, NVIDIA, and Anthropic models
 const GROQ_MODEL = 'llama-3.1-8b-instant';
 const DEEPSEEK_MODEL = 'deepseek-chat';
 const NVIDIA_MODEL = 'meta/llama-3.3-70b-instruct';
+const ANTHROPIC_VISION_MODEL = process.env.ANTHROPIC_VISION_MODEL || 'claude-haiku-4-5-20251001';
+
+/**
+ * Extract unique image URLs / data URIs from HTML fragments such as question_text.
+ */
+export function extractImageUrlsFromHtml(html, maxImages = 5) {
+    if (!html || typeof html !== 'string') return [];
+    const seen = new Set();
+    const urls = [];
+    const imgRegex = /<img[^>]+src\s*=\s*["']([^"']+)["']/gi;
+    let match;
+    while ((match = imgRegex.exec(html)) !== null) {
+        const src = (match[1] || '').trim();
+        if (!src || seen.has(src)) continue;
+        if (/^https?:\/\//i.test(src) || /^data:image\/(png|jpeg|jpg|gif|webp);base64,/i.test(src)) {
+            seen.add(src);
+            urls.push(src);
+            if (urls.length >= maxImages) break;
+        }
+    }
+    return urls;
+}
+
+/**
+ * Detect refusal/placeholder responses produced when a text-only LLM fails to read an image.
+ */
+export function looksLikeMissingImageRefusal(text) {
+    if (!text || typeof text !== 'string') return false;
+    return (
+        /could not be transcribed/i.test(text) ||
+        /(?:original )?question text is missing/i.test(text) ||
+        /(?:cannot|unable to) (?:read|view|see|transcribe|access) (?:the )?(?:question )?image/i.test(text) ||
+        /please provide the text of/i.test(text) ||
+        /provided only as an image that cannot be read/i.test(text) ||
+        /image with no readable text/i.test(text)
+    );
+}
 
 export function cleanExplanationOptionAgnostic(text) {
     if (!text || typeof text !== 'string') return text || '';
@@ -37,9 +75,76 @@ export function cleanExplanationOptionAgnostic(text) {
 }
 
 /**
- * Universal LLM caller with JSON extraction and 3-way automatic fallback
+ * Universal LLM caller with JSON extraction, vision support (via Anthropic Claude), and multi-provider fallback
  */
-export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMode = true }) {
+export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMode = true, imageUrls = [] }) {
+    const normalizedImages = (Array.isArray(imageUrls) ? imageUrls : [])
+        .map((item) => (typeof item === 'string' ? { url: item } : item))
+        .filter((item) => item?.url && (/^https?:\/\//i.test(item.url) || /^data:image\//i.test(item.url)));
+
+    const tryAnthropic = async () => {
+        const apiKey = ANTHROPIC_API_KEY || process.env.ANTHROPIC_API_KEY;
+        if (!apiKey) throw new Error('ANTHROPIC_API_KEY is not configured in server environment');
+
+        const contentBlocks = [{ type: 'text', text: prompt }];
+        for (const img of normalizedImages) {
+            if (img.label) {
+                contentBlocks.push({ type: 'text', text: img.label });
+            }
+            const dataMatch = img.url.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/i);
+            if (dataMatch) {
+                contentBlocks.push({
+                    type: 'image',
+                    source: {
+                        type: 'base64',
+                        media_type: dataMatch[1],
+                        data: dataMatch[2]
+                    }
+                });
+            } else {
+                contentBlocks.push({
+                    type: 'image',
+                    source: {
+                        type: 'url',
+                        url: img.url
+                    }
+                });
+            }
+        }
+
+        const res = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'x-api-key': apiKey,
+                'anthropic-version': '2023-06-01'
+            },
+            body: JSON.stringify({
+                model: ANTHROPIC_VISION_MODEL,
+                max_tokens: 4096,
+                temperature: 0.2,
+                system: (systemPrompt || 'You are an expert exam question setter.') +
+                    (jsonMode ? '\n\nIMPORTANT: Respond with ONLY a valid JSON object matching the requested schema. Do not include markdown codeblocks or conversational text.' : ''),
+                messages: [
+                    { role: 'user', content: contentBlocks }
+                ]
+            })
+        });
+
+        if (!res.ok) {
+            const errText = await res.text();
+            throw new Error(`Anthropic API Error (${res.status}): ${errText}`);
+        }
+
+        const data = await res.json();
+        const content = (data.content || [])
+            .filter((block) => block.type === 'text' && block.text)
+            .map((block) => block.text)
+            .join('\n')
+            .trim();
+        if (!content) throw new Error('Anthropic returned empty completion');
+        return content;
+    };
     const tryNvidia = async () => {
         if (!NVIDIA_API_KEY) throw new Error('NVIDIA_API_KEY is not configured in server environment');
         const res = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
@@ -184,10 +289,17 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
 
 
     let rawContent = null;
-    let chosenProvider = provider;
+    let chosenProvider = normalizedImages.length > 0 ? 'anthropic' : provider;
 
-    // Resilient 3-way provider chain (Prioritize NVIDIA and DeepSeek over Groq)
-    const providersChain = provider === 'ollama'
+    // When question images are present, prioritize vision-capable Anthropic first
+    const providersChain = normalizedImages.length > 0 || provider === 'anthropic'
+        ? [
+            { name: 'anthropic', fn: tryAnthropic },
+            { name: 'nvidia', fn: tryNvidia },
+            { name: 'deepseek', fn: tryDeepSeek },
+            { name: 'groq', fn: tryGroq }
+          ]
+        : provider === 'ollama'
         ? [
             { name: 'ollama', fn: tryOllama },
             { name: 'nvidia', fn: tryNvidia },

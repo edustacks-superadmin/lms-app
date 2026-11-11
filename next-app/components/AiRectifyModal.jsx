@@ -37,7 +37,7 @@ export default function AiRectifyModal({
                             <h2 className="text-lg font-bold text-slate-800 flex items-center gap-2">
                                 AI Question Rectification
                                 <span className="text-xs px-2.5 py-0.5 rounded-full font-medium bg-purple-100 text-purple-700 border border-purple-200">
-                                    GPT-OSS Powered
+                                    {aiResult?.provider?.includes('anthropic') ? 'Claude Vision Powered' : 'GPT-OSS Powered'}
                                 </span>
                             </h2>
                             <p className="text-xs text-slate-500">
