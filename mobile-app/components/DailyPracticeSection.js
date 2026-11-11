@@ -842,13 +842,23 @@ export default function DailyPracticeSection({ initialTab = 'mcq', onLoaded }) {
                     mcq ? (
                         <View className="p-3.5">
                             {/* Eyebrow Meta Tag */}
-                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 5 }}>
-                                <Text style={{ fontSize: 10, fontWeight: '800', color: '#6366f1', letterSpacing: 0.6, textTransform: 'uppercase' }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                                <Text
+                                    numberOfLines={1}
+                                    style={{ flex: 1, marginRight: 8, fontSize: 10, fontWeight: '800', color: '#6366f1', letterSpacing: 0.6, textTransform: 'uppercase' }}
+                                >
                                     {mcq.content_data?.subject_name || 'GENERAL PRACTICE'}
                                 </Text>
-                                <Text style={{ fontSize: 10, color: '#94a3b8', fontWeight: '500' }}>
-                                    📅 {mcq.publish_date}
-                                </Text>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                                    <View style={{ backgroundColor: '#f1f5f9', paddingHorizontal: 6, paddingVertical: 1.5, borderRadius: 6, borderWidth: 1, borderColor: '#e2e8f0' }}>
+                                        <Text style={{ fontSize: 10, fontWeight: '700', color: '#475569' }}>
+                                            ID: #{mcq.content_data?.question_id || mcq.id}
+                                        </Text>
+                                    </View>
+                                    <Text style={{ fontSize: 10, color: '#94a3b8', fontWeight: '500' }}>
+                                        📅 {mcq.publish_date}
+                                    </Text>
+                                </View>
                             </View>
 
                             {/* Question Text */}
