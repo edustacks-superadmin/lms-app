@@ -1124,6 +1124,7 @@ model members {
   referral_profile       referral_profiles?
   referrals_made         referral_logs[]          @relation("ReferrerLogs")
   referred_by            referral_logs?           @relation("RefereeLog")
+  live_activity          member_live_activity?
 
   @@index([auth_user_id], map: "idx_members_auth_user_id")
   @@index([custom_data], map: "idx_members_custom_data", type: Gin)
@@ -2339,5 +2340,28 @@ model referral_logs {
 
   @@index([referrer_member_id], map: "idx_referral_logs_referrer")
   @@index([referral_code], map: "idx_referral_logs_code")
+  @@schema("public")
+}
+
+model member_live_activity {
+  member_id          Int      @id
+  institute_id       BigInt   @default(10)
+  platform           String   @default("web")
+  activity_type      String   @default("browsing")
+  course_id          Int?
+  course_title       String?
+  chapter_id         Int?
+  chapter_title      String?
+  content_id         Int?
+  content_title      String?
+  exam_id            Int?
+  exam_title         String?
+  screen_path        String?
+  session_started_at DateTime @default(now()) @db.Timestamptz(6)
+  last_seen_at       DateTime @default(now()) @db.Timestamptz(6)
+  member             members  @relation(fields: [member_id], references: [id], onDelete: Cascade)
+
+  @@index([institute_id, last_seen_at(sort: Desc)], map: "idx_member_live_activity_institute_seen")
+  @@index([course_id], map: "idx_member_live_activity_course")
   @@schema("public")
 }

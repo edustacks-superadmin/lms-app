@@ -23,6 +23,7 @@ import { OfferProvider } from '../context/OfferContext';
 import { SidebarProvider } from '../context/SidebarContext';
 import { FeatureFlagsProvider } from '../context/FeatureFlagsContext';
 import { CartProvider } from '../context/CartContext';
+import StudentPresenceTracker from '../components/StudentPresenceTracker';
 
 export function Providers({ children, initialInstitute }) {
     return (
@@ -50,6 +51,7 @@ export function Providers({ children, initialInstitute }) {
                                                                                             <CartProvider>
                                                                                                 <SidebarProvider>
                                                                                                     {children}
+                                                                                                    <StudentPresenceTracker />
                                                                                                 </SidebarProvider>
                                                                                             </CartProvider>
                                                                                         </OfferProvider>

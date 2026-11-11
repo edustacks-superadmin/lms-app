@@ -8,6 +8,7 @@ import PYQEbookletViewer from './PYQEbookletViewer';
 import ENotesViewer from './ENotesViewer';
 import { pdfjs, Document, Page } from 'react-pdf';
 import { useAuth } from '../context/AuthContext';
+import { setPresenceDetail, clearPresenceDetail } from '../lib/presenceClient';
 
 // Configure PDF worker
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@4.8.69/build/pdf.worker.min.mjs`;
@@ -33,6 +34,52 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     // Viewer State
     const [scale, setScale] = useState(1.5); // Default to 1.5 safely, will adjust in effect
     const [rotation, setRotation] = useState(0);
+
+    // Sync live presence detail with open media/eNotes/PDF viewer
+    useEffect(() => {
+        if (videoViewerUrl) {
+            const matched = contents.find((c) => c.url === videoViewerUrl);
+            setPresenceDetail({
+                source: 'StudentChapterContents',
+                activityType: 'video',
+                courseId: Number(courseId) || undefined,
+                chapterId: Number(chapterId) || undefined,
+                chapterTitle: chapter?.name || undefined,
+                contentId: matched?.id || undefined,
+                contentTitle: matched?.title || 'Watching Video Lesson'
+            });
+        } else if (pdfViewerContent) {
+            setPresenceDetail({
+                source: 'StudentChapterContents',
+                activityType: 'pdf',
+                courseId: Number(courseId) || undefined,
+                chapterId: Number(chapterId) || undefined,
+                chapterTitle: chapter?.name || undefined,
+                contentId: pdfViewerContent.id || undefined,
+                contentTitle: pdfViewerContent.title || 'Reading PDF'
+            });
+        } else if (activeENotesContent || activeEbookletContent) {
+            const activeItem = activeENotesContent || activeEbookletContent;
+            setPresenceDetail({
+                source: 'StudentChapterContents',
+                activityType: 'enotes',
+                courseId: Number(courseId) || undefined,
+                chapterId: Number(chapterId) || undefined,
+                chapterTitle: chapter?.name || undefined,
+                contentId: activeItem?.id || undefined,
+                contentTitle: activeItem?.title || 'Reading Notes'
+            });
+        } else if (courseId || chapterId) {
+            setPresenceDetail({
+                source: 'StudentChapterContents',
+                activityType: 'course',
+                courseId: Number(courseId) || undefined,
+                chapterId: Number(chapterId) || undefined,
+                chapterTitle: chapter?.name || undefined
+            });
+        }
+        return () => clearPresenceDetail('StudentChapterContents');
+    }, [courseId, chapterId, chapter?.name, contents, videoViewerUrl, pdfViewerContent, activeENotesContent, activeEbookletContent]);
 
     // Set initial scale based on device
     useEffect(() => {

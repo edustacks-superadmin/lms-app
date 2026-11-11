@@ -186,6 +186,13 @@ const Header = () => {
                                 <Link href="/members" className="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition-colors">
                                     Members Management
                                 </Link>
+                                <Link href="/members/live" className="flex items-center justify-between px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition-colors">
+                                    <span>Live Active Users</span>
+                                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                        LIVE
+                                    </span>
+                                </Link>
                                 <Link href="/batches" className="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition-colors">
                                     Batch Management
                                 </Link>
@@ -357,6 +364,14 @@ const Header = () => {
                                         className="block py-2 text-xs font-medium text-slate-600 hover:text-blue-600"
                                     >
                                         Members Management
+                                    </Link>
+                                    <Link
+                                        href="/members/live"
+                                        onClick={() => setIsMobileNavOpen(false)}
+                                        className="flex items-center justify-between py-2 text-xs font-medium text-slate-600 hover:text-blue-600"
+                                    >
+                                        <span>Live Active Users</span>
+                                        <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded-full">LIVE</span>
                                     </Link>
                                     <Link
                                         href="/batches"
