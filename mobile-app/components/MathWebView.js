@@ -1,6 +1,6 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { WebView } from 'react-native-webview';
-import { View, Text, TouchableOpacity, Platform, useWindowDimensions } from 'react-native';
+import { View, Text, TouchableOpacity, Platform, useWindowDimensions, ScrollView } from 'react-native';
 
 // Fast check to see if content requires KaTeX or rich WebView rendering
 const requiresWebView = (str) => {
@@ -68,19 +68,22 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
 
     const minHeight = style?.minHeight || (isTablet ? 26 : 20);
     const [height, setHeight] = useState(minHeight);
-    const [hasHorizontalOverflow, setHasHorizontalOverflow] = useState(false);
+    const [scrollRects, setScrollRects] = useState([]);
+    const webViewRef = useRef(null);
+    const lastScrollXRef = useRef({});
 
     useEffect(() => {
-        setHasHorizontalOverflow(false);
-    }, [content]);
+        setScrollRects([]);
+        lastScrollXRef.current = {};
+    }, [content, effectiveFontSize]);
 
     const onMessage = (event) => {
         try {
             const data = JSON.parse(event.nativeEvent.data);
             if (data.type === 'height' && typeof data.height === 'number') {
                 setHeight(Math.max(data.height, minHeight));
-            } else if (data.type === 'overflow' && typeof data.hasOverflow === 'boolean') {
-                setHasHorizontalOverflow(data.hasOverflow);
+            } else if (data.type === 'scrollRects' && Array.isArray(data.rects)) {
+                setScrollRects(data.rects);
             } else if (data.type === 'mathScroll' && typeof data.active === 'boolean') {
                 if (onScrollStatusChange) {
                     onScrollStatusChange(data.active);
@@ -377,7 +380,9 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
                   if (itemKatex.closest && itemKatex.closest('.katex-scroll-wrapper')) continue;
 
                   // If formula still exceeds container width, allow horizontal scrolling
-                  if (itemKatex.scrollWidth > cWidth + 2) {
+                  var parentWidth = (itemKatex.parentElement && itemKatex.parentElement.clientWidth) ? itemKatex.parentElement.clientWidth : cWidth;
+                  var maxAllowed = Math.min(cWidth, parentWidth);
+                  if (itemKatex.scrollWidth > maxAllowed + 2) {
                     var scrollWrap = document.createElement('span');
                     scrollWrap.className = 'katex-scroll-wrapper';
                     itemKatex.parentNode.insertBefore(scrollWrap, itemKatex);
@@ -386,36 +391,65 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
                 }
               } catch (e) {}
 
-              checkHorizontalOverflow();
+              collectScrollRects();
               postHeight();
             }
 
-            var lastReportedOverflow = null;
-            function checkHorizontalOverflow() {
+            window.__mathScrollEls = [];
+            window.__setMathScroll = function(idx, x) {
+              var el = window.__mathScrollEls && window.__mathScrollEls[idx];
+              if (el) {
+                el.scrollLeft = x;
+              }
+            };
+
+            var lastRectsKey = '';
+            function collectScrollRects() {
               try {
-                var overflowFound = false;
+                var contentEl = document.getElementById('content');
+                if (!contentEl) return;
+                var contentRect = contentEl.getBoundingClientRect();
                 var candidates = document.querySelectorAll('.katex-display, .katex-scroll-wrapper, table');
+                var matched = [];
+                var rects = [];
+
                 for (var idx = 0; idx < candidates.length; idx++) {
-                  if (candidates[idx].scrollWidth > candidates[idx].clientWidth + 2) {
-                    overflowFound = true;
-                    break;
+                  var el = candidates[idx];
+                  if (el.scrollWidth <= el.clientWidth + 2) continue;
+
+                  var isNested = false;
+                  for (var pIdx = 0; pIdx < matched.length; pIdx++) {
+                    if (matched[pIdx].contains(el)) {
+                      isNested = true;
+                      break;
+                    }
                   }
+                  if (isNested) continue;
+
+                  var r = el.getBoundingClientRect();
+                  if (r.width <= 0 || r.height <= 0) continue;
+
+                  matched.push(el);
+                  rects.push({
+                    top: Math.max(0, Math.floor(r.top - 4)),
+                    left: Math.max(0, Math.floor(r.left)),
+                    width: Math.ceil(r.width),
+                    height: Math.ceil(r.height) + 8,
+                    scrollWidth: Math.ceil(el.scrollWidth)
+                  });
                 }
-                if (!overflowFound) {
-                  var c = document.getElementById('content');
-                  if (c && c.scrollWidth > c.clientWidth + 2) {
-                    overflowFound = true;
-                  }
-                }
-                if (overflowFound !== lastReportedOverflow && window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-                  lastReportedOverflow = overflowFound;
-                  window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'overflow', hasOverflow: overflowFound }));
+
+                window.__mathScrollEls = matched;
+                var key = JSON.stringify(rects);
+                if (key !== lastRectsKey && window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
+                  lastRectsKey = key;
+                  window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'scrollRects', rects: rects }));
                 }
               } catch (e) {}
             }
 
             function postHeight() {
-              checkHorizontalOverflow();
+              collectScrollRects();
               var content = document.getElementById('content');
               var h = 0;
               if (content) {
@@ -449,86 +483,6 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
             setTimeout(postHeight, 300);
             setTimeout(postHeight, 800);
             setTimeout(postHeight, 1500);
-
-            // Handle touch detection for scrollable equations to prevent parent FlatList paging
-            function findScrollableParent(target) {
-              while (target && target !== document.body && target !== document.documentElement) {
-                if (target.nodeType === 1 && target.scrollWidth > target.clientWidth + 2) {
-                  var isMathBox = target.classList && (
-                    target.classList.contains('katex-display') ||
-                    target.classList.contains('katex-scroll-wrapper')
-                  );
-                  if (isMathBox || target.tagName === 'TABLE') {
-                    return target;
-                  }
-                  var ox = window.getComputedStyle(target).overflowX;
-                  if (ox === 'auto' || ox === 'scroll') {
-                    return target;
-                  }
-                }
-                target = target.parentNode;
-              }
-              return null;
-            }
-
-            var activeScrollElement = null;
-            var touchStartX = 0;
-            var touchStartY = 0;
-            var touchStartTime = 0;
-            var isTouchMoved = false;
-
-            document.addEventListener('touchstart', function(e) {
-              if (e.touches && e.touches.length === 1) {
-                touchStartX = e.touches[0].clientX;
-                touchStartY = e.touches[0].clientY;
-                touchStartTime = Date.now();
-                isTouchMoved = false;
-              }
-              activeScrollElement = findScrollableParent(e.target);
-              if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-                if (activeScrollElement) {
-                  window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'mathScroll', active: true }));
-                } else if (lastReportedOverflow) {
-                  window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'mathScroll', active: false }));
-                }
-              }
-            }, { passive: true });
-
-            document.addEventListener('touchmove', function(e) {
-              if (e.touches && e.touches.length === 1) {
-                var dx = Math.abs(e.touches[0].clientX - touchStartX);
-                var dy = Math.abs(e.touches[0].clientY - touchStartY);
-                if (dx > 8 || dy > 8) {
-                  isTouchMoved = true;
-                }
-              }
-            }, { passive: true });
-
-            document.addEventListener('touchend', function(e) {
-              var duration = Date.now() - touchStartTime;
-              // If user tapped without dragging, notify React Native to handle selection/double-tap
-              if (!isTouchMoved && duration < 350) {
-                if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-                  window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'tap' }));
-                }
-              }
-              if (activeScrollElement) {
-                activeScrollElement = null;
-                if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-                  window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'mathScroll', active: false }));
-                }
-              }
-            }, { passive: true });
-
-            document.addEventListener('touchcancel', function() {
-              isTouchMoved = false;
-              if (activeScrollElement) {
-                activeScrollElement = null;
-                if (window.ReactNativeWebView && window.ReactNativeWebView.postMessage) {
-                  window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'mathScroll', active: false }));
-                }
-              }
-            }, { passive: true });
           </script>
         </body>
       </html>
@@ -567,39 +521,86 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
         );
     }
 
-    const effectivePointerEvents = hasHorizontalOverflow ? 'auto' : pointerEvents;
-
     return (
         <View
-            pointerEvents={effectivePointerEvents}
-            style={{ width: '100%', overflow: 'hidden' }}
-            onTouchStart={() => {
-                if (hasHorizontalOverflow && onScrollStatusChange) {
-                    onScrollStatusChange(true);
-                }
-            }}
-            onTouchEnd={() => {
-                if (hasHorizontalOverflow && onScrollStatusChange) {
-                    onScrollStatusChange(false);
-                }
-            }}
+            pointerEvents="box-none"
+            style={{ width: '100%', overflow: 'hidden', position: 'relative' }}
         >
-            <WebView
-                source={{ html: katexHtml }}
-                onMessage={onMessage}
-                style={[{ width: '100%', height, backgroundColor: 'transparent' }, style]}
-                scrollEnabled={false}
-                nestedScrollEnabled={hasHorizontalOverflow}
-                overScrollMode="never"
-                showsVerticalScrollIndicator={false}
-                showsHorizontalScrollIndicator={false}
-                originWhitelist={['*']}
-                javaScriptEnabled={true}
-                domStorageEnabled={true}
-                cacheEnabled={true}
-                cacheMode={Platform.OS === 'android' ? 'LOAD_CACHE_ELSE_NETWORK' : undefined}
-                androidLayerType={Platform.OS === 'android' ? 'software' : 'hardware'}
-            />
+            <View pointerEvents="none" style={{ width: '100%' }}>
+                <WebView
+                    ref={webViewRef}
+                    source={{ html: katexHtml }}
+                    onMessage={onMessage}
+                    style={[{ width: '100%', height, backgroundColor: 'transparent' }, style]}
+                    scrollEnabled={false}
+                    nestedScrollEnabled={false}
+                    overScrollMode="never"
+                    showsVerticalScrollIndicator={false}
+                    showsHorizontalScrollIndicator={false}
+                    originWhitelist={['*']}
+                    javaScriptEnabled={true}
+                    domStorageEnabled={true}
+                    cacheEnabled={true}
+                    cacheMode={Platform.OS === 'android' ? 'LOAD_CACHE_ELSE_NETWORK' : undefined}
+                    androidLayerType={Platform.OS === 'android' ? 'software' : 'hardware'}
+                />
+            </View>
+
+            {/* Native horizontal scrollers overlaid ONLY on overflowing equations/tables so surrounding text keeps vertical + MCQ swipe gestures */}
+            {scrollRects.map((rect, idx) => {
+                const maxScrollWidth = Math.max(rect.scrollWidth, rect.width + 1);
+                return (
+                    <ScrollView
+                        key={`math-scroll-${idx}-${rect.top}-${rect.width}`}
+                        horizontal
+                        nestedScrollEnabled={true}
+                        showsHorizontalScrollIndicator={false}
+                        overScrollMode="never"
+                        bounces={false}
+                        scrollEventThrottle={16}
+                        style={{
+                            position: 'absolute',
+                            top: rect.top,
+                            left: rect.left,
+                            width: rect.width,
+                            height: rect.height,
+                            zIndex: 20,
+                        }}
+                        contentContainerStyle={{
+                            width: maxScrollWidth,
+                            height: rect.height,
+                        }}
+                        onTouchStart={() => {
+                            if (onScrollStatusChange) onScrollStatusChange(true);
+                        }}
+                        onTouchEnd={() => {
+                            if (onScrollStatusChange) onScrollStatusChange(false);
+                        }}
+                        onTouchCancel={() => {
+                            if (onScrollStatusChange) onScrollStatusChange(false);
+                        }}
+                        onScrollBeginDrag={() => {
+                            if (onScrollStatusChange) onScrollStatusChange(true);
+                        }}
+                        onScrollEndDrag={() => {
+                            if (onScrollStatusChange) onScrollStatusChange(false);
+                        }}
+                        onMomentumScrollEnd={() => {
+                            if (onScrollStatusChange) onScrollStatusChange(false);
+                        }}
+                        onScroll={(e) => {
+                            const x = Math.round(e.nativeEvent.contentOffset.x);
+                            if (lastScrollXRef.current[idx] === x) return;
+                            lastScrollXRef.current[idx] = x;
+                            webViewRef.current?.injectJavaScript(
+                                `window.__setMathScroll&&window.__setMathScroll(${idx},${x});true;`
+                            );
+                        }}
+                    >
+                        <View style={{ width: maxScrollWidth, height: rect.height, backgroundColor: 'transparent' }} />
+                    </ScrollView>
+                );
+            })}
         </View>
     );
 };
