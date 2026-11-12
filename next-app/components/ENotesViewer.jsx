@@ -23,6 +23,14 @@ import {
 } from 'lucide-react';
 import { marked } from 'marked';
 import MathText from './MathText';
+import {
+    enhanceTopicHtmlAndExtractSubheadings,
+    formatTocTitle,
+    isLetterSubHeadingText,
+    isNumberedChapterText,
+    isPartBannerText,
+    stripHtmlTags,
+} from '@/lib/eNotesFormat';
 
 /**
  * Converts Markdown text containing LaTeX math equations into clean HTML
@@ -264,15 +272,25 @@ export default function ENotesViewer({
         return eNotesData?.headings || [];
     }, [eNotesData]);
 
-    // Pre-render all topics & classify structure once
+    // Pre-render all topics, inject H3 anchors, and classify hierarchy cleanly
     const renderedHeadings = useMemo(() => {
+        let nonBannerSeq = 0;
         return headings.map((h, idx) => {
-            const html = renderMarkdownNotes(h.content || '');
-            const strippedBody = String(h.content || '').replace(/<[^>]*>/g, '').trim();
+            const rawHtml = renderMarkdownNotes(h.content || '');
+            const { html, subHeadings } = enhanceTopicHtmlAndExtractSubheadings(rawHtml, idx);
+            const strippedBody = stripHtmlTags(h.content || '');
+            const hasTableOrList = /<img|<table|<ul|<ol|enotes-callout/i.test(html);
             const hasBodyContent = strippedBody.length > 0 || /<img|<table/i.test(html);
             const hasTakeaways = Array.isArray(h.keyTakeaways) && h.keyTakeaways.length > 0;
-            const isMajorNumbered = /^\s*\d+\.(?!\d)\s+/.test(h.heading || '');
-            const isDividerOnly = !hasBodyContent && !hasTakeaways;
+            const isPartBanner = h.level === 'part' || isPartBannerText(h.heading);
+            const isMajorNumbered = !isPartBanner && (h.level === 'chapter' || isNumberedChapterText(h.heading));
+            const isSubLevel = !isPartBanner && !isMajorNumbered && isLetterSubHeadingText(h.heading);
+            const isCompactBannerBody = isPartBanner && strippedBody.length <= 160 && !hasTableOrList && !hasTakeaways;
+            const isDividerOnly = (!hasBodyContent && !hasTakeaways) || isCompactBannerBody;
+            const isShortIntro = !isDividerOnly && strippedBody.length > 0 && strippedBody.length <= 160 && !hasTableOrList && !hasTakeaways;
+
+            if (!isPartBanner) nonBannerSeq += 1;
+            const tocTitle = formatTocTitle(h.heading, isPartBanner ? null : nonBannerSeq, { isBanner: isPartBanner });
             const topicKey = h.id ?? idx;
 
             return {
@@ -280,10 +298,16 @@ export default function ENotesViewer({
                 index: idx,
                 topicKey,
                 html,
+                subHeadings,
+                strippedBody,
                 hasBodyContent,
                 hasTakeaways,
+                isPartBanner,
                 isMajorNumbered,
-                isDividerOnly
+                isSubLevel,
+                isDividerOnly,
+                isShortIntro,
+                tocTitle
             };
         });
     }, [headings]);
@@ -350,13 +374,13 @@ export default function ENotesViewer({
     const isProgrammaticScroll = useRef(false);
     const [scrollProgress, setScrollProgress] = useState(0);
 
-    const scrollToTopic = (idx) => {
+    const scrollToTopic = (idx, anchorId = null) => {
         if (idx < 0 || idx >= renderedHeadings.length) return;
         setActiveHeadingIndex(idx);
         setShowMobileToc(false);
         isProgrammaticScroll.current = true;
         requestAnimationFrame(() => {
-            const el = document.getElementById(`enotes-topic-${idx}`);
+            const el = document.getElementById(anchorId || `enotes-topic-${idx}`);
             if (el) {
                 el.scrollIntoView({ behavior: 'smooth', block: 'start' });
             }
@@ -489,10 +513,11 @@ export default function ENotesViewer({
         const query = tocSearch.trim().toLowerCase();
         return renderedHeadings.filter((h) => {
             if (tocFilter === 'bookmarked' && !bookmarkedHeadings.has(h.topicKey)) return false;
-            if (tocFilter === 'high-yield' && !h.hasTakeaways && !/high/i.test(h.tag || '')) return false;
+            if (tocFilter === 'high-yield' && !h.hasTakeaways && !/high/i.test(h.tag || '') && !(h.pyqCount > 0)) return false;
             if (tocFilter === 'unread' && (h.isDividerOnly || completedHeadings.has(h.topicKey))) return false;
             if (query) {
-                const hay = `${h.heading || ''} ${h.summary || ''} ${h.tag || ''}`.toLowerCase();
+                const subText = (h.subHeadings || []).map(s => s.title).join(' ');
+                const hay = `${h.heading || ''} ${h.summary || ''} ${h.tag || ''} ${subText}`.toLowerCase();
                 if (!hay.includes(query)) return false;
             }
             return true;
@@ -660,47 +685,94 @@ export default function ENotesViewer({
                         const isActive = h.index === activeHeadingIndex;
                         const isSaved = bookmarkedHeadings.has(h.topicKey);
                         const isDone = completedHeadings.has(h.topicKey);
-                        const isSectionHeading = h.isMajorNumbered || h.isDividerOnly;
+                        const isPartHeader = h.isPartBanner || (h.isDividerOnly && !h.isSubLevel);
+                        const isSectionHeading = h.isMajorNumbered || isPartHeader;
+                        const matchingSubs = (h.subHeadings || []).filter(s => {
+                            if (!tocSearch.trim()) return isActive;
+                            return s.title.toLowerCase().includes(tocSearch.trim().toLowerCase()) || isActive;
+                        });
 
                         return (
-                            <button
-                                key={h.topicKey}
-                                data-toc-index={h.index}
-                                onClick={() => {
-                                    if (focusFilterInMain) {
-                                        setFocusFilterInMain(false);
-                                        setTimeout(() => scrollToTopic(h.index), 40);
-                                    } else {
-                                        scrollToTopic(h.index);
-                                    }
-                                }}
-                                className={`w-full text-left rounded-lg px-2.5 py-1.5 transition-all cursor-pointer flex items-start gap-2 ${
-                                    isSectionHeading ? 'mt-1.5 font-bold' : 'pl-5 font-medium'
-                                } ${
-                                    isActive
-                                        ? readingTheme === 'dark'
-                                            ? 'bg-blue-900/50 text-blue-200 ring-1 ring-blue-700/60'
-                                            : readingTheme === 'sepia'
-                                                ? 'bg-amber-100/90 text-[#3d3021] ring-1 ring-amber-300'
-                                                : 'bg-blue-50 text-blue-800 ring-1 ring-blue-200'
-                                        : readingTheme === 'dark'
-                                            ? 'text-slate-300 hover:bg-slate-800/80'
-                                            : readingTheme === 'sepia'
-                                                ? 'text-[#4e3d2a] hover:bg-[#f1e5d0]'
-                                                : 'text-slate-700 hover:bg-slate-100'
-                                }`}
-                            >
-                                <span className={`text-[10px] mt-0.5 shrink-0 w-5 text-right tabular-nums ${theme.subtext}`}>
-                                    {h.index + 1}.
-                                </span>
-                                <span className={`flex-1 line-clamp-2 ${isSectionHeading ? 'text-xs' : 'text-[11.5px] leading-snug'}`}>
-                                    {h.heading}
-                                </span>
-                                <span className="flex items-center gap-1 shrink-0 mt-0.5">
-                                    {isSaved && <Bookmark size={11} className="text-red-500 fill-red-500" />}
-                                    {isDone && !h.isDividerOnly && <CheckCircle2 size={11} className="text-emerald-600" />}
-                                </span>
-                            </button>
+                            <div key={h.topicKey} className={isPartHeader ? 'mt-2.5 first:mt-0' : ''}>
+                                <button
+                                    data-toc-index={h.index}
+                                    onClick={() => {
+                                        if (focusFilterInMain) {
+                                            setFocusFilterInMain(false);
+                                            setTimeout(() => scrollToTopic(h.index), 40);
+                                        } else {
+                                            scrollToTopic(h.index);
+                                        }
+                                    }}
+                                    className={`w-full text-left rounded-lg px-2.5 py-1.5 transition-all cursor-pointer flex items-start gap-2 ${
+                                        isPartHeader
+                                            ? 'font-extrabold tracking-tight border-b rounded-none pb-1.5 mb-0.5 ' + (readingTheme === 'dark' ? 'border-slate-800' : readingTheme === 'sepia' ? 'border-[#e4d5bc]' : 'border-slate-100')
+                                            : isSectionHeading
+                                                ? 'mt-1 font-bold'
+                                                : h.isSubLevel
+                                                    ? 'pl-5 font-medium'
+                                                    : 'font-semibold'
+                                    } ${
+                                        isActive
+                                            ? readingTheme === 'dark'
+                                                ? 'bg-blue-900/50 text-blue-200 ring-1 ring-blue-700/60'
+                                                : readingTheme === 'sepia'
+                                                    ? 'bg-amber-100/90 text-[#3d3021] ring-1 ring-amber-300'
+                                                    : 'bg-blue-50 text-blue-800 ring-1 ring-blue-200'
+                                            : readingTheme === 'dark'
+                                                ? 'text-slate-300 hover:bg-slate-800/80'
+                                                : readingTheme === 'sepia'
+                                                    ? 'text-[#4e3d2a] hover:bg-[#f1e5d0]'
+                                                    : 'text-slate-700 hover:bg-slate-100'
+                                    }`}
+                                >
+                                    {h.tocTitle.prefix && (
+                                        <span className={`text-[10px] mt-0.5 shrink-0 w-4 text-right tabular-nums ${theme.subtext}`}>
+                                            {h.tocTitle.prefix}
+                                        </span>
+                                    )}
+                                    <span className={`flex-1 line-clamp-2 ${
+                                        isPartHeader
+                                            ? 'text-[11px] uppercase tracking-wide ' + (readingTheme === 'dark' ? 'text-rose-300' : 'text-red-700')
+                                            : isSectionHeading
+                                                ? 'text-xs'
+                                                : 'text-[11.5px] leading-snug'
+                                    }`}>
+                                        {h.tocTitle.label}
+                                    </span>
+                                    <span className="flex items-center gap-1 shrink-0 mt-0.5">
+                                        {h.pyqCount > 0 && (
+                                            <span className="text-[9px] font-bold px-1 py-0.2 rounded bg-amber-500/15 text-amber-700">
+                                                PYQ
+                                            </span>
+                                        )}
+                                        {isSaved && <Bookmark size={11} className="text-red-500 fill-red-500" />}
+                                        {isDone && !h.isDividerOnly && <CheckCircle2 size={11} className="text-emerald-600" />}
+                                    </span>
+                                </button>
+
+                                {matchingSubs.length > 0 && (
+                                    <div className={`ml-3.5 pl-2.5 my-0.5 border-l space-y-0.5 ${
+                                        readingTheme === 'dark' ? 'border-slate-700' : readingTheme === 'sepia' ? 'border-[#dfd0b8]' : 'border-slate-200'
+                                    }`}>
+                                        {matchingSubs.map((sub) => (
+                                            <button
+                                                key={sub.id}
+                                                onClick={() => scrollToTopic(h.index, sub.id)}
+                                                className={`w-full text-left py-1 px-2 rounded-md text-[11px] leading-snug transition-colors cursor-pointer line-clamp-2 ${
+                                                    readingTheme === 'dark'
+                                                        ? 'text-slate-400 hover:text-blue-300 hover:bg-slate-800/60'
+                                                        : readingTheme === 'sepia'
+                                                            ? 'text-[#6c5942] hover:text-[#1e40af] hover:bg-[#f1e5d0]'
+                                                            : 'text-slate-500 hover:text-blue-700 hover:bg-slate-100'
+                                                }`}
+                                            >
+                                                • {sub.title}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                            </div>
                         );
                     })
                 )}
@@ -778,16 +850,11 @@ export default function ENotesViewer({
                                 onChange={(e) => scrollToTopic(Number(e.target.value))}
                                 className={`w-full border rounded-lg py-1 px-2 text-xs font-semibold cursor-pointer truncate ${theme.mutedBg}`}
                             >
-                                {renderedHeadings.map((h, idx) => {
-                                    const cleanHeading = /^\d+[\.\-)]\s*/.test(h.heading)
-                                        ? h.heading
-                                        : `${idx + 1}. ${h.heading}`;
-                                    return (
-                                        <option key={h.topicKey} value={idx}>
-                                            ({idx + 1}/{totalHeadings}) {cleanHeading}
-                                        </option>
-                                    );
-                                })}
+                                {renderedHeadings.map((h, idx) => (
+                                    <option key={h.topicKey} value={idx}>
+                                        ({idx + 1}/{totalHeadings}) {h.tocTitle.full}
+                                    </option>
+                                ))}
                             </select>
                         </div>
                     </div>
@@ -1033,8 +1100,9 @@ export default function ENotesViewer({
                             const isSaved = bookmarkedHeadings.has(h.topicKey);
                             const isDone = completedHeadings.has(h.topicKey);
 
-                            // Case A: Pure parent section header (no body text & no takeaways) -> Clean airy section divider
+                            // Case A: Pure parent section / Part / Unit header -> Clean airy section banner
                             if (h.isDividerOnly) {
+                                const bannerSub = h.summary || (h.isPartBanner ? h.strippedBody : '');
                                 return (
                                     <section
                                         key={h.topicKey}
@@ -1044,7 +1112,7 @@ export default function ENotesViewer({
                                         <div className="min-w-0">
                                             <div className="flex items-center gap-2 mb-0.5">
                                                 <span className="text-[10px] font-bold uppercase tracking-wider text-red-600">
-                                                    Section {idx + 1} of {totalHeadings}
+                                                    {h.isPartBanner ? 'Module / Section' : `Section ${idx + 1} of ${totalHeadings}`}
                                                 </span>
                                                 {h.tag && (
                                                     <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 bg-blue-500/10 px-1.5 py-0.5 rounded">
@@ -1055,9 +1123,9 @@ export default function ENotesViewer({
                                             <h2 className={`text-base sm:text-xl font-extrabold tracking-tight leading-snug ${theme.headingMajor}`}>
                                                 {h.heading}
                                             </h2>
-                                            {h.summary && (
+                                            {bannerSub && (
                                                 <p className={`mt-0.5 text-xs sm:text-sm ${theme.subtext}`}>
-                                                    {h.summary}
+                                                    {bannerSub}
                                                 </p>
                                             )}
                                         </div>
@@ -1075,7 +1143,7 @@ export default function ENotesViewer({
                                 );
                             }
 
-                            // Case B: Unified Study Card (Heading + Takeaways + Prose in ONE cohesive card)
+                            // Case B: Unified Study Card (Heading + Takeaways + PYQ Badges + Prose)
                             return (
                                 <section
                                     key={h.topicKey}
@@ -1083,7 +1151,9 @@ export default function ENotesViewer({
                                     className="scroll-mt-4 sm:scroll-mt-6"
                                 >
                                     <article
-                                        className={`rounded-2xl border p-4 sm:p-7 shadow-2xs transition-colors ${theme.card} ${
+                                        className={`rounded-2xl border shadow-2xs transition-colors ${
+                                            h.isShortIntro ? 'p-4 sm:px-6 sm:py-4' : 'p-4 sm:p-7'
+                                        } ${theme.card} ${
                                             h.isMajorNumbered ? 'border-l-4 border-l-red-600' : ''
                                         }`}
                                     >
@@ -1092,11 +1162,16 @@ export default function ENotesViewer({
                                             <div className="min-w-0 flex-1">
                                                 <div className="flex flex-wrap items-center gap-1.5 mb-1">
                                                     <span className={`text-[10px] font-bold uppercase tracking-wider ${theme.subtext}`}>
-                                                        Topic {idx + 1}
+                                                        {h.tocTitle.prefix ? `Topic ${h.tocTitle.prefix.replace('.', '')}` : `Section ${idx + 1}`}
                                                     </span>
                                                     {h.tag && (
                                                         <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 bg-blue-500/10 border border-blue-500/20 px-1.5 py-0.5 rounded">
                                                             {h.tag}
+                                                        </span>
+                                                    )}
+                                                    {h.pyqCount > 0 && (
+                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 bg-amber-500/15 border border-amber-500/30 px-1.5 py-0.5 rounded">
+                                                            {h.pyqCount} PYQ{h.pyqCount > 1 ? 's' : ''} Linked
                                                         </span>
                                                     )}
                                                     {h.readTime && (
@@ -1170,6 +1245,24 @@ export default function ENotesViewer({
                                                         </li>
                                                     ))}
                                                 </ul>
+                                            </div>
+                                        )}
+
+                                        {/* PYQ Focus Concepts (populated by Question Bank PYQ Linker Agent) */}
+                                        {Array.isArray(h.testedConcepts) && h.testedConcepts.length > 0 && (
+                                            <div className={`mt-3 rounded-xl border px-3.5 py-2.5 text-xs ${
+                                                readingTheme === 'dark'
+                                                    ? 'bg-amber-950/25 border-amber-800/50 text-amber-200'
+                                                    : readingTheme === 'sepia'
+                                                        ? 'bg-[#f6ebd4] border-[#dec594] text-[#4e3819]'
+                                                        : 'bg-amber-50/70 border-amber-200 text-amber-900'
+                                            }`}>
+                                                <span className="font-extrabold uppercase tracking-wider text-[10px] mr-2">
+                                                    Asked in Question Bank PYQs:
+                                                </span>
+                                                <span className="font-medium">
+                                                    {h.testedConcepts.join(' • ')}
+                                                </span>
                                             </div>
                                         )}
 

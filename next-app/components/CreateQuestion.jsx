@@ -375,6 +375,7 @@ const CreateQuestion = ({ questionId }) => {
                                     onChange={(content) => setFormData(prev => ({ ...prev, question_text: content }))}
                                     placeholder="Enter your question here..."
                                     height="110px"
+                                    formatQuestion
                                 />
                             </div>
                         </div>

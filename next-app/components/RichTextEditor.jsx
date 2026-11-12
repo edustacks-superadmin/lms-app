@@ -4,6 +4,8 @@ import 'react-quill-new/dist/quill.snow.css';
 import 'katex/dist/katex.min.css';
 import katex from 'katex';
 import { FileText, Code, Eye } from 'lucide-react';
+import MathText from './MathText';
+import { toVisualEditorHtml, fromVisualEditorHtml } from '../lib/editorQuestionHtml';
 
 // Make katex available globally for Quill
 if (typeof window !== 'undefined') {
@@ -17,9 +19,24 @@ const ReactQuill = dynamic(async () => {
     // Customize Quill to allow more HTML tags and attributes
     if (RQ && RQ.Quill) {
         const Quill = RQ.Quill;
+        const Parchment = Quill.import('parchment');
         // Register structural tags as blocks
         const Block = Quill.import('blots/block');
         const Inline = Quill.import('blots/inline');
+
+        if (Parchment?.Attributor && Parchment?.Scope) {
+            const QClassAttributor = new Parchment.Attributor('qclass', 'data-qclass', {
+                scope: Parchment.Scope.BLOCK
+            });
+            Quill.register('attributors/attribute/qclass', QClassAttributor, true);
+            Quill.register('formats/qclass', QClassAttributor, true);
+
+            const QInlineAttributor = new Parchment.Attributor('qinline', 'data-qinline', {
+                scope: Parchment.Scope.INLINE
+            });
+            Quill.register('attributors/attribute/qinline', QInlineAttributor, true);
+            Quill.register('formats/qinline', QInlineAttributor, true);
+        }
 
         const tags = ['div', 'section', 'article', 'header', 'footer', 'nav', 'aside', 'main', 'figure', 'figcaption'];
         tags.forEach(tag => {
@@ -119,12 +136,28 @@ const TOOLBAR_CONFIG = [
     ['clean']
 ];
 
-const RichTextEditor = ({ value, onChange, placeholder, height = '120px' }) => {
+const RichTextEditor = ({ value, onChange, placeholder, height = '120px', formatQuestion = false }) => {
     const [viewMode, setViewMode] = useState('visual');
     const quillRef = useRef(null);
+    const lastEmittedRef = useRef(null);
     const [modalOpen, setModalOpen] = useState(false);
     const [currentLatex, setCurrentLatex] = useState('');
     const [editRange, setEditRange] = useState(null);
+
+    const visualValue = useMemo(() => {
+        const raw = value || '';
+        if (lastEmittedRef.current && raw === lastEmittedRef.current.canonical) {
+            return lastEmittedRef.current.visual;
+        }
+        return toVisualEditorHtml(raw);
+    }, [value]);
+
+    const emitVisualChange = useCallback((visualHtml) => {
+        if (!onChange) return;
+        const canonical = fromVisualEditorHtml(visualHtml);
+        lastEmittedRef.current = { canonical, visual: visualHtml };
+        onChange(canonical);
+    }, [onChange]);
 
     const saveFormula = (latex) => {
         const quill = quillRef.current?.getEditor();
@@ -136,9 +169,7 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px' }) => {
 
         quill.insertEmbed(editRange.index, 'formula', latex, 'user');
         quill.setSelection(editRange.index + 1);
-        if (onChange) {
-            onChange(quill.root.innerHTML);
-        }
+        emitVisualChange(quill.getSemanticHTML ? quill.getSemanticHTML() : quill.root.innerHTML);
         setModalOpen(false);
     };
 
@@ -170,6 +201,19 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px' }) => {
                     setModalOpen(true);
                 });
                 toolbar._formulaHandlerAttached = true;
+            }
+
+            // Normalize pasted HTML containing <thead>/<th> or .q-* classes
+            const clipboard = quill.getModule('clipboard');
+            if (clipboard && !clipboard._qTablePatched) {
+                const origOnPaste = clipboard.onPaste.bind(clipboard);
+                clipboard.onPaste = (range, data) => {
+                    if (data?.html && (/<(?:thead|th)\b/i.test(data.html) || /\bq-[a-z0-9-]+/i.test(data.html))) {
+                        return origOnPaste(range, { ...data, html: toVisualEditorHtml(data.html) });
+                    }
+                    return origOnPaste(range, data);
+                };
+                clipboard._qTablePatched = true;
             }
 
             // 2. Click Listener for Formulas
@@ -240,10 +284,10 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px' }) => {
                         <ReactQuill
                             forwardedRef={quillRef}
                             theme="snow"
-                            value={value || ''}
+                            value={visualValue}
                             onChange={(content, delta, source) => {
-                                if (source === 'user' && onChange) {
-                                    onChange(content);
+                                if (source === 'user') {
+                                    emitVisualChange(content);
                                 }
                             }}
                             modules={modules}
@@ -272,12 +316,15 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px' }) => {
                 {viewMode === 'preview' && (
                     <div
                         className="preview-mode-wrapper p-3 bg-white overflow-auto animate-in slide-in-from-bottom-2 duration-300"
-                        style={{ minHeight: height, maxHeight: '300px' }}
+                        style={{ minHeight: height, maxHeight: '360px' }}
                     >
-                        <div
-                            className="prose prose-sm max-w-none prose-headings:text-gray-900 prose-a:text-blue-600 text-sm"
-                            dangerouslySetInnerHTML={{ __html: value || '<p class="text-slate-400 italic">No content to preview</p>' }}
-                        />
+                        {value ? (
+                            <div className="prose prose-sm max-w-none prose-headings:text-gray-900 prose-a:text-blue-600 text-sm">
+                                <MathText formatQuestion={formatQuestion}>{value}</MathText>
+                            </div>
+                        ) : (
+                            <p className="text-slate-400 italic text-sm">No content to preview</p>
+                        )}
                     </div>
                 )}
             </div>

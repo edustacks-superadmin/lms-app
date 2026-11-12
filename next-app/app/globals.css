@@ -879,6 +879,119 @@ div[dangerouslySetInnerHTML] ul > li,
   margin-right: 0.3rem;
 }
 
+.math-text-content ul.q-stmt-list,
+.math-text-content ol.q-stmt-list {
+  list-style: none;
+  margin-left: 0;
+  padding-left: 0;
+}
+
+.math-text-content ul.q-stmt-list li,
+.math-text-content ol.q-stmt-list li {
+  padding: 0.45rem 0.75rem;
+  border-bottom: 1px solid #f1f5f9;
+  font-size: 0.9375rem;
+  line-height: 1.55;
+  color: #1e293b;
+}
+
+.math-text-content ul.q-stmt-list li:last-child,
+.math-text-content ol.q-stmt-list li:last-child {
+  border-bottom: none;
+}
+
+/* ==========================================================================
+   RichTextEditor Visual Mode (.ql-editor) Structured Question Formatting
+   ========================================================================== */
+.rich-text-editor-wrapper .ql-editor table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.65rem 0;
+  font-size: 0.92rem;
+  border: 1px solid #e2e8f0;
+  background-color: #ffffff;
+}
+
+.rich-text-editor-wrapper .ql-editor table td,
+.rich-text-editor-wrapper .ql-editor table th {
+  border: 1px solid #e2e8f0;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  vertical-align: top;
+  color: #1e293b;
+}
+
+.rich-text-editor-wrapper .ql-editor table td[data-qclass~="q-th"],
+.rich-text-editor-wrapper .ql-editor table th {
+  background-color: #f8fafc;
+  font-weight: 700;
+  color: #0f172a;
+  border-bottom: 2px solid #cbd5e1;
+}
+
+.rich-text-editor-wrapper .ql-editor table tbody tr:nth-child(even) td:not([data-qclass~="q-th"]) {
+  background-color: #fafbfc;
+}
+
+.rich-text-editor-wrapper .ql-editor p[data-qclass~="q-match-lead"],
+.rich-text-editor-wrapper .ql-editor p[data-qclass~="q-stmt-lead"],
+.rich-text-editor-wrapper .ql-editor p[data-qclass~="q-trailing-prompt"] {
+  font-weight: 600;
+  color: #1e293b;
+  margin-bottom: 0.5rem;
+}
+
+.rich-text-editor-wrapper .ql-editor p[data-qclass~="q-trailing-prompt"] {
+  margin-top: 0.6rem;
+}
+
+.rich-text-editor-wrapper .ql-editor p[data-qclass~="q-ar-item"] {
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #6366f1;
+  border-radius: 6px;
+  padding: 0.45rem 0.75rem;
+  margin: 0.35rem 0;
+  color: #1e293b;
+}
+
+.rich-text-editor-wrapper .ql-editor p[data-qclass~="q-ar-assertion"] {
+  background-color: #eef2ff;
+  border-color: #e0e7ff;
+  border-left-color: #4f46e5;
+}
+
+.rich-text-editor-wrapper .ql-editor p[data-qclass~="q-ar-reason"] {
+  background-color: #f0fdf4;
+  border-color: #dcfce7;
+  border-left-color: #16a34a;
+}
+
+.rich-text-editor-wrapper .ql-editor p[data-qclass~="q-stmt-item"],
+.rich-text-editor-wrapper .ql-editor li[data-qclass~="q-stmt-item"] {
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #cbd5e1;
+  border-radius: 6px;
+  padding: 0.45rem 0.75rem;
+  margin: 0.25rem 0;
+  color: #1e293b;
+}
+
+.rich-text-editor-wrapper .ql-editor li[data-qclass~="q-stmt-ul"] {
+  list-style: none;
+}
+
+.rich-text-editor-wrapper .ql-editor li[data-qclass~="q-stmt-ul"]::before {
+  display: none;
+}
+
+.rich-text-editor-wrapper .ql-editor span[data-qinline~="q-stmt-marker"],
+.rich-text-editor-wrapper .ql-editor span[data-qinline~="q-match-key"] {
+  font-weight: 700;
+  color: #3730a3;
+}
+
 
 /* ==========================================================================
    KaTeX & Mathematical Typography Corrections
@@ -1032,7 +1145,7 @@ div[dangerouslySetInnerHTML] ul > li,
 .enotes-prose strong,
 .enotes-prose b {
   font-weight: 700;
-  color: #1d4ed8;
+  color: #0f172a;
 }
 
 .enotes-prose em,
@@ -1203,7 +1316,10 @@ div[dangerouslySetInnerHTML] ul > li,
 }
 
 .enotes-theme-sepia .enotes-prose strong,
-.enotes-theme-sepia .enotes-prose b,
+.enotes-theme-sepia .enotes-prose b {
+  color: #291f14 !important;
+}
+
 .enotes-theme-sepia .enotes-prose h3,
 .enotes-theme-sepia .enotes-prose h4,
 .enotes-theme-sepia .enotes-prose h3 strong,
@@ -1251,7 +1367,10 @@ div[dangerouslySetInnerHTML] ul > li,
 }
 
 .enotes-theme-dark .enotes-prose strong,
-.enotes-theme-dark .enotes-prose b,
+.enotes-theme-dark .enotes-prose b {
+  color: #f8fafc !important;
+}
+
 .enotes-theme-dark .enotes-prose h3,
 .enotes-theme-dark .enotes-prose h4,
 .enotes-theme-dark .enotes-prose h3 strong,
@@ -1313,3 +1432,123 @@ div[dangerouslySetInnerHTML] ul > li,
 .enotes-theme-dark .enotes-prose tr:nth-child(even) td {
   background-color: #162032 !important;
 }
+
+/* eNotes Responsive Table Scroll Wrapper & Sub-heading Anchor Scroll */
+.enotes-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin-top: 0.9rem;
+  margin-bottom: 0.9rem;
+  border-radius: 0.55rem;
+}
+
+.enotes-table-wrap > table {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+
+.enotes-sub-anchor {
+  scroll-margin-top: 1.5rem;
+}
+
+/* eNotes Exam Semantic Callouts */
+.enotes-callout {
+  margin: 0.95rem 0;
+  border-radius: 0.75rem;
+  border: 1px solid #cbd5e1;
+  border-left-width: 4px;
+  padding: 0.75rem 1rem;
+  background-color: #f8fafc;
+}
+
+.enotes-callout-header {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  margin-bottom: 0.35rem;
+}
+
+.enotes-callout-badge {
+  font-size: 0.625rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 0.12rem 0.42rem;
+  border-radius: 0.35rem;
+  color: #ffffff;
+  background-color: #334155;
+}
+
+.enotes-callout-title {
+  font-size: 0.8rem;
+  font-weight: 800;
+  color: #0f172a;
+}
+
+.enotes-callout-body p:first-child {
+  margin-top: 0 !important;
+}
+
+.enotes-callout-body p:last-child {
+  margin-bottom: 0 !important;
+}
+
+.enotes-callout-high-yield {
+  border-color: #fecaca;
+  border-left-color: #dc2626;
+  background-color: #fef2f2;
+}
+.enotes-callout-high-yield .enotes-callout-badge { background-color: #dc2626; }
+.enotes-callout-high-yield .enotes-callout-title { color: #991b1b; }
+
+.enotes-callout-trap {
+  border-color: #fde68a;
+  border-left-color: #d97706;
+  background-color: #fffbeb;
+}
+.enotes-callout-trap .enotes-callout-badge { background-color: #d97706; }
+.enotes-callout-trap .enotes-callout-title { color: #92400e; }
+
+.enotes-callout-mnemonic {
+  border-color: #ddd6fe;
+  border-left-color: #7c3aed;
+  background-color: #f5f3ff;
+}
+.enotes-callout-mnemonic .enotes-callout-badge { background-color: #7c3aed; }
+.enotes-callout-mnemonic .enotes-callout-title { color: #5b21b6; }
+
+.enotes-callout-formula {
+  border-color: #bfdbfe;
+  border-left-color: #2563eb;
+  background-color: #eff6ff;
+}
+.enotes-callout-formula .enotes-callout-badge { background-color: #2563eb; }
+.enotes-callout-formula .enotes-callout-title { color: #1e40af; }
+
+.enotes-callout-note {
+  border-color: #a7f3d0;
+  border-left-color: #059669;
+  background-color: #ecfdf5;
+}
+.enotes-callout-note .enotes-callout-badge { background-color: #059669; }
+.enotes-callout-note .enotes-callout-title { color: #065f46; }
+
+.enotes-theme-sepia .enotes-callout {
+  background-color: #f7ebda !important;
+  border-color: #dfc8a6 !important;
+}
+.enotes-theme-sepia .enotes-callout-title {
+  color: #3d3021 !important;
+}
+
+.enotes-theme-dark .enotes-callout {
+  background-color: rgba(30, 41, 59, 0.72) !important;
+  border-color: #334155 !important;
+}
+.enotes-theme-dark .enotes-callout-high-yield { background-color: rgba(127, 29, 29, 0.28) !important; }
+.enotes-theme-dark .enotes-callout-trap { background-color: rgba(120, 53, 15, 0.28) !important; }
+.enotes-theme-dark .enotes-callout-mnemonic { background-color: rgba(76, 29, 149, 0.28) !important; }
+.enotes-theme-dark .enotes-callout-formula { background-color: rgba(30, 58, 138, 0.28) !important; }
+.enotes-theme-dark .enotes-callout-note { background-color: rgba(6, 78, 59, 0.28) !important; }
+.enotes-theme-dark .enotes-callout-title { color: #f8fafc !important; }

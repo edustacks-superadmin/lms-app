@@ -4,140 +4,46 @@ import React, { useState, useRef, useCallback, useMemo } from 'react';
 import {
     Plus, Trash2, ChevronUp, ChevronDown, GripVertical,
     FileText, Upload, Code, Eye, X, Copy, Check,
-    BookOpen, Tag, Clock, Sparkles, FileUp, FileCode,
-    Wand2, AlertCircle
+    BookOpen, Sparkles, FileUp, FileCode,
+    Wand2, AlertCircle, RotateCcw, Layers, Link2, ClipboardCheck,
+    Table2, Lightbulb, AlertTriangle, Sigma, Heading3, Bold, Loader2
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
+import {
+    estimateReadTime,
+    headingsToHtml,
+    headingsToMarkdown,
+    htmlToHeadings,
+    markdownToHeadings,
+    smartGroupHeadings,
+    stripHtmlTags,
+} from '@/lib/eNotesFormat';
 
 const ENotesViewer = dynamic(() => import('./ENotesViewer'), { ssr: false });
 
 /**
- * Parse markdown content into structured eNotes JSON headings.
- * Splits on H1 (# ) or H2 (## ) headers, treating each as a separate topic.
- */
-function markdownToHeadings(mdText, mainTitle) {
-    if (!mdText || !mdText.trim()) return [];
-
-    const lines = mdText.split('\n');
-    const headings = [];
-    let currentHeading = null;
-    let contentLines = [];
-
-    const flushCurrent = () => {
-        if (currentHeading) {
-            currentHeading.content = contentLines.join('\n').trim();
-            headings.push(currentHeading);
-        }
-        contentLines = [];
-    };
-
-    for (const line of lines) {
-        // Match H1 or H2 as topic separators
-        const h1Match = line.match(/^#\s+(.+)/);
-        const h2Match = line.match(/^##\s+(.+)/);
-
-        if (h1Match || h2Match) {
-            flushCurrent();
-            const title = (h1Match || h2Match)[1].trim();
-            currentHeading = {
-                id: `topic-${headings.length + 1}`,
-                heading: title,
-                tag: '',
-                readTime: '',
-                keyTakeaways: [],
-                content: ''
-            };
-        } else if (currentHeading) {
-            contentLines.push(line);
-        } else {
-            // Content before the first heading — create a default heading
-            if (line.trim()) {
-                currentHeading = {
-                    id: 'topic-1',
-                    heading: mainTitle || 'Introduction',
-                    tag: '',
-                    readTime: '',
-                    keyTakeaways: [],
-                    content: ''
-                };
-                contentLines.push(line);
-            }
-        }
-    }
-    flushCurrent();
-
-    // Auto-estimate reading time
-    headings.forEach(h => {
-        if (!h.readTime) {
-            const words = h.content.split(/\s+/).length;
-            h.readTime = `${Math.max(1, Math.round(words / 200))} min${Math.round(words / 200) > 1 ? 's' : ''}`;
-        }
-    });
-
-    return headings;
-}
-
-/**
- * Parse HTML content into structured eNotes headings.
- * Splits on <h1>, <h2>, or <h3> tags.
- */
-function htmlToHeadings(htmlText, mainTitle) {
-    if (!htmlText || !htmlText.trim()) return [];
-
-    // Split on H1/H2/H3 tags
-    const parts = htmlText.split(/(?=<h[123][^>]*>)/i);
-    const headings = [];
-
-    for (const part of parts) {
-        if (!part.trim()) continue;
-
-        const headerMatch = part.match(/<h[123][^>]*>(.*?)<\/h[123]>/i);
-        if (headerMatch) {
-            const title = headerMatch[1].replace(/<[^>]+>/g, '').trim();
-            const content = part.replace(/<h[123][^>]*>.*?<\/h[123]>/i, '').trim();
-            headings.push({
-                id: `topic-${headings.length + 1}`,
-                heading: title,
-                tag: '',
-                readTime: '',
-                keyTakeaways: [],
-                content: content
-            });
-        } else {
-            // No header found, make it a default section
-            headings.push({
-                id: `topic-${headings.length + 1}`,
-                heading: mainTitle || 'Section ' + (headings.length + 1),
-                tag: '',
-                readTime: '',
-                keyTakeaways: [],
-                content: part.trim()
-            });
-        }
-    }
-
-    headings.forEach(h => {
-        if (!h.readTime) {
-            const words = h.content.replace(/<[^>]+>/g, '').split(/\s+/).length;
-            h.readTime = `${Math.max(1, Math.round(words / 200))} min${Math.round(words / 200) > 1 ? 's' : ''}`;
-        }
-    });
-
-    return headings;
-}
-
-/**
- * ENotesEditor — Rich admin editor for creating/editing eNotes content.
- * Supports Visual (per-topic), Markdown, HTML, and raw JSON editing modes.
+ * ENotesEditor — Rich admin editor + Authoring AI Studio for eNotes content.
+ * Supports Visual (per-topic + snippet toolbar), Markdown, HTML, and raw JSON editing modes.
  */
 export default function ENotesEditor({ value, onChange, title, onTitleChange }) {
     const [activeTab, setActiveTab] = useState('visual'); // 'visual' | 'markdown' | 'html' | 'json'
     const [rawInput, setRawInput] = useState('');
+    const [smartGroup, setSmartGroup] = useState(true);
     const [parseError, setParseError] = useState(null);
     const [previewOpen, setPreviewOpen] = useState(false);
     const [expandedTopic, setExpandedTopic] = useState(0);
     const [copied, setCopied] = useState(false);
     const fileInputRef = useRef(null);
+    const bodyTextareaRefs = useRef({});
+    const rawDirtyRef = useRef(false);
+
+    // AI Authoring Agent state
+    const [aiProvider, setAiProvider] = useState('nvidia');
+    const [examStandard, setExamStandard] = useState('TNPSC / State PSC Competitive Exam');
+    const [aiBusy, setAiBusy] = useState(null); // null | 'structure' | 'pyq' | 'audit' | `topic-${idx}`
+    const [aiStatusBanner, setAiStatusBanner] = useState(null); // { type: 'success'|'info'|'error', message }
+    const [undoSnapshot, setUndoSnapshot] = useState(null);
+    const [auditResult, setAuditResult] = useState(null);
 
     // Parse the current JSON value into structured data
     const eNotesData = useMemo(() => {
@@ -158,28 +64,66 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
             ...eNotesData,
             title: title || eNotesData.title,
             ...extraFields,
-            headings: newHeadings
+            headings: newHeadings,
         };
         onChange(JSON.stringify(updated, null, 2));
     }, [eNotesData, onChange, title]);
 
+    const saveUndoPoint = useCallback((label) => {
+        setUndoSnapshot({ label, value: value || '' });
+    }, [value]);
+
+    const handleUndo = () => {
+        if (!undoSnapshot) return;
+        onChange(undoSnapshot.value);
+        setAiStatusBanner({ type: 'info', message: `Reverted "${undoSnapshot.label}".` });
+        setUndoSnapshot(null);
+    };
+
     // ─── Visual Editor Handlers ───────────────────────────────────────
 
     const updateHeading = (index, field, val) => {
+        rawDirtyRef.current = false;
         const updated = [...headings];
         updated[index] = { ...updated[index], [field]: val };
         persistChanges(updated);
     };
 
+    const insertSnippetAtCursor = (topicIdx, snippetText, selectOffsetFromEnd = 0) => {
+        const current = headings[topicIdx]?.content || '';
+        const el = bodyTextareaRefs.current[topicIdx];
+        if (!el) {
+            const next = current ? `${current.trimEnd()}\n\n${snippetText}` : snippetText;
+            updateHeading(topicIdx, 'content', next);
+            return;
+        }
+
+        const start = typeof el.selectionStart === 'number' ? el.selectionStart : current.length;
+        const end = typeof el.selectionEnd === 'number' ? el.selectionEnd : current.length;
+        const needsLeadBreak = start > 0 && current[start - 1] !== '\n' && snippetText.startsWith('\n') === false && snippetText.includes('\n');
+        const inserted = (needsLeadBreak ? '\n\n' : '') + snippetText;
+        const nextVal = current.slice(0, start) + inserted + current.slice(end);
+        updateHeading(topicIdx, 'content', nextVal);
+
+        requestAnimationFrame(() => {
+            el.focus();
+            const pos = start + inserted.length - selectOffsetFromEnd;
+            el.setSelectionRange(pos, pos);
+        });
+    };
+
     const addNewTopic = () => {
+        rawDirtyRef.current = false;
         const idx = headings.length + 1;
         const newHeading = {
             id: `topic-${idx}`,
+            level: 'chapter',
             heading: `${idx}. New Topic`,
             tag: '',
+            summary: '',
             readTime: '5 mins',
             keyTakeaways: [],
-            content: '### Section Title\n\nWrite your notes content here using **Markdown** formatting.\n\n- Bullet point 1\n- Bullet point 2\n\n| Column A | Column B |\n|---|---|\n| Data 1 | Data 2 |'
+            content: '### Section Title\n\nWrite your notes content here using **Markdown** formatting.\n\n- Bullet point 1\n- Bullet point 2\n\n| Column A | Column B |\n|---|---|\n| Data 1 | Data 2 |\n\n> [!HIGH-YIELD] Add an important exam point here.',
         };
         persistChanges([...headings, newHeading]);
         setExpandedTopic(headings.length);
@@ -187,6 +131,7 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
 
     const deleteTopic = (index) => {
         if (!confirm(`Delete topic "${headings[index]?.heading}"? This cannot be undone.`)) return;
+        rawDirtyRef.current = false;
         const updated = headings.filter((_, i) => i !== index);
         persistChanges(updated);
         if (expandedTopic >= updated.length) setExpandedTopic(Math.max(0, updated.length - 1));
@@ -195,6 +140,7 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
     const moveTopic = (index, direction) => {
         const newIndex = index + direction;
         if (newIndex < 0 || newIndex >= headings.length) return;
+        rawDirtyRef.current = false;
         const updated = [...headings];
         [updated[index], updated[newIndex]] = [updated[newIndex], updated[index]];
         persistChanges(updated);
@@ -202,6 +148,7 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
     };
 
     const addTakeaway = (topicIndex) => {
+        rawDirtyRef.current = false;
         const updated = [...headings];
         const takeaways = [...(updated[topicIndex].keyTakeaways || []), ''];
         updated[topicIndex] = { ...updated[topicIndex], keyTakeaways: takeaways };
@@ -209,6 +156,7 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
     };
 
     const updateTakeaway = (topicIndex, takeawayIndex, val) => {
+        rawDirtyRef.current = false;
         const updated = [...headings];
         const takeaways = [...(updated[topicIndex].keyTakeaways || [])];
         takeaways[takeawayIndex] = val;
@@ -217,10 +165,199 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
     };
 
     const removeTakeaway = (topicIndex, takeawayIndex) => {
+        rawDirtyRef.current = false;
         const updated = [...headings];
         const takeaways = (updated[topicIndex].keyTakeaways || []).filter((_, i) => i !== takeawayIndex);
         updated[topicIndex] = { ...updated[topicIndex], keyTakeaways: takeaways };
         persistChanges(updated);
+    };
+
+    // ─── Smart Deterministic Restructuring (Instant, Zero AI Cost) ─────
+
+    const handleSmartGroupExisting = () => {
+        if (headings.length < 2) return;
+        saveUndoPoint('Smart Group Subtopics');
+        const grouped = smartGroupHeadings(headings);
+        rawDirtyRef.current = false;
+        persistChanges(grouped);
+        setExpandedTopic(0);
+        setAiStatusBanner({
+            type: 'success',
+            message: `Reorganized ${headings.length} flat entries into ${grouped.length} structured chapter/section cards (subtopics nested inside as H3).`,
+        });
+    };
+
+    // ─── AI Authoring Agent Actions ───────────────────────────────────
+
+    const callAiAuthoringApi = async (payload) => {
+        const res = await fetch('/api/admin/enotes/ai-agent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+            throw new Error(data.error || `Request failed (${res.status})`);
+        }
+        return data;
+    };
+
+    const handleAiStructureUnit = async () => {
+        const hasRawInTab = (activeTab === 'html' || activeTab === 'markdown') && rawInput.trim().length > 0;
+        if (!hasRawInTab && headings.length === 0) {
+            setParseError('Add some notes in Visual, Markdown, or HTML tab first.');
+            return;
+        }
+
+        setParseError(null);
+        setAiBusy('structure');
+        setAiStatusBanner({
+            type: 'info',
+            message: 'Authoring Agent is grouping chapters, formatting tables & callouts, and generating High-Yield Takeaways...',
+        });
+
+        try {
+            saveUndoPoint('AI Structure & Enrich');
+            const data = await callAiAuthoringApi({
+                action: 'structure_unit',
+                rawContent: hasRawInTab && rawDirtyRef.current ? rawInput : '',
+                inputFormat: activeTab === 'html' ? 'html' : activeTab === 'markdown' ? 'markdown' : 'auto',
+                existingHeadings: (!hasRawInTab || !rawDirtyRef.current) ? headings : [],
+                title: title || eNotesData.title || 'eNotes Module',
+                examStandard,
+                provider: aiProvider,
+            });
+
+            rawDirtyRef.current = false;
+            persistChanges(data.headings);
+            setActiveTab('visual');
+            setExpandedTopic(0);
+
+            const st = data.stats || {};
+            setAiStatusBanner({
+                type: 'success',
+                message: `AI Authoring complete (${data.usedProvider || aiProvider}): ${st.beforeTopics || headings.length} -> ${st.afterTopics || data.headings.length} structured chapters, ${st.takeawaysGenerated || 0} Key Takeaways generated.`,
+            });
+        } catch (err) {
+            setAiStatusBanner({ type: 'error', message: `AI Structure failed: ${err.message}` });
+        } finally {
+            setAiBusy(null);
+        }
+    };
+
+    const handleAiSingleTopic = async (topicIdx, subAction) => {
+        const topic = headings[topicIdx];
+        if (!topic) return;
+
+        setAiBusy(`topic-${topicIdx}`);
+        try {
+            saveUndoPoint(`AI Topic Action (${topic.heading || 'Topic'})`);
+            const data = await callAiAuthoringApi({
+                action: 'enrich_topic',
+                topic,
+                subAction,
+                title: title || eNotesData.title || 'eNotes Module',
+                examStandard,
+                provider: aiProvider,
+            });
+
+            rawDirtyRef.current = false;
+            const updated = [...headings];
+            updated[topicIdx] = data.topic;
+            persistChanges(updated);
+            setAiStatusBanner({
+                type: 'success',
+                message: `Updated "${data.topic.heading}" via ${data.usedProvider || aiProvider}.`,
+            });
+        } catch (err) {
+            setAiStatusBanner({ type: 'error', message: `AI Topic Spark failed: ${err.message}` });
+        } finally {
+            setAiBusy(null);
+        }
+    };
+
+    const handleAiLinkPyqs = async () => {
+        if (headings.length === 0) {
+            setParseError('Structure or add topics before linking Question Bank PYQs.');
+            return;
+        }
+        setParseError(null);
+        setAiBusy('pyq');
+        setAiStatusBanner({
+            type: 'info',
+            message: 'Scanning Question Bank MCQs and matching recurring PYQ concepts to each topic...',
+        });
+
+        try {
+            saveUndoPoint('Link Question Bank PYQs');
+            const data = await callAiAuthoringApi({
+                action: 'link_pyqs',
+                existingHeadings: headings,
+                title: title || eNotesData.title || 'eNotes Module',
+                provider: aiProvider,
+            });
+
+            rawDirtyRef.current = false;
+            persistChanges(data.headings);
+            const st = data.stats || {};
+            setAiStatusBanner({
+                type: st.totalLinks > 0 ? 'success' : 'info',
+                message: st.totalLinks > 0
+                    ? `Scanned ${st.scannedQuestions} bank MCQs: linked ${st.totalLinks} PYQs across ${st.linkedTopics} topics (${data.usedProvider}).`
+                    : `Scanned Question Bank (keywords: ${(st.keywords || []).slice(0, 5).join(', ')}). No matching MCQs found yet in Question Bank.`,
+            });
+        } catch (err) {
+            setAiStatusBanner({ type: 'error', message: `PYQ Linker failed: ${err.message}` });
+        } finally {
+            setAiBusy(null);
+        }
+    };
+
+    const handleAiAuditGaps = async () => {
+        if (headings.length === 0) {
+            setParseError('Add topics before running Syllabus Gap Audit.');
+            return;
+        }
+        setParseError(null);
+        setAiBusy('audit');
+        try {
+            const data = await callAiAuthoringApi({
+                action: 'audit_gaps',
+                existingHeadings: headings,
+                title: title || eNotesData.title || 'eNotes Module',
+                examStandard,
+                provider: aiProvider,
+            });
+            setAuditResult({ ...data.audit, usedProvider: data.usedProvider });
+        } catch (err) {
+            setAiStatusBanner({ type: 'error', message: `Gap Audit failed: ${err.message}` });
+        } finally {
+            setAiBusy(null);
+        }
+    };
+
+    const insertGapTopic = (gap) => {
+        saveUndoPoint(`Insert Gap "${gap.suggestedHeading || gap.title}"`);
+        rawDirtyRef.current = false;
+        const newTopic = {
+            id: `topic-${headings.length + 1}`,
+            level: 'chapter',
+            heading: gap.suggestedHeading || gap.title || 'New Exam Focus Topic',
+            tag: 'High Yield',
+            summary: gap.reason || '',
+            readTime: estimateReadTime(gap.draftContent || ''),
+            keyTakeaways: Array.isArray(gap.draftTakeaways) ? gap.draftTakeaways : [],
+            content: gap.draftContent || '',
+        };
+        const updated = [...headings, newTopic];
+        persistChanges(updated);
+        setExpandedTopic(updated.length - 1);
+        setActiveTab('visual');
+        setAuditResult(prev => prev ? { ...prev, gaps: prev.gaps.filter(g => g !== gap) } : prev);
+        setAiStatusBanner({
+            type: 'success',
+            message: `Inserted "${newTopic.heading}" at topic #${updated.length}.`,
+        });
     };
 
     // ─── Import Handlers ──────────────────────────────────────────────
@@ -231,12 +368,14 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
             return;
         }
         setParseError(null);
-        const newHeadings = markdownToHeadings(rawInput, title);
+        const newHeadings = markdownToHeadings(rawInput, title, { smartGroup });
         if (newHeadings.length === 0) {
             setParseError('No headings (# or ##) detected. Please structure your Markdown with heading separators.');
             return;
         }
+        rawDirtyRef.current = false;
         persistChanges(newHeadings);
+        setExpandedTopic(0);
         setActiveTab('visual');
     };
 
@@ -246,16 +385,19 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
             return;
         }
         setParseError(null);
-        const newHeadings = htmlToHeadings(rawInput, title);
+        const newHeadings = htmlToHeadings(rawInput, title, { smartGroup });
         if (newHeadings.length === 0) {
             setParseError('No heading tags (<h1>, <h2>, <h3>) found. Please structure your HTML with headings.');
             return;
         }
+        rawDirtyRef.current = false;
         persistChanges(newHeadings);
+        setExpandedTopic(0);
         setActiveTab('visual');
     };
 
     const handleJsonChange = (jsonStr) => {
+        rawDirtyRef.current = false;
         setParseError(null);
         onChange(jsonStr);
     };
@@ -283,13 +425,13 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
             if (ext === 'json') {
                 try {
                     const parsed = JSON.parse(text);
-                    // If it's already structured with headings, use directly
                     if (parsed.headings && Array.isArray(parsed.headings)) {
                         onChange(JSON.stringify(parsed, null, 2));
                         if (parsed.title && onTitleChange) onTitleChange(parsed.title);
+                        rawDirtyRef.current = false;
                         setActiveTab('visual');
                     } else if (Array.isArray(parsed)) {
-                        // Array of headings
+                        rawDirtyRef.current = false;
                         persistChanges(parsed);
                         setActiveTab('visual');
                     } else {
@@ -299,27 +441,31 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                     setParseError('Invalid JSON file: ' + err.message);
                 }
             } else if (ext === 'md' || ext === 'markdown') {
-                const newHeadings = markdownToHeadings(text, title || file.name.replace(/\.\w+$/, ''));
+                const newHeadings = markdownToHeadings(text, title || file.name.replace(/\.\w+$/, ''), { smartGroup });
                 if (newHeadings.length > 0) {
+                    rawDirtyRef.current = false;
                     persistChanges(newHeadings);
                     setActiveTab('visual');
                 } else {
+                    rawDirtyRef.current = true;
                     setRawInput(text);
                     setActiveTab('markdown');
                     setParseError('No headings detected. Please review and add # or ## headers, then click "Convert to Topics".');
                 }
             } else if (ext === 'html' || ext === 'htm') {
-                const newHeadings = htmlToHeadings(text, title || file.name.replace(/\.\w+$/, ''));
+                const newHeadings = htmlToHeadings(text, title || file.name.replace(/\.\w+$/, ''), { smartGroup });
                 if (newHeadings.length > 0) {
+                    rawDirtyRef.current = false;
                     persistChanges(newHeadings);
                     setActiveTab('visual');
                 } else {
+                    rawDirtyRef.current = true;
                     setRawInput(text);
                     setActiveTab('html');
                     setParseError('No heading tags found. Please review and add <h1>/<h2> tags, then click "Convert to Topics".');
                 }
             } else {
-                // Treat as plain text / markdown
+                rawDirtyRef.current = true;
                 setRawInput(text);
                 setActiveTab('markdown');
             }
@@ -335,21 +481,40 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
     };
 
     const topicCount = headings.length;
-    const totalWords = headings.reduce((sum, h) => sum + (h.content || '').split(/\s+/).length, 0);
+    const totalWords = headings.reduce((sum, h) => {
+        const plain = stripHtmlTags(h.content || '');
+        return sum + (plain ? plain.split(/\s+/).length : 0);
+    }, 0);
+    const totalTakeaways = headings.reduce((sum, h) => sum + (Array.isArray(h.keyTakeaways) ? h.keyTakeaways.length : 0), 0);
 
     return (
         <div className="space-y-3">
             {/* Top Stats Bar */}
             <div className="flex items-center justify-between flex-wrap gap-2">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 flex-wrap">
                     <span className="text-xs text-slate-500 font-medium">
                         <strong className="text-slate-800">{topicCount}</strong> topic{topicCount !== 1 ? 's' : ''}
                     </span>
                     <span className="text-xs text-slate-500 font-medium">
                         ≈ <strong className="text-slate-800">{totalWords.toLocaleString()}</strong> words
                     </span>
+                    <span className="text-xs text-slate-500 font-medium">
+                        <strong className={totalTakeaways > 0 ? 'text-emerald-700' : 'text-amber-600'}>{totalTakeaways}</strong> takeaways
+                    </span>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                    {headings.length >= 4 && (
+                        <button
+                            type="button"
+                            onClick={handleSmartGroupExisting}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+                            title="Fold H3/lettered/unnumbered subtopics inside parent chapters cleanly (no AI needed)"
+                        >
+                            <Layers size={13} className="text-indigo-600" />
+                            Group Subtopics
+                        </button>
+                    )}
+
                     {/* File Upload Button */}
                     <button
                         type="button"
@@ -388,6 +553,160 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                 </div>
             </div>
 
+            {/* ═══════════ AI Authoring Agent Studio Bar ═══════════ */}
+            <div className="rounded-xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/80 via-violet-50/70 to-blue-50/80 p-3 space-y-2.5">
+                <div className="flex items-center justify-between flex-wrap gap-2">
+                    <div className="flex items-center gap-2">
+                        <div className="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                            <Sparkles size={13} />
+                        </div>
+                        <div>
+                            <h4 className="text-xs font-extrabold text-indigo-950 leading-tight">AI Authoring Studio</h4>
+                            <p className="text-[10.5px] text-indigo-700/80 leading-tight">
+                                Auto-group chapters, extract tables & exam takeaways, link Question Bank PYQs, or audit syllabus gaps.
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                        <select
+                            value={aiProvider}
+                            onChange={(e) => setAiProvider(e.target.value)}
+                            disabled={Boolean(aiBusy)}
+                            className="text-[11px] font-semibold bg-white border border-indigo-200 rounded-lg px-2 py-1 text-slate-700 outline-none cursor-pointer"
+                            title="AI Model Engine"
+                        >
+                            <option value="nvidia">NVIDIA Llama 3.3 70B</option>
+                            <option value="deepseek">DeepSeek Chat</option>
+                            <option value="groq">Groq Llama 3.1</option>
+                        </select>
+                        <select
+                            value={examStandard}
+                            onChange={(e) => setExamStandard(e.target.value)}
+                            disabled={Boolean(aiBusy)}
+                            className="text-[11px] font-semibold bg-white border border-indigo-200 rounded-lg px-2 py-1 text-slate-700 outline-none cursor-pointer"
+                            title="Target Exam Pattern"
+                        >
+                            <option value="TNPSC / State PSC Competitive Exam">TNPSC / State PSC</option>
+                            <option value="TNPSC Diploma / ITI Technical Standard">TNPSC Diploma / Tech</option>
+                            <option value="GATE / IES / SSC-JE Engineering">GATE / IES / SSC-JE</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div className="flex items-center gap-2 flex-wrap">
+                    <button
+                        type="button"
+                        onClick={handleAiStructureUnit}
+                        disabled={Boolean(aiBusy)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+                    >
+                        {aiBusy === 'structure' ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
+                        {aiBusy === 'structure' ? 'Structuring Unit...' : 'AI Structure & Takeaways'}
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={handleAiLinkPyqs}
+                        disabled={Boolean(aiBusy) || headings.length === 0}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-amber-300 text-amber-800 hover:bg-amber-50 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        {aiBusy === 'pyq' ? <Loader2 size={13} className="animate-spin" /> : <Link2 size={13} />}
+                        {aiBusy === 'pyq' ? 'Matching PYQs...' : 'Link Question Bank PYQs'}
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={handleAiAuditGaps}
+                        disabled={Boolean(aiBusy) || headings.length === 0}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-indigo-200 text-indigo-800 hover:bg-indigo-50 text-xs font-bold transition-colors cursor-pointer disabled:opacity-50"
+                    >
+                        {aiBusy === 'audit' ? <Loader2 size={13} className="animate-spin" /> : <ClipboardCheck size={13} />}
+                        {aiBusy === 'audit' ? 'Auditing...' : 'Audit Syllabus Gaps'}
+                    </button>
+
+                    {undoSnapshot && (
+                        <button
+                            type="button"
+                            onClick={handleUndo}
+                            disabled={Boolean(aiBusy)}
+                            className="ml-auto inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-300 text-slate-700 hover:bg-slate-50 text-[11px] font-bold cursor-pointer"
+                            title={`Revert ${undoSnapshot.label}`}
+                        >
+                            <RotateCcw size={12} /> Undo
+                        </button>
+                    )}
+                </div>
+
+                {aiStatusBanner && (
+                    <div className={`text-xs rounded-lg px-3 py-2 flex items-center justify-between gap-2 border ${
+                        aiStatusBanner.type === 'error'
+                            ? 'bg-red-50 border-red-200 text-red-700'
+                            : aiStatusBanner.type === 'success'
+                                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                : 'bg-white/90 border-indigo-200 text-indigo-900'
+                    }`}>
+                        <span className="font-medium">{aiStatusBanner.message}</span>
+                        <button type="button" onClick={() => setAiStatusBanner(null)} className="opacity-60 hover:opacity-100 cursor-pointer shrink-0">
+                            <X size={13} />
+                        </button>
+                    </div>
+                )}
+
+                {/* Gap Audit Results Drawer */}
+                {auditResult && (
+                    <div className="bg-white rounded-xl border border-indigo-200 p-3 space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                                <span className="text-xs font-extrabold text-slate-800">
+                                    Syllabus Audit Score:
+                                </span>
+                                <span className={`px-2 py-0.5 rounded-full text-xs font-extrabold ${
+                                    auditResult.overallScore >= 80
+                                        ? 'bg-emerald-100 text-emerald-800'
+                                        : 'bg-amber-100 text-amber-800'
+                                }`}>
+                                    {auditResult.overallScore}/100
+                                </span>
+                                <span className="text-[10px] text-slate-400">via {auditResult.usedProvider}</span>
+                            </div>
+                            <button type="button" onClick={() => setAuditResult(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
+                                <X size={14} />
+                            </button>
+                        </div>
+
+                        {auditResult.gaps?.length === 0 ? (
+                            <p className="text-xs text-emerald-700 font-medium">All suggested gaps addressed or coverage looks complete!</p>
+                        ) : (
+                            <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                                {(auditResult.gaps || []).map((gap, gIdx) => (
+                                    <div key={gIdx} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 flex items-start justify-between gap-3">
+                                        <div className="min-w-0 flex-1">
+                                            <div className="flex items-center gap-1.5 mb-0.5">
+                                                <span className={`text-[10px] font-bold uppercase px-1.5 py-0.2 rounded ${
+                                                    gap.severity === 'high' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'
+                                                }`}>
+                                                    {gap.severity || 'medium'}
+                                                </span>
+                                                <span className="text-xs font-bold text-slate-800">{gap.title}</span>
+                                            </div>
+                                            <p className="text-[11px] text-slate-600">{gap.reason}</p>
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => insertGapTopic(gap)}
+                                            className="px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shrink-0 cursor-pointer"
+                                        >
+                                            + Insert Topic
+                                        </button>
+                                    </div>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+                )}
+            </div>
+
             {/* Tab Bar */}
             <div className="flex border-b border-slate-200">
                 {[
@@ -400,10 +719,10 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                         key={tab.key}
                         type="button"
                         onClick={() => {
-                            if (tab.key === 'html' && !rawInput.trim() && headings.length > 0) {
-                                setRawInput(headings.map(h => '<h2>' + (h.heading || 'Topic') + '</h2>\n' + (h.content || '')).join('\n\n'));
-                            } else if (tab.key === 'markdown' && !rawInput.trim() && headings.length > 0) {
-                                setRawInput(headings.map(h => '## ' + (h.heading || 'Topic') + '\n\n' + (h.content || '')).join('\n\n'));
+                            if (tab.key === 'html' && headings.length > 0 && !rawDirtyRef.current) {
+                                setRawInput(headingsToHtml(headings));
+                            } else if (tab.key === 'markdown' && headings.length > 0 && !rawDirtyRef.current) {
+                                setRawInput(headingsToMarkdown(headings));
                             }
                             setActiveTab(tab.key);
                             setParseError(null);
@@ -454,12 +773,24 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                                         onClick={() => setExpandedTopic(expandedTopic === idx ? -1 : idx)}
                                     >
                                         <GripVertical size={14} className="text-slate-300 shrink-0" />
-                                        <span className="text-xs font-bold text-indigo-600 bg-indigo-50 w-6 h-6 rounded flex items-center justify-center shrink-0">
-                                            {idx + 1}
+                                        <span className={`text-xs font-bold w-6 h-6 rounded flex items-center justify-center shrink-0 ${
+                                            h.level === 'part' ? 'bg-red-50 text-red-700' : 'bg-indigo-50 text-indigo-600'
+                                        }`}>
+                                            {h.level === 'part' ? 'P' : idx + 1}
                                         </span>
                                         <span className="text-sm font-semibold text-slate-800 truncate flex-1">
                                             {h.heading || 'Untitled Topic'}
                                         </span>
+                                        {h.pyqCount > 0 && (
+                                            <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded hidden sm:inline">
+                                                {h.pyqCount} PYQs
+                                            </span>
+                                        )}
+                                        {Array.isArray(h.keyTakeaways) && h.keyTakeaways.length > 0 && (
+                                            <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded hidden sm:inline">
+                                                {h.keyTakeaways.length} pts
+                                            </span>
+                                        )}
                                         {h.tag && <span className="text-[10px] font-bold text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded hidden sm:inline">{h.tag}</span>}
                                         <div className="flex items-center gap-0.5 shrink-0">
                                             <button type="button" onClick={(e) => { e.stopPropagation(); moveTopic(idx, -1); }} disabled={idx === 0} className="p-1 text-slate-400 hover:text-slate-600 disabled:opacity-30 cursor-pointer disabled:cursor-not-allowed" title="Move up">
@@ -477,9 +808,9 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                                     {/* Expanded Editor */}
                                     {expandedTopic === idx && (
                                         <div className="p-4 space-y-3 border-t border-slate-100">
-                                            {/* Row 1: Heading, Tag, Read Time */}
-                                            <div className="grid grid-cols-1 sm:grid-cols-6 gap-2">
-                                                <div className="sm:col-span-3">
+                                            {/* Row 1: Heading, Level/Tag, Read Time */}
+                                            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+                                                <div className="sm:col-span-5">
                                                     <label className="block text-[11px] font-semibold text-slate-500 mb-1 uppercase tracking-wider">Topic Title</label>
                                                     <input
                                                         type="text"
@@ -489,6 +820,17 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                                                     />
                                                 </div>
                                                 <div className="sm:col-span-2">
+                                                    <label className="block text-[11px] font-semibold text-slate-500 mb-1 uppercase tracking-wider">Type</label>
+                                                    <select
+                                                        value={h.level || 'chapter'}
+                                                        onChange={(e) => updateHeading(idx, 'level', e.target.value)}
+                                                        className="w-full p-2 border border-slate-200 rounded-lg text-sm outline-none focus:border-indigo-400 bg-white"
+                                                    >
+                                                        <option value="chapter">Chapter</option>
+                                                        <option value="part">Part / Unit</option>
+                                                    </select>
+                                                </div>
+                                                <div className="sm:col-span-3">
                                                     <label className="block text-[11px] font-semibold text-slate-500 mb-1 uppercase tracking-wider">Category Tag</label>
                                                     <input
                                                         type="text"
@@ -498,7 +840,7 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                                                         className="w-full p-2 border border-slate-200 rounded-lg text-sm outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100"
                                                     />
                                                 </div>
-                                                <div className="sm:col-span-1">
+                                                <div className="sm:col-span-2">
                                                     <label className="block text-[11px] font-semibold text-slate-500 mb-1 uppercase tracking-wider">Read Time</label>
                                                     <input
                                                         type="text"
@@ -533,7 +875,7 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                                                     </button>
                                                 </div>
                                                 {(h.keyTakeaways || []).length === 0 ? (
-                                                    <p className="text-[11px] text-slate-400 italic">No takeaways yet. Click "+ Add" to create exam-focused bullet points.</p>
+                                                    <p className="text-[11px] text-slate-400 italic">No takeaways yet. Click &quot;+ Add&quot; or use AI Takeaways below.</p>
                                                 ) : (
                                                     <div className="space-y-1.5">
                                                         {(h.keyTakeaways || []).map((t, tIdx) => (
@@ -555,20 +897,74 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                                                 )}
                                             </div>
 
-                                            {/* Main Content (Markdown) */}
+                                            {/* Per-Topic Formatting & AI Spark Bar */}
                                             <div>
-                                                <label className="block text-[11px] font-semibold text-slate-500 mb-1 uppercase tracking-wider">
-                                                    Notes Content (Markdown)
-                                                </label>
+                                                <div className="flex items-center justify-between flex-wrap gap-1.5 mb-1.5">
+                                                    <label className="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">
+                                                        Notes Content (Markdown / HTML)
+                                                    </label>
+                                                    <div className="flex items-center gap-1 flex-wrap">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleAiSingleTopic(idx, 'polish_and_takeaways')}
+                                                            disabled={Boolean(aiBusy)}
+                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[10.5px] font-bold cursor-pointer disabled:opacity-50"
+                                                        >
+                                                            {aiBusy === `topic-${idx}` ? <Loader2 size={10} className="animate-spin" /> : <Sparkles size={10} />}
+                                                            AI Takeaways &amp; Polish
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleAiSingleTopic(idx, 'prose_to_table')}
+                                                            disabled={Boolean(aiBusy)}
+                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 text-[10.5px] font-bold cursor-pointer disabled:opacity-50"
+                                                        >
+                                                            <Table2 size={10} /> Prose → Table
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleAiSingleTopic(idx, 'add_mnemonic_traps')}
+                                                            disabled={Boolean(aiBusy)}
+                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-violet-50 text-violet-700 hover:bg-violet-100 text-[10.5px] font-bold cursor-pointer disabled:opacity-50"
+                                                        >
+                                                            <Lightbulb size={10} /> + Mnemonic &amp; Trap
+                                                        </button>
+                                                    </div>
+                                                </div>
+
+                                                {/* Quick Snippet Insertion Toolbar */}
+                                                <div className="flex items-center gap-1 flex-wrap p-1.5 bg-slate-100/90 border border-b-0 border-slate-200 rounded-t-lg">
+                                                    {[
+                                                        { label: 'H3 Subtopic', icon: Heading3, snippet: '### Subtopic Title\n\n', offset: 0 },
+                                                        { label: 'Bold', icon: Bold, snippet: '**bold text**', offset: 2 },
+                                                        { label: '2-Col Table', icon: Table2, snippet: '| Parameter | Details |\n|---|---|\n| Item 1 | Description |\n| Item 2 | Description |', offset: 0 },
+                                                        { label: 'High-Yield', icon: Sparkles, snippet: '> [!HIGH-YIELD] Key exam point here.', offset: 0 },
+                                                        { label: 'Exam Trap', icon: AlertTriangle, snippet: '> [!TRAP] Common confusion to watch out for.', offset: 0 },
+                                                        { label: 'Mnemonic', icon: Lightbulb, snippet: '> [!MNEMONIC] Memory trick here.', offset: 0 },
+                                                        { label: 'Formula', icon: Sigma, snippet: '$$\nformula = a + b\n$$', offset: 3 },
+                                                    ].map(btn => (
+                                                        <button
+                                                            key={btn.label}
+                                                            type="button"
+                                                            onClick={() => insertSnippetAtCursor(idx, btn.snippet, btn.offset)}
+                                                            className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white border border-slate-200 hover:border-indigo-300 hover:text-indigo-700 text-[11px] font-semibold text-slate-600 cursor-pointer transition-colors"
+                                                        >
+                                                            <btn.icon size={11} />
+                                                            {btn.label}
+                                                        </button>
+                                                    ))}
+                                                </div>
+
                                                 <textarea
+                                                    ref={(el) => { bodyTextareaRefs.current[idx] = el; }}
                                                     value={h.content || ''}
                                                     onChange={(e) => updateHeading(idx, 'content', e.target.value)}
-                                                    placeholder="Write notes in Markdown format. Use ### for sub-headings, **bold**, *italic*, | for tables, - for bullet lists, $ for math..."
+                                                    placeholder="Write notes in Markdown or HTML. Use ### for sub-headings inside this chapter, > [!HIGH-YIELD] for callouts, | for tables, $ for math..."
                                                     rows={14}
-                                                    className="w-full p-3 border border-slate-200 rounded-lg font-mono text-xs outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 bg-slate-50/80 leading-relaxed resize-y"
+                                                    className="w-full p-3 border border-slate-200 rounded-b-lg font-mono text-xs outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 bg-slate-50/80 leading-relaxed resize-y"
                                                 />
                                                 <p className="text-[10px] text-slate-400 mt-1">
-                                                    Supports: **bold**, *italic*, ### headings, tables ( | ), bullet lists ( - ), numbered lists, math ($x^2$), KaTeX formulas
+                                                    Supports Markdown &amp; HTML: ### sub-sections, tables ( | ), callouts (&gt; [!HIGH-YIELD], [!TRAP], [!MNEMONIC], [!FORMULA]), math ($x^2$).
                                                 </p>
                                             </div>
                                         </div>
@@ -592,33 +988,28 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
             {/* ═══════════ Markdown Import Tab ═══════════ */}
             {activeTab === 'markdown' && (
                 <div className="space-y-3">
-                    <div className="flex items-center justify-between">
+                    <div className="flex items-center justify-between flex-wrap gap-2">
                         <p className="text-xs text-slate-500">
-                            Paste your Markdown notes below. Use <code className="bg-slate-100 px-1 py-0.5 rounded text-[10px] font-mono"># Heading</code> or <code className="bg-slate-100 px-1 py-0.5 rounded text-[10px] font-mono">## Heading</code> to separate topics.
+                            Paste Markdown below. <code className="bg-slate-100 px-1 py-0.5 rounded text-[10px] font-mono">#</code> / <code className="bg-slate-100 px-1 py-0.5 rounded text-[10px] font-mono">##</code> split chapters; <code className="bg-slate-100 px-1 py-0.5 rounded text-[10px] font-mono">###</code> stays grouped inside each card.
                         </p>
+                        <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={smartGroup}
+                                onChange={(e) => setSmartGroup(e.target.checked)}
+                                className="rounded border-slate-300 text-indigo-600"
+                            />
+                            Smart Group Subtopics
+                        </label>
                     </div>
                     <textarea
                         value={rawInput}
                         onChange={(e) => {
                             const val = e.target.value;
+                            rawDirtyRef.current = true;
                             setRawInput(val);
-                            if (val.trim()) {
-                                const parsed = markdownToHeadings(val, title);
-                                if (parsed.length > 0) {
-                                    setParseError(null);
-                                    persistChanges(parsed);
-                                }
-                            }
                         }}
-                        onBlur={() => {
-                            if (rawInput.trim()) {
-                                const parsed = markdownToHeadings(rawInput, title);
-                                if (parsed.length > 0) {
-                                    persistChanges(parsed);
-                                }
-                            }
-                        }}
-                        placeholder={`# Topic 1: Introduction\n\nYour notes content here...\n\n## Sub-section\n\n- Bullet point\n- Another point\n\n# Topic 2: Advanced Concepts\n\nMore content with **bold** and *italic*...`}
+                        placeholder={`# PART A - SECTION TITLE\n\n## 1. Main Chapter Title\n\n### Sub-section\n\n- Bullet point\n\n> [!HIGH-YIELD] Exam takeaway...`}
                         rows={16}
                         className="w-full p-3 border border-slate-200 rounded-lg font-mono text-xs outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 bg-slate-50/80 leading-relaxed resize-y"
                     />
@@ -644,31 +1035,28 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
             {/* ═══════════ HTML Import Tab ═══════════ */}
             {activeTab === 'html' && (
                 <div className="space-y-3">
-                    <p className="text-xs text-slate-500">
-                        Paste your HTML content below. Use <code className="bg-slate-100 px-1 py-0.5 rounded text-[10px] font-mono">&lt;h1&gt;</code>, <code className="bg-slate-100 px-1 py-0.5 rounded text-[10px] font-mono">&lt;h2&gt;</code>, or <code className="bg-slate-100 px-1 py-0.5 rounded text-[10px] font-mono">&lt;h3&gt;</code> tags to separate topics.
-                    </p>
+                    <div className="flex items-center justify-between flex-wrap gap-2">
+                        <p className="text-xs text-slate-500">
+                            Paste HTML below. Uses <code className="bg-slate-100 px-1 py-0.5 rounded text-[10px] font-mono">&lt;h1&gt;</code> / <code className="bg-slate-100 px-1 py-0.5 rounded text-[10px] font-mono">&lt;h2&gt;</code> / <code className="bg-slate-100 px-1 py-0.5 rounded text-[10px] font-mono">&lt;h3&gt;</code>; Smart Group keeps sub-headings nested inside parent chapters.
+                        </p>
+                        <label className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                            <input
+                                type="checkbox"
+                                checked={smartGroup}
+                                onChange={(e) => setSmartGroup(e.target.checked)}
+                                className="rounded border-slate-300 text-indigo-600"
+                            />
+                            Smart Group Subtopics
+                        </label>
+                    </div>
                     <textarea
                         value={rawInput}
                         onChange={(e) => {
                             const val = e.target.value;
+                            rawDirtyRef.current = true;
                             setRawInput(val);
-                            if (val.trim()) {
-                                const parsed = htmlToHeadings(val, title);
-                                if (parsed.length > 0) {
-                                    setParseError(null);
-                                    persistChanges(parsed);
-                                }
-                            }
                         }}
-                        onBlur={() => {
-                            if (rawInput.trim()) {
-                                const parsed = htmlToHeadings(rawInput, title);
-                                if (parsed.length > 0) {
-                                    persistChanges(parsed);
-                                }
-                            }
-                        }}
-                        placeholder={`<h1>Topic 1: Introduction</h1>\n<p>Your notes content here...</p>\n<ul>\n  <li>Bullet point</li>\n</ul>\n\n<h2>Topic 2: Advanced Concepts</h2>\n<p>More content with <strong>bold</strong> text...</p>`}
+                        placeholder={`<h2>UNIT I: TITLE</h2>\n<p>Subtitle</p>\n\n<h2>1. Main Chapter</h2>\n<p>Content here...</p>\n\n<h3>Subtopic</h3>\n<table><tr><th>Col 1</th><th>Col 2</th></tr></table>`}
                         rows={16}
                         className="w-full p-3 border border-slate-200 rounded-lg font-mono text-xs outline-none focus:border-indigo-400 focus:ring-1 focus:ring-indigo-100 bg-slate-50/80 leading-relaxed resize-y"
                     />
