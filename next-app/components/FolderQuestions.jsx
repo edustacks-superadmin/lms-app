@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Search, Trash2, Plus, X, Edit2, Upload, CheckCircle, FileQuestion, Filter, Sparkles, Zap } from 'lucide-react';
+import { ArrowLeft, Search, Trash2, Plus, X, Edit2, Upload, CheckCircle, FileQuestion, Filter, Sparkles, Zap, FileText, ExternalLink } from 'lucide-react';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
 import { useQuestions } from '../context/QuestionContext';
 import MathText from './MathText';
@@ -10,7 +10,7 @@ import AdvancedPagination from './AdvancedPagination';
 import QuestionUsages from './QuestionUsages';
 import ClassifyFolderSubjectsModal from './ClassifyFolderSubjectsModal';
 import BulkAIExplanationModal from './BulkAIExplanationModal';
-import LinkifiedText from './LinkifiedText';
+import { splitDescriptionAndLinks } from './LinkifiedText';
 
 const sortOptions = (options) => {
     if (!options || !Array.isArray(options)) return [];
@@ -170,95 +170,120 @@ const FolderQuestions = () => {
         await reorderFolderQuestions(id, reordered, (currentPage - 1) * perPage);
     };
 
+    const { urls: descriptionUrls, summary: descriptionSummary } = splitDescriptionAndLinks(folder?.description);
+
     return (
         <div className="space-y-4 sm:space-y-6 animate-in fade-in slide-in-from-bottom-5 duration-300 w-full min-w-0">
-            {/* Header Section */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-3.5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 w-full">
-                <div className="flex items-start sm:items-center gap-3">
+            {/* Two-Row Structured Header */}
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-5 flex flex-col gap-3.5 w-full">
+                {/* Row 1: Full-Width Folder Identity & Metadata */}
+                <div className="flex items-start gap-3 w-full min-w-0">
                     <button
                         onClick={() => router.push('/questions/folders')}
-                        className="p-1.5 sm:p-2 hover:bg-slate-100 rounded-full transition-colors text-slate-500 hover:text-slate-700 shrink-0 mt-0.5 sm:mt-0"
+                        className="p-2 hover:bg-slate-100 rounded-lg transition-colors text-slate-500 hover:text-slate-700 shrink-0 mt-0.5 cursor-pointer"
+                        title="Back to Folders"
                     >
-                        <ArrowLeft size={20} className="sm:w-6 sm:h-6" />
+                        <ArrowLeft size={20} />
                     </button>
-                    <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                            <h1 className="text-lg sm:text-2xl font-bold text-slate-900 tracking-tight break-words">
-                                {folder ? folder.name : 'Loading...'}
-                            </h1>
+                    <div className="flex-1 min-w-0">
+                        <h1 className="text-lg sm:text-xl font-bold text-slate-900 tracking-tight break-words leading-snug">
+                            {folder ? folder.name : 'Loading...'}
+                        </h1>
+                        <div className="flex flex-wrap items-center gap-2 mt-1.5">
                             {!loading && totalQuestions > 0 && (
-                                <span className="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100 shrink-0">
+                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200 shrink-0">
                                     {totalQuestions} Qns
                                 </span>
                             )}
-                        </div>
-                        {folder?.description ? (
-                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 break-words">
-                                <LinkifiedText text={folder.description} />
+                            {descriptionUrls.map((url, idx) => (
+                                <a
+                                    key={idx}
+                                    href={url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title={url}
+                                    className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition-colors shrink-0"
+                                >
+                                    <FileText size={12} />
+                                    <span>{/\.pdf($|\?)/i.test(url) ? (descriptionUrls.length > 1 ? `Official PDF ${idx + 1}` : 'Official PDF') : 'Reference Link'}</span>
+                                    <ExternalLink size={11} />
+                                </a>
+                            ))}
+                            <p className="text-xs sm:text-sm text-slate-500 leading-snug">
+                                {descriptionSummary || (descriptionUrls.length === 0 ? 'Manage questions within this folder' : '')}
                             </p>
-                        ) : (
-                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Manage questions within this folder</p>
-                        )}
+                        </div>
                     </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-                    {selectedQuestionIds.size > 0 && (
-                        <div className="flex items-center gap-2 w-full sm:w-auto">
-                            <button
-                                onClick={() => setShowBulkAIModal(true)}
-                                className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 text-white text-xs sm:text-sm font-semibold rounded-lg hover:from-indigo-700 hover:to-purple-700 transition-all shadow-sm cursor-pointer"
-                                title="Generate AI explanations for selected questions"
-                            >
-                                <Sparkles size={15} />
-                                <span>AI Explain ({selectedQuestionIds.size})</span>
-                            </button>
-                            <button
-                                onClick={handleBulkDelete}
-                                className="flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 bg-red-600 text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-red-700 transition-colors shadow-sm cursor-pointer"
-                            >
-                                <Trash2 size={15} />
-                                <span>Delete ({selectedQuestionIds.size})</span>
-                            </button>
-                        </div>
-                    )}
-                    <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+                {/* Row 2: Grouped Action Toolbar */}
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 pt-3.5 border-t border-slate-100">
+                    {/* Left Group: AI Tools & Selection Actions */}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <span className="hidden xl:inline text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-0.5">
+                            AI Tools
+                        </span>
                         <button
                             onClick={() => setShowBulkAIModal(true)}
-                            className="flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2 bg-gradient-to-r from-emerald-600 to-teal-600 text-white text-xs sm:text-sm font-semibold rounded-lg hover:from-emerald-700 hover:to-teal-700 transition-all shadow-sm shadow-emerald-500/20 cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs sm:text-sm font-semibold rounded-lg hover:bg-indigo-100 transition-colors cursor-pointer"
                             title="Generate AI explanations for questions in this folder"
                         >
-                            <Zap size={15} />
-                            <span className="truncate font-semibold">Bulk AI Explain</span>
+                            <Zap size={14} />
+                            <span>Explain All</span>
                         </button>
                         <button
                             onClick={() => setShowClassifyModal(true)}
-                            className="flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2 bg-gradient-to-r from-indigo-600 to-purple-600 text-white text-xs sm:text-sm font-medium rounded-lg hover:from-indigo-700 hover:to-purple-700 transition-all shadow-sm shadow-indigo-500/20 cursor-pointer"
-                            title="AI Classify question subjects"
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs sm:text-sm font-semibold rounded-lg hover:bg-indigo-100 transition-colors cursor-pointer"
+                            title="Auto-classify question subjects with AI"
                         >
-                            <Sparkles size={15} />
-                            <span className="truncate font-semibold">AI Classify</span>
+                            <Sparkles size={14} />
+                            <span>Auto-Classify</span>
                         </button>
+
+                        {selectedQuestionIds.size > 0 && (
+                            <>
+                                <span className="hidden sm:inline-block h-5 w-px bg-slate-200 mx-0.5" />
+                                <button
+                                    onClick={() => setShowBulkAIModal(true)}
+                                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-purple-50 text-purple-700 border border-purple-200 text-xs sm:text-sm font-semibold rounded-lg hover:bg-purple-100 transition-colors cursor-pointer"
+                                    title="Generate AI explanations for selected questions"
+                                >
+                                    <Sparkles size={14} />
+                                    <span>AI Explain ({selectedQuestionIds.size})</span>
+                                </button>
+                                <button
+                                    onClick={handleBulkDelete}
+                                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-red-50 text-red-700 border border-red-200 text-xs sm:text-sm font-semibold rounded-lg hover:bg-red-100 transition-colors cursor-pointer"
+                                >
+                                    <Trash2 size={14} />
+                                    <span>Delete ({selectedQuestionIds.size})</span>
+                                </button>
+                            </>
+                        )}
+                    </div>
+
+                    {/* Right Group: Content Management (Secondary Outline + Single Primary CTA) */}
+                    <div className="flex flex-wrap items-center gap-2">
                         <button
                             onClick={() => router.push(`/questions/folders/${id}/bulk-upload`)}
-                            className="flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2 bg-amber-500 text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-amber-600 transition-colors shadow-sm cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 text-slate-700 text-xs sm:text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
                         >
-                            <Upload size={15} />
-                            <span className="truncate">Bulk Upload</span>
+                            <Upload size={14} />
+                            <span>Bulk Upload</span>
                         </button>
                         <button
                             onClick={() => setShowAddModal(true)}
-                            className="flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2 bg-white border border-slate-300 text-slate-700 text-xs sm:text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors shadow-sm cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 text-slate-700 text-xs sm:text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
                         >
-                            <Plus size={15} />
-                            <span className="truncate">Add Existing</span>
+                            <Plus size={14} />
+                            <span>Add Existing</span>
                         </button>
                         <button
                             onClick={() => router.push(`/questions/create?folderId=${id}&returnUrl=${encodeURIComponent(currentUrl)}`)}
-                            className="flex items-center justify-center gap-1.5 px-2.5 sm:px-4 py-2 bg-blue-600 text-white text-xs sm:text-sm font-medium rounded-lg hover:bg-blue-700 transition-colors shadow-sm cursor-pointer"
+                            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 bg-blue-600 text-white text-xs sm:text-sm font-semibold rounded-lg hover:bg-blue-700 transition-colors shadow-sm cursor-pointer"
                         >
                             <Plus size={15} />
-                            <span className="truncate">Create New</span>
+                            <span>Create New</span>
                         </button>
                     </div>
                 </div>

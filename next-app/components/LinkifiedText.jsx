@@ -5,6 +5,22 @@ import React from 'react';
 const URL_REGEX = /(https?:\/\/[^\s|<>"]+)/g;
 
 /**
+ * Extracts http(s) URLs from a description string and returns the remaining plain summary text.
+ */
+export function splitDescriptionAndLinks(text) {
+    if (!text) return { urls: [], summary: '' };
+    const raw = String(text);
+    const urls = Array.from(new Set(raw.match(URL_REGEX) || []));
+    const summary = raw
+        .replace(URL_REGEX, '')
+        .replace(/^\s*[|\-—•:]+\s*|\s*[|\-—•:]+\s*$/g, '')
+        .replace(/\s*\|\s*\|\s*/g, ' | ')
+        .trim();
+
+    return { urls, summary };
+}
+
+/**
  * Renders plain text with inline clickable external links for http(s) URLs.
  */
 export default function LinkifiedText({ text, stopPropagation = false }) {
