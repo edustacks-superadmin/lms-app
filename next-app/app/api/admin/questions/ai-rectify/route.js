@@ -7,6 +7,42 @@ import {
 import { formatQuestionHtml } from '@/lib/formatQuestionHtml';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
+
+const DATA_IMAGE_URI_REGEX = /data:image\/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=\s]+/gi;
+
+function createImagePlaceholderRegistry() {
+    const uriToToken = new Map();
+    const tokenToUri = new Map();
+    let counter = 0;
+
+    const strip = (text) => {
+        if (!text || typeof text !== 'string') return text || '';
+        return text.replace(DATA_IMAGE_URI_REGEX, (match) => {
+            const compact = match.replace(/\s+/g, '');
+            let token = uriToToken.get(compact);
+            if (!token) {
+                token = `[[IMG_${counter++}]]`;
+                uriToToken.set(compact, token);
+                tokenToUri.set(token, compact);
+            }
+            return token;
+        });
+    };
+
+    const restore = (text) => {
+        if (!text || typeof text !== 'string' || tokenToUri.size === 0) return text;
+        let out = text;
+        for (const [token, uri] of tokenToUri.entries()) {
+            if (out.includes(token)) {
+                out = out.split(token).join(uri);
+            }
+        }
+        return out;
+    };
+
+    return { strip, restore, tokenToUri };
+}
 
 export async function POST(request) {
     try {
@@ -24,16 +60,18 @@ export async function POST(request) {
         const optionImageUrls = (options || []).flatMap((opt) => extractImageUrlsFromHtml(opt?.option_text));
         const imageUrls = Array.from(new Set([...questionImageUrls, ...optionImageUrls])).slice(0, 5);
 
+        const imgRegistry = createImagePlaceholderRegistry();
+
         const inputPayload = {
-            question_text: question_text || '',
+            question_text: imgRegistry.strip(question_text || ''),
             question_type: question_type || 'MCQ, Single Correct Question',
             subject: subject || 'General',
             options: options.map((opt, idx) => ({
                 label: opt.option_label || String.fromCharCode(97 + idx),
-                text: opt.option_text || '',
+                text: imgRegistry.strip(opt.option_text || ''),
                 is_correct: Boolean(opt.is_correct)
             })),
-            explanation: explanation || ''
+            explanation: imgRegistry.strip(explanation || '')
         };
 
         const prompt = `You are an expert exam auditor and subject-matter specialist in engineering and sciences (Civil, Mechanical, Electrical, Architecture, Surveying, Mathematics).
@@ -78,8 +116,9 @@ AUDIT & RECTIFICATION RULES:
    - STATEMENT-BASED QUESTIONS: Put any intro stem in <p class="q-stmt-lead"><strong>...</strong></p>, each statement ((i), (ii), (iii), Statement I, Statement II, etc.) in its own <p class="q-stmt-item"><strong class="q-stmt-marker">(i)</strong> ...</p> inside <div class="q-stmt-list">...</div>, and any closing prompt ("Which of the above is/are correct?") in <p class="q-trailing-prompt"><strong>...</strong></p>.
    - IMAGES & DIAGRAMS:
      * If question/option images are attached to this request, read and analyze the attached image(s) carefully.
+     * Note: Large base64 image sources are represented as placeholder tokens like [[IMG_0]] inside <img src="[[IMG_0]]"> tags in the JSON input above.
      * If the image is purely scanned text, matching lists, equations, or a table (without a visual diagram/figure/circuit/graph needed to answer), transcribe it faithfully into clean HTML (<p>, <table>, <thead>, <tbody>, <tr>, <th>, <td>) and KaTeX LaTeX.
-     * If the image contains a geometric diagram, figure, chart, map, or circuit that the student must view, PRESERVE the original <img ...> HTML tag verbatim inside rectified.question_text alongside any cleaned text.
+     * If the image contains a geometric diagram, figure, chart, map, or circuit that the student must view (or if you cannot inspect the image pixels), PRESERVE the exact <img src="[[IMG_0]]" ...> HTML tag verbatim inside rectified.question_text alongside any cleaned text.
      * NEVER replace question_text with a placeholder or refusal message such as "The question image could not be transcribed" or "Please provide the text".
 
 4. OPTIONS:
@@ -117,9 +156,10 @@ Return valid JSON ONLY matching this exact structure:
         const { parsed, provider } = await callAI({
             prompt,
             systemPrompt: 'You are a precise academic question auditor and subject-matter specialist. Output strictly valid JSON matching the schema.',
-            provider: imageUrls.length > 0 ? 'anthropic' : 'nvidia',
+            provider: imageUrls.length > 0 ? 'gemini' : 'groq',
             jsonMode: true,
-            imageUrls
+            imageUrls,
+            timeoutMs: imageUrls.length > 0 ? 25000 : 12000
         });
 
         const rectified = parsed?.rectified || null;
@@ -137,8 +177,31 @@ Return valid JSON ONLY matching this exact structure:
             }
         }
 
-        if (rectified?.question_text) {
-            rectified.question_text = formatQuestionHtml(rectified.question_text);
+        if (rectified) {
+            if (rectified.question_text) {
+                rectified.question_text = formatQuestionHtml(rectified.question_text);
+                // If a text-only fallback dropped an original image placeholder, preserve the original <img> tag
+                const usedVision = /^(gemini|anthropic)/i.test(provider || '');
+                if (!usedVision && imgRegistry.tokenToUri.size > 0) {
+                    const origImgTags = (imgRegistry.strip(question_text || '').match(/<img\b[^>]*>/gi) || []);
+                    for (const tag of origImgTags) {
+                        const tokenMatch = tag.match(/\[\[IMG_\d+\]\]/);
+                        if (tokenMatch && !rectified.question_text.includes(tokenMatch[0])) {
+                            rectified.question_text += tag;
+                        }
+                    }
+                }
+                rectified.question_text = imgRegistry.restore(rectified.question_text);
+            }
+            if (rectified.explanation) {
+                rectified.explanation = imgRegistry.restore(rectified.explanation);
+            }
+            if (Array.isArray(rectified.options)) {
+                rectified.options = rectified.options.map((opt) => ({
+                    ...opt,
+                    option_text: imgRegistry.restore(opt?.option_text || '')
+                }));
+            }
         }
 
         return NextResponse.json({

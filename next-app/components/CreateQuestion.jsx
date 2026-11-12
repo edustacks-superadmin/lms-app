@@ -178,9 +178,19 @@ const CreateQuestion = ({ questionId }) => {
                 body: JSON.stringify(payload)
             });
 
-            const data = await res.json();
-            if (!res.ok || !data.success) {
-                throw new Error(data.error || 'Failed to rectify question with AI');
+            const rawText = await res.text();
+            let data = null;
+            try {
+                data = rawText ? JSON.parse(rawText) : null;
+            } catch {
+                data = null;
+            }
+
+            if (!res.ok || !data?.success) {
+                const fallbackMsg = res.status >= 500
+                    ? `Server error (${res.status}): Request timed out or AI upstream failed. Please try again.`
+                    : `Failed to rectify question with AI (HTTP ${res.status})`;
+                throw new Error(data?.error || fallbackMsg);
             }
 
             setAiResult(data);

@@ -77,10 +77,54 @@ export function cleanExplanationOptionAgnostic(text) {
     return res.trim();
 }
 
+function normalizeTimeoutMs(timeoutMs) {
+    const parsed = Number(timeoutMs);
+    if (!Number.isFinite(parsed) || parsed <= 0) return 15000;
+    return Math.min(Math.max(parsed, 1000), 120000);
+}
+
+async function buildGeminiUserParts(prompt, normalizedImages, timeoutMs) {
+    const parts = [{ text: prompt }];
+    for (const img of normalizedImages) {
+        if (img.label) {
+            parts.push({ text: img.label });
+        }
+        const dataMatch = img.url.match(/^data:(image\/[a-zA-Z0-9+.-]+);base64,(.+)$/i);
+        if (dataMatch) {
+            parts.push({
+                inlineData: {
+                    mimeType: dataMatch[1],
+                    data: dataMatch[2]
+                }
+            });
+            continue;
+        }
+        if (/^https?:\/\//i.test(img.url)) {
+            try {
+                const imgRes = await fetch(img.url, { signal: AbortSignal.timeout(Math.min(timeoutMs, 8000)) });
+                if (imgRes.ok) {
+                    const mimeType = imgRes.headers.get('content-type')?.split(';')[0]?.trim() || 'image/jpeg';
+                    const buf = Buffer.from(await imgRes.arrayBuffer());
+                    parts.push({
+                        inlineData: {
+                            mimeType,
+                            data: buf.toString('base64')
+                        }
+                    });
+                }
+            } catch {
+                // Skip unreachable remote image URL instead of aborting generation
+            }
+        }
+    }
+    return parts;
+}
+
 /**
- * Universal LLM caller with JSON extraction, vision support (via Anthropic Claude), and multi-provider fallback
+ * Universal LLM caller with JSON extraction, vision support (via Gemini / Anthropic), and multi-provider fallback
  */
-export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMode = true, imageUrls = [] }) {
+export async function callAI({ prompt, systemPrompt, provider = 'groq', jsonMode = true, imageUrls = [], timeoutMs = 15000 }) {
+    const effectiveTimeoutMs = normalizeTimeoutMs(timeoutMs);
     const normalizedImages = (Array.isArray(imageUrls) ? imageUrls : [])
         .map((item) => (typeof item === 'string' ? { url: item } : item))
         .filter((item) => item?.url && (/^https?:\/\//i.test(item.url) || /^data:image\//i.test(item.url)));
@@ -117,6 +161,7 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
 
         const res = await fetch('https://api.anthropic.com/v1/messages', {
             method: 'POST',
+            signal: AbortSignal.timeout(effectiveTimeoutMs),
             headers: {
                 'Content-Type': 'application/json',
                 'x-api-key': apiKey,
@@ -166,6 +211,7 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
         for (const model of models) {
             const res = await fetch(url, {
                 method: 'POST',
+                signal: AbortSignal.timeout(effectiveTimeoutMs),
                 headers: {
                     'Content-Type': 'application/json',
                     'Authorization': `Bearer ${apiKey}`
@@ -232,12 +278,15 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
         const apiKey = GEMINI_API_KEY || process.env.GEMINI_API_KEY;
         if (!apiKey) throw new Error('GEMINI_API_KEY is not configured in server environment');
 
+        const userParts = await buildGeminiUserParts(prompt, normalizedImages, effectiveTimeoutMs);
+
         let lastError = null;
         for (const model of GEMINI_MODELS) {
             const res = await fetch(
                 `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
                 {
                     method: 'POST',
+                    signal: AbortSignal.timeout(effectiveTimeoutMs),
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         systemInstruction: {
@@ -246,7 +295,7 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
                                     (jsonMode ? '\n\nIMPORTANT: Output strictly valid JSON matching the requested schema.' : '')
                             }]
                         },
-                        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                        contents: [{ role: 'user', parts: userParts }],
                         generationConfig: {
                             temperature: 0.2,
                             maxOutputTokens: 4096,
@@ -324,7 +373,7 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
 
 
     let rawContent = null;
-    let chosenProvider = normalizedImages.length > 0 ? 'anthropic' : provider;
+    let chosenProvider = normalizedImages.length > 0 ? (provider === 'anthropic' ? 'anthropic' : 'gemini') : provider;
 
     const providerFns = {
         anthropic: tryAnthropic,
@@ -336,12 +385,19 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
     };
 
     const preferredOrder = normalizedImages.length > 0
-        ? ['anthropic', 'nvidia', 'groq', 'gemini', 'deepseek']
+        ? [
+            provider === 'anthropic' ? 'anthropic' : 'gemini',
+            'gemini',
+            'anthropic',
+            'groq',
+            'nvidia',
+            'deepseek'
+          ]
         : [
             provider,
-            'nvidia',
             'groq',
             'gemini',
+            'nvidia',
             'anthropic',
             'deepseek',
             ...(process.env.OLLAMA_HOST ? ['ollama'] : []),
