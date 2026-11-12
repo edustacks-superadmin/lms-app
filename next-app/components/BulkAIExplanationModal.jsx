@@ -456,7 +456,7 @@ export default function BulkAIExplanationModal({
                                         <div className="flex items-center gap-2">
                                             <span className="text-sm">🟢</span>
                                             <div>
-                                                <div className="text-xs font-bold text-slate-800">NVIDIA Llama 3.3 70B</div>
+                                                <div className="text-xs font-bold text-slate-800">NVIDIA Nemotron 70B</div>
                                                 <div className="text-[10px] text-slate-500">High accuracy cloud model</div>
                                             </div>
                                         </div>

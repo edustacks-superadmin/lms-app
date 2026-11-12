@@ -10,6 +10,7 @@ import AdvancedPagination from './AdvancedPagination';
 import QuestionUsages from './QuestionUsages';
 import ClassifyFolderSubjectsModal from './ClassifyFolderSubjectsModal';
 import BulkAIExplanationModal from './BulkAIExplanationModal';
+import LinkifiedText from './LinkifiedText';
 
 const sortOptions = (options) => {
     if (!options || !Array.isArray(options)) return [];
@@ -191,7 +192,13 @@ const FolderQuestions = () => {
                                 </span>
                             )}
                         </div>
-                        <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Manage questions within this folder</p>
+                        {folder?.description ? (
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5 break-words">
+                                <LinkifiedText text={folder.description} />
+                            </p>
+                        ) : (
+                            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Manage questions within this folder</p>
+                        )}
                     </div>
                 </div>
 

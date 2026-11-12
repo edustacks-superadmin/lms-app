@@ -659,9 +659,11 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                             className="text-[11px] font-semibold bg-white border border-indigo-200 rounded-lg px-2 py-1 text-slate-700 outline-none cursor-pointer"
                             title="AI Model Engine"
                         >
-                            <option value="nvidia">NVIDIA Llama 3.3 70B</option>
+                            <option value="nvidia">NVIDIA Nemotron 70B</option>
+                            <option value="groq">Groq GPT-OSS 120B</option>
+                            <option value="gemini">Gemini 3 Flash</option>
+                            <option value="anthropic">Claude Haiku</option>
                             <option value="deepseek">DeepSeek Chat</option>
-                            <option value="groq">Groq Llama 3.1</option>
                         </select>
                         <select
                             value={examStandard}

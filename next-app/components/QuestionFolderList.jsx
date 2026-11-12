@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Plus, MoreVertical, Search, Folder, Edit, Trash2, X, Loader2, XCircle, Grid, List as ListIcon } from 'lucide-react';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
 import AdvancedPagination from './AdvancedPagination';
+import LinkifiedText from './LinkifiedText';
 
 // Debounce custom hook
 function useDebounce(value, delay) {
@@ -204,7 +205,7 @@ const QuestionFolderList = () => {
 
                                         {folder.description && (
                                             <p className={`text-sm text-slate-500 ${viewMode === 'grid' ? 'line-clamp-2 mb-4 h-10' : 'line-clamp-1'}`}>
-                                                {folder.description}
+                                                <LinkifiedText text={folder.description} stopPropagation />
                                             </p>
                                         )}
 

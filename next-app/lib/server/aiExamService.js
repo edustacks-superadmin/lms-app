@@ -5,11 +5,13 @@ const GROQ_API_KEY = process.env.GROQ_API_KEY;
 const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY;
 const NVIDIA_API_KEY = process.env.NVIDIA_API_KEY;
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY;
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 
-// Available Groq, DeepSeek, NVIDIA, and Anthropic models
-const GROQ_MODEL = 'llama-3.1-8b-instant';
-const DEEPSEEK_MODEL = 'deepseek-chat';
-const NVIDIA_MODEL = 'meta/llama-3.3-70b-instruct';
+// Active provider model defaults (overridable via environment variables)
+const GROQ_MODELS = [process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'].filter(Boolean);
+const DEEPSEEK_MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
+const NVIDIA_MODELS = [process.env.NVIDIA_MODEL, 'nvidia/llama-3.1-nemotron-70b-instruct', 'deepseek-ai/deepseek-v4.1-flash'].filter(Boolean);
+const GEMINI_MODELS = [process.env.GEMINI_MODEL, 'gemini-3-flash-preview', 'gemini-3.8-flash'].filter(Boolean);
 const ANTHROPIC_VISION_MODEL = process.env.ANTHROPIC_VISION_MODEL || 'claude-haiku-4-5-20251001';
 
 /**
@@ -146,101 +148,133 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
         if (!content) throw new Error('Anthropic returned empty completion');
         return content;
     };
-    const tryNvidia = async () => {
-        if (!NVIDIA_API_KEY) throw new Error('NVIDIA_API_KEY is not configured in server environment');
-        const res = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${NVIDIA_API_KEY}`
-            },
-            body: JSON.stringify({
-                model: NVIDIA_MODEL,
-                temperature: 0.2,
-                max_tokens: 4096,
-                // Do NOT send response_format to NVIDIA NIM as it rejects it with 422
-                messages: [
-                    {
-                        role: 'system',
-                        content: (systemPrompt || 'You are an expert exam question setter.') +
-                            (jsonMode ? '\n\nIMPORTANT: Respond with ONLY a valid JSON object matching the requested schema. Do not include markdown codeblocks or conversational text.' : '')
-                    },
-                    { role: 'user', content: prompt }
-                ]
-            })
-        });
+    const callOpenAICompatible = async ({
+        url,
+        apiKey,
+        providerLabel,
+        models,
+        sendResponseFormat = true,
+        temperature = 0.25,
+    }) => {
+        if (!apiKey) throw new Error(`${providerLabel}_API_KEY is not configured in server environment`);
+        const systemText = (systemPrompt || 'You are an expert exam question setter.') +
+            (jsonMode && !sendResponseFormat
+                ? '\n\nIMPORTANT: Respond with ONLY a valid JSON object matching the requested schema. Do not include markdown codeblocks or conversational text.'
+                : '');
 
-        if (!res.ok) {
-            const errText = await res.text();
-            throw new Error(`NVIDIA API Error (${res.status}): ${errText}`);
+        let lastError = null;
+        for (const model of models) {
+            const res = await fetch(url, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${apiKey}`
+                },
+                body: JSON.stringify({
+                    model,
+                    temperature,
+                    max_tokens: 4096,
+                    ...(jsonMode && sendResponseFormat ? { response_format: { type: 'json_object' } } : {}),
+                    messages: [
+                        { role: 'system', content: systemText },
+                        { role: 'user', content: prompt }
+                    ]
+                })
+            });
+
+            if (!res.ok) {
+                const errText = await res.text();
+                lastError = new Error(`${providerLabel} API Error (${res.status}): ${errText}`);
+                // Retry next model in provider only for retired/unavailable model errors
+                if (res.status === 404 || res.status === 410 || res.status === 503) continue;
+                throw lastError;
+            }
+
+            const data = await res.json();
+            const content = data.choices?.[0]?.message?.content;
+            if (!content) {
+                lastError = new Error(`${providerLabel} (${model}) returned empty completion`);
+                continue;
+            }
+            return content;
         }
-
-        const data = await res.json();
-        const content = data.choices?.[0]?.message?.content;
-        if (!content) throw new Error('NVIDIA returned empty completion');
-        return content;
+        throw lastError || new Error(`${providerLabel} failed with all configured models`);
     };
 
-    const tryDeepSeek = async () => {
-        if (!DEEPSEEK_API_KEY) throw new Error('DEEPSEEK_API_KEY is not configured in server environment');
-        const res = await fetch('https://api.deepseek.com/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${DEEPSEEK_API_KEY}`
-            },
-            body: JSON.stringify({
-                model: DEEPSEEK_MODEL,
-                temperature: 0.25,
-                max_tokens: 4096,
-                ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
-                messages: [
-                    { role: 'system', content: systemPrompt || 'You are an expert exam question setter. Respond strictly in valid JSON.' },
-                    { role: 'user', content: prompt }
-                ]
-            })
-        });
+    const tryNvidia = () => callOpenAICompatible({
+        url: 'https://integrate.api.nvidia.com/v1/chat/completions',
+        apiKey: NVIDIA_API_KEY || process.env.NVIDIA_API_KEY,
+        providerLabel: 'NVIDIA',
+        models: NVIDIA_MODELS,
+        sendResponseFormat: false, // NVIDIA NIM rejects response_format with 422
+        temperature: 0.2,
+    });
 
-        if (!res.ok) {
-            const errText = await res.text();
-            throw new Error(`DeepSeek API Error (${res.status}): ${errText}`);
+    const tryDeepSeek = () => callOpenAICompatible({
+        url: 'https://api.deepseek.com/chat/completions',
+        apiKey: DEEPSEEK_API_KEY || process.env.DEEPSEEK_API_KEY,
+        providerLabel: 'DeepSeek',
+        models: [DEEPSEEK_MODEL],
+        sendResponseFormat: true,
+        temperature: 0.25,
+    });
+
+    const tryGroq = () => callOpenAICompatible({
+        url: 'https://api.groq.com/openai/v1/chat/completions',
+        apiKey: GROQ_API_KEY || process.env.GROQ_API_KEY,
+        providerLabel: 'Groq',
+        models: GROQ_MODELS,
+        sendResponseFormat: true,
+        temperature: 0.25,
+    });
+
+    const tryGemini = async () => {
+        const apiKey = GEMINI_API_KEY || process.env.GEMINI_API_KEY;
+        if (!apiKey) throw new Error('GEMINI_API_KEY is not configured in server environment');
+
+        let lastError = null;
+        for (const model of GEMINI_MODELS) {
+            const res = await fetch(
+                `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        systemInstruction: {
+                            parts: [{
+                                text: (systemPrompt || 'You are an expert exam question setter.') +
+                                    (jsonMode ? '\n\nIMPORTANT: Output strictly valid JSON matching the requested schema.' : '')
+                            }]
+                        },
+                        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                        generationConfig: {
+                            temperature: 0.2,
+                            maxOutputTokens: 4096,
+                            ...(jsonMode ? { responseMimeType: 'application/json' } : {})
+                        }
+                    })
+                }
+            );
+
+            if (!res.ok) {
+                const errText = await res.text();
+                lastError = new Error(`Gemini API Error (${res.status}): ${errText}`);
+                if (res.status === 404 || res.status === 410 || res.status === 503) continue;
+                throw lastError;
+            }
+
+            const data = await res.json();
+            const content = (data.candidates?.[0]?.content?.parts || [])
+                .map((p) => p.text || '')
+                .join('\n')
+                .trim();
+            if (!content) {
+                lastError = new Error(`Gemini (${model}) returned empty completion`);
+                continue;
+            }
+            return content;
         }
-
-        const data = await res.json();
-        const content = data.choices?.[0]?.message?.content;
-        if (!content) throw new Error('DeepSeek returned empty completion');
-        return content;
-    };
-
-    const tryGroq = async () => {
-        if (!GROQ_API_KEY) throw new Error('GROQ_API_KEY is not configured in server environment');
-        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${GROQ_API_KEY}`
-            },
-            body: JSON.stringify({
-                model: GROQ_MODEL,
-                temperature: 0.25,
-                max_tokens: 4096,
-                ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
-                messages: [
-                    { role: 'system', content: systemPrompt || 'You are an expert exam question setter. Respond strictly in valid JSON.' },
-                    { role: 'user', content: prompt }
-                ]
-            })
-        });
-
-        if (!res.ok) {
-            const errText = await res.text();
-            throw new Error(`Groq API Error (${res.status}): ${errText}`);
-        }
-
-        const data = await res.json();
-        const content = data.choices?.[0]?.message?.content;
-        if (!content) throw new Error('Groq returned empty completion');
-        return content;
+        throw lastError || new Error('Gemini failed with all configured models');
     };
 
     const tryOllama = async () => {
@@ -292,39 +326,30 @@ export async function callAI({ prompt, systemPrompt, provider = 'nvidia', jsonMo
     let rawContent = null;
     let chosenProvider = normalizedImages.length > 0 ? 'anthropic' : provider;
 
-    // When question images are present, prioritize vision-capable Anthropic first
-    const providersChain = normalizedImages.length > 0 || provider === 'anthropic'
-        ? [
-            { name: 'anthropic', fn: tryAnthropic },
-            { name: 'nvidia', fn: tryNvidia },
-            { name: 'deepseek', fn: tryDeepSeek },
-            { name: 'groq', fn: tryGroq }
-          ]
-        : provider === 'ollama'
-        ? [
-            { name: 'ollama', fn: tryOllama },
-            { name: 'nvidia', fn: tryNvidia },
-            { name: 'deepseek', fn: tryDeepSeek },
-            { name: 'groq', fn: tryGroq }
-          ]
-        : provider === 'groq'
-        ? [
-            { name: 'groq', fn: tryGroq },
-            { name: 'nvidia', fn: tryNvidia },
-            { name: 'deepseek', fn: tryDeepSeek }
-          ]
-        : provider === 'deepseek'
-        ? [
-            { name: 'deepseek', fn: tryDeepSeek },
-            { name: 'nvidia', fn: tryNvidia },
-            { name: 'groq', fn: tryGroq }
-          ]
+    const providerFns = {
+        anthropic: tryAnthropic,
+        nvidia: tryNvidia,
+        groq: tryGroq,
+        gemini: tryGemini,
+        deepseek: tryDeepSeek,
+        ollama: tryOllama,
+    };
+
+    const preferredOrder = normalizedImages.length > 0
+        ? ['anthropic', 'nvidia', 'groq', 'gemini', 'deepseek']
         : [
-            { name: 'nvidia', fn: tryNvidia },
-            { name: 'deepseek', fn: tryDeepSeek },
-            { name: 'groq', fn: tryGroq },
-            { name: 'ollama', fn: tryOllama }
+            provider,
+            'nvidia',
+            'groq',
+            'gemini',
+            'anthropic',
+            'deepseek',
+            ...(process.env.OLLAMA_HOST ? ['ollama'] : []),
           ];
+
+    const providersChain = Array.from(new Set(preferredOrder))
+        .filter((name) => Boolean(providerFns[name]))
+        .map((name) => ({ name, fn: providerFns[name] }));
 
     const errors = [];
     for (const p of providersChain) {
