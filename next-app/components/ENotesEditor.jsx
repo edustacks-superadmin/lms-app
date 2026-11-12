@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useCallback, useMemo, useEffect } from 'react';
 import {
     Plus, Trash2, ChevronUp, ChevronDown, GripVertical,
     FileText, Upload, Code, Eye, X, Copy, Check,
@@ -36,6 +36,13 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
     const fileInputRef = useRef(null);
     const bodyTextareaRefs = useRef({});
     const rawDirtyRef = useRef(false);
+    const rawSyncTimerRef = useRef(null);
+
+    useEffect(() => {
+        return () => {
+            if (rawSyncTimerRef.current) clearTimeout(rawSyncTimerRef.current);
+        };
+    }, []);
 
     // AI Authoring Agent state
     const [aiProvider, setAiProvider] = useState('nvidia');
@@ -444,6 +451,41 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
     };
 
     // ─── Import Handlers ──────────────────────────────────────────────
+
+    const syncRawToHeadings = useCallback((text, mode, useSmartGroup) => {
+        if (mode !== 'markdown' && mode !== 'html') return null;
+        if (!text || !text.trim()) {
+            rawDirtyRef.current = false;
+            setParseError(null);
+            persistChanges([]);
+            return [];
+        }
+        const newHeadings = mode === 'html'
+            ? htmlToHeadings(text, title, { smartGroup: useSmartGroup })
+            : markdownToHeadings(text, title, { smartGroup: useSmartGroup });
+        if (newHeadings.length > 0) {
+            rawDirtyRef.current = false;
+            setParseError(null);
+            persistChanges(newHeadings);
+            return newHeadings;
+        }
+        return null;
+    }, [persistChanges, title]);
+
+    const scheduleRawSync = useCallback((text, mode, useSmartGroup) => {
+        if (rawSyncTimerRef.current) clearTimeout(rawSyncTimerRef.current);
+        rawSyncTimerRef.current = setTimeout(() => {
+            syncRawToHeadings(text, mode, useSmartGroup);
+        }, 200);
+    }, [syncRawToHeadings]);
+
+    const flushRawSync = useCallback((text = rawInput, mode = activeTab, useSmartGroup = smartGroup) => {
+        if (rawSyncTimerRef.current) {
+            clearTimeout(rawSyncTimerRef.current);
+            rawSyncTimerRef.current = null;
+        }
+        return syncRawToHeadings(text, mode, useSmartGroup);
+    }, [rawInput, activeTab, smartGroup, syncRawToHeadings]);
 
     const handleImportFromMarkdown = () => {
         if (!rawInput.trim()) {
@@ -934,10 +976,15 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                         key={tab.key}
                         type="button"
                         onClick={() => {
-                            if (tab.key === 'html' && headings.length > 0 && !rawDirtyRef.current) {
-                                setRawInput(headingsToHtml(headings));
-                            } else if (tab.key === 'markdown' && headings.length > 0 && !rawDirtyRef.current) {
-                                setRawInput(headingsToMarkdown(headings));
+                            let effectiveHeadings = headings;
+                            if (rawDirtyRef.current && (activeTab === 'html' || activeTab === 'markdown')) {
+                                const flushed = flushRawSync(rawInput, activeTab, smartGroup);
+                                if (Array.isArray(flushed)) effectiveHeadings = flushed;
+                            }
+                            if (tab.key === 'html' && effectiveHeadings.length > 0 && (!rawDirtyRef.current || activeTab !== 'html')) {
+                                setRawInput(headingsToHtml(effectiveHeadings));
+                            } else if (tab.key === 'markdown' && effectiveHeadings.length > 0 && (!rawDirtyRef.current || activeTab !== 'markdown')) {
+                                setRawInput(headingsToMarkdown(effectiveHeadings));
                             }
                             setActiveTab(tab.key);
                             setParseError(null);
@@ -1220,7 +1267,11 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                             <input
                                 type="checkbox"
                                 checked={smartGroup}
-                                onChange={(e) => setSmartGroup(e.target.checked)}
+                                onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    setSmartGroup(checked);
+                                    if (rawInput.trim()) flushRawSync(rawInput, 'markdown', checked);
+                                }}
                                 className="rounded border-slate-300 text-indigo-600"
                             />
                             Smart Group Subtopics
@@ -1232,6 +1283,10 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                             const val = e.target.value;
                             rawDirtyRef.current = true;
                             setRawInput(val);
+                            scheduleRawSync(val, 'markdown', smartGroup);
+                        }}
+                        onBlur={() => {
+                            if (rawDirtyRef.current) flushRawSync(rawInput, 'markdown', smartGroup);
                         }}
                         placeholder={`# PART A - SECTION TITLE\n\n## 1. Main Chapter Title\n\n### Sub-section\n\n- Bullet point\n\n> [!HIGH-YIELD] Exam takeaway...`}
                         rows={16}
@@ -1267,7 +1322,11 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                             <input
                                 type="checkbox"
                                 checked={smartGroup}
-                                onChange={(e) => setSmartGroup(e.target.checked)}
+                                onChange={(e) => {
+                                    const checked = e.target.checked;
+                                    setSmartGroup(checked);
+                                    if (rawInput.trim()) flushRawSync(rawInput, 'html', checked);
+                                }}
                                 className="rounded border-slate-300 text-indigo-600"
                             />
                             Smart Group Subtopics
@@ -1279,6 +1338,10 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                             const val = e.target.value;
                             rawDirtyRef.current = true;
                             setRawInput(val);
+                            scheduleRawSync(val, 'html', smartGroup);
+                        }}
+                        onBlur={() => {
+                            if (rawDirtyRef.current) flushRawSync(rawInput, 'html', smartGroup);
                         }}
                         placeholder={`<h2>UNIT I: TITLE</h2>\n<p>Subtitle</p>\n\n<h2>1. Main Chapter</h2>\n<p>Content here...</p>\n\n<h3>Subtopic</h3>\n<table><tr><th>Col 1</th><th>Col 2</th></tr></table>`}
                         rows={16}

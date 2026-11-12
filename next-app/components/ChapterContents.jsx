@@ -977,9 +977,9 @@ const ChapterContents = () => {
                                                 </div>
                                                 <ENotesEditor
                                                     value={contentFormData.url}
-                                                    onChange={(val) => setContentFormData({ ...contentFormData, url: val })}
+                                                    onChange={(val) => setContentFormData(prev => ({ ...prev, url: val }))}
                                                     title={contentFormData.title}
-                                                    onTitleChange={(t) => setContentFormData({ ...contentFormData, title: t })}
+                                                    onTitleChange={(t) => setContentFormData(prev => ({ ...prev, title: t }))}
                                                 />
                                             </div>
                                         </div>
