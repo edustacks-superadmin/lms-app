@@ -1552,3 +1552,37 @@ div[dangerouslySetInnerHTML] ul > li,
 .enotes-theme-dark .enotes-callout-formula { background-color: rgba(30, 58, 138, 0.28) !important; }
 .enotes-theme-dark .enotes-callout-note { background-color: rgba(6, 78, 59, 0.28) !important; }
 .enotes-theme-dark .enotes-callout-title { color: #f8fafc !important; }
+
+/* eNotes Styled Formula Display Box */
+.enotes-formula-box,
+.enotes-prose .katex-display-container {
+  margin: 0.9rem 0 !important;
+  padding: 0.85rem 1.1rem;
+  border-radius: 0.75rem;
+  border: 1px solid #dbeafe;
+  border-left: 4px solid #2563eb;
+  background-color: #f8fbff;
+  overflow-x: auto;
+  text-align: center;
+}
+
+.enotes-formula-box .katex-display-container {
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+
+.enotes-theme-sepia .enotes-formula-box,
+.enotes-theme-sepia .enotes-prose .katex-display-container {
+  background-color: #faf2e3 !important;
+  border-color: #dfc8a6 !important;
+  border-left-color: #b45309 !important;
+}
+
+.enotes-theme-dark .enotes-formula-box,
+.enotes-theme-dark .enotes-prose .katex-display-container {
+  background-color: rgba(30, 58, 138, 0.2) !important;
+  border-color: #334155 !important;
+  border-left-color: #60a5fa !important;
+}

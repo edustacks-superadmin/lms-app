@@ -929,6 +929,15 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                                                         >
                                                             <Lightbulb size={10} /> + Mnemonic &amp; Trap
                                                         </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleAiSingleTopic(idx, 'format_equations')}
+                                                            disabled={Boolean(aiBusy)}
+                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 hover:bg-emerald-100 text-[10.5px] font-bold cursor-pointer disabled:opacity-50"
+                                                            title="Convert plain ASCII/Unicode formulas into KaTeX LaTeX"
+                                                        >
+                                                            <Sigma size={10} /> AI Equations
+                                                        </button>
                                                     </div>
                                                 </div>
 

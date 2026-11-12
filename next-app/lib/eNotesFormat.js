@@ -342,6 +342,288 @@ export function wrapResponsiveTables(html) {
 }
 
 /**
+ * Converts standalone plain ASCII / Unicode equations (e.g. "SAR = Na / √[(Ca + Mg) / 2]",
+ * "RSC = (CO3 + HCO3) - (Ca + Mg)") into KaTeX LaTeX display equations while leaving
+ * prose sentences, tables, and existing LaTeX ($...$, $$...$$, \(...\)) untouched.
+ */
+const GREEK_TO_LATEX = {
+    'α': '\\alpha',
+    'β': '\\beta',
+    'γ': '\\gamma',
+    'δ': '\\delta',
+    'Δ': '\\Delta',
+    'ε': '\\epsilon',
+    'η': '\\eta',
+    'θ': '\\theta',
+    'λ': '\\lambda',
+    'μ': '\\mu',
+    'π': '\\pi',
+    'ρ': '\\rho',
+    'σ': '\\sigma',
+    'Σ': '\\Sigma',
+    'φ': '\\phi',
+    'ω': '\\omega',
+    'Ω': '\\Omega',
+};
+
+function unwrapMatchingBrackets(str) {
+    const s = str.trim();
+    if (s.length < 2) return s;
+    const pairs = { '(': ')', '[': ']' };
+    const open = s[0];
+    const close = pairs[open];
+    if (!close || s[s.length - 1] !== close) return s;
+
+    let depth = 0;
+    for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        if (ch === '(' || ch === '[') depth += 1;
+        else if (ch === ')' || ch === ']') {
+            depth -= 1;
+            if (depth === 0 && i < s.length - 1) {
+                return s; // First bracket closes before end, e.g. "(a) + (b)"
+            }
+        }
+    }
+    return depth === 0 ? s.slice(1, -1).trim() : s;
+}
+
+function findMatchingCloseIndex(s, openIdx) {
+    const open = s[openIdx];
+    const close = open === '[' ? ']' : ')';
+    let depth = 0;
+    for (let i = openIdx; i < s.length; i++) {
+        if (s[i] === open || s[i] === '(' || s[i] === '[') depth += 1;
+        else if (s[i] === close || s[i] === ')' || s[i] === ']') {
+            depth -= 1;
+            if (depth === 0) return i;
+        }
+    }
+    return -1;
+}
+
+function atomToLatex(token) {
+    const t = token.trim();
+    if (!t) return '';
+    if (/^\d+(?:\.\d+)?$/.test(t)) return t;
+
+    // Map single Greek symbol
+    if (GREEK_TO_LATEX[t]) return GREEK_TO_LATEX[t];
+
+    // Subscript/superscript already encoded via <sub>/<sup> (e.g. CO_{3} or ET_{c})
+    if (/^[A-Za-z0-9]+(?:_\{[^}]+\}|\^\{[^}]+\})+$/.test(t)) {
+        return t.replace(/^([A-Za-z]{2,})(_|\^)/, '\\text{$1}$2');
+    }
+
+    // Handle chemical / numbered tokens like CO3, HCO3, SO4, H2O, m2 -> \text{CO}_3, \text{H}_2\text{O}
+    if (/[A-Za-z]+\d+/.test(t)) {
+        return t.replace(/([A-Za-z]+)(\d+)/g, (_, letters, digits) => {
+            const base = letters.length > 1 ? `\\text{${letters}}` : letters;
+            return `${base}_{${digits}}`;
+        });
+    }
+
+    // Replace inline Greek characters if present
+    let out = '';
+    for (const ch of t) {
+        if (GREEK_TO_LATEX[ch]) out += GREEK_TO_LATEX[ch] + ' ';
+        else out += ch;
+    }
+    out = out.trim();
+
+    if (/^[A-Za-z]$/.test(out)) return out;
+    if (/^[A-Za-z]{2,}$/.test(out)) return `\\text{${out}}`;
+    return out;
+}
+
+function exprToLatex(rawExpr, depth = 0) {
+    const s = String(rawExpr || '').trim();
+    if (!s || depth > 14) return s;
+
+    // 1. Check outermost balanced parenthesis/bracket wrapper: (expr) or [expr]
+    const unwrapped = unwrapMatchingBrackets(s);
+    if (unwrapped !== s) {
+        const inner = exprToLatex(unwrapped, depth + 1);
+        return s.startsWith('[') ? `\\left[${inner}\\right]` : `\\left(${inner}\\right)`;
+    }
+
+    // 2. Binary '+' or '-' at depth 0 (scan right-to-left for left-associative clarity)
+    let paren = 0;
+    let addIdx = -1;
+    let addOp = '';
+    for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        if (ch === '(' || ch === '[') paren += 1;
+        else if (ch === ')' || ch === ']') paren = Math.max(0, paren - 1);
+        else if (paren === 0 && (ch === '+' || ch === '-' || ch === '±') && i > 0) {
+            const prev = s[i - 1];
+            const next = s[i + 1] || '';
+            // Treat as binary operator if space-separated or adjacent to closing bracket / operand
+            if (prev === ' ' || next === ' ' || prev === ')' || prev === ']') {
+                addIdx = i;
+                addOp = ch;
+            }
+        }
+    }
+    if (addIdx > 0) {
+        const left = exprToLatex(s.slice(0, addIdx), depth + 1);
+        const right = exprToLatex(s.slice(addIdx + 1), depth + 1);
+        const opLatex = addOp === '±' ? '\\pm' : addOp;
+        return `${left} ${opLatex} ${right}`;
+    }
+
+    // 3. Top-level division '/' (only convert to \frac when unambiguous single top-level '/')
+    paren = 0;
+    const slashPositions = [];
+    for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        if (ch === '(' || ch === '[') paren += 1;
+        else if (ch === ')' || ch === ']') paren = Math.max(0, paren - 1);
+        else if (paren === 0 && (ch === '/' || ch === '÷')) {
+            slashPositions.push(i);
+        }
+    }
+    if (slashPositions.length === 1) {
+        const slashIdx = slashPositions[0];
+        const numRaw = unwrapMatchingBrackets(s.slice(0, slashIdx));
+        const denRaw = unwrapMatchingBrackets(s.slice(slashIdx + 1));
+        if (numRaw && denRaw) {
+            return `\\frac{${exprToLatex(numRaw, depth + 1)}}{${exprToLatex(denRaw, depth + 1)}}`;
+        }
+    }
+
+    // 4. Top-level multiplication: ×, *, ·
+    paren = 0;
+    let mulIdx = -1;
+    for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        if (ch === '(' || ch === '[') paren += 1;
+        else if (ch === ')' || ch === ']') paren = Math.max(0, paren - 1);
+        else if (paren === 0 && (ch === '×' || ch === '*' || ch === '·') && i > 0 && i < s.length - 1) {
+            mulIdx = i;
+            break;
+        }
+    }
+    if (mulIdx > 0) {
+        const left = exprToLatex(s.slice(0, mulIdx), depth + 1);
+        const right = exprToLatex(s.slice(mulIdx + 1), depth + 1);
+        return `${left} \\times ${right}`;
+    }
+
+    // 5. Square root √[...] or √(...) or √term
+    if (s.startsWith('√')) {
+        const rest = s.slice(1).trim();
+        if (rest.startsWith('(') || rest.startsWith('[')) {
+            const closeIdx = findMatchingCloseIndex(rest, 0);
+            if (closeIdx === rest.length - 1) {
+                const inner = rest.slice(1, -1).trim();
+                return `\\sqrt{${exprToLatex(inner, depth + 1)}}`;
+            }
+        }
+        return `\\sqrt{${exprToLatex(rest, depth + 1)}}`;
+    }
+
+    // 6. Exponent base^exp at depth 0
+    paren = 0;
+    let powIdx = -1;
+    for (let i = 0; i < s.length; i++) {
+        const ch = s[i];
+        if (ch === '(' || ch === '[') paren += 1;
+        else if (ch === ')' || ch === ']') paren = Math.max(0, paren - 1);
+        else if (paren === 0 && ch === '^' && i > 0 && i < s.length - 1) {
+            powIdx = i;
+            break;
+        }
+    }
+    if (powIdx > 0) {
+        const base = unwrapMatchingBrackets(s.slice(0, powIdx));
+        const exp = unwrapMatchingBrackets(s.slice(powIdx + 1));
+        return `{${exprToLatex(base, depth + 1)}}^{${exprToLatex(exp, depth + 1)}}`;
+    }
+
+    // 7. Mixed tokens separated by spaces
+    const words = s.split(/\s+/).filter(Boolean);
+    if (words.length > 1) {
+        return words.map(w => atomToLatex(w)).join(' ');
+    }
+    return atomToLatex(s);
+}
+
+export function convertPlainEquationToLatex(plainText) {
+    const raw = String(plainText || '').replace(/\u00A0/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!raw || raw.length < 7 || raw.length > 140) return null;
+    if (/[$\\]/.test(raw)) return null; // Already contains LaTeX delimiters or commands
+
+    const relMatch = raw.match(/^([^=≈∝→]{1,36}?)\s*(=|≈|∝)\s*(.+)$/);
+    if (!relMatch) return null;
+
+    const lhs = relMatch[1].trim();
+    const relOp = relMatch[2];
+    const rhs = relMatch[3].trim();
+
+    if (!lhs || !rhs) return null;
+    if (lhs.split(/\s+/).length > 4) return null;
+    if (/[;:]/.test(rhs)) return null;
+
+    // Require clear mathematical notation on RHS so regular English "X = definition" isn't touched
+    const hasMathCue = /[/√^*×÷±]/.test(rhs) || /\s[+\-]\s/.test(rhs) || /\([^)]*[+\-*/][^)]*\)/.test(rhs);
+    if (!hasMathCue) return null;
+
+    // Reject ordinary long English prose sentences
+    const lowerWords = rhs.match(/\b[a-z]{4,}\b/g) || [];
+    if (lowerWords.length > 3) return null;
+
+    const lhsLatex = exprToLatex(lhs);
+    const rhsLatex = exprToLatex(rhs);
+    const relLatex = relOp === '≈' ? '\\approx' : relOp === '∝' ? '\\propto' : '=';
+
+    return `${lhsLatex} ${relLatex} ${rhsLatex}`;
+}
+
+/**
+ * Automatically detects standalone plain-text formula paragraphs (<p>...</p> outside tables/links)
+ * and upgrades them into styled KaTeX display formula boxes.
+ */
+export function autoFormatPlainEquations(html) {
+    if (!html || typeof html !== 'string' || !html.includes('<p')) return html || '';
+
+    // Avoid touching HTML inside tables
+    const tableBlocks = [];
+    let masked = html.replace(/<table\b[\s\S]*?<\/table>/gi, (tbl) => {
+        const token = `%%ENOTES_TBL_${tableBlocks.length}%%`;
+        tableBlocks.push(tbl);
+        return token;
+    });
+
+    masked = masked.replace(/<p\b[^>]*>([\s\S]*?)<\/p>/gi, (fullP, inner) => {
+        if (/<(?:img|a|table|ul|ol|div|blockquote)\b/i.test(inner)) return fullP;
+        if (/[$\\]/.test(inner)) return fullP;
+
+        // Preserve HTML sub/sup before stripping bold/span tags
+        const preNormalized = inner
+            .replace(/<sub[^>]*>(.*?)<\/sub>/gi, '_{$1}')
+            .replace(/<sup[^>]*>(.*?)<\/sup>/gi, '^{$1}')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/&times;/gi, '×')
+            .replace(/&divide;/gi, '÷')
+            .replace(/&plusmn;/gi, '±')
+            .replace(/&nbsp;/gi, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+
+        const latex = convertPlainEquationToLatex(preNormalized);
+        if (!latex) return fullP;
+        return `<div class="enotes-formula-box">$$${latex}$$</div>`;
+    });
+
+    tableBlocks.forEach((tbl, idx) => {
+        masked = masked.split(`%%ENOTES_TBL_${idx}%%`).join(tbl);
+    });
+
+    return masked;
+}
+
+/**
  * Adds deterministic anchor IDs to <h3>/<h4> elements inside a topic card
  * and returns { html, subHeadings } for nested Outline navigation.
  */
@@ -351,6 +633,7 @@ export function enhanceTopicHtmlAndExtractSubheadings(html, topicIndex) {
     }
 
     let enhanced = transformCalloutBlockquotes(html);
+    enhanced = autoFormatPlainEquations(enhanced);
     enhanced = wrapResponsiveTables(enhanced);
 
     const subHeadings = [];

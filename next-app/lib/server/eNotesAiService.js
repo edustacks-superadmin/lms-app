@@ -137,7 +137,7 @@ ${JSON.stringify(inputItems, null, 2)}
 AUTHORING & FORMATTING RULES (STRICT):
 1. PRESERVE 100% OF FACTS: Never delete or summarize away factual data, definitions, Tamil/English keywords, numerical figures, crop names, varieties, soil values, formulas, or table rows from the input content.
 2. HUGE CHAPTERS (metadataOnly: true): If metadataOnly is true for a slot, DO NOT rewrite "content" (set "content": null) so none of the source textbook text is truncated; instead focus on producing a great "heading", "tag", "summary", "keyTakeaways", and optional "calloutMarkdown" (> [!HIGH-YIELD] or > [!TRAP] block to append).
-3. CLEAN HIERARCHY & TABLES (metadataOnly: false): Use Markdown "### Sub-heading" (or keep <h3>...</h3> if HTML) for sub-sections inside the chapter. Preserve existing tables and convert dense comparative lists into crisp Markdown tables where helpful. Wrap math in \\(...\\) or $$...$$.
+3. CLEAN HIERARCHY, TABLES & KATEX EQUATIONS (metadataOnly: false): Use Markdown "### Sub-heading" (or keep <h3>...</h3> if HTML) for sub-sections inside the chapter. Preserve existing tables and convert dense comparative lists into crisp Markdown tables where helpful. Convert ALL plain ASCII/Unicode equations, formulas, fractions, roots, and ion expressions (e.g. "SAR = Na / √[(Ca + Mg) / 2]", "RSC = (CO3 + HCO3) - (Ca + Mg)", "WUE = Yield / ET") into clean KaTeX LaTeX display blocks ($$\\text{SAR} = \\frac{\\text{Na}^+}{\\sqrt{(\\text{Ca}^{2+} + \\text{Mg}^{2+})/2}}$$) or inline math (\\(...\\)).
 4. EXAM CALLOUTS (HIGH ROI): Add 1-2 concise callout blocks per substantial chapter where genuinely valuable:
    > [!HIGH-YIELD] Key fact frequently tested in exams...
    > [!TRAP] Common confusion or exception to watch out for...
@@ -235,7 +235,7 @@ export async function enrichSingleTopic({
     topic,
     title = 'eNotes Module',
     examStandard = 'TNPSC / State PSC Competitive Exam',
-    subAction = 'polish_and_takeaways', // 'polish_and_takeaways' | 'prose_to_table' | 'add_mnemonic_traps'
+    subAction = 'polish_and_takeaways', // 'polish_and_takeaways' | 'prose_to_table' | 'add_mnemonic_traps' | 'format_equations'
     provider = 'nvidia',
 }) {
     if (!topic) throw new Error('Topic payload is required.');
@@ -244,7 +244,9 @@ export async function enrichSingleTopic({
         ? `FOCUS: Convert classifications, comparisons, lists, or property-value details in the topic body into clean, scannable Markdown tables (| Header 1 | Header 2 | ...). Keep brief explanatory sentences where helpful, and preserve 100% of original data. Also refresh keyTakeaways (3-4 points).`
         : subAction === 'add_mnemonic_traps'
         ? `FOCUS: Keep the factual body intact and append 1 practical Memory Trick (> [!MNEMONIC] ...) plus 1 Common Exam Trap (> [!TRAP] ...) directly relevant to ${examStandard} MCQs, and populate 3-5 exam-trap keyTakeaways.`
-        : `FOCUS: Polish formatting into clean Markdown/### sub-headings, preserve ALL facts, wrap key facts in a > [!HIGH-YIELD] callout if helpful, set a sharp Category Tag + 1-line Summary, and generate 4-5 high-yield keyTakeaways.`;
+        : subAction === 'format_equations'
+        ? `FOCUS: Preserve ALL headings, tables, and prose text faithfully, and convert every plain-text / Unicode formula, equation, fraction, square root, exponent, unit ratio, or chemical ion expression (like SAR = Na / √[(Ca + Mg) / 2], RSC = (CO3 + HCO3) - (Ca + Mg), WUE = Y / ET) into pristine KaTeX LaTeX: use $$...$$ on its own line for standalone equations and \\(...\\) for inline math variables/units.`
+        : `FOCUS: Polish formatting into clean Markdown/### sub-headings, preserve ALL facts, convert any plain-text/Unicode formulas into $$...$$ / \\(...\\) KaTeX equations, wrap key facts in a > [!HIGH-YIELD] callout if helpful, set a sharp Category Tag + 1-line Summary, and generate 4-5 high-yield keyTakeaways.`;
 
     const prompt = `You are a Senior Academic Editor for "${title}" (${examStandard}).
 
