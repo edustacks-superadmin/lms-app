@@ -44,19 +44,23 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
     const [aiStatusBanner, setAiStatusBanner] = useState(null); // { type: 'success'|'info'|'error', message }
     const [undoSnapshot, setUndoSnapshot] = useState(null);
     const [auditResult, setAuditResult] = useState(null);
+    const [showSyllabusBox, setShowSyllabusBox] = useState(false);
+    const [syllabusParsing, setSyllabusParsing] = useState(false);
+    const syllabusFileRef = useRef(null);
 
     // Parse the current JSON value into structured data
     const eNotesData = useMemo(() => {
-        if (!value) return { title: title || '', subject: '', headings: [] };
+        if (!value) return { title: title || '', subject: '', syllabus: '', headings: [] };
         try {
             const parsed = typeof value === 'string' ? JSON.parse(value) : value;
             return parsed;
         } catch {
-            return { title: title || '', subject: '', headings: [] };
+            return { title: title || '', subject: '', syllabus: '', headings: [] };
         }
     }, [value, title]);
 
     const headings = eNotesData.headings || [];
+    const syllabusText = eNotesData.syllabus || '';
 
     // Persist changes back to parent
     const persistChanges = useCallback((newHeadings, extraFields = {}) => {
@@ -225,6 +229,7 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                 existingHeadings: (!hasRawInTab || !rawDirtyRef.current) ? headings : [],
                 title: title || eNotesData.title || 'eNotes Module',
                 examStandard,
+                syllabusText,
                 provider: aiProvider,
             });
 
@@ -313,6 +318,51 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
         }
     };
 
+    const updateSyllabusText = (nextSyllabus) => {
+        persistChanges(headings, { syllabus: nextSyllabus });
+    };
+
+    const handleSyllabusFileUpload = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+        e.target.value = '';
+        setSyllabusParsing(true);
+        try {
+            const ext = file.name.split('.').pop()?.toLowerCase();
+            if (ext === 'pdf') {
+                const pdfjs = await import('pdfjs-dist');
+                pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@${pdfjs.version}/build/pdf.worker.min.mjs`;
+                const arrayBuf = await file.arrayBuffer();
+                const doc = await pdfjs.getDocument({ data: arrayBuf }).promise;
+                const pagesText = [];
+                const limit = Math.min(doc.numPages, 25);
+                for (let p = 1; p <= limit; p++) {
+                    const page = await doc.getPage(p);
+                    const tc = await page.getTextContent();
+                    const line = tc.items.map(it => it.str).join(' ');
+                    if (line.trim()) pagesText.push(line.trim());
+                }
+                const extracted = pagesText.join('\n\n').slice(0, 12000);
+                if (!extracted.trim()) throw new Error('Could not extract selectable text from PDF.');
+                updateSyllabusText(extracted);
+                setShowSyllabusBox(true);
+                setAiStatusBanner({
+                    type: 'success',
+                    message: `Extracted syllabus from "${file.name}" (${doc.numPages} page${doc.numPages > 1 ? 's' : ''}). Edit down to the current unit if needed before auditing.`,
+                });
+            } else {
+                const text = await file.text();
+                updateSyllabusText(text.slice(0, 12000));
+                setShowSyllabusBox(true);
+                setAiStatusBanner({ type: 'success', message: `Loaded syllabus from "${file.name}".` });
+            }
+        } catch (err) {
+            setAiStatusBanner({ type: 'error', message: `Syllabus upload failed: ${err.message}` });
+        } finally {
+            setSyllabusParsing(false);
+        }
+    };
+
     const handleAiAuditGaps = async () => {
         if (headings.length === 0) {
             setParseError('Add topics before running Syllabus Gap Audit.');
@@ -326,6 +376,7 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                 existingHeadings: headings,
                 title: title || eNotesData.title || 'eNotes Module',
                 examStandard,
+                syllabusText,
                 provider: aiProvider,
             });
             setAuditResult({ ...data.audit, usedProvider: data.usedProvider });
@@ -357,6 +408,38 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
         setAiStatusBanner({
             type: 'success',
             message: `Inserted "${newTopic.heading}" at topic #${updated.length}.`,
+        });
+    };
+
+    const appendGapToTopic = (gap) => {
+        const targetIdx = Number(gap?.targetTopicIndex);
+        if (!Number.isInteger(targetIdx) || !headings[targetIdx]) {
+            insertGapTopic(gap);
+            return;
+        }
+        saveUndoPoint(`Expand "${headings[targetIdx].heading}"`);
+        rawDirtyRef.current = false;
+        const updated = [...headings];
+        const target = updated[targetIdx];
+        const addBlock = `### ${gap.suggestedHeading || gap.title}\n\n${gap.draftContent || ''}`;
+        const nextContent = target.content ? `${target.content.trim()}\n\n${addBlock}` : addBlock;
+        const mergedTakeaways = Array.from(new Set([
+            ...(Array.isArray(target.keyTakeaways) ? target.keyTakeaways : []),
+            ...(Array.isArray(gap.draftTakeaways) ? gap.draftTakeaways : []),
+        ]));
+        updated[targetIdx] = {
+            ...target,
+            keyTakeaways: mergedTakeaways,
+            content: nextContent,
+            readTime: estimateReadTime(nextContent),
+        };
+        persistChanges(updated);
+        setExpandedTopic(targetIdx);
+        setActiveTab('visual');
+        setAuditResult(prev => prev ? { ...prev, gaps: prev.gaps.filter(g => g !== gap) } : prev);
+        setAiStatusBanner({
+            type: 'success',
+            message: `Expanded "${target.heading}" with "${gap.title}".`,
         });
     };
 
@@ -625,6 +708,30 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                         {aiBusy === 'audit' ? 'Auditing...' : 'Audit Syllabus Gaps'}
                     </button>
 
+                    <button
+                        type="button"
+                        onClick={() => setShowSyllabusBox(v => !v)}
+                        className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                            syllabusText.trim()
+                                ? 'bg-emerald-50 border-emerald-300 text-emerald-800 hover:bg-emerald-100'
+                                : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-50'
+                        }`}
+                        title="Paste or upload the official Unit syllabus so AI Gap Audit checks exact clauses"
+                    >
+                        <BookOpen size={12} />
+                        {syllabusText.trim()
+                            ? `Syllabus Attached (${syllabusText.trim().split(/\s+/).length}w)`
+                            : '+ Add Official Syllabus'}
+                    </button>
+
+                    <input
+                        ref={syllabusFileRef}
+                        type="file"
+                        accept=".txt,.md,.markdown,.pdf"
+                        onChange={handleSyllabusFileUpload}
+                        className="hidden"
+                    />
+
                     {undoSnapshot && (
                         <button
                             type="button"
@@ -637,6 +744,57 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                         </button>
                     )}
                 </div>
+
+                {/* Collapsible Official Syllabus Input Drawer */}
+                {showSyllabusBox && (
+                    <div className="bg-white rounded-xl border border-indigo-200 p-3 space-y-2">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                            <div>
+                                <p className="text-xs font-extrabold text-slate-800">
+                                    Official Unit Syllabus (Saved with this eNote)
+                                </p>
+                                <p className="text-[10.5px] text-slate-500">
+                                    Paste your TNPSC / Diploma / GATE unit syllabus bullets or upload PDF/TXT. Used by Gap Audit &amp; AI Structure.
+                                </p>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    onClick={() => syllabusFileRef.current?.click()}
+                                    disabled={syllabusParsing}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-300 text-slate-700 hover:bg-slate-50 text-[11px] font-semibold cursor-pointer disabled:opacity-50"
+                                >
+                                    {syllabusParsing ? <Loader2 size={11} className="animate-spin" /> : <Upload size={11} />}
+                                    {syllabusParsing ? 'Reading...' : 'Upload PDF / TXT'}
+                                </button>
+                                {syllabusText.trim() && (
+                                    <button
+                                        type="button"
+                                        onClick={() => updateSyllabusText('')}
+                                        className="px-2 py-1 rounded-md text-[11px] font-semibold text-red-600 hover:bg-red-50 cursor-pointer"
+                                    >
+                                        Clear
+                                    </button>
+                                )}
+                                <button
+                                    type="button"
+                                    onClick={() => setShowSyllabusBox(false)}
+                                    className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+                                >
+                                    <X size={13} />
+                                </button>
+                            </div>
+                        </div>
+
+                        <textarea
+                            value={syllabusText}
+                            onChange={(e) => updateSyllabusText(e.target.value)}
+                            placeholder="Paste official Unit III syllabus lines here, e.g.:&#10;UNIT III: SOILS AND FERTILITY MANAGEMENT - Soil formation, soil profile, physical and chemical properties, problem soils and reclamation, essential nutrients, Soil Health Card..."
+                            rows={4}
+                            className="w-full p-2.5 border border-slate-200 rounded-lg text-xs outline-none focus:border-indigo-400 bg-slate-50/70 resize-y"
+                        />
+                    </div>
+                )}
 
                 {aiStatusBanner && (
                     <div className={`text-xs rounded-lg px-3 py-2 flex items-center justify-between gap-2 border ${
@@ -656,8 +814,8 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                 {/* Gap Audit Results Drawer */}
                 {auditResult && (
                     <div className="bg-white rounded-xl border border-indigo-200 p-3 space-y-2.5">
-                        <div className="flex items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
+                        <div className="flex items-center justify-between gap-2 flex-wrap">
+                            <div className="flex items-center gap-2 flex-wrap">
                                 <span className="text-xs font-extrabold text-slate-800">
                                     Syllabus Audit Score:
                                 </span>
@@ -668,6 +826,19 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                                 }`}>
                                     {auditResult.overallScore}/100
                                 </span>
+                                {auditResult.syllabusGrounded ? (
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700">
+                                        Official Syllabus Grounded ✓
+                                    </span>
+                                ) : (
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowSyllabusBox(true)}
+                                        className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 hover:bg-amber-100 cursor-pointer"
+                                    >
+                                        Heuristic Estimate • + Attach Syllabus for Exact Check
+                                    </button>
+                                )}
                                 <span className="text-[10px] text-slate-400">via {auditResult.usedProvider}</span>
                             </div>
                             <button type="button" onClick={() => setAuditResult(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
@@ -675,32 +846,74 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                             </button>
                         </div>
 
+                        {/* Syllabus Checklist Breakdown when syllabus was provided */}
+                        {Array.isArray(auditResult.syllabusChecklist) && auditResult.syllabusChecklist.length > 0 && (
+                            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 space-y-1.5">
+                                <p className="text-[10.5px] font-extrabold uppercase tracking-wider text-slate-600">
+                                    Official Syllabus Coverage Checklist ({auditResult.syllabusChecklist.filter(c => c.status === 'covered').length}/{auditResult.syllabusChecklist.length} covered)
+                                </p>
+                                <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                                    {auditResult.syllabusChecklist.map((chk, cIdx) => (
+                                        <span
+                                            key={cIdx}
+                                            title={chk.matchedTopic ? `Matched: ${chk.matchedTopic}` : ''}
+                                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10.5px] font-semibold border ${
+                                                chk.status === 'covered'
+                                                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                                                    : chk.status === 'partial'
+                                                        ? 'bg-amber-50 border-amber-200 text-amber-800'
+                                                        : 'bg-red-50 border-red-200 text-red-700'
+                                            }`}
+                                        >
+                                            <span>{chk.status === 'covered' ? '✓' : chk.status === 'partial' ? '~' : '✗'}</span>
+                                            <span>{chk.item}</span>
+                                        </span>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
                         {auditResult.gaps?.length === 0 ? (
                             <p className="text-xs text-emerald-700 font-medium">All suggested gaps addressed or coverage looks complete!</p>
                         ) : (
                             <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                                {(auditResult.gaps || []).map((gap, gIdx) => (
-                                    <div key={gIdx} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 flex items-start justify-between gap-3">
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex items-center gap-1.5 mb-0.5">
-                                                <span className={`text-[10px] font-bold uppercase px-1.5 py-0.2 rounded ${
-                                                    gap.severity === 'high' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'
-                                                }`}>
-                                                    {gap.severity || 'medium'}
-                                                </span>
-                                                <span className="text-xs font-bold text-slate-800">{gap.title}</span>
+                                {(auditResult.gaps || []).map((gap, gIdx) => {
+                                    const hasTarget = Number.isInteger(Number(gap?.targetTopicIndex)) && gap?.targetTopicIndex !== null && headings[Number(gap.targetTopicIndex)];
+                                    return (
+                                        <div key={gIdx} className="p-2.5 rounded-lg border border-slate-200 bg-slate-50/70 flex items-start justify-between gap-3">
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center gap-1.5 mb-0.5 flex-wrap">
+                                                    <span className={`text-[10px] font-bold uppercase px-1.5 py-0.2 rounded ${
+                                                        gap.severity === 'high' ? 'bg-red-100 text-red-700' : 'bg-amber-100 text-amber-700'
+                                                    }`}>
+                                                        {gap.severity || 'medium'}
+                                                    </span>
+                                                    <span className="text-xs font-bold text-slate-800">{gap.title}</span>
+                                                </div>
+                                                <p className="text-[11px] text-slate-600">{gap.reason}</p>
                                             </div>
-                                            <p className="text-[11px] text-slate-600">{gap.reason}</p>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                {hasTarget && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => appendGapToTopic(gap)}
+                                                        className="px-2 py-1 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold cursor-pointer"
+                                                        title={`Append to topic #${Number(gap.targetTopicIndex) + 1}`}
+                                                    >
+                                                        + Expand #{Number(gap.targetTopicIndex) + 1}
+                                                    </button>
+                                                )}
+                                                <button
+                                                    type="button"
+                                                    onClick={() => insertGapTopic(gap)}
+                                                    className="px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold cursor-pointer"
+                                                >
+                                                    + Insert Topic
+                                                </button>
+                                            </div>
                                         </div>
-                                        <button
-                                            type="button"
-                                            onClick={() => insertGapTopic(gap)}
-                                            className="px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shrink-0 cursor-pointer"
-                                        >
-                                            + Insert Topic
-                                        </button>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         )}
                     </div>

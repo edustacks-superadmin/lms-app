@@ -88,6 +88,7 @@ export async function structureAndEnrichENotes({
     existingHeadings = [],
     title = 'eNotes Module',
     examStandard = 'TNPSC / State PSC Competitive Exam',
+    syllabusText = '',
     provider = 'nvidia',
 }) {
     let baseHeadings = [];
@@ -129,8 +130,9 @@ export async function structureAndEnrichENotes({
             };
         });
 
+        const syllabusSnippet = String(syllabusText || '').trim().slice(0, 2500);
         const prompt = `You are a Senior Academic Editor & Competitive Exam Content Architect preparing eNotes for "${title}" (${examStandard}).
-
+${syllabusSnippet ? `\nOFFICIAL REFERENCE SYLLABUS:\n${syllabusSnippet}\n` : ''}
 INPUT CHAPTERS BATCH:
 ${JSON.stringify(inputItems, null, 2)}
 
@@ -448,21 +450,44 @@ OUTPUT VALID JSON ONLY:
     };
 }
 
+function extractSubheadingLabels(content) {
+    const raw = String(content || '');
+    const labels = [];
+    const htmlMatches = raw.matchAll(/<h[34][^>]*>([\s\S]*?)<\/h[34]>/gi);
+    for (const m of htmlMatches) {
+        const clean = stripHtmlTags(m[1]);
+        if (clean) labels.push(clean);
+    }
+    const mdMatches = raw.matchAll(/^#{3,4}\s+(.+)$/gm);
+    for (const m of mdMatches) {
+        const clean = String(m[1] || '').trim();
+        if (clean) labels.push(clean);
+    }
+    return labels.slice(0, 12);
+}
+
 /**
  * Authoring Agent Mode 4: Syllabus & Content Gap Reviewer Agent.
+ * Strictly evaluates against the provided official syllabus when supplied,
+ * inspecting both main chapters and nested H3/### sub-headings.
  */
 export async function auditENotesGaps({
     headings = [],
     title = 'eNotes Module',
     examStandard = 'TNPSC / State PSC Competitive Exam',
+    syllabusText = '',
     provider = 'nvidia',
 }) {
     if (!Array.isArray(headings) || headings.length === 0) {
         throw new Error('Add topics before running Gap Audit.');
     }
 
+    const cleanSyllabus = String(syllabusText || '').trim().slice(0, 6000);
+    const syllabusGrounded = cleanSyllabus.length >= 20;
+
     const outlineSummary = headings.map((h, idx) => {
         const plain = stripHtmlTags(h.content || '');
+        const subheadings = extractSubheadingLabels(h.content);
         return {
             index: idx,
             heading: h.heading,
@@ -470,47 +495,72 @@ export async function auditENotesGaps({
             words: plain.split(/\s+/).filter(Boolean).length,
             takeaways: Array.isArray(h.keyTakeaways) ? h.keyTakeaways.length : 0,
             hasTable: /<table|\|.+\|/i.test(h.content || ''),
-            preview: plain.slice(0, 140),
+            subheadings,
+            preview: plain.slice(0, 220),
         };
     });
 
+    const groundingInstruction = syllabusGrounded
+        ? `OFFICIAL UNIT SYLLABUS (PRIMARY GROUND TRUTH):
+"""
+${cleanSyllabus}
+"""
+
+TASK: Check EVERY topic, sub-topic, and clause mentioned in the OFFICIAL UNIT SYLLABUS above against CURRENT OUTLINE (checking both "heading" and nested "subheadings" + "preview").
+1. Build "syllabusChecklist" covering each distinct topic/phrase from the official syllabus with exact status:
+   - "covered": adequately present in the notes
+   - "partial": mentioned briefly or missing important sub-concepts/tables/schemes
+   - "missing": completely absent from CURRENT OUTLINE
+2. Generate high-ROI "gaps" strictly prioritized by missing or partial official syllabus items (plus major thin/missing-table areas).`
+        : `NO OFFICIAL SYLLABUS PROVIDED — audit using standard "${examStandard}" curriculum expectations for "${title}", inspecting both "heading" and nested "subheadings". Focus on missing foundational topics, thin chapters, and missing comparison tables.`;
+
     const prompt = `You are a Chief Exam Curriculum Auditor for "${title}" (${examStandard}).
-Audit the current eNotes outline below for syllabus gaps, thin chapters, missing comparison tables, or missing High-Yield exam facts.
+${groundingInstruction}
 
 CURRENT OUTLINE (${headings.length} entries):
-${JSON.stringify(outlineSummary.slice(0, 45), null, 2)}
+${JSON.stringify(outlineSummary.slice(0, 60), null, 2)}
 
 RETURN ACTIONABLE AUDIT JSON:
 {
   "overallScore": 78,
   "strengths": ["1-line strength 1", "1-line strength 2"],
+  "syllabusChecklist": [
+    {
+      "item": "Exact topic/clause from syllabus",
+      "status": "covered" | "partial" | "missing",
+      "matchedTopic": "Heading where covered, or 'Not found'"
+    }
+  ],
   "gaps": [
     {
       "severity": "high" | "medium",
       "type": "missing_topic" | "thin_content" | "missing_table",
+      "targetTopicIndex": null,
       "title": "Short actionable gap title",
-      "reason": "Why this matters for ${examStandard}",
+      "reason": "Reference exact syllabus requirement or why this matters for ${examStandard}",
       "suggestedHeading": "Proposed heading title",
       "draftTakeaways": ["Key exam point 1", "Key exam point 2", "Key exam point 3"],
-      "draftContent": "Ready-to-insert Markdown notes (2-4 concise paragraphs or a crisp table + > [!HIGH-YIELD] callout)"
+      "draftContent": "Ready-to-insert Markdown notes (2-4 concise paragraphs or a crisp table + > [!HIGH-YIELD] callout, equations in $$...$$ / \\\\(...\\\\))"
     }
   ]
 }
 
-Limit gaps to the top 4-6 highest-ROI improvements.`;
+If no syllabus was provided, "syllabusChecklist" may be []. For "gaps", return the top 4-6 highest-ROI improvements (if "type" is "thin_content" or "missing_table" for an existing chapter, set "targetTopicIndex" to its index integer).`;
 
     const { parsed, provider: usedProvider } = await callAI({
         prompt,
-        systemPrompt: 'You audit competitive exam study notes and generate ready-to-insert syllabus gap fixes. Respond in strict valid JSON only.',
+        systemPrompt: 'You audit competitive exam study notes accurately against official syllabus documents and generate ready-to-insert gap fixes. Respond in strict valid JSON only.',
         provider,
         jsonMode: true,
     });
 
     return {
         audit: {
+            syllabusGrounded,
             overallScore: Number(parsed?.overallScore) || 75,
             strengths: Array.isArray(parsed?.strengths) ? parsed.strengths : [],
-            gaps: Array.isArray(parsed?.gaps) ? parsed.gaps.slice(0, 6) : [],
+            syllabusChecklist: Array.isArray(parsed?.syllabusChecklist) ? parsed.syllabusChecklist.slice(0, 30) : [],
+            gaps: Array.isArray(parsed?.gaps) ? parsed.gaps.slice(0, 8) : [],
         },
         usedProvider,
     };

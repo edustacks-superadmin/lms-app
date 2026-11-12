@@ -30,6 +30,7 @@ export async function POST(request) {
             subAction = 'polish_and_takeaways',
             title = 'eNotes Module',
             examStandard = 'TNPSC / State PSC Competitive Exam',
+            syllabusText = '',
             provider = 'nvidia',
         } = body || {};
 
@@ -40,6 +41,7 @@ export async function POST(request) {
                 existingHeadings,
                 title,
                 examStandard,
+                syllabusText,
                 provider,
             });
             return NextResponse.json({ success: true, ...result });
@@ -71,6 +73,7 @@ export async function POST(request) {
                 headings: existingHeadings,
                 title,
                 examStandard,
+                syllabusText,
                 provider,
             });
             return NextResponse.json({ success: true, ...result });
