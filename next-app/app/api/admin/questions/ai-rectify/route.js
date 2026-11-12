@@ -11,6 +11,74 @@ export const maxDuration = 60;
 
 const DATA_IMAGE_URI_REGEX = /data:image\/[a-zA-Z0-9+.-]+;base64,[A-Za-z0-9+/=\s]+/gi;
 
+const BILINGUAL_SCRIPTS = [
+    { name: 'Telugu', regex: /[\u0C00-\u0C7F]/ },
+    { name: 'Tamil', regex: /[\u0B80-\u0BFF]/ },
+    { name: 'Hindi', regex: /[\u0900-\u097F]/ },
+];
+
+function detectBilingualOptionLanguage(options = []) {
+    const combined = (options || []).map((o) => o?.option_text || '').join('\n');
+    return BILINGUAL_SCRIPTS.find((lang) => lang.regex.test(combined)) || null;
+}
+
+async function ensureBilingualOptionsPreserved({ originalOptions, rectifiedOptions, lang }) {
+    if (!lang || !Array.isArray(rectifiedOptions) || rectifiedOptions.length === 0) {
+        return rectifiedOptions;
+    }
+
+    const needsRepair = rectifiedOptions.some((opt) => {
+        const text = opt?.option_text || '';
+        return /[a-zA-Z]/.test(text) && !lang.regex.test(text);
+    });
+    if (!needsRepair) return rectifiedOptions;
+
+    try {
+        const repairPrompt = `The original MCQ options are bilingual (English + ${lang.name}), separated like "<English> / <${lang.name}>".
+One or more rectified options lost their ${lang.name} translation. Restore the bilingual format for EVERY option while preserving the exact English meaning and correctness of the rectified options.
+Where a rectified option matches or slightly corrects an original option, reuse/fix the original ${lang.name} translation accurately. Keep option_label and is_correct unchanged.
+
+ORIGINAL OPTIONS:
+${JSON.stringify((originalOptions || []).map((o, idx) => ({
+            option_label: o?.option_label || String.fromCharCode(97 + idx),
+            option_text: o?.option_text || '',
+        })), null, 2)}
+
+RECTIFIED OPTIONS TO MAKE BILINGUAL:
+${JSON.stringify(rectifiedOptions, null, 2)}
+
+Return ONLY valid JSON:
+{
+  "options": [
+    { "option_label": "a", "option_text": "<English> / <${lang.name}>", "is_correct": boolean }
+  ]
+}`;
+
+        const { parsed } = await callAI({
+            prompt: repairPrompt,
+            systemPrompt: `You are a precise bilingual (${lang.name} + English) academic exam translator. Output valid JSON only.`,
+            provider: 'groq',
+            jsonMode: true,
+            timeoutMs: 8000,
+        });
+
+        if (Array.isArray(parsed?.options) && parsed.options.length === rectifiedOptions.length) {
+            return rectifiedOptions.map((origRect, idx) => {
+                const candidate = parsed.options[idx];
+                const repairedText = candidate?.option_text;
+                return {
+                    ...origRect,
+                    option_text: repairedText && lang.regex.test(repairedText) ? repairedText : origRect.option_text,
+                };
+            });
+        }
+    } catch (repairErr) {
+        console.warn('Bilingual option repair skipped:', repairErr?.message || repairErr);
+    }
+
+    return rectifiedOptions;
+}
+
 function createImagePlaceholderRegistry() {
     const uriToToken = new Map();
     const tokenToUri = new Map();
@@ -61,6 +129,7 @@ export async function POST(request) {
         const imageUrls = Array.from(new Set([...questionImageUrls, ...optionImageUrls])).slice(0, 5);
 
         const imgRegistry = createImagePlaceholderRegistry();
+        const bilingualOptionLang = detectBilingualOptionLanguage(options);
 
         const inputPayload = {
             question_text: imgRegistry.strip(question_text || ''),
@@ -124,6 +193,7 @@ AUDIT & RECTIFICATION RULES:
 4. OPTIONS:
    - Identify if there are DUPLICATE, identical, or nonsensical options.
    - If options are duplicated or missing proper distractors, YOU MUST GENERATE 4 DISTINCT, PLAUSIBLE, AND CONCEPTUALLY SOUND OPTIONS (a, b, c, d).
+   - CRITICAL BILINGUAL OPTIONS RULE:${bilingualOptionLang ? ` Original options are bilingual (English + ${bilingualOptionLang.name}).` : ''} Whenever original options contain two languages (e.g. English / ${bilingualOptionLang?.name || 'Telugu'} or English / Tamil), EVERY SINGLE rectified option (a, b, c, d) MUST include BOTH languages in "<English text> / <${bilingualOptionLang?.name || 'Regional language'} translation>" format. NEVER strip, omit, or drop the second language from any option—even when fixing errors or generating replacement distractors!
    - Ensure all 4 option texts are unique.
    - Standardize option labels to lowercase (a, b, c, d) to match form conventions.
 
@@ -197,6 +267,14 @@ Return valid JSON ONLY matching this exact structure:
                 rectified.explanation = imgRegistry.restore(rectified.explanation);
             }
             if (Array.isArray(rectified.options)) {
+                rectified.options = await ensureBilingualOptionsPreserved({
+                    originalOptions: inputPayload.options.map((o) => ({
+                        option_label: o.label,
+                        option_text: o.text,
+                    })),
+                    rectifiedOptions: rectified.options,
+                    lang: bilingualOptionLang,
+                });
                 rectified.options = rectified.options.map((opt) => ({
                     ...opt,
                     option_text: imgRegistry.restore(opt?.option_text || '')
