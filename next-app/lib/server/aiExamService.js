@@ -123,7 +123,7 @@ async function buildGeminiUserParts(prompt, normalizedImages, timeoutMs) {
 /**
  * Universal LLM caller with JSON extraction, vision support (via Gemini / Anthropic), and multi-provider fallback
  */
-export async function callAI({ prompt, systemPrompt, provider = 'groq', jsonMode = true, imageUrls = [], timeoutMs = 15000 }) {
+export async function callAI({ prompt, systemPrompt, provider = 'groq', jsonMode = true, imageUrls = [], requireVision = false, timeoutMs = 15000 }) {
     const effectiveTimeoutMs = normalizeTimeoutMs(timeoutMs);
     const normalizedImages = (Array.isArray(imageUrls) ? imageUrls : [])
         .map((item) => (typeof item === 'string' ? { url: item } : item))
@@ -385,14 +385,20 @@ export async function callAI({ prompt, systemPrompt, provider = 'groq', jsonMode
     };
 
     const preferredOrder = normalizedImages.length > 0
-        ? [
-            provider === 'anthropic' ? 'anthropic' : 'gemini',
-            'gemini',
-            'anthropic',
-            'groq',
-            'nvidia',
-            'deepseek'
-          ]
+        ? (requireVision
+            ? [
+                provider === 'anthropic' ? 'anthropic' : 'gemini',
+                'gemini',
+                'anthropic',
+              ]
+            : [
+                provider === 'anthropic' ? 'anthropic' : 'gemini',
+                'gemini',
+                'anthropic',
+                'groq',
+                'nvidia',
+                'deepseek'
+              ])
         : [
             provider,
             'groq',

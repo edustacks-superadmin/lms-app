@@ -235,17 +235,21 @@ STRICT RULES:
                             provider: usedProvider,
                             jsonMode: true,
                             imageUrls,
+                            requireVision: true,
                             timeoutMs: 30000,
                         });
                         usedProvider = provider || usedProvider;
 
-                        if (!parsed || looksLikeMissingImageRefusal(parsed.question_text || '')) {
+                        const usedVision = /^(gemini|anthropic)/i.test(usedProvider);
+                        if (!usedVision || !parsed || looksLikeMissingImageRefusal(parsed.question_text || '')) {
                             batchResults.push({
                                 id: q.id,
                                 question_id: q.id,
                                 success: false,
                                 rectified: false,
-                                summary: 'Vision model could not transcribe image; preserved original'
+                                summary: !usedVision
+                                    ? 'No vision model available (Gemini/Anthropic failed); preserved original image'
+                                    : 'Vision model could not transcribe image; preserved original'
                             });
                             continue;
                         }
