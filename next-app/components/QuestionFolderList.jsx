@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useState, useCallback } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useEffect, useState } from 'react';
+import { useRouter, usePathname, useSearchParams } from 'next/navigation';
 import { Plus, MoreVertical, Search, Folder, Edit, Trash2, X, Loader2, XCircle, Grid, List as ListIcon } from 'lucide-react';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
+import { useInstitute } from '../context/InstituteContext';
 import AdvancedPagination from './AdvancedPagination';
 import LinkifiedText from './LinkifiedText';
 
@@ -23,6 +24,9 @@ function useDebounce(value, delay) {
 
 const QuestionFolderList = () => {
     const router = useRouter();
+    const pathname = usePathname();
+    const searchParams = useSearchParams();
+    const { institute } = useInstitute();
     const {
         folders,
         fetchFolders,
@@ -32,29 +36,71 @@ const QuestionFolderList = () => {
         totalPages,
         totalItems,
         limit,
-        goToPage,
-        searchFolders,
-        changeItemsPerPage
     } = useQuestionFolders();
+
+    const urlPage = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+    const urlLimit = Math.max(1, parseInt(searchParams.get('limit') || '10', 10) || 10);
+    const urlSearch = searchParams.get('search') || '';
+    const currentQuery = searchParams.toString() ? `?${searchParams.toString()}` : '';
+    const currentUrl = `${pathname}${currentQuery}`;
 
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [editingFolder, setEditingFolder] = useState(null);
     const [openMenuId, setOpenMenuId] = useState(null);
-    const [searchTerm, setSearchTerm] = useState('');
+    const [searchTerm, setSearchTerm] = useState(urlSearch);
     const [viewMode, setViewMode] = useState('list'); // 'list' or 'grid'
 
-    // Debounce search term to prevent excessive API calls
+    const updateUrlState = ({ page: nextPage = 1, limit: nextLimit = urlLimit, search: nextSearch = urlSearch }, { replace = false } = {}) => {
+        const params = new URLSearchParams(searchParams.toString());
+        params.set('page', String(nextPage));
+        if (nextLimit !== 10) {
+            params.set('limit', String(nextLimit));
+        } else {
+            params.delete('limit');
+        }
+        if (nextSearch) {
+            params.set('search', nextSearch);
+        } else {
+            params.delete('search');
+        }
+        const qs = params.toString();
+        const target = qs ? `${pathname}?${qs}` : pathname;
+        if (replace) {
+            router.replace(target);
+        } else {
+            router.push(target);
+        }
+    };
+
+    // Keep local search input synced on browser Back/Forward
+    useEffect(() => {
+        setSearchTerm((prev) => (prev === urlSearch ? prev : urlSearch));
+    }, [urlSearch]);
+
+    // Debounce search term to prevent excessive URL/API churn
     const debouncedSearchTerm = useDebounce(searchTerm, 500);
 
-    // Initial fetch
+    // Fetch folders whenever URL page/limit/search or institute resolves
     useEffect(() => {
-        fetchFolders();
-    }, []);
+        if (!institute?.id) return;
+        fetchFolders(urlPage, urlSearch, urlLimit, institute.id);
+    }, [urlPage, urlLimit, urlSearch, institute?.id]);
 
-    // Effect for debounced search
+    // Sync debounced search into URL (resets to page=1 only when search term actually changed)
     useEffect(() => {
-        searchFolders(debouncedSearchTerm);
+        if (debouncedSearchTerm === urlSearch) return;
+        updateUrlState({ page: 1, limit: urlLimit, search: debouncedSearchTerm }, { replace: true });
     }, [debouncedSearchTerm]);
+
+    const handlePageChange = (newPage) => {
+        if (newPage >= 1 && newPage <= Math.max(1, totalPages)) {
+            updateUrlState({ page: newPage, limit: urlLimit, search: urlSearch });
+        }
+    };
+
+    const handleItemsPerPageChange = (newLimit) => {
+        updateUrlState({ page: 1, limit: newLimit, search: urlSearch });
+    };
 
     const handleDelete = async (id, e) => {
         e.stopPropagation();
@@ -174,7 +220,12 @@ const QuestionFolderList = () => {
                         {folders.map((folder) => (
                             <div
                                 key={folder.id}
-                                onClick={() => router.push(`/questions/folders/${folder.id}`)}
+                                onClick={() => {
+                                    const folderPath = currentQuery
+                                        ? `/questions/folders/${folder.id}?returnUrl=${encodeURIComponent(currentUrl)}`
+                                        : `/questions/folders/${folder.id}`;
+                                    router.push(folderPath);
+                                }}
                                 className={`
                                     group cursor-pointer transition-all ${openMenuId === folder.id ? 'z-30 relative' : 'relative'}
                                     ${viewMode === 'grid'
@@ -284,8 +335,8 @@ const QuestionFolderList = () => {
                             totalPages={totalPages}
                             totalItems={totalItems}
                             itemsPerPage={limit}
-                            onPageChange={goToPage}
-                            onItemsPerPageChange={changeItemsPerPage}
+                            onPageChange={handlePageChange}
+                            onItemsPerPageChange={handleItemsPerPageChange}
                             pageSizeOptions={[10, 20, 50, 100]}
                         />
                     </div>

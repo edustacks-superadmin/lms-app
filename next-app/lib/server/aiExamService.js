@@ -11,7 +11,7 @@ const GEMINI_API_KEY = process.env.GEMINI_API_KEY;
 const GROQ_MODELS = [process.env.GROQ_MODEL, 'openai/gpt-oss-120b', 'qwen/qwen3.8-27b'].filter(Boolean);
 const DEEPSEEK_MODEL = process.env.DEEPSEEK_MODEL || 'deepseek-chat';
 const NVIDIA_MODELS = [process.env.NVIDIA_MODEL, 'nvidia/llama-3.1-nemotron-70b-instruct', 'deepseek-ai/deepseek-v4.1-flash'].filter(Boolean);
-const GEMINI_MODELS = [process.env.GEMINI_MODEL, 'gemini-3-flash-preview', 'gemini-3.8-flash'].filter(Boolean);
+const GEMINI_MODELS = [process.env.GEMINI_MODEL, 'gemini-3-flash-preview', 'gemini-3.5-flash', 'gemini-3.8-flash'].filter(Boolean);
 const ANTHROPIC_VISION_MODEL = process.env.ANTHROPIC_VISION_MODEL || 'claude-haiku-4-5-20251001';
 
 /**
@@ -308,7 +308,7 @@ export async function callAI({ prompt, systemPrompt, provider = 'groq', jsonMode
             if (!res.ok) {
                 const errText = await res.text();
                 lastError = new Error(`Gemini API Error (${res.status}): ${errText}`);
-                if (res.status === 404 || res.status === 410 || res.status === 503) continue;
+                if (res.status === 404 || res.status === 410 || res.status === 429 || res.status === 503) continue;
                 throw lastError;
             }
 

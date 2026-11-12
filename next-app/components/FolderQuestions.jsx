@@ -31,6 +31,10 @@ const FolderQuestions = () => {
     const searchParams = useSearchParams();
     const currentQuery = searchParams?.toString() ? `?${searchParams.toString()}` : '';
     const currentUrl = `${pathname}${currentQuery}`;
+    const returnUrl = searchParams.get('returnUrl') || '/questions/folders';
+    const urlPage = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
+    const urlPerPage = Math.max(1, parseInt(searchParams.get('perPage') || '50', 10) || 50);
+    const urlSearch = searchParams.get('search') || '';
     const { folders, getFolderDetails, getFolderQuestions, removeQuestionFromFolder, addQuestionToFolder, reorderFolderQuestions, bulkRemoveQuestionsFromFolder, getQuestionsUsage } = useQuestionFolders();
     const { questions: allQuestions, fetchQuestions } = useQuestions();
 
@@ -38,7 +42,7 @@ const FolderQuestions = () => {
     const [folder, setFolder] = useState(() => folders.find(f => f.id === id) || null);
     const [folderQuestions, setFolderQuestions] = useState([]);
     const [loading, setLoading] = useState(true);
-    const [searchTerm, setSearchTerm] = useState('');
+    const [searchTerm, setSearchTerm] = useState(urlSearch);
     const [showAddModal, setShowAddModal] = useState(false);
     const [showClassifyModal, setShowClassifyModal] = useState(false);
     const [showBulkAIModal, setShowBulkAIModal] = useState(false);
@@ -49,10 +53,38 @@ const FolderQuestions = () => {
     const [expandedQuestionIds, setExpandedQuestionIds] = useState(new Set());
     const [questionUsage, setQuestionUsage] = useState({});
 
-    // Pagination State
-    const [currentPage, setCurrentPage] = useState(1);
-    const [perPage, setPerPage] = useState(50);
+    // Pagination State synced with URL
+    const [currentPage, setCurrentPage] = useState(urlPage);
+    const [perPage, setPerPage] = useState(urlPerPage);
     const [totalQuestions, setTotalQuestions] = useState(0);
+
+    const updateFolderUrl = ({ page: nextPage = currentPage, perPage: nextPerPage = perPage, search: nextSearch = searchTerm }, { replace = false } = {}) => {
+        const params = new URLSearchParams(searchParams?.toString() || '');
+        params.set('page', String(nextPage));
+        if (nextPerPage !== 50) {
+            params.set('perPage', String(nextPerPage));
+        } else {
+            params.delete('perPage');
+        }
+        if (nextSearch) {
+            params.set('search', nextSearch);
+        } else {
+            params.delete('search');
+        }
+        const qs = params.toString();
+        const target = qs ? `${pathname}?${qs}` : pathname;
+        if (replace) {
+            router.replace(target);
+        } else {
+            router.push(target);
+        }
+    };
+
+    useEffect(() => {
+        setCurrentPage((prev) => (prev === urlPage ? prev : urlPage));
+        setPerPage((prev) => (prev === urlPerPage ? prev : urlPerPage));
+        setSearchTerm((prev) => (prev === urlSearch ? prev : urlSearch));
+    }, [urlPage, urlPerPage, urlSearch]);
 
     // Fetch specific folder details on mount to ensure fresh data
     useEffect(() => {
@@ -179,7 +211,7 @@ const FolderQuestions = () => {
                 {/* Row 1: Full-Width Folder Identity & Metadata */}
                 <div className="flex items-start gap-3 w-full min-w-0">
                     <button
-                        onClick={() => router.push('/questions/folders')}
+                        onClick={() => router.push(returnUrl)}
                         className="p-2 hover:bg-slate-100 rounded-lg transition-colors text-slate-500 hover:text-slate-700 shrink-0 mt-0.5 cursor-pointer"
                         title="Back to Folders"
                     >
@@ -297,7 +329,12 @@ const FolderQuestions = () => {
                         type="text"
                         placeholder="Search questions in this folder..."
                         value={searchTerm}
-                        onChange={(e) => setSearchTerm(e.target.value)}
+                        onChange={(e) => {
+                            const val = e.target.value;
+                            setSearchTerm(val);
+                            setCurrentPage(1);
+                            updateFolderUrl({ page: 1, perPage, search: val }, { replace: true });
+                        }}
                         className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-xs sm:text-sm text-slate-600 placeholder:text-slate-400 transition-all"
                     />
                 </div>
@@ -488,10 +525,14 @@ const FolderQuestions = () => {
                         totalPages={Math.ceil(totalQuestions / perPage)}
                         totalItems={totalQuestions}
                         itemsPerPage={perPage}
-                        onPageChange={setCurrentPage}
+                        onPageChange={(nextPage) => {
+                            setCurrentPage(nextPage);
+                            updateFolderUrl({ page: nextPage, perPage, search: searchTerm });
+                        }}
                         onItemsPerPageChange={(newPerPage) => {
                             setPerPage(newPerPage);
                             setCurrentPage(1);
+                            updateFolderUrl({ page: 1, perPage: newPerPage, search: searchTerm });
                         }}
                         pageSizeOptions={[50, 100, 200, 500]}
                     />
@@ -595,7 +636,10 @@ const AddQuestionsModal = ({ folderId, existingQuestionIds, onClose, onSuccess }
                             type="text"
                             placeholder="Search available questions..."
                             value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
+                            onChange={(e) => {
+                                setSearchTerm(e.target.value);
+                                setPage(1);
+                            }}
                             className="w-full pl-10 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-sm"
                         />
                     </div>
