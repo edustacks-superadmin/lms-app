@@ -37,7 +37,11 @@ export async function GET(request, { params }) {
                 questions: {
                     select: {
                         id: true,
-                        explanation: true
+                        explanation: true,
+                        question_text: true,
+                        question_options: {
+                            select: { option_text: true }
+                        }
                     }
                 }
             },
@@ -49,6 +53,11 @@ export async function GET(request, { params }) {
             const exp = i.questions?.explanation;
             return !exp || exp.trim().length < 10;
         });
+        const withImages = items.filter(i => {
+            const qHasImg = /<img\b/i.test(i.questions?.question_text || '');
+            const optHasImg = (i.questions?.question_options || []).some(o => /<img\b/i.test(o.option_text || ''));
+            return qHasImg || optHasImg;
+        });
 
         return NextResponse.json({
             success: true,
@@ -56,6 +65,7 @@ export async function GET(request, { params }) {
             totalQuestions,
             withoutExplanationCount: withoutExplanation.length,
             withExplanationCount: totalQuestions - withoutExplanation.length,
+            withImagesCount: withImages.length,
             targetQuestionIds: withoutExplanation.map(i => i.question_id),
             allQuestionIds: items.map(i => i.question_id)
         });
@@ -94,7 +104,11 @@ export async function POST(request, { params }) {
                     questions: {
                         select: {
                             id: true,
-                            explanation: true
+                            explanation: true,
+                            question_text: true,
+                            question_options: {
+                                select: { option_text: true }
+                            }
                         }
                     }
                 },
@@ -106,7 +120,15 @@ export async function POST(request, { params }) {
                 const selSet = new Set(selectedIds.map(Number));
                 targets = targets.filter(i => selSet.has(i.question_id));
             }
-            if (onlyMissing && mode !== 'format_questions') {
+            if (mode === 'image_to_text') {
+                if (onlyMissing) {
+                    targets = targets.filter(i => {
+                        const qHasImg = /<img\b/i.test(i.questions?.question_text || '');
+                        const optHasImg = (i.questions?.question_options || []).some(o => /<img\b/i.test(o.option_text || ''));
+                        return qHasImg || optHasImg;
+                    });
+                }
+            } else if (onlyMissing && mode !== 'format_questions') {
                 targets = targets.filter(i => {
                     const exp = i.questions?.explanation;
                     return !exp || exp.trim().length < 10;
@@ -141,6 +163,156 @@ export async function POST(request, { params }) {
 
             if (questions.length === 0) {
                 return NextResponse.json({ success: true, count: 0, results: [] });
+            }
+
+            // Image-to-Text OCR Mode: transcribes image-based MCQ stems & options into clean editable text (preserving diagrams)
+            if (mode === 'image_to_text') {
+                const batchResults = [];
+                let usedProvider = requestedProvider === 'anthropic' ? 'anthropic' : 'gemini';
+
+                for (const q of questions) {
+                    const qImgUrls = extractImageUrlsFromHtml(q.question_text, 3);
+                    const optImgsList = (q.question_options || []).map((opt) => ({
+                        id: opt.id,
+                        label: (opt.option_label || '').toLowerCase(),
+                        origText: opt.option_text || '',
+                        urls: extractImageUrlsFromHtml(opt.option_text, 2),
+                    }));
+
+                    const imageUrls = [];
+                    qImgUrls.forEach((url, idx) => {
+                        imageUrls.push({ label: `[Question Image ${idx + 1}]`, url });
+                    });
+                    optImgsList.forEach((o) => {
+                        o.urls.forEach((url) => {
+                            imageUrls.push({ label: `[Option ${o.label.toUpperCase()} Image]`, url });
+                        });
+                    });
+
+                    if (imageUrls.length === 0) {
+                        batchResults.push({
+                            id: q.id,
+                            question_id: q.id,
+                            success: true,
+                            rectified: false,
+                            question_text: (q.question_text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140),
+                            explanation_preview: 'No images found — skipped',
+                            summary: 'No images found'
+                        });
+                        continue;
+                    }
+
+                    const ocrPrompt = `Transcribe the MCQ Question Image(s) and Option Image(s) accurately into clean editable text.
+
+EXISTING TEXT CONTEXT:
+Question HTML: ${q.question_text || ''}
+Options: ${JSON.stringify(optImgsList.map(o => ({ label: o.label, text: o.origText })))}
+
+STRICT RULES:
+1. Transcribe every word, number, symbol, and formula accurately.
+2. If the image is bilingual (e.g., English + Telugu / Tamil / Hindi), preserve BOTH languages cleanly:
+   - In "question_text": put English first, then "<br/>", then the regional language text (e.g., Telugu).
+   - In each option's "text": put "English / RegionalLanguage" (or single language if monolingual).
+3. Use KaTeX LaTeX delimiters \\(...\\) for math formulas/superscripts/subscripts where helpful.
+4. Set "question_has_diagram": true ONLY if the question image contains a non-text figure (bar chart, graph, geometry diagram, map, Venn diagram, circuit, visual puzzle). If it is only text/tables/equations, set "question_has_diagram": false.
+5. Set "has_diagram": true on an option ONLY if that option is a visual figure/symbol rather than readable text.
+6. Return valid JSON ONLY matching this schema:
+{
+  "question_text": "string",
+  "question_has_diagram": boolean,
+  "options": [
+    { "label": "a", "text": "string", "has_diagram": boolean },
+    { "label": "b", "text": "string", "has_diagram": boolean },
+    { "label": "c", "text": "string", "has_diagram": boolean },
+    { "label": "d", "text": "string", "has_diagram": boolean }
+  ]
+}`;
+
+                    try {
+                        const { parsed, provider } = await callAI({
+                            prompt: ocrPrompt,
+                            systemPrompt: 'You are an expert multilingual academic OCR transcriber (English, Telugu, Tamil, Hindi, Mathematics). Output strictly valid JSON.',
+                            provider: usedProvider,
+                            jsonMode: true,
+                            imageUrls,
+                            timeoutMs: 30000,
+                        });
+                        usedProvider = provider || usedProvider;
+
+                        if (!parsed || looksLikeMissingImageRefusal(parsed.question_text || '')) {
+                            batchResults.push({
+                                id: q.id,
+                                question_id: q.id,
+                                success: false,
+                                rectified: false,
+                                summary: 'Vision model could not transcribe image; preserved original'
+                            });
+                            continue;
+                        }
+
+                        let changed = false;
+                        const origQImgTags = (q.question_text || '').match(/<img\b[^>]*>/gi) || [];
+                        let nextQText = q.question_text || '';
+                        const transcribedQ = (parsed.question_text || '').trim();
+
+                        if (transcribedQ && !looksLikeMissingImageRefusal(transcribedQ)) {
+                            const formattedQ = formatQuestionHtml(transcribedQ);
+                            if (parsed.question_has_diagram && origQImgTags.length > 0) {
+                                nextQText = `${formattedQ}<br/>${origQImgTags.join('<br/>')}`;
+                            } else {
+                                nextQText = formattedQ;
+                            }
+                            if (nextQText !== q.question_text) {
+                                await prisma.questions.update({
+                                    where: { id: q.id },
+                                    data: { question_text: nextQText }
+                                });
+                                changed = true;
+                            }
+                        }
+
+                        const parsedOpts = Array.isArray(parsed.options) ? parsed.options : [];
+                        for (const o of optImgsList) {
+                            if (o.urls.length === 0) continue;
+                            const match = parsedOpts.find((po) => (po.label || '').toLowerCase() === o.label);
+                            const transcribedOpt = (match?.text || '').trim();
+                            if (transcribedOpt && !match?.has_diagram && !looksLikeMissingImageRefusal(transcribedOpt)) {
+                                if (transcribedOpt !== o.origText) {
+                                    await prisma.question_options.update({
+                                        where: { id: o.id },
+                                        data: { option_text: transcribedOpt }
+                                    });
+                                    changed = true;
+                                }
+                            }
+                        }
+
+                        batchResults.push({
+                            id: q.id,
+                            question_id: q.id,
+                            success: true,
+                            rectified: changed,
+                            question_text: nextQText.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140),
+                            explanation_preview: changed ? 'Converted image question & options to editable text' : 'No changes needed',
+                            summary: changed ? 'Converted image to text' : 'Unchanged'
+                        });
+                    } catch (ocrErr) {
+                        batchResults.push({
+                            id: q.id,
+                            question_id: q.id,
+                            success: false,
+                            rectified: false,
+                            summary: `OCR failed: ${ocrErr.message}`
+                        });
+                    }
+                }
+
+                return NextResponse.json({
+                    success: true,
+                    provider: usedProvider,
+                    count: batchResults.filter(r => r.success).length,
+                    results: batchResults
+                });
             }
 
             // Fast Question Formatting Mode: formats Match tables, Assertion [A] / Reason [R], and Statements cleanly

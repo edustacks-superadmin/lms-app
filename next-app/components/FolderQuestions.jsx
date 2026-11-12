@@ -46,6 +46,7 @@ const FolderQuestions = () => {
     const [showAddModal, setShowAddModal] = useState(false);
     const [showClassifyModal, setShowClassifyModal] = useState(false);
     const [showBulkAIModal, setShowBulkAIModal] = useState(false);
+    const [bulkModalInitialMode, setBulkModalInitialMode] = useState('explanations_only');
     const [draggedIndex, setDraggedIndex] = useState(null);
     const [selectedQuestionIds, setSelectedQuestionIds] = useState(new Set());
 
@@ -256,7 +257,10 @@ const FolderQuestions = () => {
                             AI Tools
                         </span>
                         <button
-                            onClick={() => setShowBulkAIModal(true)}
+                            onClick={() => {
+                                setBulkModalInitialMode('explanations_only');
+                                setShowBulkAIModal(true);
+                            }}
                             className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs sm:text-sm font-semibold rounded-lg hover:bg-indigo-100 transition-colors cursor-pointer"
                             title="Generate AI explanations for questions in this folder"
                         >
@@ -271,17 +275,42 @@ const FolderQuestions = () => {
                             <Sparkles size={14} />
                             <span>Auto-Classify</span>
                         </button>
+                        <button
+                            onClick={() => {
+                                setBulkModalInitialMode('image_to_text');
+                                setShowBulkAIModal(true);
+                            }}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-amber-50 text-amber-800 border border-amber-200 text-xs sm:text-sm font-semibold rounded-lg hover:bg-amber-100 transition-colors cursor-pointer"
+                            title="Convert image-based MCQ stems & options into clean editable text (preserves diagrams)"
+                        >
+                            <FileText size={14} />
+                            <span>Image → Text</span>
+                        </button>
 
                         {selectedQuestionIds.size > 0 && (
                             <>
                                 <span className="hidden sm:inline-block h-5 w-px bg-slate-200 mx-0.5" />
                                 <button
-                                    onClick={() => setShowBulkAIModal(true)}
+                                    onClick={() => {
+                                        setBulkModalInitialMode('explanations_only');
+                                        setShowBulkAIModal(true);
+                                    }}
                                     className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-purple-50 text-purple-700 border border-purple-200 text-xs sm:text-sm font-semibold rounded-lg hover:bg-purple-100 transition-colors cursor-pointer"
                                     title="Generate AI explanations for selected questions"
                                 >
                                     <Sparkles size={14} />
                                     <span>AI Explain ({selectedQuestionIds.size})</span>
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        setBulkModalInitialMode('image_to_text');
+                                        setShowBulkAIModal(true);
+                                    }}
+                                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-amber-50 text-amber-800 border border-amber-200 text-xs sm:text-sm font-semibold rounded-lg hover:bg-amber-100 transition-colors cursor-pointer"
+                                    title="Convert selected image MCQs & options into editable text"
+                                >
+                                    <FileText size={14} />
+                                    <span>Image → Text ({selectedQuestionIds.size})</span>
                                 </button>
                                 <button
                                     onClick={handleBulkDelete}
@@ -573,6 +602,7 @@ const FolderQuestions = () => {
                     folderId={id}
                     folderName={folder?.name || ''}
                     selectedQuestionIds={Array.from(selectedQuestionIds)}
+                    initialMode={bulkModalInitialMode}
                     onComplete={() => {
                         loadFolderQuestions();
                     }}

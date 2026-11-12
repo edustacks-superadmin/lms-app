@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
     Sparkles, X, Check, AlertCircle, CheckCircle2,
     Loader2, ArrowRight, Zap, BookOpen, CheckSquare, Square,
-    RefreshCw, PauseCircle, PlayCircle, ShieldCheck, AlertTriangle, LayoutList
+    RefreshCw, PauseCircle, PlayCircle, ShieldCheck, AlertTriangle, LayoutList, FileText
 } from 'lucide-react';
 
 export default function BulkAIExplanationModal({
@@ -13,11 +13,12 @@ export default function BulkAIExplanationModal({
     folderId,
     folderName = '',
     selectedQuestionIds = [],
+    initialMode = 'explanations_only',
     onComplete
 }) {
-    // Mode state: 'explanations_only' or 'full_rectify'
-    const [mode, setMode] = useState('explanations_only');
-    const [provider, setProvider] = useState('nvidia');
+    // Mode state: 'explanations_only' | 'full_rectify' | 'format_questions' | 'image_to_text'
+    const [mode, setMode] = useState(initialMode);
+    const [provider, setProvider] = useState(initialMode === 'image_to_text' ? 'gemini' : 'nvidia');
 
     // Scope state: 'selected' | 'only_missing' | 'all'
     const [scope, setScope] = useState(selectedQuestionIds && selectedQuestionIds.length > 0 ? 'selected' : 'only_missing');
@@ -27,6 +28,7 @@ export default function BulkAIExplanationModal({
         totalQuestions: 0,
         withoutExplanationCount: 0,
         withExplanationCount: 0,
+        withImagesCount: 0,
         folderName: folderName || ''
     });
     const [isLoadingStats, setIsLoadingStats] = useState(false);
@@ -58,6 +60,8 @@ export default function BulkAIExplanationModal({
             setRecentExplanations([]);
             setError(null);
             setCurrentStatus('');
+            setMode(initialMode || 'explanations_only');
+            setProvider(initialMode === 'image_to_text' ? 'gemini' : 'nvidia');
             if (selectedQuestionIds && selectedQuestionIds.length > 0) {
                 setScope('selected');
             } else {
@@ -65,7 +69,7 @@ export default function BulkAIExplanationModal({
             }
             fetchFolderStats();
         }
-    }, [isOpen, folderId]);
+    }, [isOpen, folderId, initialMode]);
 
     const fetchFolderStats = async () => {
         setIsLoadingStats(true);
@@ -118,16 +122,18 @@ export default function BulkAIExplanationModal({
 
             if (targetIds.length === 0) {
                 setError(
-                    scope === 'only_missing'
-                        ? 'All questions in this folder already have explanations! Choose "All questions in folder" to regenerate.'
-                        : 'No matching questions found to process.'
+                    mode === 'image_to_text' && scope === 'only_missing'
+                        ? 'No questions with images found in this folder!'
+                        : scope === 'only_missing'
+                            ? 'All questions in this folder already have explanations! Choose "All questions in folder" to regenerate.'
+                            : 'No matching questions found to process.'
                 );
                 setIsProcessing(false);
                 return;
             }
 
             setTotalToProcess(targetIds.length);
-            const BATCH_SIZE = mode === 'format_questions' ? 25 : 5; // Larger batches for structural formatting
+            const BATCH_SIZE = mode === 'image_to_text' ? 2 : mode === 'format_questions' ? 25 : 5;
             let totalRectified = 0;
             const logSamples = [];
 
@@ -142,7 +148,7 @@ export default function BulkAIExplanationModal({
                 const currentBatchNum = Math.floor(i / BATCH_SIZE) + 1;
                 const totalBatches = Math.ceil(targetIds.length / BATCH_SIZE);
 
-                setCurrentStatus(`${mode === 'format_questions' ? 'Formatting questions' : 'Generating explanations for questions'} ${i + 1}–${Math.min(i + BATCH_SIZE, targetIds.length)} of ${targetIds.length} (Batch ${currentBatchNum}/${totalBatches})...`);
+                setCurrentStatus(`${mode === 'image_to_text' ? 'Converting images to text for questions' : mode === 'format_questions' ? 'Formatting questions' : 'Generating explanations for questions'} ${i + 1}–${Math.min(i + BATCH_SIZE, targetIds.length)} of ${targetIds.length} (Batch ${currentBatchNum}/${totalBatches})...`);
 
                 let batchRes = await fetch(`/api/folders/${folderId}/bulk-ai-explanations`, {
                     method: 'POST',
@@ -284,7 +290,7 @@ export default function BulkAIExplanationModal({
                                 <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">
                                     1. Select Processing Mode
                                 </label>
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                     <label
                                         onClick={() => setMode('explanations_only')}
                                         className={`relative p-3.5 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
@@ -376,6 +382,38 @@ export default function BulkAIExplanationModal({
                                             Answer + Layout Audit
                                         </span>
                                     </label>
+
+                                    <label
+                                        onClick={() => {
+                                            setMode('image_to_text');
+                                            setProvider('gemini');
+                                        }}
+                                        className={`relative p-3.5 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
+                                            mode === 'image_to_text'
+                                                ? 'border-amber-600 bg-amber-50/40 shadow-sm'
+                                                : 'border-slate-200 hover:border-slate-300 bg-white'
+                                        }`}
+                                    >
+                                        <div className="flex items-start justify-between">
+                                            <div className="flex items-center gap-2">
+                                                <div className={`p-1.5 rounded-lg ${mode === 'image_to_text' ? 'bg-amber-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                                                    <FileText size={16} />
+                                                </div>
+                                                <span className="font-semibold text-sm text-slate-800">Image → Text (OCR)</span>
+                                            </div>
+                                            <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                                                mode === 'image_to_text' ? 'border-amber-600 bg-amber-600' : 'border-slate-300'
+                                            }`}>
+                                                {mode === 'image_to_text' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                            </div>
+                                        </div>
+                                        <p className="text-xs text-slate-500 mt-2">
+                                            Transcribes image MCQs &amp; options into clean bilingual text. Keeps charts/diagrams as images &amp; preserves answer keys.
+                                        </p>
+                                        <span className="inline-block mt-2 text-[10px] font-semibold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded w-fit">
+                                            Vision OCR · Preserves Diagrams
+                                        </span>
+                                    </label>
                                 </div>
                             </div>
 
@@ -412,7 +450,9 @@ export default function BulkAIExplanationModal({
                                                 className="w-4 h-4 text-indigo-600 border-slate-300 focus:ring-indigo-500"
                                             />
                                             <span>
-                                                Only questions missing explanations ({stats.withoutExplanationCount} questions)
+                                                {mode === 'image_to_text'
+                                                    ? `Only questions containing images (${stats.withImagesCount || 0} questions)`
+                                                    : `Only questions missing explanations (${stats.withoutExplanationCount} questions)`}
                                             </span>
                                         </label>
                                     )}
@@ -530,6 +570,28 @@ export default function BulkAIExplanationModal({
                                             provider === 'deepseek' ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300'
                                         }`}>
                                             {provider === 'deepseek' && <div className="w-1 h-1 rounded-full bg-white" />}
+                                        </div>
+                                    </label>
+
+                                    <label
+                                        onClick={() => setProvider('gemini')}
+                                        className={`p-2.5 rounded-xl border-2 transition-all cursor-pointer flex items-center justify-between sm:col-span-2 ${
+                                            provider === 'gemini'
+                                                ? 'border-amber-600 bg-amber-50/50 shadow-xs'
+                                                : 'border-slate-200 hover:border-slate-300 bg-white'
+                                        }`}
+                                    >
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-sm">👁️</span>
+                                            <div>
+                                                <div className="text-xs font-bold text-slate-800">Gemini Vision (Multimodal OCR)</div>
+                                                <div className="text-[10px] text-slate-500">Reads question &amp; option images directly (required for Image → Text)</div>
+                                            </div>
+                                        </div>
+                                        <div className={`w-3.5 h-3.5 rounded-full border-2 flex items-center justify-center ${
+                                            provider === 'gemini' ? 'border-amber-600 bg-amber-600' : 'border-slate-300'
+                                        }`}>
+                                            {provider === 'gemini' && <div className="w-1 h-1 rounded-full bg-white" />}
                                         </div>
                                     </label>
                                 </div>
