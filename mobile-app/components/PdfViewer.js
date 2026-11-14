@@ -11,7 +11,8 @@ import {
     useWindowDimensions, 
     PanResponder, 
     Modal, 
-    TextInput 
+    TextInput,
+    Animated
 } from 'react-native';
 import { WebView } from 'react-native-webview';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -70,13 +71,43 @@ export default function PdfViewer({ url, headers, ...props }) {
         return () => clearTimeout(timer);
     }, [isRendering, localPdfPath]);
 
+    const [controlsVisible, setControlsVisible] = React.useState(true);
+    const scrubberOpacity = React.useRef(new Animated.Value(0)).current;
+    const hideScrubberTimeoutRef = React.useRef(null);
+    const isScrubbingRef = React.useRef(false);
+
+    // Fast-scroll auto-hide timer: Fades in on scroll/touch, fades out after idle
+    const showScrubberBriefly = React.useCallback((duration = 1800) => {
+        if (hideScrubberTimeoutRef.current) {
+            clearTimeout(hideScrubberTimeoutRef.current);
+            hideScrubberTimeoutRef.current = null;
+        }
+        Animated.timing(scrubberOpacity, {
+            toValue: 1,
+            duration: 150,
+            useNativeDriver: true,
+        }).start();
+
+        if (!isScrubbingRef.current) {
+            hideScrubberTimeoutRef.current = setTimeout(() => {
+                if (!isScrubbingRef.current) {
+                    Animated.timing(scrubberOpacity, {
+                        toValue: 0,
+                        duration: 350,
+                        useNativeDriver: true,
+                    }).start();
+                }
+            }, duration);
+        }
+    }, [scrubberOpacity]);
+
     const scrubTimeoutRef = React.useRef(null);
     const startThumbTopRef = React.useRef(0);
 
     // Fast-scroll track layout calculation
     const TRACK_TOP = 80;
     const TRACK_BOTTOM = 80;
-    const THUMB_HEIGHT = 44;
+    const THUMB_HEIGHT = 40;
     const trackHeight = Math.max(160, height - TRACK_TOP - TRACK_BOTTOM);
     const maxTravel = Math.max(1, trackHeight - THUMB_HEIGHT);
 
@@ -90,11 +121,25 @@ export default function PdfViewer({ url, headers, ...props }) {
             onMoveShouldSetPanResponder: () => true,
             onMoveShouldSetPanResponderCapture: () => true,
             onPanResponderGrant: () => {
+                isScrubbingRef.current = true;
                 setIsScrubbing(true);
+                if (hideScrubberTimeoutRef.current) {
+                    clearTimeout(hideScrubberTimeoutRef.current);
+                    hideScrubberTimeoutRef.current = null;
+                }
+                Animated.timing(scrubberOpacity, {
+                    toValue: 1,
+                    duration: 100,
+                    useNativeDriver: true,
+                }).start();
+
                 // Anchor to current page's thumb position so touching NEVER jumps
                 const currentProgress = totalPages > 1 ? (currentPage - 1) / (totalPages - 1) : 0;
                 startThumbTopRef.current = currentProgress * maxTravel;
                 setScrubPage(currentPage);
+                try {
+                    Haptics.selectionAsync();
+                } catch (_) {}
             },
             onPanResponderMove: (evt, gestureState) => {
                 // Calculate new position relative to where the thumb was when pressed
@@ -120,9 +165,10 @@ export default function PdfViewer({ url, headers, ...props }) {
                             console.warn('[PdfViewer] setPage debounced error:', e);
                         }
                     }
-                }, 250);
+                }, 200);
             },
             onPanResponderRelease: (evt, gestureState) => {
+                isScrubbingRef.current = false;
                 setIsScrubbing(false);
                 if (scrubTimeoutRef.current) {
                     clearTimeout(scrubTimeoutRef.current);
@@ -145,22 +191,29 @@ export default function PdfViewer({ url, headers, ...props }) {
                 } catch (e) {
                     console.warn('[PdfViewer] setPage on release error:', e);
                 }
+
+                showScrubberBriefly(1500);
             },
             onPanResponderTerminate: () => {
+                isScrubbingRef.current = false;
                 setIsScrubbing(false);
                 if (scrubTimeoutRef.current) {
                     clearTimeout(scrubTimeoutRef.current);
                     scrubTimeoutRef.current = null;
                 }
+                showScrubberBriefly(1000);
             },
         });
-    }, [totalPages, maxTravel, height, currentPage]);
+    }, [totalPages, maxTravel, height, currentPage, showScrubberBriefly, scrubberOpacity]);
 
-    // Cleanup scrub timer on unmount
+    // Cleanup timers on unmount
     React.useEffect(() => {
         return () => {
             if (scrubTimeoutRef.current) {
                 clearTimeout(scrubTimeoutRef.current);
+            }
+            if (hideScrubberTimeoutRef.current) {
+                clearTimeout(hideScrubberTimeoutRef.current);
             }
         };
     }, []);
@@ -603,12 +656,22 @@ export default function PdfViewer({ url, headers, ...props }) {
                     spacing={8}
                     singlePage={false}
                     trustAllCerts={false}
+                    onPageSingleTap={() => {
+                        setControlsVisible(prev => {
+                            const next = !prev;
+                            if (next) {
+                                showScrubberBriefly(2500);
+                            }
+                            return next;
+                        });
+                    }}
                     onPageChanged={(page, numberOfPages) => {
                         console.log(`[PdfViewer] Page changed: ${page} / ${numberOfPages}`);
                         setIsRendering(false);
                         if (!isScrubbing) {
                             setCurrentPage(page);
                             setScrubPage(page);
+                            showScrubberBriefly(1500);
                         }
                         setTotalPages(numberOfPages);
                         saveBookmark(page);
@@ -637,6 +700,7 @@ export default function PdfViewer({ url, headers, ...props }) {
                         setTotalPages(numberOfPages);
                         setIsRendering(false);
                         checkBookmark(numberOfPages);
+                        showScrubberBriefly(1200);
                     }}
                     onError={(error) => {
                         console.error('PDF Render Error:', error);
@@ -683,33 +747,56 @@ export default function PdfViewer({ url, headers, ...props }) {
 
                 {/* Right-Side Fast-Scroller Track & Thumb (Vertical continuous mode only) */}
                 {totalPages > 1 && !isRendering && !isHorizontal && (
-                    <View 
-                        style={[styles.scrubberContainer, { top: TRACK_TOP, height: trackHeight }]}
+                    <Animated.View 
+                        style={[
+                            styles.scrubberContainer, 
+                            { 
+                                top: TRACK_TOP, 
+                                height: trackHeight,
+                                opacity: scrubberOpacity
+                            }
+                        ]}
                         pointerEvents="box-none"
                     >
-                        {/* Subtle vertical track rail */}
-                        <View style={styles.scrubberRail} pointerEvents="none" />
+                        {/* Subtle vertical track rail - only visible while actively scrubbing */}
+                        {isScrubbing && (
+                            <View style={styles.scrubberRail} pointerEvents="none" />
+                        )}
 
-                        {/* Draggable Scrubber Thumb with Page Number (Only this captures touch gestures) */}
+                        {/* Floating page tooltip badge beside thumb during active scrubbing */}
+                        {isScrubbing && (
+                            <View 
+                                style={[
+                                    styles.scrubberTooltip, 
+                                    { top: Math.max(0, Math.min(maxTravel, thumbTop - 4)) }
+                                ]} 
+                                pointerEvents="none"
+                            >
+                                <Text style={styles.scrubberTooltipText}>
+                                    Page {scrubPage} of {totalPages}
+                                </Text>
+                            </View>
+                        )}
+
+                        {/* Draggable Scrubber Thumb (Only this captures touch gestures) */}
                         <View 
                             style={[
                                 styles.scrubberThumb, 
                                 { top: thumbTop },
-                                isScrubbing && styles.scrubberThumbActive
+                                isScrubbing ? styles.scrubberThumbActive : styles.scrubberThumbSlim
                             ]}
-                            hitSlop={{ top: 8, bottom: 8, left: 10, right: 6 }}
+                            hitSlop={{ top: 14, bottom: 14, left: 24, right: 8 }}
                             {...panResponder.panHandlers}
                         >
-                            <Ionicons name="swap-vertical" size={12} color="#ffffff" style={{ opacity: 0.9 }} />
-                            <Text style={styles.scrubberThumbText} numberOfLines={1}>
-                                {isScrubbing ? scrubPage : currentPage}
-                            </Text>
+                            {isScrubbing ? (
+                                <Ionicons name="swap-vertical" size={11} color="#ffffff" />
+                            ) : null}
                         </View>
-                    </View>
+                    </Animated.View>
                 )}
 
                 {/* Quick Navigation Pill at Bottom */}
-                {totalPages > 1 && !isRendering && (
+                {totalPages > 1 && !isRendering && controlsVisible && (
                     <View style={styles.bottomNavPill}>
                         <TouchableOpacity
                             style={styles.navPageButton}
@@ -759,7 +846,7 @@ export default function PdfViewer({ url, headers, ...props }) {
                 )}
 
                 {/* Single Page Floating Comfort Button (for 1-page documents) */}
-                {totalPages <= 1 && !isRendering && (
+                {totalPages <= 1 && !isRendering && controlsVisible && (
                     <TouchableOpacity
                         style={styles.singlePageComfortButton}
                         onPress={() => setSettingsModalVisible(true)}
@@ -1171,47 +1258,68 @@ const styles = StyleSheet.create({
     scrubberContainer: {
         position: 'absolute',
         right: 0,
-        width: 48,
+        width: 36,
         zIndex: 50,
-        alignItems: 'center',
+        alignItems: 'flex-end',
     },
     scrubberRail: {
         position: 'absolute',
         top: 0,
         bottom: 0,
-        right: 15,
-        width: 3,
-        backgroundColor: 'rgba(255, 255, 255, 0.15)',
-        borderRadius: 2,
+        right: 4,
+        width: 2,
+        backgroundColor: 'rgba(59, 130, 246, 0.3)',
+        borderRadius: 1,
     },
     scrubberThumb: {
         position: 'absolute',
-        right: 4,
-        width: 38,
-        height: 44,
-        backgroundColor: '#1e293b',
-        borderColor: '#3b82f6',
-        borderWidth: 1.5,
-        borderRadius: 10,
+        right: 2,
         justifyContent: 'center',
         alignItems: 'center',
-        elevation: 6,
+    },
+    scrubberThumbSlim: {
+        width: 4.5,
+        height: 38,
+        backgroundColor: 'rgba(96, 165, 250, 0.85)',
+        borderRadius: 3,
         shadowColor: '#000',
-        shadowOffset: { width: 0, height: 2 },
-        shadowOpacity: 0.35,
-        shadowRadius: 4,
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.25,
+        shadowRadius: 2,
+        elevation: 3,
     },
     scrubberThumbActive: {
+        width: 22,
+        height: 40,
         backgroundColor: '#2563eb',
         borderColor: '#93c5fd',
-        transform: [{ scale: 1.08 }],
+        borderWidth: 1.5,
+        borderRadius: 11,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.4,
+        shadowRadius: 5,
+        elevation: 8,
+    },
+    scrubberTooltip: {
+        position: 'absolute',
+        right: 28,
+        backgroundColor: 'rgba(15, 23, 42, 0.94)',
+        borderColor: '#3b82f6',
+        borderWidth: 1,
+        borderRadius: 12,
+        paddingHorizontal: 10,
+        paddingVertical: 5,
+        shadowColor: '#000',
+        shadowOffset: { width: 0, height: 3 },
+        shadowOpacity: 0.4,
+        shadowRadius: 5,
         elevation: 10,
     },
-    scrubberThumbText: {
+    scrubberTooltipText: {
         color: '#ffffff',
-        fontSize: 10,
+        fontSize: 12,
         fontWeight: 'bold',
-        marginTop: 1,
     },
     // Bottom Navigator Pill
     bottomNavPill: {
