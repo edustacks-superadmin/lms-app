@@ -198,7 +198,7 @@ export function toVisualEditorHtml(html, docFactory) {
         }
     }
 
-    return doc.body.innerHTML;
+    return cleanEditorHtmlArtifacts(doc.body.innerHTML);
 }
 
 function wrapConsecutiveRuns(parent, targetClass, wrapperClass, doc) {
@@ -233,10 +233,19 @@ function wrapConsecutiveRuns(parent, targetClass, wrapperClass, doc) {
  * Restores canonical question/CMS HTML (`<table class="q-match-table"><thead><tr><th>...`,
  * `<div class="q-ar-group">`, `<div class="q-stmt-list">`, `.q-*` classes) from Quill HTML.
  */
+function cleanEditorHtmlArtifacts(str) {
+    if (!str || typeof str !== 'string') return str || '';
+    return str
+        .replace(/<span class="ql-cursor"[^>]*>[\s\S]*?<\/span>/gi, '')
+        .replace(/\uFEFF/g, '')
+        .replace(/&nbsp;|\u00A0/g, ' ');
+}
+
 export function fromVisualEditorHtml(html, docFactory) {
     if (!html || typeof html !== 'string') return html || '';
-    if (!/data-qclass=|data-qinline=|<table\b|<td\b|<tr\b/i.test(html)) {
-        return html;
+    const sanitizedHtml = cleanEditorHtmlArtifacts(html);
+    if (!/data-qclass=|data-qinline=|<table\b|<td\b|<tr\b/i.test(sanitizedHtml)) {
+        return sanitizedHtml;
     }
 
     const doc = parseHtmlDocument(html, docFactory);

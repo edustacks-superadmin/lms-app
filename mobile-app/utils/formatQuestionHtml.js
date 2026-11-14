@@ -726,7 +726,11 @@ function formatBlockSequence(html) {
  */
 export function formatQuestionHtml(html) {
     if (!html || typeof html !== 'string') return html || '';
-    const trimmed = html.trim();
+    const cleaned = html
+        .replace(/<span class="ql-cursor"[^>]*>[\s\S]*?<\/span>/gi, '')
+        .replace(/&nbsp;|\u00A0/g, ' ')
+        .replace(/\uFEFF/g, '');
+    const trimmed = cleaned.trim();
     if (!trimmed) return html;
 
     const { text: shielded, tokens } = shieldProtectedSegments(trimmed);

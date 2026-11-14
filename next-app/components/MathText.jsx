@@ -29,8 +29,16 @@ function stripTrailingEmptyHTML(html) {
     return s;
 }
 
+function normalizeQuestionText(str) {
+    if (!str || typeof str !== 'string') return str || '';
+    return str
+        .replace(/<span class="ql-cursor"[^>]*>[\s\S]*?<\/span>/gi, '')
+        .replace(/&nbsp;|\u00A0/g, ' ')
+        .replace(/\uFEFF/g, '');
+}
+
 const MathText = ({ children, formatQuestion = false }) => {
-    const rawText = String(children || "");
+    const rawText = normalizeQuestionText(String(children || ""));
     const formattedText = formatQuestion ? formatQuestionHtml(rawText) : rawText;
     const text = stripTrailingEmptyHTML(formattedText);
     const hasHTML = /<[^>]+>/.test(text);
