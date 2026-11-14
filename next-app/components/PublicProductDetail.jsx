@@ -86,14 +86,20 @@ const PublicProductDetail = ({ productId }) => {
         }));
     };
 
-    const handleBuyNow = () => {
-        // Implement purchase logic
+    const handleBuyNow = async () => {
+        if (product) {
+            try {
+                await addToCart(product);
+            } catch (err) {
+                console.error('Error adding to cart on buy now:', err);
+            }
+        }
+
         if (!user) {
-            router.push(`/login?redirect=/store/product/${productId}`);
+            router.push(`/login?redirect=${encodeURIComponent(`/student/checkout?productId=${productId}`)}`);
             return;
         }
-        // Redirect to checkout or handle purchase
-        router.push(`/checkout?productId=${productId}`);
+        router.push(`/student/checkout?productId=${productId}`);
     };
 
     const getIconForType = (type) => {

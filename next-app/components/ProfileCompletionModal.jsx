@@ -4,10 +4,9 @@ import React, { useState } from 'react';
 import { Upload, X, Check, AlertCircle, Loader2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
-import { createClientComponentClient } from '@supabase/auth-helpers-nextjs';
+import { supabase } from '../supabaseClient';
 
 const ProfileCompletionModal = ({ isOpen, onClose, missingFields = [], onSuccess }) => {
-    const supabase = createClientComponentClient();
     const { user } = useAuth();
     const { showToast } = useToast();
 

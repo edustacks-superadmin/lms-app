@@ -30,7 +30,7 @@ const CartPage = () => {
 
     return (
         <div className="min-h-screen bg-slate-50 py-12 px-4 md:px-8">
-            <div className="max-w-5xl mx-auto">
+            <div className="max-w-7xl 2xl:max-w-[1400px] mx-auto">
                 {/* Header */}
                 <div className="flex items-center gap-4 mb-8">
                     <button

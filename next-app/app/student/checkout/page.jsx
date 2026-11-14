@@ -16,7 +16,8 @@ import {
     Package,
     AlertCircle,
     Copy,
-    Check
+    Check,
+    Wallet
 } from 'lucide-react';
 import { useCart } from '../../../context/CartContext';
 import { useTransactions } from '../../../context/TransactionContext';
@@ -24,6 +25,7 @@ import { useToast } from '../../../context/ToastContext';
 import { useInstitute } from '../../../context/InstituteContext';
 import { useAuth } from '../../../context/AuthContext';
 import ProfileCompletionModal from '../../../components/ProfileCompletionModal';
+import { supabase } from '../../../supabaseClient';
 
 const CheckoutPage = () => {
     const router = useRouter();
@@ -76,19 +78,44 @@ const CheckoutPage = () => {
     useEffect(() => {
         if (!initialized) return;
 
-        // Check if we are checking out a single product (from "Enroll Now")
-        const singleProductId = searchParams.get('product_id');
+        // Check if we are checking out a single product (from "Enroll Now" or "Buy Now")
+        const singleProductId = searchParams.get('product_id') || searchParams.get('productId');
         if (singleProductId) {
-            // Find item in cart or just use it if passed (advanced: fetch it)
-            const item = cartItems.find(i => (i.product_id || i.id) === parseInt(singleProductId));
+            const pId = parseInt(singleProductId, 10);
+            // Find item in cart or just use it if passed
+            const item = cartItems.find(i => (i.product_id || i.id) === pId);
             if (item) {
                 setCheckoutItems([item]);
                 setSubtotal(parseFloat(item.price || 0));
             } else {
-                // Handle direct buy if not in cart - we might need to fetch from store
-                // For now, if it's not in cart, we'll try to use cart items as default
-                setCheckoutItems(cartItems);
-                setSubtotal(cartTotal);
+                // If not yet in cart, fetch directly from database
+                supabase
+                    .from('products')
+                    .select('id, title, price, strikethrough_price, image, slug')
+                    .eq('id', pId)
+                    .single()
+                    .then(({ data, error }) => {
+                        if (data && !error) {
+                            const formattedItem = {
+                                id: data.id,
+                                product_id: data.id,
+                                title: data.title,
+                                price: data.price,
+                                strikethrough_price: data.strikethrough_price,
+                                image: data.image,
+                                slug: data.slug
+                            };
+                            setCheckoutItems([formattedItem]);
+                            setSubtotal(parseFloat(data.price || 0));
+                        } else {
+                            setCheckoutItems(cartItems);
+                            setSubtotal(cartTotal);
+                        }
+                    })
+                    .catch(() => {
+                        setCheckoutItems(cartItems);
+                        setSubtotal(cartTotal);
+                    });
             }
         } else {
             setCheckoutItems(cartItems);
@@ -341,8 +368,8 @@ const CheckoutPage = () => {
                     // Optional: could auto-retry here
                 }}
             />
-            <div className="min-h-screen bg-slate-50 py-12 px-4 md:px-8">
-                <div className="max-w-5xl mx-auto">
+            <div className="min-h-screen bg-slate-50 py-8 px-4 md:px-8">
+                <div className="max-w-7xl 2xl:max-w-[1400px] mx-auto">
                     {/* Header */}
                     <div className="flex items-center gap-4 mb-8">
                         <button
@@ -370,19 +397,19 @@ const CheckoutPage = () => {
                                 </div>
                                 <div className="p-6 space-y-4">
                                     {checkoutItems.map((item) => (
-                                        <div key={item.product_id || item.id} className="flex gap-4 items-center">
-                                            <div className="w-20 h-14 bg-slate-100 rounded-lg overflow-hidden flex-shrink-0">
+                                        <div key={item.product_id || item.id} className="flex gap-4 sm:gap-6 items-center p-3 rounded-2xl hover:bg-slate-50/70 transition-colors">
+                                            <div className="w-24 h-16 sm:w-28 sm:h-20 bg-slate-100 rounded-xl overflow-hidden flex-shrink-0 border border-slate-100">
                                                 {item.image ? (
                                                     <img src={item.image} alt={item.title} className="w-full h-full object-cover" />
                                                 ) : (
                                                     <div className="w-full h-full flex items-center justify-center text-slate-300">
-                                                        <Package size={20} />
+                                                        <Package size={24} />
                                                     </div>
                                                 )}
                                             </div>
                                             <div className="flex-1 min-w-0">
-                                                <h3 className="font-bold text-slate-800 truncate text-sm">{item.title}</h3>
-                                                <p className="text-blue-600 font-bold text-sm">₹{item.price}</p>
+                                                <h3 className="font-bold text-slate-800 text-sm sm:text-base line-clamp-2 mb-1">{item.title}</h3>
+                                                <p className="text-blue-600 font-black text-base sm:text-lg">₹{item.price}</p>
                                             </div>
                                         </div>
                                     ))}
