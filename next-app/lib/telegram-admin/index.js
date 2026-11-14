@@ -79,11 +79,13 @@ export async function processTelegramUpdate(update) {
         const activeInstId = await getActiveInstitute(chatId);
 
         // Keep admin chat registered for real-time order alerts
-        supabaseAdmin.from('admin_preferences').upsert({
-            chat_id: chatId,
-            active_institute_id: activeInstId || 10,
-            updated_at: new Date().toISOString()
-        }, { onConflict: 'chat_id' }).catch(() => {});
+        try {
+            await supabaseAdmin.from('admin_preferences').upsert({
+                chat_id: chatId,
+                active_institute_id: activeInstId || 10,
+                updated_at: new Date().toISOString()
+            }, { onConflict: 'chat_id' });
+        } catch (_) {}
 
         // Fast Direct Commands & Keyboard Buttons (Bypass AI for zero latency)
         if (text === '/start' || text.toLowerCase() === 'hi' || text.toLowerCase() === 'help' || text === 'ℹ️ Help & Commands') {
