@@ -58,8 +58,6 @@ export async function POST(request) {
                 provider,
                 formatMode,
             });
-                provider,
-            });
             return NextResponse.json({ success: true, ...result });
         }
 
