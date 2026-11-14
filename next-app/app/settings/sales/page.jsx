@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, Filter, Download, Calendar } from 'lucide-react';
+import { Search, Filter, Download, Calendar, DollarSign, ShoppingBag, X } from 'lucide-react';
 import { useProducts } from '../../../context/ProductContext';
 import { useTransactions } from '../../../context/TransactionContext';
 import { useInstitute } from '../../../context/InstituteContext';
@@ -53,7 +53,7 @@ const SettingsSales = () => {
             const matchesProduct = selectedProduct ? t.product_name === selectedProduct : true;
             const matchesStatus = status ? t.status === status : true;
 
-            // Duration Filter (Basic implementation)
+            // Duration Filter
             let matchesDuration = true;
             if (duration !== 'Alldays') {
                 const date = new Date(t.created_at);
@@ -72,7 +72,7 @@ const SettingsSales = () => {
 
             return matchesSearch && matchesProduct && matchesStatus && matchesDuration && matchesPaymentType;
         });
-    }, [searchTerm, selectedProduct, status, duration, transactions]);
+    }, [searchTerm, selectedProduct, status, duration, paymentType, transactions, orderPrefix]);
 
     // Sort Logic
     const sortedTransactions = useMemo(() => {
@@ -100,47 +100,101 @@ const SettingsSales = () => {
         });
     };
 
-    if (loading && !processingId) return <div style={{ padding: '20px', textAlign: 'center' }}>Loading transactions...</div>;
-    // Note: Removed direct error return to allow rendering empty states or partial data if context fails gracefully
+    // CSV Export
+    const handleExportCSV = () => {
+        if (!sortedTransactions.length) return;
+        const headers = ['Date', 'Order ID', 'Product', 'User Email', 'Status', 'Payment Type', 'Price (INR)'];
+        const rows = sortedTransactions.map(t => [
+            `"${formatDate(t.created_at)}"`,
+            `"${orderPrefix}${t.id}"`,
+            `"${(t.product_name || '').replace(/"/g, '""')}"`,
+            `"${t.user_email || ''}"`,
+            `"${t.status || ''}"`,
+            `"${t.type || ''}"`,
+            (t.amount || 0).toFixed(2)
+        ]);
+        const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+        const encodedUri = encodeURI(csvContent);
+        const link = document.createElement('a');
+        link.setAttribute('href', encodedUri);
+        link.setAttribute('download', `sales_report_${new Date().toISOString().split('T')[0]}.csv`);
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    };
+
+    if (loading && !processingId) {
+        return (
+            <div className="flex items-center justify-center min-h-[400px]">
+                <div className="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-blue-600"></div>
+            </div>
+        );
+    }
 
     return (
-        <div className="settings-page" style={{ padding: '20px', maxWidth: '1200px', margin: '0 auto' }}>
-            {/* Header */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '10px' }}>
-                <h2 style={{ fontSize: '24px', fontWeight: '500', color: '#333', margin: 0 }}>Sales Report</h2>
+        <div className="w-full max-w-[1700px] 2xl:max-w-[1900px] mx-auto p-4 sm:p-6 lg:p-8 space-y-6">
+            {/* Header Section */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h1 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">Sales Report</h1>
+                    <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
+                        Track orders, revenue, customer subscriptions, and transaction channels
+                    </p>
+                </div>
 
-                <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                    <div className="input-group" style={{ display: 'flex', alignItems: 'center', border: '1px solid #ccc', borderRadius: '4px', overflow: 'hidden' }}>
+                <div className="flex flex-wrap items-center gap-3">
+                    {/* Search Bar */}
+                    <div className="relative flex-1 sm:flex-none">
                         <input
                             type="text"
-                            placeholder="Search UTR, Email..."
+                            placeholder="Search UTR, Email, Order ID..."
                             value={searchTerm}
                             onChange={(e) => setSearchTerm(e.target.value)}
-                            style={{ border: 'none', padding: '8px 12px', outline: 'none', minWidth: '200px' }}
+                            className="w-full sm:w-64 pl-9 pr-8 py-2 text-sm rounded-xl border border-slate-200 bg-white focus:outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100 transition-all font-medium placeholder:text-slate-400"
                         />
-                        <button style={{ background: '#f5f5f5', border: 'none', borderLeft: '1px solid #ccc', padding: '8px 12px', cursor: 'pointer' }}>
-                            <Search size={16} color="#666" />
-                        </button>
+                        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+                        {searchTerm && (
+                            <button
+                                onClick={() => setSearchTerm('')}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-0.5"
+                            >
+                                <X size={14} />
+                            </button>
+                        )}
                     </div>
 
+                    {/* Filter Toggle */}
                     <button
                         onClick={() => setShowFilters(!showFilters)}
-                        style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 12px', border: '1px solid #ccc', borderRadius: '4px', background: '#fff', cursor: 'pointer' }}
+                        className={`flex items-center gap-2 px-3.5 py-2 text-sm font-bold rounded-xl border transition-all ${
+                            showFilters
+                                ? 'bg-slate-900 text-white border-slate-900 shadow-sm'
+                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                        }`}
                     >
-                        <Filter size={16} /> Filter
+                        <Filter size={16} />
+                        <span>Filter</span>
                     </button>
 
-                    <button style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '8px 16px', background: '#10b981', color: 'white', border: 'none', borderRadius: '4px', cursor: 'pointer', fontWeight: '500' }}>
-                        <Download size={16} /> Export as Excel
+                    {/* Export as Excel/CSV */}
+                    <button
+                        onClick={handleExportCSV}
+                        disabled={sortedTransactions.length === 0}
+                        className="flex items-center gap-2 px-4 py-2 text-sm font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 transition-all shadow-sm shadow-emerald-200 cursor-pointer"
+                    >
+                        <Download size={16} />
+                        <span>Export as Excel</span>
                     </button>
                 </div>
             </div>
 
-            {/* Filters Section */}
+            {/* Filters Section Card */}
             {showFilters && (
-                <div style={{ background: '#fff', padding: '20px', borderRadius: '4px', border: '1px solid #eee', marginBottom: '30px' }}>
-                    <div style={{ marginBottom: '15px' }}>
-                        <label style={{ display: 'block', fontSize: '14px', color: '#888', marginBottom: '6px' }}>Filter by product</label>
+                <div className="bg-white p-5 sm:p-6 rounded-2xl border border-slate-200/90 shadow-xs space-y-4 animate-in fade-in duration-200">
+                    <div>
+                        <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                            Filter by product
+                        </label>
                         <SearchableSelect
                             options={productOptions}
                             value={selectedProduct}
@@ -151,17 +205,19 @@ const SettingsSales = () => {
                         />
                     </div>
 
-                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '20px', marginBottom: '20px' }}>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                         <div>
-                            <label style={{ display: 'block', fontSize: '14px', color: '#888', marginBottom: '6px' }}>Filter by duration</label>
-                            <div style={{ position: 'relative' }}>
-                                <Calendar size={16} style={{ position: 'absolute', left: '10px', top: '50%', transform: 'translateY(-50%)', color: '#666' }} />
+                            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                                Filter by duration
+                            </label>
+                            <div className="relative">
+                                <Calendar size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                                 <select
                                     value={duration}
                                     onChange={(e) => setDuration(e.target.value)}
-                                    style={{ width: '100%', padding: '8px 8px 8px 32px', border: '1px solid #ddd', borderRadius: '4px', outline: 'none' }}
+                                    className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:border-blue-500 transition-all cursor-pointer"
                                 >
-                                    <option value="Alldays">Alldays</option>
+                                    <option value="Alldays">All Days</option>
                                     <option value="Today">Today</option>
                                     <option value="This Week">This Week</option>
                                     <option value="This Month">This Month</option>
@@ -170,69 +226,85 @@ const SettingsSales = () => {
                         </div>
 
                         <div>
-                            <label style={{ display: 'block', fontSize: '14px', color: '#888', marginBottom: '6px' }}>Status</label>
+                            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                                Status
+                            </label>
                             <select
                                 value={status}
                                 onChange={(e) => setStatus(e.target.value)}
-                                style={{ width: '100%', padding: '8px', border: '1px solid #ddd', borderRadius: '4px', outline: 'none' }}
+                                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:border-blue-500 transition-all cursor-pointer"
                             >
-                                <option value="">All Status</option>
-                                <option value="pending">Pending</option>
+                                <option value="">All Statuses</option>
                                 <option value="completed">Completed</option>
+                                <option value="pending">Pending</option>
                                 <option value="rejected">Rejected</option>
                             </select>
                         </div>
 
                         <div>
-                            <label style={{ display: 'block', fontSize: '14px', color: '#888', marginBottom: '6px' }}>Payment Type</label>
+                            <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                                Payment Type
+                            </label>
                             <select
                                 value={paymentType}
                                 onChange={(e) => setPaymentType(e.target.value)}
-                                style={{ width: '100%', padding: '8px', border: '1px solid #ddd', borderRadius: '4px', outline: 'none' }}
+                                className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:border-blue-500 transition-all cursor-pointer"
                             >
                                 <option value="">All Types</option>
-                                <option value="Cash">Cash</option>
                                 <option value="Razorpay">Razorpay</option>
+                                <option value="Cash">Cash</option>
                                 <option value="UPI">UPI</option>
+                                <option value="Wallet">Wallet</option>
                             </select>
                         </div>
                     </div>
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-                        <div style={{ display: 'flex', gap: '10px' }}>
-                            <button style={{ background: '#10b981', color: 'white', border: 'none', padding: '8px 20px', borderRadius: '4px', cursor: 'pointer', fontWeight: '500' }}>Submit</button>
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-slate-100">
+                        <div className="flex items-center gap-2">
+                            <button
+                                onClick={() => {
+                                    // Triggers filter update naturally via dependencies
+                                }}
+                                className="px-5 py-2 text-sm font-bold rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 transition-all shadow-xs cursor-pointer"
+                            >
+                                Apply Filter
+                            </button>
                             <button
                                 onClick={() => {
                                     setSearchTerm('');
                                     setSelectedProduct('');
                                     setDuration('Alldays');
+                                    setStatus('completed');
                                     setPaymentType('');
                                 }}
-                                style={{ background: '#f3f4f6', color: '#333', border: '1px solid #ddd', padding: '8px 16px', borderRadius: '4px', cursor: 'pointer' }}
+                                className="px-4 py-2 text-sm font-bold rounded-xl bg-slate-100 text-slate-700 hover:bg-slate-200 transition-all cursor-pointer"
                             >
-                                Clear Filter
+                                Reset Filter
                             </button>
                         </div>
 
-                        <div style={{ display: 'flex', gap: '20px' }}>
-                            <div>
-                                <label style={{ display: 'block', fontSize: '14px', color: '#888', marginBottom: '6px' }}>Sort by</label>
+                        <div className="flex items-center gap-4">
+                            <div className="flex items-center gap-2">
+                                <label className="text-xs font-bold text-slate-500 whitespace-nowrap">Sort by:</label>
                                 <select
                                     value={sortBy}
                                     onChange={(e) => setSortBy(e.target.value)}
-                                    style={{ padding: '8px', border: '1px solid #ddd', borderRadius: '4px', minWidth: '120px' }}
+                                    className="px-3 py-1.5 text-xs font-bold rounded-xl border border-slate-200 bg-white text-slate-800 focus:outline-none focus:border-blue-500 cursor-pointer"
                                 >
                                     <option value="Latest">Latest</option>
                                     <option value="Oldest">Oldest</option>
                                 </select>
                             </div>
-                            <div>
-                                <label style={{ display: 'block', fontSize: '14px', color: '#888', marginBottom: '6px' }}>Per Page</label>
+
+                            <div className="flex items-center gap-2">
+                                <label className="text-xs font-bold text-slate-500 whitespace-nowrap">Per page:</label>
                                 <input
                                     type="number"
+                                    min="1"
+                                    max="200"
                                     value={perPage}
-                                    onChange={(e) => setPerPage(e.target.value)}
-                                    style={{ width: '80px', padding: '8px', border: '1px solid #ddd', borderRadius: '4px' }}
+                                    onChange={(e) => setPerPage(Number(e.target.value) || 20)}
+                                    className="w-16 px-2.5 py-1.5 text-xs font-bold rounded-xl border border-slate-200 bg-white text-slate-800 text-center focus:outline-none focus:border-blue-500"
                                 />
                             </div>
                         </div>
@@ -240,75 +312,120 @@ const SettingsSales = () => {
                 </div>
             )}
 
-            {/* Summary Stats */}
-            <div style={{ display: 'flex', justifyContent: 'space-around', alignItems: 'center', padding: '40px 0', borderBottom: '1px solid #eee', marginBottom: '20px' }}>
-                <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: '36px', fontWeight: '300', color: '#333', marginBottom: '10px' }}>{totalTransactions}</div>
-                    <div style={{ fontSize: '12px', fontWeight: 'bold', color: '#888', textTransform: 'uppercase', letterSpacing: '1px' }}>TOTAL TRANSACTIONS</div>
+            {/* Summary Stat Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
+                <div className="bg-white p-6 rounded-2xl border border-slate-200/90 shadow-xs flex items-center justify-between">
+                    <div>
+                        <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Total Transactions</p>
+                        <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">{totalTransactions}</h2>
+                    </div>
+                    <div className="w-14 h-14 rounded-2xl bg-blue-50 border border-blue-100 flex items-center justify-center text-blue-600">
+                        <ShoppingBag size={28} />
+                    </div>
                 </div>
-                <div style={{ width: '1px', height: '60px', background: '#eee' }}></div>
-                <div style={{ textAlign: 'center' }}>
-                    <div style={{ fontSize: '36px', fontWeight: '300', color: '#333', marginBottom: '10px' }}>₹ {totalEarnings.toFixed(2)}</div>
-                    <div style={{ fontSize: '12px', fontWeight: 'bold', color: '#888', textTransform: 'uppercase', letterSpacing: '1px' }}>TOTAL EARNINGS</div>
+
+                <div className="bg-white p-6 rounded-2xl border border-slate-200/90 shadow-xs flex items-center justify-between">
+                    <div>
+                        <p className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Total Earnings</p>
+                        <h2 className="text-3xl sm:text-4xl font-black text-emerald-600 tracking-tight">₹ {totalEarnings.toFixed(2)}</h2>
+                    </div>
+                    <div className="w-14 h-14 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-600">
+                        <DollarSign size={28} />
+                    </div>
                 </div>
             </div>
 
-            {/* Data Table */}
-            <div style={{ overflowX: 'auto' }}>
-                <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '800px' }}>
-                    <thead>
-                        <tr style={{ borderBottom: '2px solid #eee' }}>
-                            <th style={{ textAlign: 'left', padding: '12px 0', fontSize: '14px', fontWeight: '600', color: '#444' }}>Date</th>
-                            <th style={{ textAlign: 'left', padding: '12px 0', fontSize: '14px', fontWeight: '600', color: '#444' }}>Order ID</th>
-                            <th style={{ textAlign: 'left', padding: '12px 0', fontSize: '14px', fontWeight: '600', color: '#444' }}>Product</th>
-                            <th style={{ textAlign: 'left', padding: '12px 0', fontSize: '14px', fontWeight: '600', color: '#444' }}>User</th>
-                            <th style={{ textAlign: 'left', padding: '12px 0', fontSize: '14px', fontWeight: '600', color: '#444' }}>Status</th>
-                            <th style={{ textAlign: 'left', padding: '12px 0', fontSize: '14px', fontWeight: '600', color: '#444' }}>Payment Type</th>
-                            <th style={{ textAlign: 'right', padding: '12px 0', fontSize: '14px', fontWeight: '600', color: '#444' }}>Price</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {sortedTransactions.map((t) => (
-                            <tr key={t.id} style={{ borderBottom: '1px solid #f5f5f5', backgroundColor: t.status === 'pending' ? '#fffbeb' : 'transparent' }}>
-                                <td style={{ padding: '16px 0', fontSize: '14px', color: '#666' }}>{formatDate(t.created_at)}</td>
-                                <td style={{ padding: '16px 0', fontSize: '14px', color: '#3b82f6' }}>{orderPrefix}{t.id}</td>
-                                <td style={{ padding: '16px 0', fontSize: '14px', color: '#333' }}>{t.product_name}</td>
-                                <td style={{ padding: '16px 0', fontSize: '14px', color: '#3b82f6' }}>
-                                    {t.member_id ? (
-                                        <Link
-                                            href={`/members/${t.member_id}`}
-                                            style={{ color: '#3b82f6', textDecoration: 'none', fontWeight: '500' }}
-                                        >
-                                            {t.user_email}
-                                        </Link>
-                                    ) : (
-                                        t.user_email
-                                    )}
-                                </td>
-                                <td style={{ padding: '16px 0', fontSize: '14px' }}>
-                                    <span style={{
-                                        padding: '4px 8px',
-                                        borderRadius: '4px',
-                                        fontSize: '12px',
-                                        fontWeight: '500',
-                                        backgroundColor: (t.status === 'completed' || t.status === 'success') ? '#dcfce7' : t.status === 'pending' ? '#fef3c7' : '#fee2e2',
-                                        color: (t.status === 'completed' || t.status === 'success') ? '#166534' : t.status === 'pending' ? '#92400e' : '#991b1b'
-                                    }}>
-                                        {['completed', 'success'].includes(t.status) ? 'completed' : t.status}
-                                    </span>
-                                </td>
-                                <td style={{ padding: '16px 0', fontSize: '14px', color: '#666' }}>
-                                    {t.type}
-                                </td>
-                                <td style={{ padding: '16px 0', fontSize: '14px', color: '#333', textAlign: 'right' }}>{(t.amount || 0).toFixed(2)}</td>
+            {/* Data Table Card */}
+            <div className="bg-white rounded-2xl border border-slate-200/90 shadow-xs overflow-hidden">
+                <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse">
+                        <thead>
+                            <tr className="bg-slate-50/90 border-b border-slate-200">
+                                <th className="px-5 py-4 text-xs font-extrabold text-slate-600 uppercase tracking-wider whitespace-nowrap min-w-[170px]">
+                                    Date
+                                </th>
+                                <th className="px-5 py-4 text-xs font-extrabold text-slate-600 uppercase tracking-wider whitespace-nowrap min-w-[130px]">
+                                    Order ID
+                                </th>
+                                <th className="px-5 py-4 text-xs font-extrabold text-slate-600 uppercase tracking-wider min-w-[300px]">
+                                    Product
+                                </th>
+                                <th className="px-5 py-4 text-xs font-extrabold text-slate-600 uppercase tracking-wider whitespace-nowrap min-w-[220px]">
+                                    User
+                                </th>
+                                <th className="px-5 py-4 text-xs font-extrabold text-slate-600 uppercase tracking-wider whitespace-nowrap min-w-[120px]">
+                                    Status
+                                </th>
+                                <th className="px-5 py-4 text-xs font-extrabold text-slate-600 uppercase tracking-wider whitespace-nowrap min-w-[130px]">
+                                    Payment Type
+                                </th>
+                                <th className="px-5 py-4 text-xs font-extrabold text-slate-600 uppercase tracking-wider whitespace-nowrap text-right min-w-[110px]">
+                                    Price
+                                </th>
                             </tr>
-                        ))}
-                    </tbody>
-                </table>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                            {sortedTransactions.slice(0, perPage).map((t) => {
+                                const isCompleted = ['completed', 'success'].includes(t.status);
+                                const isPending = t.status === 'pending';
+
+                                return (
+                                    <tr
+                                        key={t.id}
+                                        className={`hover:bg-slate-50/80 transition-colors ${
+                                            isPending ? 'bg-amber-50/40' : ''
+                                        }`}
+                                    >
+                                        <td className="px-5 py-4 text-xs sm:text-sm font-medium text-slate-600 whitespace-nowrap">
+                                            {formatDate(t.created_at)}
+                                        </td>
+                                        <td className="px-5 py-4 text-xs sm:text-sm font-bold font-mono text-blue-600 whitespace-nowrap">
+                                            {orderPrefix}{t.id}
+                                        </td>
+                                        <td className="px-5 py-4 text-xs sm:text-sm font-bold text-slate-800 leading-snug">
+                                            {t.product_name}
+                                        </td>
+                                        <td className="px-5 py-4 text-xs sm:text-sm font-medium whitespace-nowrap">
+                                            {t.member_id ? (
+                                                <Link
+                                                    href={`/members/${t.member_id}`}
+                                                    className="text-blue-600 hover:text-blue-800 hover:underline font-semibold"
+                                                >
+                                                    {t.user_email}
+                                                </Link>
+                                            ) : (
+                                                <span className="text-slate-700">{t.user_email || '-'}</span>
+                                            )}
+                                        </td>
+                                        <td className="px-5 py-4 text-xs whitespace-nowrap">
+                                            <span className={`inline-flex items-center px-2.5 py-1 rounded-full font-bold uppercase text-[10px] tracking-wider ${
+                                                isCompleted
+                                                    ? 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                                    : isPending
+                                                        ? 'bg-amber-100 text-amber-800 border border-amber-200'
+                                                        : 'bg-rose-100 text-rose-800 border border-rose-200'
+                                            }`}>
+                                                {isCompleted ? 'completed' : t.status}
+                                            </span>
+                                        </td>
+                                        <td className="px-5 py-4 text-xs sm:text-sm font-semibold text-slate-600 whitespace-nowrap">
+                                            {t.type || 'Online'}
+                                        </td>
+                                        <td className="px-5 py-4 text-sm sm:text-base font-black text-slate-900 text-right whitespace-nowrap">
+                                            ₹ {(t.amount || 0).toFixed(2)}
+                                        </td>
+                                    </tr>
+                                );
+                            })}
+                        </tbody>
+                    </table>
+                </div>
 
                 {sortedTransactions.length === 0 && (
-                    <div style={{ padding: '40px', textAlign: 'center', color: '#888' }}>
-                        No transactions found.
+                    <div className="py-16 text-center text-slate-400">
+                        <ShoppingBag size={40} className="mx-auto mb-3 text-slate-300" />
+                        <p className="text-base font-bold text-slate-700">No transactions found</p>
+                        <p className="text-xs text-slate-400 mt-1">Try adjusting your filters or date range.</p>
                     </div>
                 )}
             </div>
