@@ -86,7 +86,9 @@ export default function PdfViewer({ url, headers, ...props }) {
     const panResponder = React.useMemo(() => {
         return PanResponder.create({
             onStartShouldSetPanResponder: () => true,
+            onStartShouldSetPanResponderCapture: () => true,
             onMoveShouldSetPanResponder: () => true,
+            onMoveShouldSetPanResponderCapture: () => true,
             onPanResponderGrant: () => {
                 setIsScrubbing(true);
                 // Anchor to current page's thumb position so touching NEVER jumps
@@ -683,18 +685,20 @@ export default function PdfViewer({ url, headers, ...props }) {
                 {totalPages > 1 && !isRendering && !isHorizontal && (
                     <View 
                         style={[styles.scrubberContainer, { top: TRACK_TOP, height: trackHeight }]}
-                        {...panResponder.panHandlers}
+                        pointerEvents="box-none"
                     >
                         {/* Subtle vertical track rail */}
-                        <View style={styles.scrubberRail} />
+                        <View style={styles.scrubberRail} pointerEvents="none" />
 
-                        {/* Draggable Scrubber Thumb with Page Number */}
+                        {/* Draggable Scrubber Thumb with Page Number (Only this captures touch gestures) */}
                         <View 
                             style={[
                                 styles.scrubberThumb, 
                                 { top: thumbTop },
                                 isScrubbing && styles.scrubberThumbActive
                             ]}
+                            hitSlop={{ top: 8, bottom: 8, left: 10, right: 6 }}
+                            {...panResponder.panHandlers}
                         >
                             <Ionicons name="swap-vertical" size={12} color="#ffffff" style={{ opacity: 0.9 }} />
                             <Text style={styles.scrubberThumbText} numberOfLines={1}>
