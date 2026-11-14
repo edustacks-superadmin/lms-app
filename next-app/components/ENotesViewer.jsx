@@ -19,7 +19,8 @@ import {
     PanelLeft,
     Sun,
     Moon,
-    Type
+    Type,
+    Zap
 } from 'lucide-react';
 import { marked } from 'marked';
 import MathText from './MathText';
@@ -222,6 +223,11 @@ export default function ENotesViewer({
         const rawKey = content?.id || eNotesData?.id || content?.title || eNotesData?.title || chapterTitle || 'default';
         return `enotes_progress_${String(rawKey).toLowerCase().replace(/[^a-z0-9_-]+/g, '_').slice(0, 64)}`;
     }, [content?.id, content?.title, eNotesData?.id, eNotesData?.title, chapterTitle]);
+
+    const isQrc = useMemo(() => {
+        const titleHaystack = `${content?.title || ''} ${eNotesData?.title || ''} ${chapterTitle || ''} ${courseTitle || ''}`;
+        return content?.formatMode === 'qrc' || eNotesData?.formatMode === 'qrc' || /quick\s*revision|qrc|chart|cheat\s*sheet/i.test(titleHaystack);
+    }, [content?.title, content?.formatMode, eNotesData?.title, eNotesData?.formatMode, chapterTitle, courseTitle]);
 
     // Close Aa typography popover on outside click
     useEffect(() => {
@@ -588,7 +594,9 @@ export default function ENotesViewer({
             <div className={`p-3 border-b ${readingTheme === 'dark' ? 'border-slate-800' : readingTheme === 'sepia' ? 'border-[#e4d5bc]' : 'border-slate-100'}`}>
                 <div className="flex items-center justify-between mb-2">
                     <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Outline</span>
+                        <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                            {isQrc ? '⚡ QRC Outline' : 'Outline'}
+                        </span>
                         {studyTopicsCount > 0 && (
                             <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded-full border ${theme.mutedBg}`}>
                                 {completedCount}/{studyTopicsCount} read
@@ -828,9 +836,15 @@ export default function ENotesViewer({
 
                         <div className="hidden md:flex flex-col min-w-0 max-w-xs lg:max-w-sm">
                             <div className="flex items-center gap-1.5">
-                                <span className="text-[10px] font-bold tracking-wider text-red-600 uppercase bg-red-500/10 border border-red-500/25 px-1.5 py-0.2 rounded">
-                                    eNotes
-                                </span>
+                                {isQrc ? (
+                                    <span className="text-[10px] font-extrabold tracking-wider text-amber-700 uppercase bg-amber-500/15 border border-amber-500/40 px-2 py-0.2 rounded inline-flex items-center gap-1 shadow-2xs">
+                                        <Zap size={10} className="fill-amber-600 text-amber-600" /> QRC Matrix
+                                    </span>
+                                ) : (
+                                    <span className="text-[10px] font-bold tracking-wider text-red-600 uppercase bg-red-500/10 border border-red-500/25 px-1.5 py-0.2 rounded">
+                                        eNotes
+                                    </span>
+                                )}
                                 {chapterTitle && (
                                     <span className={`text-[11px] truncate ${theme.subtext}`}>
                                         {chapterTitle}
@@ -838,7 +852,7 @@ export default function ENotesViewer({
                                 )}
                             </div>
                             <h2 className="text-xs font-bold truncate">
-                                {eNotesData?.title || content?.title || 'Interactive eNotes'}
+                                {eNotesData?.title || content?.title || (isQrc ? 'Quick Revision Chart' : 'Interactive eNotes')}
                             </h2>
                         </div>
 
@@ -1154,7 +1168,9 @@ export default function ENotesViewer({
                                         className={`rounded-2xl border shadow-2xs transition-colors ${
                                             h.isShortIntro ? 'p-4 sm:px-6 sm:py-4' : 'p-4 sm:p-7'
                                         } ${theme.card} ${
-                                            h.isMajorNumbered ? 'border-l-4 border-l-red-600' : ''
+                                            isQrc
+                                                ? 'border-amber-300/80 dark:border-amber-800/60 border-l-4 border-l-amber-500'
+                                                : h.isMajorNumbered ? 'border-l-4 border-l-red-600' : ''
                                         }`}
                                     >
                                         {/* Compact Card Header */}
@@ -1165,8 +1181,12 @@ export default function ENotesViewer({
                                                         {h.tocTitle.prefix ? `Topic ${h.tocTitle.prefix.replace('.', '')}` : `Section ${idx + 1}`}
                                                     </span>
                                                     {h.tag && (
-                                                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-700 bg-blue-500/10 border border-blue-500/20 px-1.5 py-0.5 rounded">
-                                                            {h.tag}
+                                                        <span className={`text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded ${
+                                                            isQrc
+                                                                ? 'text-amber-800 bg-amber-500/15 border border-amber-500/30'
+                                                                : 'text-blue-700 bg-blue-500/10 border border-blue-500/20'
+                                                        }`}>
+                                                            {isQrc ? `⚡ ${h.tag}` : h.tag}
                                                         </span>
                                                     )}
                                                     {h.pyqCount > 0 && (
@@ -1222,28 +1242,39 @@ export default function ENotesViewer({
 
                                         {/* High-Yield Exam Takeaways inside same card */}
                                         {h.hasTakeaways && (
-                                            <div className={`mt-4 rounded-xl border border-l-4 border-l-red-600 p-3.5 sm:p-4 ${
-                                                readingTheme === 'dark'
-                                                    ? 'bg-rose-950/25 border-rose-900/50'
-                                                    : readingTheme === 'sepia'
-                                                        ? 'bg-[#f8ecda] border-[#e2c9a6]'
-                                                        : 'bg-red-50/55 border-red-200/80'
+                                            <div className={`mt-4 rounded-xl border border-l-4 p-3.5 sm:p-4 ${
+                                                isQrc
+                                                    ? 'border-l-amber-500 border-amber-300/80 bg-amber-50/70 dark:bg-amber-950/25 dark:border-amber-800/50'
+                                                    : readingTheme === 'dark'
+                                                        ? 'border-l-red-600 bg-rose-950/25 border-rose-900/50'
+                                                        : readingTheme === 'sepia'
+                                                            ? 'border-l-red-600 bg-[#f8ecda] border-[#e2c9a6]'
+                                                            : 'border-l-red-600 bg-red-50/55 border-red-200/80'
                                             }`}>
                                                 <div className="flex items-center gap-1.5 mb-2">
-                                                    <div className="w-5 h-5 rounded-md bg-red-600 text-white flex items-center justify-center shrink-0">
-                                                        <Sparkles size={11} />
+                                                    <div className={`w-5 h-5 rounded-md text-white flex items-center justify-center shrink-0 ${
+                                                        isQrc ? 'bg-amber-500' : 'bg-red-600'
+                                                    }`}>
+                                                        {isQrc ? <Zap size={11} className="fill-white" /> : <Sparkles size={11} />}
                                                     </div>
-                                                    <h3 className="text-[11px] font-extrabold text-red-600 uppercase tracking-wider">
-                                                        High-Yield Exam Takeaways
+                                                    <h3 className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                                                        isQrc ? 'text-amber-800 dark:text-amber-300' : 'text-red-600'
+                                                    }`}>
+                                                        {isQrc ? '⚡ Rapid Formula & Fact Matrix' : 'High-Yield Exam Takeaways'}
                                                     </h3>
                                                 </div>
                                                 <ul className="space-y-1.5">
                                                     {h.keyTakeaways.map((takeaway, tIdx) => (
                                                         <li key={tIdx} className="flex items-start gap-2 text-xs sm:text-sm leading-relaxed font-medium">
-                                                            <span className="w-1.5 h-1.5 rounded-full bg-blue-600 mt-2 shrink-0" />
+                                                            <span className={`w-1.5 h-1.5 rounded-full mt-2 shrink-0 ${
+                                                                isQrc ? 'bg-amber-500' : 'bg-blue-600'
+                                                            }`} />
                                                             <div className="flex-1"><MathText>{renderMarkdownNotes(takeaway)}</MathText></div>
                                                         </li>
                                                     ))}
+                                                </ul>
+                                            </div>
+                                        )}
                                                 </ul>
                                             </div>
                                         )}

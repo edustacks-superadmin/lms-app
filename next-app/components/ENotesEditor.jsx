@@ -256,9 +256,14 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
             setExpandedTopic(0);
 
             const st = data.stats || {};
+            const compTxt = typeof st.compressionPercent === 'number' && st.compressionPercent > 0
+                ? ` • Compressed by ${st.compressionPercent}% (${st.wordsBefore?.toLocaleString()} -> ${st.wordsAfter?.toLocaleString()} words)`
+                : (st.wordsAfter ? ` • Total ${st.wordsAfter?.toLocaleString()} words` : '');
             setAiStatusBanner({
                 type: 'success',
-                message: `AI Authoring complete (${data.usedProvider || aiProvider}): ${st.beforeTopics || headings.length} -> ${st.afterTopics || data.headings.length} structured chapters, ${st.takeawaysGenerated || 0} Key Takeaways generated.`,
+                message: formatMode === 'qrc'
+                    ? `⚡ QRC Revision Matrix Generated (${data.usedProvider || aiProvider}): ${st.afterTopics || data.headings.length} chapters, ${st.takeawaysGenerated || 0} Key Takeaways${compTxt}.`
+                    : `AI Authoring complete (${data.usedProvider || aiProvider}): ${st.beforeTopics || headings.length} -> ${st.afterTopics || data.headings.length} structured chapters, ${st.takeawaysGenerated || 0} Key Takeaways generated.`,
             });
         } catch (err) {
             setAiStatusBanner({ type: 'error', message: `AI Structure failed: ${err.message}` });
@@ -281,15 +286,20 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                 title: title || eNotesData.title || 'eNotes Module',
                 examStandard,
                 provider: aiProvider,
+                formatMode,
             });
 
             rawDirtyRef.current = false;
             const updated = [...headings];
             updated[topicIdx] = data.topic;
             persistChanges(updated);
+            const st = data.stats || {};
+            const compTxt = typeof st.compressionPercent === 'number' && st.compressionPercent > 0
+                ? ` (${st.wordsBefore} -> ${st.wordsAfter} words, -${st.compressionPercent}%)`
+                : '';
             setAiStatusBanner({
                 type: 'success',
-                message: `Updated "${data.topic.heading}" via ${data.usedProvider || aiProvider}.`,
+                message: `Updated "${data.topic.heading}" via ${data.usedProvider || aiProvider}${compTxt}.`,
             });
         } catch (err) {
             setAiStatusBanner({ type: 'error', message: `AI Topic Spark failed: ${err.message}` });
@@ -626,7 +636,16 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
         <div className="space-y-3">
             {/* Top Stats Bar */}
             <div className="flex items-center justify-between flex-wrap gap-2">
-                <div className="flex items-center gap-3 flex-wrap">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                    {formatMode === 'qrc' ? (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-extrabold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 shadow-2xs">
+                            <Zap size={12} className="text-amber-600 fill-amber-500" /> QRC Mode
+                        </span>
+                    ) : (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-blue-100/70 text-blue-800 border border-blue-200">
+                            <BookOpen size={11} className="text-blue-600" /> eNotes
+                        </span>
+                    )}
                     <span className="text-xs text-slate-500 font-medium">
                         <strong className="text-slate-800">{topicCount}</strong> topic{topicCount !== 1 ? 's' : ''}
                     </span>
@@ -689,16 +708,37 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
             </div>
 
             {/* ═══════════ AI Authoring Agent Studio Bar ═══════════ */}
-            <div className="rounded-xl border border-indigo-200/80 bg-gradient-to-r from-indigo-50/80 via-violet-50/70 to-blue-50/80 p-3 space-y-2.5">
+            <div className={`rounded-xl border p-3 space-y-2.5 transition-all ${
+                formatMode === 'qrc'
+                    ? 'border-amber-300 bg-gradient-to-r from-amber-50/95 via-orange-50/75 to-yellow-50/90 shadow-2xs'
+                    : 'border-indigo-200/80 bg-gradient-to-r from-indigo-50/80 via-violet-50/70 to-blue-50/80'
+            }`}>
                 <div className="flex items-center justify-between flex-wrap gap-2">
                     <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
-                            <Sparkles size={13} />
+                        <div className={`w-6 h-6 rounded-lg text-white flex items-center justify-center shrink-0 ${
+                            formatMode === 'qrc' ? 'bg-amber-600 shadow-2xs' : 'bg-indigo-600'
+                        }`}>
+                            {formatMode === 'qrc' ? <Zap size={13} className="fill-white" /> : <Sparkles size={13} />}
                         </div>
                         <div>
-                            <h4 className="text-xs font-extrabold text-indigo-950 leading-tight">AI Authoring Studio</h4>
-                            <p className="text-[10.5px] text-indigo-700/80 leading-tight">
-                                Auto-group chapters, extract tables & exam takeaways, link Question Bank PYQs, or audit syllabus gaps.
+                            <div className="flex items-center gap-1.5">
+                                <h4 className={`text-xs font-extrabold leading-tight ${
+                                    formatMode === 'qrc' ? 'text-amber-950' : 'text-indigo-950'
+                                }`}>
+                                    {formatMode === 'qrc' ? '⚡ Quick Revision Chart (QRC) Studio' : 'AI Authoring Studio'}
+                                </h4>
+                                {formatMode === 'qrc' && (
+                                    <span className="text-[9.5px] font-extrabold px-1.5 py-0.2 rounded bg-amber-200/90 text-amber-900 border border-amber-300">
+                                        Target: 65-75% Compression
+                                    </span>
+                                )}
+                            </div>
+                            <p className={`text-[10.5px] leading-tight ${
+                                formatMode === 'qrc' ? 'text-amber-800/85' : 'text-indigo-700/80'
+                            }`}>
+                                {formatMode === 'qrc'
+                                    ? 'Distills chapters into 2-col comparison tables, display formulas ($$...$$), memory mnemonics, and exam traps.'
+                                    : 'Auto-group chapters, extract tables & exam takeaways, link Question Bank PYQs, or audit syllabus gaps.'}
                             </p>
                         </div>
                     </div>

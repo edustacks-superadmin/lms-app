@@ -63,6 +63,13 @@ function buildChapterBatches(groupedHeadings, maxChars = 5500, maxChapters = 3) 
     return batches;
 }
 
+function countWordsInText(text) {
+    if (!text) return 0;
+    const plain = stripHtmlTags(String(text));
+    const words = plain.match(/[\p{L}\p{N}]+/gu) || [];
+    return words.length;
+}
+
 async function runWithConcurrency(items, concurrency, fn) {
     const results = new Array(items.length);
     let nextIdx = 0;
@@ -111,11 +118,10 @@ export async function structureAndEnrichENotes({
         ? existingHeadings.length
         : baseHeadings.length;
 
-    const batches = buildChapterBatches(baseHeadings);
+    const isQrc = formatMode === 'qrc' || /quick\s*revision|qrc|chart|cheat\s*sheet/i.test(title);
+    const batches = isQrc ? buildChapterBatches(baseHeadings, 3800, 2) : buildChapterBatches(baseHeadings, 5500, 3);
     const enriched = baseHeadings.map(h => ({ ...h }));
     let usedProvider = provider;
-
-    const isQrc = formatMode === 'qrc' || /quick\s*revision|qrc|chart|cheat\s*sheet/i.test(title);
 
     await runWithConcurrency(batches, 2, async (batch) => {
         const inputItems = batch.map(({ index, topic }) => {
@@ -135,25 +141,27 @@ export async function structureAndEnrichENotes({
 
         const syllabusSnippet = String(syllabusText || '').trim().slice(0, 2500);
         const prompt = isQrc
-            ? `You are an Elite Competitive Exam Content Architect creating an ultra-condensed QUICK REVISION CHART (QRC) for "${title}" (${examStandard}).
+            ? `You are an Elite Competitive Exam Cheat-Sheet & Revision Synthesizer creating a high-density QUICK REVISION CHART (QRC) for "${title}" (${examStandard}).
 ${syllabusSnippet ? `\nOFFICIAL REFERENCE SYLLABUS:\n${syllabusSnippet}\n` : ''}
 INPUT CHAPTERS BATCH:
 ${JSON.stringify(inputItems, null, 2)}
 
 STRICT QUICK REVISION CHART (QRC) CONDENSATION RULES:
-1. ZERO CONVERSATIONAL PROSE: Completely remove all introductory filler, narrative explanations, and conversational padding. Keep only high-density, high-yield facts.
-2. 100% VISUAL & TABULAR REVISION MATRIX:
-   - Convert every comparative concept, classification, or property list into a crisp Markdown table (| Parameter / Concept | Key Values & Provisions | Exam Tip |).
-   - Convert all formulas, codal coefficients, and values into clean KaTeX LaTeX display blocks ($$...$$) or concise table rows.
-3. EXAM ALERT CALLOUTS (MANDATORY):
-   - Add > [!HIGH-YIELD] for recurring exam patterns and values.
-   - Add > [!TRAP] for common negative-marking pitfalls, trick options, and exceptions.
-   - Add > [!MNEMONIC] for memory tricks and acronyms where applicable.
-4. HIGH-DENSITY METADATA:
-   - heading: Short, clean title.
-   - tag: Choose from ["Formula Chart", "High Yield", "Comparison Table", "Exam Trap", "Numerical"].
-   - summary: 1-line rapid scan takeaway.
-   - keyTakeaways: Exactly 3 to 5 razor-sharp formula / key fact bullets (max 12 words each).
+1. MANDATORY WORD REDUCTION (65% to 75% DROP):
+   - Eliminate ALL narrative prose, background history, introductory fluff, and transitional sentences.
+   - Compress each chapter's "content" down to STRICTLY 80 TO 160 WORDS TOTAL.
+2. 100% VISUAL COMPARISON MATRIX:
+   - Format "content" strictly as a Markdown Comparison Table:
+     | Concept / Parameter | Key Value / Provision / Fact | High-Yield Exam Note |
+     |---|---|---|
+   - If applicable, format formulas & numerical limits in display LaTeX ($$...$$).
+3. MANDATORY EXAM CALLOUTS (Must include both inside "content"):
+   - Exactly 1 > [!TRAP] callout highlighting common confusing options or negative marking traps in ${examStandard}.
+   - Exactly 1 > [!MNEMONIC] callout for memory acronyms.
+4. METADATA:
+   - tag: Choose strictly from ["Comparison Table", "Formula Chart", "High Yield", "Exam Trap", "Rapid Fact Sheet"].
+   - summary: 1-line telegram-style revision note (< 15 words).
+   - keyTakeaways: Exactly 3 to 4 punchy formula / fact bullets (< 10 words each).
 5. RETURN SAME SLOTS: Keep exact slot numbers from input.
 
 OUTPUT JSON SCHEMA ONLY:
@@ -165,8 +173,7 @@ OUTPUT JSON SCHEMA ONLY:
       "tag": "string",
       "summary": "string",
       "keyTakeaways": ["point 1", "point 2", "point 3"],
-      "calloutMarkdown": "optional callout string or empty",
-      "content": "clean condensed table/formula markdown string"
+      "content": "dense markdown table + KaTeX formulas + > [!TRAP] + > [!MNEMONIC]"
     }
   ]
 }`
@@ -206,9 +213,13 @@ OUTPUT JSON SCHEMA ONLY:
 }`;
 
         try {
+            const systemPrompt = isQrc
+                ? 'You are an elite competitive exam cheat-sheet synthesizer. Your job is to aggressively condense chapters by 70% into dense comparison tables, formula strips, and exam traps. Never output conversational prose, introductions, or filler. Respond strictly in valid JSON.'
+                : 'You are an expert competitive exam textbook editor. Preserve every technical fact faithfully and respond in strict valid JSON only.';
+
             const { parsed, provider: used } = await callAI({
                 prompt,
-                systemPrompt: 'You are an expert competitive exam textbook editor. Preserve every technical fact faithfully and respond in strict valid JSON only.',
+                systemPrompt,
                 provider,
                 jsonMode: true,
             });
@@ -235,7 +246,7 @@ OUTPUT JSON SCHEMA ONLY:
                 enriched[slot] = {
                     ...original,
                     heading: (typeof ch.heading === 'string' && ch.heading.trim()) ? ch.heading.trim() : original.heading,
-                    tag: (typeof ch.tag === 'string' && ch.tag.trim()) ? ch.tag.trim() : (original.tag || 'High Yield'),
+                    tag: (typeof ch.tag === 'string' && ch.tag.trim()) ? ch.tag.trim() : (isQrc ? 'Comparison Table' : (original.tag || 'High Yield')),
                     summary: (typeof ch.summary === 'string' && ch.summary.trim()) ? ch.summary.trim() : (original.summary || ''),
                     keyTakeaways: Array.isArray(ch.keyTakeaways) && ch.keyTakeaways.length > 0
                         ? ch.keyTakeaways.map(t => String(t).trim()).filter(Boolean).slice(0, 6)
@@ -256,6 +267,9 @@ OUTPUT JSON SCHEMA ONLY:
     }));
 
     const takeawayTotal = finalHeadings.reduce((acc, h) => acc + (Array.isArray(h.keyTakeaways) ? h.keyTakeaways.length : 0), 0);
+    const wordsBefore = baseHeadings.reduce((acc, h) => acc + countWordsInText(h.content), 0);
+    const wordsAfter = finalHeadings.reduce((acc, h) => acc + countWordsInText(h.content), 0);
+    const compressionPercent = wordsBefore > 0 ? Math.round(((wordsBefore - wordsAfter) / wordsBefore) * 100) : 0;
 
     return {
         headings: finalHeadings,
@@ -265,6 +279,10 @@ OUTPUT JSON SCHEMA ONLY:
             afterTopics: finalHeadings.length,
             batchesProcessed: batches.length,
             takeawaysGenerated: takeawayTotal,
+            wordsBefore,
+            wordsAfter,
+            compressionPercent,
+            formatMode: isQrc ? 'qrc' : 'enotes',
         },
     };
 }
@@ -276,19 +294,24 @@ export async function enrichSingleTopic({
     topic,
     title = 'eNotes Module',
     examStandard = 'TNPSC / State PSC Competitive Exam',
-    subAction = 'polish_and_takeaways', // 'polish_and_takeaways' | 'prose_to_table' | 'add_mnemonic_traps' | 'format_equations'
+    subAction = 'polish_and_takeaways', // 'polish_and_takeaways' | 'prose_to_table' | 'add_mnemonic_traps' | 'format_equations' | 'distill_to_qrc'
     provider = 'nvidia',
+    formatMode = 'enotes',
 }) {
     if (!topic) throw new Error('Topic payload is required.');
 
-    const actionInstructions = subAction === 'distill_to_qrc'
-        ? `FOCUS: Convert this topic into an ultra-condensed Quick Revision Chart entry. ELIMINATE ALL long conversational and explanatory prose sentences. Extract and output exclusively:
-1) A high-density Markdown comparison or classification table (| Parameter / Concept | Key Values & Provisions | Exam Tip |).
-2) All governing formulas and numerical codal provisions rendered in clean display KaTeX ($$...$$).
-3) 1 practical Memory Mnemonic (> [!MNEMONIC] ...) for fast recall.
-4) 1 Negative-Marking Trap (> [!TRAP] ...) for confusing options in ${examStandard}.
-5) Exactly 3-5 razor-sharp keyTakeaways (max 12 words each).
-Preserve 100% of factual constants, coefficients, and units, but remove all prose padding.`
+    const isQrcMode = formatMode === 'qrc' || subAction === 'distill_to_qrc' || /quick\s*revision|qrc|chart|cheat\s*sheet/i.test(title);
+
+    const actionInstructions = (subAction === 'distill_to_qrc' || (isQrcMode && subAction === 'polish_and_takeaways'))
+        ? `FOCUS: Convert this topic into an ultra-condensed QUICK REVISION CHART (QRC) matrix entry.
+STRICT WORD BUDGET: Compress content by 65-75% (TARGET: 80 to 160 words max!).
+OUTPUT STRUCTURE ONLY:
+1) A high-density Markdown comparison / classification table (| Concept / Parameter | Key Value / Provision / Formula | High-Yield Exam Tip |).
+2) All governing formulas and numerical limits in display KaTeX ($$...$$).
+3) Exactly 1 practical Memory Mnemonic (> [!MNEMONIC] ...) for rapid recall.
+4) Exactly 1 Negative-Marking Exam Trap (> [!TRAP] ...) for confusing options in ${examStandard}.
+5) Exactly 3-4 razor-sharp keyTakeaways (max 10 words each).
+ELIMINATE ALL long conversational and explanatory prose sentences!`
         : subAction === 'prose_to_table'
         ? `FOCUS: Convert classifications, comparisons, lists, or property-value details in the topic body into clean, scannable Markdown tables (| Header 1 | Header 2 | ...). Keep brief explanatory sentences where helpful, and preserve 100% of original data. Also refresh keyTakeaways (3-4 points).`
         : subAction === 'add_mnemonic_traps'
@@ -297,7 +320,7 @@ Preserve 100% of factual constants, coefficients, and units, but remove all pros
         ? `FOCUS: Preserve ALL headings, tables, and prose text faithfully, and convert every plain-text / Unicode formula, equation, fraction, square root, exponent, unit ratio, or chemical ion expression (like SAR = Na / √[(Ca + Mg) / 2], RSC = (CO3 + HCO3) - (Ca + Mg), WUE = Y / ET) into pristine KaTeX LaTeX: use $$...$$ on its own line for standalone equations and \\(...\\) for inline math variables/units.`
         : `FOCUS: Polish formatting into clean Markdown/### sub-headings, preserve ALL facts, convert any plain-text/Unicode formulas into $$...$$ / \\(...\\) KaTeX equations, wrap key facts in a > [!HIGH-YIELD] callout if helpful, set a sharp Category Tag + 1-line Summary, and generate 4-5 high-yield keyTakeaways.`;
 
-    const prompt = `You are a Senior Academic Editor for "${title}" (${examStandard}).
+    const prompt = `You are a Senior Academic Editor & Competitive Exam Content Architect for "${title}" (${examStandard}).
 
 TOPIC INPUT:
 Heading: ${topic.heading || 'Untitled Topic'}
@@ -310,7 +333,7 @@ TASK (${subAction}):
 ${actionInstructions}
 
 RULES:
-- NEVER delete authentic exam facts, figures, tables, or regional/English terms.
+- ${isQrcMode ? 'AGGRESSIVELY CONDENSE PROSE. Keep strictly tables, formulas, traps, and mnemonics.' : 'NEVER delete authentic exam facts, figures, tables, or regional/English terms.'}
 - Preserve KaTeX math ($...$, $$...$$, \\(...\\)).
 
 OUTPUT VALID JSON ONLY:
@@ -322,18 +345,26 @@ OUTPUT VALID JSON ONLY:
   "content": "updated markdown or html string"
 }`;
 
+    const systemPrompt = isQrcMode
+        ? 'You are an elite competitive exam cheat-sheet synthesizer. Aggressively condense chapters by 70% into dense comparison tables, formula strips, and exam traps. Never output conversational prose, introductions, or filler. Respond strictly in valid JSON.'
+        : 'You are an expert competitive exam textbook editor. Respond strictly in valid JSON only.';
+
     const { parsed, provider: usedProvider } = await callAI({
         prompt,
-        systemPrompt: 'You are an expert competitive exam textbook editor. Respond strictly in valid JSON only.',
+        systemPrompt,
         provider,
         jsonMode: true,
     });
 
     const newContent = (typeof parsed?.content === 'string' && parsed.content.trim()) ? parsed.content.trim() : topic.content;
+    const wordsBefore = countWordsInText(topic.content);
+    const wordsAfter = countWordsInText(newContent);
+    const compressionPercent = wordsBefore > 0 ? Math.round(((wordsBefore - wordsAfter) / wordsBefore) * 100) : 0;
+
     const updatedTopic = {
         ...topic,
         heading: (typeof parsed?.heading === 'string' && parsed.heading.trim()) ? parsed.heading.trim() : topic.heading,
-        tag: (typeof parsed?.tag === 'string' && parsed.tag.trim()) ? parsed.tag.trim() : (topic.tag || 'High Yield'),
+        tag: (typeof parsed?.tag === 'string' && parsed.tag.trim()) ? parsed.tag.trim() : (isQrcMode ? 'Comparison Table' : (topic.tag || 'High Yield')),
         summary: (typeof parsed?.summary === 'string' && parsed.summary.trim()) ? parsed.summary.trim() : (topic.summary || ''),
         keyTakeaways: Array.isArray(parsed?.keyTakeaways) && parsed.keyTakeaways.length > 0
             ? parsed.keyTakeaways.map(t => String(t).trim()).filter(Boolean).slice(0, 6)
@@ -342,7 +373,16 @@ OUTPUT VALID JSON ONLY:
         readTime: estimateReadTime(newContent),
     };
 
-    return { topic: updatedTopic, usedProvider };
+    return {
+        topic: updatedTopic,
+        usedProvider,
+        stats: {
+            wordsBefore,
+            wordsAfter,
+            compressionPercent,
+            isQrc: isQrcMode,
+        },
+    };
 }
 
 /**

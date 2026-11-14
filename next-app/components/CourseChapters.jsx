@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { useChapters } from '../context/ChapterContext';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
-import { Plus, Edit2, Trash2, ChevronRight, ChevronDown, Move, Video, FileText, Folder, Save, X, ArrowLeft, GripVertical, File, Eye, ExternalLink, BarChart3, ArrowRight, Search, Menu, MoreVertical, CheckCircle, AlertCircle, LayoutGrid, FileType, Layers, Lock, Unlock, LayoutList, Columns, RefreshCw, BookOpen, Sparkles } from 'lucide-react';
+import { Plus, Edit2, Trash2, ChevronRight, ChevronDown, Move, Video, FileText, Folder, Save, X, ArrowLeft, GripVertical, File, Eye, ExternalLink, BarChart3, ArrowRight, Search, Menu, MoreVertical, CheckCircle, AlertCircle, LayoutGrid, FileType, Layers, Lock, Unlock, LayoutList, Columns, RefreshCw, BookOpen, Sparkles, Zap } from 'lucide-react';
 import DeleteConfirmationModal from './DeleteConfirmationModal';
 import { useCourses } from '../context/CourseContext';
 import { useExams } from '../context/ExamContext';
@@ -1233,12 +1233,24 @@ const CourseChapters = () => {
                 <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[200] flex items-center justify-center p-3 sm:p-4 md:p-6 animate-in fade-in duration-200 overflow-y-auto">
                     <div className={`bg-white rounded-2xl shadow-2xl w-full ${contentModal.type === 'enotes' ? 'max-w-5xl max-h-[92vh] overflow-y-auto my-auto' : contentModal.type === 'ebooklet' ? 'max-w-xl my-auto' : 'max-w-lg my-auto'} p-5 sm:p-6 animate-in zoom-in-95 duration-200`}>
                         <div className="flex items-center justify-between gap-3 mb-5">
-                            <div className="flex items-center gap-3">
-                                <div className={`p-3 rounded-xl ${contentModal.type === 'ebooklet' ? 'bg-purple-50' : 'bg-blue-50'}`}>
-                                    {getIconForType(contentModal.type)}
-                                </div>
-                                <h2 className="text-xl font-bold text-slate-900">{editingContent ? 'Edit' : 'Add'} {contentModal.type === 'enotes' ? 'eNotes' : contentModal.type === 'pdf' ? 'PDF' : contentModal.type === 'exam' ? 'Exam' : contentModal.type === 'ebooklet' ? 'Topicwise PYQ E-Booklet' : 'Video'} Content</h2>
-                            </div>
+                            {(() => {
+                                const isQrcContent = contentModal.type === 'enotes' && /quick\s*revision|qrc|chart|cheat\s*sheet/i.test(contentFormData.title || editingContent?.title || selectedChapter?.name || '');
+                                return (
+                                    <div className="flex items-center gap-3">
+                                        <div className={`p-3 rounded-xl ${contentModal.type === 'ebooklet' ? 'bg-purple-50' : isQrcContent ? 'bg-amber-50 text-amber-600' : 'bg-blue-50'}`}>
+                                            {isQrcContent ? <Zap size={18} className="text-amber-600" /> : getIconForType(contentModal.type)}
+                                        </div>
+                                        <div>
+                                            <h2 className="text-xl font-bold text-slate-900">
+                                                {editingContent ? 'Edit' : 'Add'} {contentModal.type === 'enotes' ? (isQrcContent ? 'Quick Revision Chart (QRC)' : 'eNotes') : contentModal.type === 'pdf' ? 'PDF' : contentModal.type === 'exam' ? 'Exam' : contentModal.type === 'ebooklet' ? 'Topicwise PYQ E-Booklet' : 'Video'} Content
+                                            </h2>
+                                            {isQrcContent && (
+                                                <p className="text-xs text-amber-700 font-medium">⚡ Ultra-dense revision matrix with comparison tables, formulas & exam traps</p>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })()}
                             <button
                                 type="button"
                                 onClick={() => setContentModal({ isOpen: false, type: null, chapterId: null })}
@@ -1253,7 +1265,11 @@ const CourseChapters = () => {
                             {contentModal.type === 'enotes' ? (
                                 <div className="space-y-4">
                                     <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1.5">eNotes Title *</label>
+                                        <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                                            {/quick\s*revision|qrc|chart|cheat\s*sheet/i.test(contentFormData.title || editingContent?.title || selectedChapter?.name || '')
+                                                ? '⚡ Quick Revision Chart Title *'
+                                                : 'eNotes Title *'}
+                                        </label>
                                         <input
                                             type="text"
                                             value={contentFormData.title}
