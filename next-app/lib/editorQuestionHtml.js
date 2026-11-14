@@ -238,7 +238,9 @@ function cleanEditorHtmlArtifacts(str) {
     return str
         .replace(/<span class="ql-cursor"[^>]*>[\s\S]*?<\/span>/gi, '')
         .replace(/\uFEFF/g, '')
-        .replace(/&nbsp;|\u00A0/g, ' ');
+        .replace(/&nbsp;|\u00A0/g, ' ')
+        .replace(/(<[a-zA-Z0-9]+[^>]*>)\s+/g, '$1')
+        .replace(/\r?\n/g, ' ');
 }
 
 export function fromVisualEditorHtml(html, docFactory) {

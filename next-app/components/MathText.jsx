@@ -34,7 +34,9 @@ function normalizeQuestionText(str) {
     return str
         .replace(/<span class="ql-cursor"[^>]*>[\s\S]*?<\/span>/gi, '')
         .replace(/&nbsp;|\u00A0/g, ' ')
-        .replace(/\uFEFF/g, '');
+        .replace(/\uFEFF/g, '')
+        .replace(/(<[a-zA-Z0-9]+[^>]*>)\s+/g, '$1')
+        .replace(/\r?\n/g, ' ');
 }
 
 const MathText = ({ children, formatQuestion = false }) => {

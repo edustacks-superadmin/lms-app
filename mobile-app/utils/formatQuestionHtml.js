@@ -578,9 +578,9 @@ function formatSingleBlock(rawHtml, { prevIsMatchIntro = false } = {}) {
         }
     }
 
-    // Preserve literal newlines if paragraph originally had `\n` inside `<p>` (never silently lose intentional line breaks)
-    if (/\n/.test(inner) && !/<br\s*\/?>/i.test(inner)) {
-        return `<p>${inner.replace(/\r?\n/g, '<br/>')}</p>`;
+    // In HTML, newlines inside paragraph blocks should be treated as whitespace, not converted to <br/>
+    if (/\r?\n/.test(inner)) {
+        return `<p>${inner.replace(/\r?\n/g, ' ')}</p>`;
     }
 
     return rawHtml;
@@ -729,7 +729,8 @@ export function formatQuestionHtml(html) {
     const cleaned = html
         .replace(/<span class="ql-cursor"[^>]*>[\s\S]*?<\/span>/gi, '')
         .replace(/&nbsp;|\u00A0/g, ' ')
-        .replace(/\uFEFF/g, '');
+        .replace(/\uFEFF/g, '')
+        .replace(/(<[a-zA-Z0-9]+[^>]*>)\s+/g, '$1');
     const trimmed = cleaned.trim();
     if (!trimmed) return html;
 
