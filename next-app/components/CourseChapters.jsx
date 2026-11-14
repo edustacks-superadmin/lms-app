@@ -1197,9 +1197,19 @@ const CourseChapters = () => {
 
             {/* Modals - Simplified for this task, can be componentized further */}
             {isModalOpen && (
-                <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[200] flex items-center justify-center p-4 animate-in fade-in duration-200">
                     <div className="bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 animate-in zoom-in-95 duration-200">
-                        <h2 className="text-xl font-bold text-slate-900 mb-6">{editingChapter ? 'Edit Chapter' : (targetParentId ? 'New Sub-chapter' : 'New Chapter')}</h2>
+                        <div className="flex items-center justify-between mb-6">
+                            <h2 className="text-xl font-bold text-slate-900">{editingChapter ? 'Edit Chapter' : (targetParentId ? 'New Sub-chapter' : 'New Chapter')}</h2>
+                            <button
+                                type="button"
+                                onClick={handleCloseModal}
+                                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                                title="Close"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
                         <form onSubmit={handleSubmit} className="space-y-4">
                             <div>
                                 <label className="block text-sm font-medium text-slate-700 mb-1.5">Chapter Title</label>
@@ -1220,13 +1230,23 @@ const CourseChapters = () => {
 
             {/* Content Modal (Simplified) */}
             {contentModal.isOpen && (
-                <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-                    <div className={`bg-white rounded-2xl shadow-2xl w-full ${contentModal.type === 'enotes' ? 'max-w-4xl max-h-[92vh] overflow-y-auto' : contentModal.type === 'ebooklet' ? 'max-w-xl' : 'max-w-lg'} p-6 animate-in zoom-in-95 duration-200`}>
-                        <div className="flex items-center gap-3 mb-6">
-                            <div className={`p-3 rounded-xl ${contentModal.type === 'ebooklet' ? 'bg-purple-50' : 'bg-blue-50'}`}>
-                                {getIconForType(contentModal.type)}
+                <div className="fixed inset-0 bg-black/50 backdrop-blur-sm z-[200] flex items-center justify-center p-3 sm:p-4 md:p-6 animate-in fade-in duration-200 overflow-y-auto">
+                    <div className={`bg-white rounded-2xl shadow-2xl w-full ${contentModal.type === 'enotes' ? 'max-w-5xl max-h-[92vh] overflow-y-auto my-auto' : contentModal.type === 'ebooklet' ? 'max-w-xl my-auto' : 'max-w-lg my-auto'} p-5 sm:p-6 animate-in zoom-in-95 duration-200`}>
+                        <div className="flex items-center justify-between gap-3 mb-5">
+                            <div className="flex items-center gap-3">
+                                <div className={`p-3 rounded-xl ${contentModal.type === 'ebooklet' ? 'bg-purple-50' : 'bg-blue-50'}`}>
+                                    {getIconForType(contentModal.type)}
+                                </div>
+                                <h2 className="text-xl font-bold text-slate-900">{editingContent ? 'Edit' : 'Add'} {contentModal.type === 'enotes' ? 'eNotes' : contentModal.type === 'pdf' ? 'PDF' : contentModal.type === 'exam' ? 'Exam' : contentModal.type === 'ebooklet' ? 'Topicwise PYQ E-Booklet' : 'Video'} Content</h2>
                             </div>
-                            <h2 className="text-xl font-bold text-slate-900">{editingContent ? 'Edit' : 'Add'} {contentModal.type === 'enotes' ? 'eNotes' : contentModal.type === 'pdf' ? 'PDF' : contentModal.type === 'exam' ? 'Exam' : contentModal.type === 'ebooklet' ? 'Topicwise PYQ E-Booklet' : 'Video'} Content</h2>
+                            <button
+                                type="button"
+                                onClick={() => setContentModal({ isOpen: false, type: null, chapterId: null })}
+                                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-xl transition-colors cursor-pointer"
+                                title="Close"
+                            >
+                                <X size={20} />
+                            </button>
                         </div>
 
                         <form onSubmit={handleContentSubmit} className="space-y-4">
@@ -1666,7 +1686,7 @@ const CourseChapters = () => {
 
             {/* Preview Modal */}
             {previewContent && (
-                <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
+                <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-[200] flex items-center justify-center p-4 animate-in fade-in duration-200">
                     <div className="bg-black/90 rounded-2xl shadow-2xl w-full max-w-4xl overflow-hidden animate-in zoom-in-95 duration-200">
                         <div className="flex items-center justify-between p-4 border-b border-white/10">
                             <h3 className="text-white font-medium truncate flex-1 pr-4">{previewContent.title}</h3>
