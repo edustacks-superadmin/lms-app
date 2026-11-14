@@ -179,6 +179,27 @@ export async function POST(request) {
             }).catch(e => console.error('Referral reward failed on wallet order:', e));
         }
 
+        // 8. Send Telegram Admin Order Alert
+        try {
+            const { notifyTelegramNewOrder } = await import('@/lib/telegram-admin');
+            const productNames = products.map(p => p.title).join(', ');
+            const memberName = [member.first_name, member.last_name].filter(Boolean).join(' ') || member.display_name || 'Student';
+            const displayOrderId = createdOrders[0]?.id || walletOrderId;
+
+            await notifyTelegramNewOrder({
+                orderId: displayOrderId,
+                amount: finalTotal,
+                productName: productNames,
+                userEmail: member.email,
+                userName: memberName,
+                userPhone: member.phone_number || '',
+                paymentMethod: 'Wallet',
+                instituteId: 10
+            });
+        } catch (tgErr) {
+            console.error('Telegram admin order alert failed:', tgErr);
+        }
+
         const updatedWallet = await getWalletSummary(member.id);
 
         return NextResponse.json({

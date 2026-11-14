@@ -157,6 +157,28 @@ export async function POST(request) {
                                 }
                             }
                         }
+
+                        // --- Send Admin Telegram Order Alert ---
+                        try {
+                            const { notifyTelegramNewOrder } = await import('@/lib/telegram-admin');
+                            const productNames = updatedOrders.map(o => o.products?.title || 'Course').join(', ');
+                            const totalAmount = updatedOrders.reduce((sum, o) => sum + parseFloat(o.amount || o.total_amount || 0), 0);
+                            const memberName = [member.first_name, member.last_name].filter(Boolean).join(' ') || member.display_name || 'Student';
+                            const displayOrderId = updatedOrders[0]?.id || actualOrderId;
+
+                            await notifyTelegramNewOrder({
+                                orderId: displayOrderId,
+                                amount: totalAmount,
+                                productName: productNames,
+                                userEmail: member.email,
+                                userName: memberName,
+                                userPhone: member.phone_number || '',
+                                paymentMethod: 'Razorpay',
+                                instituteId: updatedOrders[0]?.institute_id || 10
+                            });
+                        } catch (tgErr) {
+                            console.error('Telegram admin order alert failed:', tgErr);
+                        }
                     }
                 }
             } catch (fulfillErr) {

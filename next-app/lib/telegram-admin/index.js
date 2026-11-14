@@ -12,6 +12,9 @@ import { handleCourseSearch } from './handlers/courses';
 import { handleProductSearch } from './handlers/products';
 import { handleExams } from './handlers/exams';
 import { handleSwitchMenu, sendWelcome } from './handlers/menu';
+import { notifyTelegramNewOrder } from './orderNotifier';
+
+export { notifyTelegramNewOrder };
 
 export async function processTelegramUpdate(update) {
     let currentChatId = null;
@@ -75,10 +78,17 @@ export async function processTelegramUpdate(update) {
         const text = message.text.trim();
         const activeInstId = await getActiveInstitute(chatId);
 
+        // Keep admin chat registered for real-time order alerts
+        supabaseAdmin.from('admin_preferences').upsert({
+            chat_id: chatId,
+            active_institute_id: activeInstId || 10,
+            updated_at: new Date().toISOString()
+        }, { onConflict: 'chat_id' }).catch(() => {});
+
         // Fast Direct Commands & Keyboard Buttons (Bypass AI for zero latency)
         if (text === '/start' || text.toLowerCase() === 'hi' || text.toLowerCase() === 'help' || text === 'ℹ️ Help & Commands') {
             await sendWelcome(chatId, activeInstId);
-        } else if (text === "📊 Today's Revenue" || text === '/revenue') {
+        } else if (text === "📊 Today's Revenue" || text === '/revenue' || text.toLowerCase() === 'revenue' || text.toLowerCase() === "today's revenue" || text.toLowerCase() === 'todays revenue') {
             await handleRevenue(chatId, activeInstId);
         } else if (text === '👥 Recent Students' || text === '/students') {
             await handleRecentStudents(chatId, activeInstId);

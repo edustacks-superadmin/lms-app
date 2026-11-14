@@ -200,6 +200,24 @@ export async function POST(request) {
                     } catch (waErr) {
                         console.error('WhatsApp notification failed:', waErr);
                     }
+
+                    // --- Send Admin Telegram Order Alert ---
+                    try {
+                        const { notifyTelegramNewOrder } = await import('@/lib/telegram-admin');
+                        const displayOrderId = updatedOrders[0]?.id || orderId;
+                        await notifyTelegramNewOrder({
+                            orderId: displayOrderId,
+                            amount: totalAmount,
+                            productName: productNames,
+                            userEmail: member.email,
+                            userName: memberName,
+                            userPhone: member.phone_number || updatedOrders[0]?.phone || '',
+                            paymentMethod: 'Razorpay',
+                            instituteId: updatedOrders[0]?.institute_id || 10
+                        });
+                    } catch (tgErr) {
+                        console.error('Telegram admin order alert failed:', tgErr);
+                    }
                 }
             }
         }

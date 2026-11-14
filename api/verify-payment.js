@@ -203,6 +203,30 @@ export default async function handler(req, res) {
                             .delete()
                             .eq('member_id', member.id);
                         console.log(`[verify-payment] Cleared cart for member ${member.id}`);
+
+                        // Send Admin Telegram Order Alert
+                        try {
+                            const { data: dbAdmins } = await supabase
+                                .from('admin_preferences')
+                                .select('chat_id');
+                            const envIds = (process.env.TELEGRAM_ADMIN_CHAT_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
+                            const chatIds = [...new Set([...(dbAdmins || []).map(a => String(a.chat_id)), ...envIds])];
+                            const botToken = process.env.TELEGRAM_BOT_TOKEN;
+
+                            if (botToken && chatIds.length > 0) {
+                                const prodTitle = (productsData || []).map(p => p.title || `Product #${p.id}`).join(', ') || 'Course';
+                                const msgText = `🎉 <b>New Order Received!</b>\n━━━━━━━━━━━━━━━━━━━\n📦 <b>Product:</b> ${prodTitle}\n💰 <b>Amount:</b> <b>₹${order.amount || 0}</b>\n💳 <b>Payment:</b> Razorpay\n🆔 <b>Order ID:</b> <code>MAHESH${order.id}</code>\n\n👤 <b>Student:</b> ${order.user_email || 'N/A'}`;
+                                for (const cid of chatIds) {
+                                    fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+                                        method: 'POST',
+                                        headers: { 'Content-Type': 'application/json' },
+                                        body: JSON.stringify({ chat_id: cid, text: msgText, parse_mode: 'HTML' })
+                                    }).catch(() => {});
+                                }
+                            }
+                        } catch (tgErr) {
+                            console.warn('[verify-payment] Telegram alert warning:', tgErr.message);
+                        }
                     }
                 }
             }

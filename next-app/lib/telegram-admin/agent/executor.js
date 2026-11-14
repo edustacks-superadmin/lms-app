@@ -252,25 +252,27 @@ export async function executeTool(toolName, args, context) {
             case 'get_revenue_report': {
                 const period = args?.period || 'today';
 
-                const todayStart = new Date();
-                todayStart.setHours(0, 0, 0, 0);
+                const now = new Date();
+                const istOffsetMs = 5.5 * 60 * 60 * 1000;
+                const istNow = new Date(now.getTime() + istOffsetMs);
+                const istMidnight = new Date(Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate()));
+                const todayStart = new Date(istMidnight.getTime() - istOffsetMs);
+                const weekStart = new Date(todayStart.getTime() - 7 * 24 * 60 * 60 * 1000);
 
-                const weekStart = new Date();
-                weekStart.setDate(weekStart.getDate() - 7);
-                weekStart.setHours(0, 0, 0, 0);
+                const validStatuses = ['completed', 'COMPLETED', 'success', 'SUCCESS', 'paid', 'PAID'];
 
                 const { data: todayOrders } = await supabaseAdmin
                     .from('orders')
                     .select('id, amount, status')
                     .eq('institute_id', instituteId)
-                    .eq('status', 'SUCCESS')
+                    .in('status', validStatuses)
                     .gte('created_at', todayStart.toISOString());
 
                 const { data: weekOrders } = await supabaseAdmin
                     .from('orders')
                     .select('id, amount, status')
                     .eq('institute_id', instituteId)
-                    .eq('status', 'SUCCESS')
+                    .in('status', validStatuses)
                     .gte('created_at', weekStart.toISOString());
 
                 const todayTotal = (todayOrders || []).reduce((sum, o) => sum + (Number(o.amount) || 0), 0);

@@ -235,6 +235,21 @@ export async function POST(request) {
                     console.error('Failed to send confirmation email:', emailErr);
                 }
             }
+
+            // Send Admin Telegram Order Alert
+            try {
+                const { notifyTelegramNewOrder } = await import('@/lib/telegram-admin');
+                await notifyTelegramNewOrder({
+                    orderId: targetOrder?.id || `UPI-${cleanUtr}`,
+                    amount: resolvedAmount,
+                    productName: product?.title || 'Course',
+                    userEmail: userEmail || '',
+                    paymentMethod: `UPI QR (UTR: ${cleanUtr})`,
+                    instituteId: 10
+                });
+            } catch (tgErr) {
+                console.error('Telegram admin order alert failed:', tgErr);
+            }
         }
 
         return NextResponse.json({

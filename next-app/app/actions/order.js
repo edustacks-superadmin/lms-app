@@ -183,6 +183,23 @@ export async function recordCashPayment(data) {
                     console.error('Email notification error for cash order:', emailErr);
                 }
             }
+
+            // 4. Send Admin Telegram Order Alert
+            try {
+                const { notifyTelegramNewOrder } = await import('@/lib/telegram-admin');
+                await notifyTelegramNewOrder({
+                    orderId: order.id,
+                    amount: parseFloat(amount),
+                    productName: productTitle,
+                    userEmail: member?.email || userEmail,
+                    userName: memberName,
+                    userPhone: studentPhone || '',
+                    paymentMethod: 'Cash Admission',
+                    instituteId: Number(instId)
+                });
+            } catch (tgErr) {
+                console.error('Telegram alert for cash order failed:', tgErr);
+            }
         } catch (notifErr) {
             console.error('Notification error for cash order:', notifErr);
         }
