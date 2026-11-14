@@ -90,6 +90,7 @@ export async function structureAndEnrichENotes({
     examStandard = 'TNPSC / State PSC Competitive Exam',
     syllabusText = '',
     provider = 'nvidia',
+    formatMode = 'enotes',
 }) {
     let baseHeadings = [];
 
@@ -114,6 +115,8 @@ export async function structureAndEnrichENotes({
     const enriched = baseHeadings.map(h => ({ ...h }));
     let usedProvider = provider;
 
+    const isQrc = formatMode === 'qrc' || /quick\s*revision|qrc|chart|cheat\s*sheet/i.test(title);
+
     await runWithConcurrency(batches, 2, async (batch) => {
         const inputItems = batch.map(({ index, topic }) => {
             const rawBody = topic.content || '';
@@ -123,15 +126,51 @@ export async function structureAndEnrichENotes({
                 heading: topic.heading || '',
                 existingTag: topic.tag || '',
                 existingTakeaways: Array.isArray(topic.keyTakeaways) ? topic.keyTakeaways : [],
-                metadataOnly: isVeryLong,
-                content: isVeryLong
+                metadataOnly: isVeryLong && !isQrc,
+                content: isVeryLong && !isQrc
                     ? `${rawBody.slice(0, 4500)}\n...\n${rawBody.slice(-2000)}`
                     : rawBody,
             };
         });
 
         const syllabusSnippet = String(syllabusText || '').trim().slice(0, 2500);
-        const prompt = `You are a Senior Academic Editor & Competitive Exam Content Architect preparing eNotes for "${title}" (${examStandard}).
+        const prompt = isQrc
+            ? `You are an Elite Competitive Exam Content Architect creating an ultra-condensed QUICK REVISION CHART (QRC) for "${title}" (${examStandard}).
+${syllabusSnippet ? `\nOFFICIAL REFERENCE SYLLABUS:\n${syllabusSnippet}\n` : ''}
+INPUT CHAPTERS BATCH:
+${JSON.stringify(inputItems, null, 2)}
+
+STRICT QUICK REVISION CHART (QRC) CONDENSATION RULES:
+1. ZERO CONVERSATIONAL PROSE: Completely remove all introductory filler, narrative explanations, and conversational padding. Keep only high-density, high-yield facts.
+2. 100% VISUAL & TABULAR REVISION MATRIX:
+   - Convert every comparative concept, classification, or property list into a crisp Markdown table (| Parameter / Concept | Key Values & Provisions | Exam Tip |).
+   - Convert all formulas, codal coefficients, and values into clean KaTeX LaTeX display blocks ($$...$$) or concise table rows.
+3. EXAM ALERT CALLOUTS (MANDATORY):
+   - Add > [!HIGH-YIELD] for recurring exam patterns and values.
+   - Add > [!TRAP] for common negative-marking pitfalls, trick options, and exceptions.
+   - Add > [!MNEMONIC] for memory tricks and acronyms where applicable.
+4. HIGH-DENSITY METADATA:
+   - heading: Short, clean title.
+   - tag: Choose from ["Formula Chart", "High Yield", "Comparison Table", "Exam Trap", "Numerical"].
+   - summary: 1-line rapid scan takeaway.
+   - keyTakeaways: Exactly 3 to 5 razor-sharp formula / key fact bullets (max 12 words each).
+5. RETURN SAME SLOTS: Keep exact slot numbers from input.
+
+OUTPUT JSON SCHEMA ONLY:
+{
+  "chapters": [
+    {
+      "slot": 0,
+      "heading": "string",
+      "tag": "string",
+      "summary": "string",
+      "keyTakeaways": ["point 1", "point 2", "point 3"],
+      "calloutMarkdown": "optional callout string or empty",
+      "content": "clean condensed table/formula markdown string"
+    }
+  ]
+}`
+            : `You are a Senior Academic Editor & Competitive Exam Content Architect preparing eNotes for "${title}" (${examStandard}).
 ${syllabusSnippet ? `\nOFFICIAL REFERENCE SYLLABUS:\n${syllabusSnippet}\n` : ''}
 INPUT CHAPTERS BATCH:
 ${JSON.stringify(inputItems, null, 2)}
@@ -242,7 +281,15 @@ export async function enrichSingleTopic({
 }) {
     if (!topic) throw new Error('Topic payload is required.');
 
-    const actionInstructions = subAction === 'prose_to_table'
+    const actionInstructions = subAction === 'distill_to_qrc'
+        ? `FOCUS: Convert this topic into an ultra-condensed Quick Revision Chart entry. ELIMINATE ALL long conversational and explanatory prose sentences. Extract and output exclusively:
+1) A high-density Markdown comparison or classification table (| Parameter / Concept | Key Values & Provisions | Exam Tip |).
+2) All governing formulas and numerical codal provisions rendered in clean display KaTeX ($$...$$).
+3) 1 practical Memory Mnemonic (> [!MNEMONIC] ...) for fast recall.
+4) 1 Negative-Marking Trap (> [!TRAP] ...) for confusing options in ${examStandard}.
+5) Exactly 3-5 razor-sharp keyTakeaways (max 12 words each).
+Preserve 100% of factual constants, coefficients, and units, but remove all prose padding.`
+        : subAction === 'prose_to_table'
         ? `FOCUS: Convert classifications, comparisons, lists, or property-value details in the topic body into clean, scannable Markdown tables (| Header 1 | Header 2 | ...). Keep brief explanatory sentences where helpful, and preserve 100% of original data. Also refresh keyTakeaways (3-4 points).`
         : subAction === 'add_mnemonic_traps'
         ? `FOCUS: Keep the factual body intact and append 1 practical Memory Trick (> [!MNEMONIC] ...) plus 1 Common Exam Trap (> [!TRAP] ...) directly relevant to ${examStandard} MCQs, and populate 3-5 exam-trap keyTakeaways.`

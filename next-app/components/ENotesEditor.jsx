@@ -6,7 +6,7 @@ import {
     FileText, Upload, Code, Eye, X, Copy, Check,
     BookOpen, Sparkles, FileUp, FileCode,
     Wand2, AlertCircle, RotateCcw, Layers, Link2, ClipboardCheck,
-    Table2, Lightbulb, AlertTriangle, Sigma, Heading3, Bold, Loader2
+    Table2, Lightbulb, AlertTriangle, Sigma, Heading3, Bold, Loader2, Zap
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import {
@@ -47,7 +47,14 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
     // AI Authoring Agent state
     const [aiProvider, setAiProvider] = useState('nvidia');
     const [examStandard, setExamStandard] = useState('TNPSC / State PSC Competitive Exam');
+    const [formatMode, setFormatMode] = useState(() => /quick\s*revision|qrc|chart|cheat\s*sheet/i.test(title || '') ? 'qrc' : 'enotes');
     const [aiBusy, setAiBusy] = useState(null); // null | 'structure' | 'pyq' | 'audit' | `topic-${idx}`
+
+    useEffect(() => {
+        if (/quick\s*revision|qrc|chart|cheat\s*sheet/i.test(title || '')) {
+            setFormatMode('qrc');
+        }
+    }, [title]);
     const [aiStatusBanner, setAiStatusBanner] = useState(null); // { type: 'success'|'info'|'error', message }
     const [undoSnapshot, setUndoSnapshot] = useState(null);
     const [auditResult, setAuditResult] = useState(null);
@@ -224,11 +231,13 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
         setAiBusy('structure');
         setAiStatusBanner({
             type: 'info',
-            message: 'Authoring Agent is grouping chapters, formatting tables & callouts, and generating High-Yield Takeaways...',
+            message: formatMode === 'qrc'
+                ? 'QRC Engine is condensing concepts into tables, formulas ($$...$$), mnemonics, and trap callouts...'
+                : 'Authoring Agent is grouping chapters, formatting tables & callouts, and generating High-Yield Takeaways...',
         });
 
         try {
-            saveUndoPoint('AI Structure & Enrich');
+            saveUndoPoint(formatMode === 'qrc' ? 'AI Generate QRC' : 'AI Structure & Enrich');
             const data = await callAiAuthoringApi({
                 action: 'structure_unit',
                 rawContent: hasRawInTab && rawDirtyRef.current ? rawInput : '',
@@ -238,6 +247,7 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                 examStandard,
                 syllabusText,
                 provider: aiProvider,
+                formatMode,
             });
 
             rawDirtyRef.current = false;
@@ -695,6 +705,20 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
 
                     <div className="flex items-center gap-1.5 flex-wrap">
                         <select
+                            value={formatMode}
+                            onChange={(e) => setFormatMode(e.target.value)}
+                            disabled={Boolean(aiBusy)}
+                            className={`text-[11px] font-bold rounded-lg px-2.5 py-1 outline-none cursor-pointer border transition-colors ${
+                                formatMode === 'qrc'
+                                    ? 'bg-amber-500 text-white border-amber-600 shadow-2xs'
+                                    : 'bg-white text-indigo-950 border-indigo-200'
+                            }`}
+                            title="Content Mode: Comprehensive eNotes vs Quick Revision Chart"
+                        >
+                            <option value="enotes" className="bg-white text-slate-800">📖 Comprehensive eNotes</option>
+                            <option value="qrc" className="bg-white text-slate-800">⚡ Quick Revision Chart (QRC)</option>
+                        </select>
+                        <select
                             value={aiProvider}
                             onChange={(e) => setAiProvider(e.target.value)}
                             disabled={Boolean(aiBusy)}
@@ -726,10 +750,16 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                         type="button"
                         onClick={handleAiStructureUnit}
                         disabled={Boolean(aiBusy)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-white text-xs font-bold shadow-2xs transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-wait ${
+                            formatMode === 'qrc'
+                                ? 'bg-amber-600 hover:bg-amber-700'
+                                : 'bg-indigo-600 hover:bg-indigo-700'
+                        }`}
                     >
-                        {aiBusy === 'structure' ? <Loader2 size={13} className="animate-spin" /> : <Wand2 size={13} />}
-                        {aiBusy === 'structure' ? 'Structuring Unit...' : 'AI Structure & Takeaways'}
+                        {aiBusy === 'structure' ? <Loader2 size={13} className="animate-spin" /> : (formatMode === 'qrc' ? <Zap size={13} /> : <Wand2 size={13} />)}
+                        {aiBusy === 'structure'
+                            ? (formatMode === 'qrc' ? 'Generating Revision Chart...' : 'Structuring Unit...')
+                            : (formatMode === 'qrc' ? 'AI Generate Revision Chart' : 'AI Structure & Takeaways')}
                     </button>
 
                     <button
@@ -1182,6 +1212,15 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                                                             className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100 text-[10.5px] font-bold cursor-pointer disabled:opacity-50"
                                                         >
                                                             <Table2 size={10} /> Prose → Table
+                                                        </button>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleAiSingleTopic(idx, 'distill_to_qrc')}
+                                                            disabled={Boolean(aiBusy)}
+                                                            className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-50 text-amber-900 hover:bg-amber-100 text-[10.5px] font-bold cursor-pointer disabled:opacity-50"
+                                                            title="Condense into high-density revision table, formulas, and exam traps"
+                                                        >
+                                                            <Zap size={10} className="text-amber-600" /> Distill to QRC
                                                         </button>
                                                         <button
                                                             type="button"

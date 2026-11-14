@@ -32,6 +32,7 @@ export async function POST(request) {
             examStandard = 'TNPSC / State PSC Competitive Exam',
             syllabusText = '',
             provider = 'nvidia',
+            formatMode = 'enotes',
         } = body || {};
 
         if (action === 'structure_unit') {
@@ -43,6 +44,7 @@ export async function POST(request) {
                 examStandard,
                 syllabusText,
                 provider,
+                formatMode,
             });
             return NextResponse.json({ success: true, ...result });
         }
@@ -53,6 +55,9 @@ export async function POST(request) {
                 title,
                 examStandard,
                 subAction,
+                provider,
+                formatMode,
+            });
                 provider,
             });
             return NextResponse.json({ success: true, ...result });
