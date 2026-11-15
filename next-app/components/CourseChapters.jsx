@@ -1234,7 +1234,8 @@ const CourseChapters = () => {
                     <div className={`bg-white rounded-2xl shadow-2xl w-full ${contentModal.type === 'enotes' ? 'max-w-5xl max-h-[92vh] overflow-y-auto my-auto' : contentModal.type === 'ebooklet' ? 'max-w-xl my-auto' : 'max-w-lg my-auto'} p-5 sm:p-6 animate-in zoom-in-95 duration-200`}>
                         <div className="flex items-center justify-between gap-3 mb-5">
                             {(() => {
-                                const isQrcContent = contentModal.type === 'enotes' && /quick\s*revision|qrc|chart|cheat\s*sheet/i.test(contentFormData.title || editingContent?.title || selectedChapter?.name || '');
+                                const modalChapter = contentModal.chapterId ? chapters?.find(c => c.id === contentModal.chapterId) : null;
+                                const isQrcContent = contentModal.type === 'enotes' && /quick\s*revision|qrc|chart|cheat\s*sheet/i.test(contentFormData.title || editingContent?.title || modalChapter?.title || modalChapter?.name || '');
                                 return (
                                     <div className="flex items-center gap-3">
                                         <div className={`p-3 rounded-xl ${contentModal.type === 'ebooklet' ? 'bg-purple-50' : isQrcContent ? 'bg-amber-50 text-amber-600' : 'bg-blue-50'}`}>
@@ -1265,11 +1266,15 @@ const CourseChapters = () => {
                             {contentModal.type === 'enotes' ? (
                                 <div className="space-y-4">
                                     <div>
-                                        <label className="block text-sm font-medium text-slate-700 mb-1.5">
-                                            {/quick\s*revision|qrc|chart|cheat\s*sheet/i.test(contentFormData.title || editingContent?.title || selectedChapter?.name || '')
-                                                ? '⚡ Quick Revision Chart Title *'
-                                                : 'eNotes Title *'}
-                                        </label>
+                                        {(() => {
+                                            const modalChapter = contentModal.chapterId ? chapters?.find(c => c.id === contentModal.chapterId) : null;
+                                            const isQrc = /quick\s*revision|qrc|chart|cheat\s*sheet/i.test(contentFormData.title || editingContent?.title || modalChapter?.title || modalChapter?.name || '');
+                                            return (
+                                                <label className="block text-sm font-medium text-slate-700 mb-1.5">
+                                                    {isQrc ? '⚡ Quick Revision Chart Title *' : 'eNotes Title *'}
+                                                </label>
+                                            );
+                                        })()}
                                         <input
                                             type="text"
                                             value={contentFormData.title}
@@ -1682,14 +1687,17 @@ const CourseChapters = () => {
             )}
 
             {/* eNotes Fullscreen Preview */}
-            {previewENotes && (
-                <ENotesViewer
-                    content={previewENotes}
-                    courseTitle={course?.name}
-                    chapterTitle={selectedChapter?.name}
-                    onClose={() => setPreviewENotes(null)}
-                />
-            )}
+            {previewENotes && (() => {
+                const previewChapter = previewENotes?.chapter_id ? chapters?.find(c => c.id === previewENotes.chapter_id) : null;
+                return (
+                    <ENotesViewer
+                        content={previewENotes}
+                        courseTitle={course?.name}
+                        chapterTitle={previewChapter?.title || previewChapter?.name || ''}
+                        onClose={() => setPreviewENotes(null)}
+                    />
+                );
+            })()}
 
             {/* PYQ E-Booklet Fullscreen Preview */}
             {previewEbooklet && (
