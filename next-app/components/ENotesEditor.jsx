@@ -702,17 +702,10 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                         className="hidden"
                     />
                     {/* Live Preview */}
-                    {value && (
+                    {headings.length > 0 && (
                         <button
                             type="button"
-                            onClick={() => {
-                                try {
-                                    if (value) JSON.parse(value);
-                                    setPreviewOpen(true);
-                                } catch (e) {
-                                    alert('Fix JSON errors before previewing: ' + e.message);
-                                }
-                            }}
+                            onClick={() => setPreviewOpen(true)}
                             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 transition-colors cursor-pointer"
                         >
                             <Eye size={13} />
@@ -1492,8 +1485,8 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                 <div className="fixed inset-0 z-[99999] bg-black/50" onClick={() => setPreviewOpen(false)}>
                     <div className="w-full h-full" onClick={(e) => e.stopPropagation()}>
                         <ENotesViewer
-                            content={{ title: title, url: value, formatMode }}
-                            chapterTitle={title}
+                            content={{ title: title || eNotesData.title, url: JSON.stringify(eNotesData, null, 2), formatMode }}
+                            chapterTitle={title || eNotesData.title}
                             onClose={() => setPreviewOpen(false)}
                         />
                     </div>
