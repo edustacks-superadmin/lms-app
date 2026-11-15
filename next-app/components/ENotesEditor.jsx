@@ -81,11 +81,12 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
         const updated = {
             ...eNotesData,
             title: title || eNotesData.title,
+            formatMode: formatMode || eNotesData.formatMode || 'enotes',
             ...extraFields,
             headings: newHeadings,
         };
         onChange(JSON.stringify(updated, null, 2));
-    }, [eNotesData, onChange, title]);
+    }, [eNotesData, onChange, title, formatMode]);
 
     const saveUndoPoint = useCallback((label) => {
         setUndoSnapshot({ label, value: value || '' });
@@ -1477,7 +1478,7 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                 <div className="fixed inset-0 z-[99999] bg-black/50" onClick={() => setPreviewOpen(false)}>
                     <div className="w-full h-full" onClick={(e) => e.stopPropagation()}>
                         <ENotesViewer
-                            content={{ title: title, url: value }}
+                            content={{ title: title, url: value, formatMode }}
                             chapterTitle={title}
                             onClose={() => setPreviewOpen(false)}
                         />

@@ -1685,6 +1685,8 @@ const CourseChapters = () => {
             {previewENotes && (
                 <ENotesViewer
                     content={previewENotes}
+                    courseTitle={course?.name}
+                    chapterTitle={selectedChapter?.name}
                     onClose={() => setPreviewENotes(null)}
                 />
             )}

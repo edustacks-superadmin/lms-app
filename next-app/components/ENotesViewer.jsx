@@ -226,8 +226,15 @@ export default function ENotesViewer({
 
     const isQrc = useMemo(() => {
         const titleHaystack = `${content?.title || ''} ${eNotesData?.title || ''} ${chapterTitle || ''} ${courseTitle || ''}`;
-        return content?.formatMode === 'qrc' || eNotesData?.formatMode === 'qrc' || /quick\s*revision|qrc|chart|cheat\s*sheet/i.test(titleHaystack);
-    }, [content?.title, content?.formatMode, eNotesData?.title, eNotesData?.formatMode, chapterTitle, courseTitle]);
+        if (content?.formatMode === 'qrc' || eNotesData?.formatMode === 'qrc' || /quick\s*revision|qrc|chart|cheat\s*sheet/i.test(titleHaystack)) {
+            return true;
+        }
+        // Auto-detect QRC content: if chapters contain comparison table headers, formula charts, or QRC tags
+        const headingsList = eNotesData?.headings || [];
+        const hasQrcTags = headingsList.some(h => /comparison|formula|trap|qrc|matrix/i.test(h.tag || ''));
+        const hasQrcTables = headingsList.some(h => /concept\s*\/\s*parameter|key\s*value|high-yield exam note/i.test(h.content || ''));
+        return hasQrcTags || hasQrcTables;
+    }, [content?.title, content?.formatMode, eNotesData?.title, eNotesData?.formatMode, eNotesData?.headings, chapterTitle, courseTitle]);
 
     // Close Aa typography popover on outside click
     useEffect(() => {
