@@ -19,7 +19,7 @@ export default function CourseLayout({ children, params }) {
     return (
         <div className="min-h-[calc(100vh-64px)] bg-white">
             <CourseManageSidebar courseId={id} />
-            <main className="lg:ml-64 p-8">
+            <main className="lg:ml-64 p-0 sm:p-6 lg:p-8">
                 {children}
             </main>
         </div>
