@@ -1275,9 +1275,6 @@ export default function ENotesViewer({
                                                 </ul>
                                             </div>
                                         )}
-                                                </ul>
-                                            </div>
-                                        )}
 
                                         {/* PYQ Focus Concepts (populated by Question Bank PYQ Linker Agent) */}
                                         {Array.isArray(h.testedConcepts) && h.testedConcepts.length > 0 && (
