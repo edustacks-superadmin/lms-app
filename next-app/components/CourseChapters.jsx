@@ -950,8 +950,8 @@ const CourseChapters = () => {
 
         // Styles based on hierarchy depth (Level 1 vs Level 2+)
         const containerClasses = isRoot
-            ? `bg-white border mb-4 rounded-xl transition-all duration-200 overflow-hidden ${snapshot?.isDragging ? 'shadow-2xl ring-2 ring-blue-500/20 rotate-1 z-50 border-blue-200' : 'border-slate-300 shadow-sm'}`
-            : `mt-2 mb-1 ml-4 mr-2 border border-slate-200 bg-slate-50 rounded-lg transition-all duration-200 shadow-sm ${snapshot?.isDragging ? 'opacity-50' : ''}`;
+            ? `bg-white border-y sm:border mb-3 sm:mb-4 rounded-none sm:rounded-xl transition-all duration-200 overflow-hidden ${snapshot?.isDragging ? 'shadow-2xl ring-2 ring-blue-500/20 rotate-1 z-50 border-blue-200' : 'border-slate-200 shadow-xs'}`
+            : `mt-2 mb-1 ml-2 sm:ml-4 mr-1 sm:mr-2 border border-slate-200 bg-slate-50 rounded-lg transition-all duration-200 shadow-sm ${snapshot?.isDragging ? 'opacity-50' : ''}`;
 
         const headerClasses = isRoot
             ? `flex items-center gap-3 p-3 cursor-pointer group transition-colors border-b border-slate-200 ${expandedChapters[chapter.id] ? 'bg-slate-100' : 'bg-slate-50/80 hover:bg-slate-100'}`
@@ -1140,7 +1140,7 @@ const CourseChapters = () => {
     return (
         <div className="w-full max-w-6xl mx-auto px-0 sm:px-6 pt-1 sm:pt-6 pb-20">
             {/* Header */}
-            <div className="px-2 sm:px-0 flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-4 mb-3 sm:mb-8">
+            <div className="px-3 sm:px-0 flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-4 mb-3 sm:mb-8">
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 mb-1">
                         <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
@@ -1201,7 +1201,7 @@ const CourseChapters = () => {
                 <DragDropContext onDragEnd={onDragEnd}>
                     <div className="grid grid-cols-12 gap-2 sm:gap-6 items-start">
                         {/* Sidebar Tree View */}
-                        <div className="col-span-12 md:col-span-4 bg-white rounded-xl sm:rounded-2xl border border-slate-200 shadow-xs overflow-hidden md:sticky md:top-8 max-h-[260px] md:max-h-[calc(100vh-100px)] overflow-y-auto">
+                        <div className="col-span-12 md:col-span-4 bg-white rounded-none sm:rounded-xl md:rounded-2xl border-y sm:border border-slate-200 shadow-xs overflow-hidden md:sticky md:top-8 max-h-[260px] md:max-h-[calc(100vh-100px)] overflow-y-auto">
                             <div className="p-2 bg-slate-50 border-b border-slate-200 font-semibold text-slate-700 flex justify-between items-center text-xs">
                                 <span>Chapters</span>
                                 <span className="text-xs bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full">{chapters.length}</span>
@@ -1301,7 +1301,7 @@ const CourseChapters = () => {
 
                                 return (
                                     <>
-                                        <div className="bg-white rounded-xl sm:rounded-2xl border border-slate-200 shadow-xs min-h-[500px]">
+                                        <div className="bg-white rounded-none sm:rounded-xl md:rounded-2xl border-y sm:border border-slate-200 shadow-xs min-h-[500px]">
                                             {/* Chapter Content Header */}
                                             <div className="p-2.5 sm:p-4 border-b border-slate-100">
                                                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2.5 sm:gap-3">
@@ -1363,7 +1363,7 @@ const CourseChapters = () => {
                                     </>
                                 );
                             })() : (
-                                <div className="flex flex-col items-center justify-center h-[500px] bg-white rounded-2xl border border-dashed border-slate-300 text-center p-8">
+                                <div className="flex flex-col items-center justify-center h-[500px] bg-white rounded-none sm:rounded-2xl border-y sm:border sm:border-dashed border-slate-200 text-center p-8">
                                     <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mb-6">
                                         <LayoutGrid size={32} className="text-slate-300" />
                                     </div>
@@ -1387,7 +1387,7 @@ const CourseChapters = () => {
                                 ))}
                                 {provided.placeholder}
                                 {rootChapters.length === 0 && (
-                                    <div className="text-center py-20 bg-white rounded-2xl border border-dashed border-slate-300">
+                                    <div className="text-center py-20 bg-white rounded-none sm:rounded-2xl border-y sm:border sm:border-dashed border-slate-200">
                                         <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4">
                                             <Layers size={32} className="text-slate-300" />
                                         </div>
