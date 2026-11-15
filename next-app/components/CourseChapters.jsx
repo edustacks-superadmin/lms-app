@@ -716,7 +716,7 @@ const CourseChapters = () => {
                     <div
                         ref={provided.innerRef}
                         {...provided.draggableProps}
-                        className={`flex items-center gap-2.5 sm:gap-3 py-2.5 px-3 transition-all group relative ${
+                        className={`flex items-center gap-2 sm:gap-3 py-2 sm:py-2.5 px-2 sm:px-3 transition-all group relative ${
                             snapshot.isDragging
                                 ? 'bg-white shadow-xl ring-1 ring-slate-200 rounded-lg z-50'
                                 : 'hover:bg-slate-50/80'
@@ -1138,9 +1138,9 @@ const CourseChapters = () => {
 
 
     return (
-        <div className="w-full max-w-6xl mx-auto px-3 sm:px-6 pb-20">
+        <div className="w-full max-w-6xl mx-auto px-1 sm:px-6 pt-2 sm:pt-6 pb-20">
             {/* Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 sm:mb-8">
+            <div className="px-1 sm:px-0 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 mb-4 sm:mb-8">
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 mb-1">
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
@@ -1199,7 +1199,7 @@ const CourseChapters = () => {
             {/* Main Content Area */}
             {layoutView === 'split' ? (
                 <DragDropContext onDragEnd={onDragEnd}>
-                    <div className="grid grid-cols-12 gap-6 items-start">
+                    <div className="grid grid-cols-12 gap-3 sm:gap-6 items-start">
                         {/* Sidebar Tree View */}
                         <div className="col-span-12 md:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden md:sticky md:top-8 max-h-[280px] md:max-h-[calc(100vh-100px)] overflow-y-auto">
                             <div className="p-2 bg-slate-50 border-b border-slate-200 font-semibold text-slate-700 flex justify-between items-center text-xs">
