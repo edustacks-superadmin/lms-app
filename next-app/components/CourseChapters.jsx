@@ -252,8 +252,22 @@ const CourseChapters = () => {
     // Exam search state
     const [examSearchQuery, setExamSearchQuery] = useState('');
 
-    // Dropdown State
+    // Dropdown & Mobile Menu States
     const [openDropdownId, setOpenDropdownId] = useState(null);
+    const [mobileContentMenuId, setMobileContentMenuId] = useState(null);
+    const [mobileChapterMenuId, setMobileChapterMenuId] = useState(null);
+
+    // Auto-close open dropdowns on click anywhere outside
+    useEffect(() => {
+        if (!mobileContentMenuId && !mobileChapterMenuId && !openDropdownId) return;
+        const handleDocClick = () => {
+            setMobileContentMenuId(null);
+            setMobileChapterMenuId(null);
+            setOpenDropdownId(null);
+        };
+        window.addEventListener('click', handleDocClick);
+        return () => window.removeEventListener('click', handleDocClick);
+    }, [mobileContentMenuId, mobileChapterMenuId, openDropdownId]);
 
     // Delete Modal States
     const [deleteChapterModal, setDeleteChapterModal] = useState({ isOpen: false, chapter: null });
@@ -693,6 +707,242 @@ const CourseChapters = () => {
         }
     };
 
+    // Reusable, mobile-responsive content item row (handles eNotes, Video, PDF, Exam, E-Booklet)
+    const renderContentItemRow = (content, index, chapterObj) => {
+        const chapterId = chapterObj?.id;
+        return (
+            <Draggable key={content.id} draggableId={`content-${content.id}`} index={index}>
+                {(provided, snapshot) => (
+                    <div
+                        ref={provided.innerRef}
+                        {...provided.draggableProps}
+                        className={`flex items-center gap-2.5 sm:gap-3 py-2.5 px-3 transition-all group relative ${
+                            snapshot.isDragging
+                                ? 'bg-white shadow-xl ring-1 ring-slate-200 rounded-lg z-50'
+                                : 'hover:bg-slate-50/80'
+                        }`}
+                    >
+                        {/* Drag Handle */}
+                        <div
+                            {...provided.dragHandleProps}
+                            className="text-slate-300 group-hover:text-slate-500 cursor-grab active:cursor-grabbing shrink-0 p-0.5"
+                            title="Drag to reorder"
+                        >
+                            <GripVertical size={16} />
+                        </div>
+
+                        {/* Content Type Icon */}
+                        <div className="shrink-0 text-slate-400">
+                            {getIconForType(content.type)}
+                        </div>
+
+                        {/* Content Title & Details (Full visibility & wrapped on mobile) */}
+                        <div className="flex-1 min-w-0 pr-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                                <h4
+                                    onClick={() => handleViewContent(content)}
+                                    className="text-xs sm:text-sm font-semibold text-slate-800 hover:text-blue-600 cursor-pointer break-words line-clamp-2 leading-snug"
+                                    title={content.title}
+                                >
+                                    {content.title}
+                                </h4>
+                                {content.free_preview && (
+                                    <span className="text-[9px] font-bold px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded-md uppercase tracking-wide shrink-0">
+                                        Preview
+                                    </span>
+                                )}
+                            </div>
+                            {content.available_from && (
+                                <div className="flex items-center gap-2 text-[10px] text-slate-400 mt-0.5">
+                                    <span>Available: {new Date(content.available_from).toLocaleDateString()}</span>
+                                </div>
+                            )}
+                        </div>
+
+                        {/* Desktop Hover Actions (8 buttons) */}
+                        <div className="hidden md:flex items-center opacity-0 group-hover:opacity-100 transition-opacity gap-1 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => handleTogglePreview(content, chapterId)}
+                                className={`p-1.5 rounded-md transition-colors cursor-pointer ${content.free_preview ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`}
+                                title={content.free_preview ? "Disable Free Preview" : "Enable Free Preview"}
+                            >
+                                {content.free_preview ? <Unlock size={14} /> : <Lock size={14} />}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleCopyStudentLink(content, chapterObj)}
+                                className={`p-1.5 rounded-md transition-colors cursor-pointer ${copiedContentId === content.id ? 'text-emerald-600 bg-emerald-50' : 'text-slate-400 hover:text-blue-600 hover:bg-blue-50'}`}
+                                title={copiedContentId === content.id ? "Copied!" : "Copy Student Link"}
+                            >
+                                {copiedContentId === content.id ? <Check size={14} /> : <Link2 size={14} />}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleOpenNotification(content, chapterObj)}
+                                className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors cursor-pointer"
+                                title="Send Notification"
+                            >
+                                <Bell size={14} />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleViewContent(content)}
+                                className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors cursor-pointer"
+                                title="View Content"
+                            >
+                                <Eye size={14} />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleOpenTransferModal('COPY', content, 'CONTENT')}
+                                className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors cursor-pointer"
+                                title="Copy Content"
+                            >
+                                <Copy size={14} />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleOpenTransferModal('MOVE', content, 'CONTENT')}
+                                className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-md transition-colors cursor-pointer"
+                                title="Move Content"
+                            >
+                                <ArrowRightCircle size={14} />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleEditContentClick(content, chapterId)}
+                                className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors cursor-pointer"
+                                title="Edit Content"
+                            >
+                                <Edit2 size={14} />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleDeleteContentClick(content, chapterId)}
+                                className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors cursor-pointer"
+                                title="Delete Content"
+                            >
+                                <Trash2 size={14} />
+                            </button>
+                        </div>
+
+                        {/* Mobile Touch Actions (View + Edit + More options menu) */}
+                        <div className="flex md:hidden items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
+                            <button
+                                type="button"
+                                onClick={() => handleViewContent(content)}
+                                className="p-1.5 text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors cursor-pointer active:scale-95"
+                                title="View Content"
+                            >
+                                <Eye size={16} />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => handleEditContentClick(content, chapterId)}
+                                className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer active:scale-95"
+                                title="Edit Content"
+                            >
+                                <Edit2 size={16} />
+                            </button>
+                            <div className="relative">
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        setMobileContentMenuId(mobileContentMenuId === content.id ? null : content.id);
+                                    }}
+                                    className={`p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer active:scale-95 ${
+                                        mobileContentMenuId === content.id ? 'bg-slate-100 text-slate-900' : ''
+                                    }`}
+                                    title="More Options"
+                                >
+                                    <MoreVertical size={16} />
+                                </button>
+
+                                {mobileContentMenuId === content.id && (
+                                    <div
+                                        className="absolute right-0 top-full mt-1.5 w-52 bg-white rounded-xl shadow-2xl border border-slate-200 py-1.5 z-[100] animate-in fade-in zoom-in-95 origin-top-right text-xs"
+                                        onClick={(e) => e.stopPropagation()}
+                                    >
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                handleTogglePreview(content, chapterId);
+                                                setMobileContentMenuId(null);
+                                            }}
+                                            className="w-full text-left px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer font-medium"
+                                        >
+                                            {content.free_preview ? <Unlock size={14} className="text-emerald-600" /> : <Lock size={14} className="text-slate-400" />}
+                                            <span>{content.free_preview ? 'Disable Free Preview' : 'Enable Free Preview'}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                handleCopyStudentLink(content, chapterObj);
+                                                setMobileContentMenuId(null);
+                                            }}
+                                            className="w-full text-left px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer font-medium"
+                                        >
+                                            {copiedContentId === content.id ? <Check size={14} className="text-emerald-600" /> : <Link2 size={14} className="text-blue-500" />}
+                                            <span>{copiedContentId === content.id ? 'Copied Link!' : 'Copy Student Link'}</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                handleOpenNotification(content, chapterObj);
+                                                setMobileContentMenuId(null);
+                                            }}
+                                            className="w-full text-left px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer font-medium"
+                                        >
+                                            <Bell size={14} className="text-emerald-500" />
+                                            <span>Send Notification</span>
+                                        </button>
+                                        <div className="h-px bg-slate-100 my-1"></div>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                handleOpenTransferModal('COPY', content, 'CONTENT');
+                                                setMobileContentMenuId(null);
+                                            }}
+                                            className="w-full text-left px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer font-medium"
+                                        >
+                                            <Copy size={14} className="text-blue-500" />
+                                            <span>Copy to Chapter</span>
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                handleOpenTransferModal('MOVE', content, 'CONTENT');
+                                                setMobileContentMenuId(null);
+                                            }}
+                                            className="w-full text-left px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2.5 cursor-pointer font-medium"
+                                        >
+                                            <ArrowRightCircle size={14} className="text-amber-500" />
+                                            <span>Move to Chapter</span>
+                                        </button>
+                                        <div className="h-px bg-slate-100 my-1"></div>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                handleDeleteContentClick(content, chapterId);
+                                                setMobileContentMenuId(null);
+                                            }}
+                                            className="w-full text-left px-3 py-2 text-red-600 hover:bg-red-50 flex items-center gap-2.5 cursor-pointer font-medium"
+                                        >
+                                            <Trash2 size={14} className="text-red-500" />
+                                            <span>Delete Content</span>
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+            </Draggable>
+        );
+    };
+
     // Recursive helper to render chapters
     const renderChapter = (chapter, index, provided = null, snapshot = null) => {
         const childChapters = chapters.filter(c => c.parent_id === chapter.id).sort((a, b) => a.order - b.order);
@@ -747,7 +997,8 @@ const CourseChapters = () => {
                         </div>
                     </div>
 
-                    <div className={`flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity ${isRoot ? '' : 'scale-90'}`}>
+                    {/* Desktop Chapter Actions (hover) */}
+                    <div className={`hidden md:flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity ${isRoot ? '' : 'scale-90'}`}>
                         <div className="relative">
                             <button
                                 onClick={(e) => { e.stopPropagation(); setOpenDropdownId(openDropdownId === chapter.id ? null : chapter.id); }}
@@ -776,61 +1027,64 @@ const CourseChapters = () => {
                         <button onClick={(e) => { e.stopPropagation(); handleOpenModal(chapter); }} className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"><Edit2 size={18} /></button>
                         <button onClick={(e) => { e.stopPropagation(); handleDeleteChapterClick(chapter); }} className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"><Trash2 size={18} /></button>
                     </div>
+
+                    {/* Mobile Chapter Actions (Touch-friendly + & ...) */}
+                    <div className="flex md:hidden items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <div className="relative">
+                            <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); setOpenDropdownId(openDropdownId === chapter.id ? null : chapter.id); }}
+                                className={`p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors ${openDropdownId === chapter.id ? 'bg-blue-50 text-blue-600' : ''}`}
+                                title="Add Content"
+                            >
+                                <Plus size={16} />
+                            </button>
+                            {openDropdownId === chapter.id && (
+                                <div className="absolute right-0 top-full mt-2 w-52 bg-white rounded-xl shadow-xl border border-slate-100 p-1.5 z-50 animate-in fade-in zoom-in-95 origin-top-right">
+                                    <div className="text-xs font-semibold text-slate-400 px-3 py-2 uppercase tracking-wide">Add to {isRoot ? 'Chapter' : 'Sub-chapter'}</div>
+                                    <button onClick={() => handleOpenModal(null, chapter.id)} className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-2"><Folder size={16} className="text-amber-500" /> Sub-chapter</button>
+                                    <div className="h-px bg-slate-100 my-1"></div>
+                                    <button onClick={() => handleOpenContentModal('video', chapter.id)} className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-2"><Video size={16} className="text-blue-500" /> Video Lesson</button>
+                                    <button onClick={() => handleOpenContentModal('pdf', chapter.id)} className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-2"><FileText size={16} className="text-red-500" /> PDF Material</button>
+                                    <button onClick={() => handleOpenContentModal('exam', chapter.id)} className="w-full text-left px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 rounded-lg flex items-center gap-2"><CheckCircle size={16} className="text-emerald-500" /> Quiz / Exam</button>
+                                    <button onClick={() => { setAiExamChapterId(chapter.id); setShowAiExamModal(true); setAddDropdownOpen(null); }} className="w-full text-left px-3 py-2 text-sm bg-gradient-to-r from-blue-50 to-indigo-50 text-blue-700 hover:from-blue-100 hover:to-indigo-100 rounded-lg flex items-center gap-2 font-semibold"><Sparkles size={16} className="text-blue-600 animate-pulse" /> ✨ AI Generate Exam</button>
+                                    <button onClick={() => handleOpenContentModal('ebooklet', chapter.id)} className="w-full text-left px-3 py-2 text-sm text-purple-700 hover:bg-purple-50 rounded-lg flex items-center gap-2 font-medium"><BookOpen size={16} className="text-purple-600" /> PYQ E-Booklet</button>
+                                    <button onClick={() => handleOpenContentModal('enotes', chapter.id)} className="w-full text-left px-3 py-2 text-sm text-indigo-700 hover:bg-indigo-50 rounded-lg flex items-center gap-2 font-medium"><BookOpen size={16} className="text-indigo-600" /> eNotes (Digital Notes)</button>
+                                </div>
+                            )}
+                        </div>
+
+                        <div className="relative">
+                            <button
+                                type="button"
+                                onClick={(e) => { e.stopPropagation(); setMobileChapterMenuId(mobileChapterMenuId === chapter.id ? null : chapter.id); }}
+                                className="p-1.5 rounded-lg text-slate-600 hover:bg-slate-100 transition-colors"
+                                title="Chapter Options"
+                            >
+                                <MoreVertical size={16} />
+                            </button>
+                            {mobileChapterMenuId === chapter.id && (
+                                <div className="absolute right-0 top-full mt-1.5 w-48 bg-white rounded-xl shadow-xl border border-slate-200 py-1 z-[100] animate-in fade-in zoom-in-95 origin-top-right text-xs">
+                                    <button onClick={() => { handleOpenModal(chapter); setMobileChapterMenuId(null); }} className="w-full text-left px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 font-medium"><Edit2 size={14} className="text-blue-500" /> Edit Chapter</button>
+                                    <button onClick={() => { handleOpenTransferModal('COPY', chapter, isRoot ? 'CHAPTER' : 'SUBCHAPTER'); setMobileChapterMenuId(null); }} className="w-full text-left px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 font-medium"><Copy size={14} className="text-blue-500" /> Copy Chapter</button>
+                                    <button onClick={() => { handleOpenTransferModal('MOVE', chapter, isRoot ? 'CHAPTER' : 'SUBCHAPTER'); setMobileChapterMenuId(null); }} className="w-full text-left px-3 py-2 text-slate-700 hover:bg-slate-50 flex items-center gap-2 font-medium"><ArrowRightCircle size={14} className="text-amber-500" /> Move Chapter</button>
+                                    <div className="h-px bg-slate-100 my-1"></div>
+                                    <button onClick={() => { handleDeleteChapterClick(chapter); setMobileChapterMenuId(null); }} className="w-full text-left px-3 py-2 text-red-600 hover:bg-red-50 flex items-center gap-2 font-medium"><Trash2 size={14} className="text-red-500" /> Delete Chapter</button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
                 </div>
 
                 {/* Chapter Contents and Child Chapters */}
                 {expandedChapters[chapter.id] && (
                     <div className={isRoot ? "p-2" : "mt-2 space-y-1"}>
 
-                        {/* Contents Droppable - NOW FIRST (Optional: standard practice is contents then subchapters, or vice versa. I'll keep contents first for list-feel) */}
+                        {/* Contents Droppable */}
                         <Droppable droppableId={`contents-${chapter.id}`} type={`CONTENTS_${chapter.id}`}>
                             {(provided) => (
                                 <div {...provided.droppableProps} ref={provided.innerRef} className={isRoot ? "divide-y divide-slate-100" : "divide-y divide-slate-100 pl-2"}>
-                                    {chapter.chapter_contents && chapter.chapter_contents.sort((a, b) => a.order - b.order).map((content, index) => (
-                                        <Draggable key={content.id} draggableId={`content-${content.id}`} index={index}>
-                                            {(provided, snapshot) => (
-                                                <div
-                                                    ref={provided.innerRef}
-                                                    {...provided.draggableProps}
-                                                    className={`flex items-center gap-3 py-2 px-3 group transition-all
-                                                        ${snapshot.isDragging
-                                                            ? 'bg-white shadow-lg ring-1 ring-slate-200 z-50 rounded-lg relative'
-                                                            : 'hover:bg-slate-50 border-transparent'}
-                                                    `}
-                                                >
-                                                    <div {...provided.dragHandleProps} className="text-slate-300 group-hover:text-slate-400 cursor-grab active:cursor-grabbing p-1">
-                                                        <GripVertical size={14} />
-                                                    </div>
-                                                    <div className="shrink-0 text-slate-400">
-                                                        {getIconForType(content.type)}
-                                                    </div>
-                                                    <div className="flex-1 min-w-0">
-                                                        <p className="text-sm font-medium text-slate-700 truncate">{content.title}</p>
-                                                        <div className="flex items-center gap-3 mt-0.5">
-                                                            {content.available_from && <p className="text-[10px] text-slate-400">Available: {new Date(content.available_from).toLocaleDateString()}</p>}
-                                                        </div>
-                                                    </div>
-                                                    {content.free_preview && <span className="text-[9px] font-bold px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded-md uppercase tracking-wide shrink-0 mr-2">Preview</span>}
-                                                    <div className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity gap-1">
-                                                        <button onClick={() => handleTogglePreview(content, chapter.id)} className={`p-1.5 rounded-md transition-colors ${content.free_preview ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`} title={content.free_preview ? "Disable Free Preview" : "Enable Free Preview"}>
-                                                            {content.free_preview ? <Unlock size={14} /> : <Lock size={14} />}
-                                                        </button>
-                                                        <button onClick={() => handleCopyStudentLink(content, chapter)} className={`p-1.5 rounded-md transition-colors ${copiedContentId === content.id ? 'text-emerald-600 bg-emerald-50' : 'text-slate-400 hover:text-blue-600 hover:bg-blue-50'}`} title={copiedContentId === content.id ? "Copied!" : "Copy Student Link"}>
-                                                            {copiedContentId === content.id ? <Check size={14} /> : <Link2 size={14} />}
-                                                        </button>
-                                                        <button onClick={() => handleOpenNotification(content, chapter)} className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors" title="Send Notification">
-                                                            <Bell size={14} />
-                                                        </button>
-                                                        <button onClick={() => handleViewContent(content)} className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors" title="View Content"><Eye size={14} /></button>
-                                                        <button onClick={() => handleOpenTransferModal('COPY', content, 'CONTENT')} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors" title="Copy Content"><Copy size={14} /></button>
-                                                        <button onClick={() => handleOpenTransferModal('MOVE', content, 'CONTENT')} className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-md transition-colors" title="Move Content"><ArrowRightCircle size={14} /></button>
-                                                        <button onClick={() => handleEditContentClick(content, chapter.id)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors" title="Edit Content"><Edit2 size={14} /></button>
-                                                        <button onClick={() => handleDeleteContentClick(content, chapter.id)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors" title="Delete Content"><Trash2 size={14} /></button>
-                                                    </div>
-                                                </div>
-                                            )}
-                                        </Draggable>
-                                    ))}
+                                    {chapter.chapter_contents && chapter.chapter_contents.sort((a, b) => a.order - b.order).map((content, index) => renderContentItemRow(content, index, chapter))}
                                     {provided.placeholder}
                                 </div>
                             )}
@@ -884,9 +1138,9 @@ const CourseChapters = () => {
 
 
     return (
-        <div className="w-full max-w-6xl mx-auto pb-20">
+        <div className="w-full max-w-6xl mx-auto px-3 sm:px-6 pb-20">
             {/* Header */}
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-8">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6 sm:mb-8">
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 mb-1">
                         <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-blue-50 text-blue-700 border border-blue-200">
@@ -898,45 +1152,45 @@ const CourseChapters = () => {
                             </span>
                         )}
                     </div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight break-words">
+                    <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight break-words">
                         {course?.title || course?.name || 'Course Content'}
                     </h1>
-                    <p className="text-slate-500 mt-1">Organize your course with chapters and lessons.</p>
+                    <p className="text-slate-500 text-xs sm:text-sm mt-0.5">Organize your course with chapters and lessons.</p>
                 </div>
 
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
                     <div className="bg-slate-100 p-1 rounded-lg flex items-center gap-1">
                         <button
                             onClick={() => window.location.reload()}
-                            className="p-2 rounded-md transition-all text-slate-500 hover:text-slate-700 hover:bg-white hover:shadow-sm"
+                            className="p-1.5 sm:p-2 rounded-md transition-all text-slate-500 hover:text-slate-700 hover:bg-white hover:shadow-sm cursor-pointer"
                             title="Refresh Page"
                         >
-                            <RefreshCw size={20} />
+                            <RefreshCw size={18} />
                         </button>
-                        <div className="w-px h-5 bg-slate-200 mx-1"></div>
+                        <div className="w-px h-4 sm:h-5 bg-slate-200 mx-0.5 sm:mx-1"></div>
                         <button
                             onClick={() => changeLayoutView('list')}
-                            className={`p-2 rounded-md transition-all ${layoutView === 'list' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}
+                            className={`p-1.5 sm:p-2 rounded-md transition-all cursor-pointer ${layoutView === 'list' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}
                             title="List View"
                         >
-                            <LayoutList size={20} />
+                            <LayoutList size={18} />
                         </button>
                         <button
                             onClick={() => changeLayoutView('split')}
-                            className={`p-2 rounded-md transition-all ${layoutView === 'split' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}
+                            className={`p-1.5 sm:p-2 rounded-md transition-all cursor-pointer ${layoutView === 'split' ? 'bg-white shadow-sm text-blue-600' : 'text-slate-500 hover:text-slate-700'}`}
                             title="Split View (Master-Detail)"
                         >
-                            <Columns size={20} />
+                            <Columns size={18} />
                         </button>
                     </div>
 
-                    <div className="h-8 w-px bg-slate-200 mx-2 hidden md:block"></div>
+                    <div className="h-8 w-px bg-slate-200 mx-1 hidden md:block"></div>
 
                     <button
                         onClick={() => handleOpenModal()}
-                        className="flex items-center gap-2 bg-slate-900 hover:bg-slate-800 text-white px-4 py-2.5 rounded-xl font-medium shadow-sm transition-all active:scale-95"
+                        className="flex items-center gap-1.5 sm:gap-2 bg-slate-900 hover:bg-slate-800 text-white px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-medium shadow-sm transition-all active:scale-95 cursor-pointer"
                     >
-                        <Plus size={18} />
+                        <Plus size={16} />
                         <span>New Chapter</span>
                     </button>
                 </div>
@@ -947,7 +1201,7 @@ const CourseChapters = () => {
                 <DragDropContext onDragEnd={onDragEnd}>
                     <div className="grid grid-cols-12 gap-6 items-start">
                         {/* Sidebar Tree View */}
-                        <div className="col-span-12 md:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden sticky top-8 max-h-[calc(100vh-100px)] overflow-y-auto">
+                        <div className="col-span-12 md:col-span-4 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden md:sticky md:top-8 max-h-[280px] md:max-h-[calc(100vh-100px)] overflow-y-auto">
                             <div className="p-2 bg-slate-50 border-b border-slate-200 font-semibold text-slate-700 flex justify-between items-center text-xs">
                                 <span>Chapters</span>
                                 <span className="text-xs bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full">{chapters.length}</span>
@@ -978,7 +1232,7 @@ const CourseChapters = () => {
                                                                         <p className="text-[10px] text-slate-400 leading-none mt-0.5">{(chapter.chapter_contents?.length || 0) + childChapters.length} items</p>
                                                                     </div>
                                                                     {childChapters.length > 0 && (
-                                                                        <button onClick={(e) => { e.stopPropagation(); toggleChapter(chapter.id); }} className="p-0.5 hover:bg-black/5 rounded text-slate-400">
+                                                                        <button onClick={(e) => { e.stopPropagation(); toggleChapter(chapter.id); }} className="p-0.5 hover:bg-black/5 rounded text-slate-400 cursor-pointer">
                                                                             {expandedChapters[chapter.id] ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                                                                         </button>
                                                                     )}
@@ -1032,7 +1286,7 @@ const CourseChapters = () => {
                             <div className="p-2 border-t border-slate-100">
                                 <button
                                     onClick={() => handleOpenModal()}
-                                    className="w-full py-1.5 flex items-center justify-center gap-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-lg transition-colors border border-dashed border-slate-300 hover:border-slate-400"
+                                    className="w-full py-1.5 flex items-center justify-center gap-2 text-xs font-medium text-slate-600 hover:text-slate-900 hover:bg-slate-50 rounded-lg transition-colors border border-dashed border-slate-300 hover:border-slate-400 cursor-pointer"
                                 >
                                     <Plus size={14} /> New Chapter
                                 </button>
@@ -1049,35 +1303,39 @@ const CourseChapters = () => {
                                     <>
                                         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm min-h-[500px]">
                                             {/* Chapter Content Header */}
-                                            <div className="p-4 border-b border-slate-100">
-                                                <div className="flex items-start justify-between gap-4">
-                                                    <div>
-                                                        <div className="flex items-center gap-2 mb-1">
-                                                            <span className="text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
+                                            <div className="p-3 sm:p-4 border-b border-slate-100">
+                                                <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                                                    <div className="min-w-0 flex-1">
+                                                        <div className="flex items-center gap-2 mb-1.5 flex-wrap">
+                                                            <span className="text-[10px] sm:text-xs font-bold uppercase tracking-wider text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full shrink-0">
                                                                 {selectedChapter.parent_id ? 'Sub-chapter' : 'Chapter'}
                                                             </span>
-                                                            <h2 className="text-2xl font-bold text-slate-900">{selectedChapter.title}</h2>
+                                                            <h2 className="text-lg sm:text-2xl font-bold text-slate-900 break-words leading-tight">
+                                                                {selectedChapter.title}
+                                                            </h2>
                                                         </div>
-                                                        <p className="text-slate-500">{selectedChapter.description || 'No description provided.'}</p>
+                                                        <p className="text-xs sm:text-sm text-slate-500 line-clamp-2">
+                                                            {selectedChapter.description || 'No description provided.'}
+                                                        </p>
                                                     </div>
-                                                    <div className="flex gap-1">
-                                                        <button onClick={() => handleOpenTransferModal('COPY', selectedChapter, selectedChapter.parent_id ? 'SUBCHAPTER' : 'CHAPTER')} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors" title="Copy Chapter"><Copy size={16} /></button>
-                                                        <button onClick={() => handleOpenTransferModal('MOVE', selectedChapter, selectedChapter.parent_id ? 'SUBCHAPTER' : 'CHAPTER')} className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors" title="Move Chapter"><ArrowRightCircle size={16} /></button>
-                                                        <button onClick={() => handleOpenModal(selectedChapter)} className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors"><Edit2 size={16} /></button>
-                                                        <button onClick={() => handleDeleteChapterClick(selectedChapter)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"><Trash2 size={16} /></button>
+                                                    <div className="flex items-center gap-1 shrink-0 self-start sm:self-auto border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-100 w-full sm:w-auto justify-end">
+                                                        <button onClick={() => handleOpenTransferModal('COPY', selectedChapter, selectedChapter.parent_id ? 'SUBCHAPTER' : 'CHAPTER')} className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer" title="Copy Chapter"><Copy size={15} /></button>
+                                                        <button onClick={() => handleOpenTransferModal('MOVE', selectedChapter, selectedChapter.parent_id ? 'SUBCHAPTER' : 'CHAPTER')} className="p-1.5 text-slate-500 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-colors cursor-pointer" title="Move Chapter"><ArrowRightCircle size={15} /></button>
+                                                        <button onClick={() => handleOpenModal(selectedChapter)} className="p-1.5 text-slate-500 hover:text-slate-700 hover:bg-slate-200/60 rounded-lg transition-colors cursor-pointer" title="Edit Chapter"><Edit2 size={15} /></button>
+                                                        <button onClick={() => handleDeleteChapterClick(selectedChapter)} className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer" title="Delete Chapter"><Trash2 size={15} /></button>
                                                     </div>
                                                 </div>
 
-                                                <div className="mt-3 flex flex-wrap gap-2">
+                                                <div className="mt-3 flex items-center gap-1.5 overflow-x-auto pb-1.5 sm:pb-0 sm:flex-wrap no-scrollbar">
                                                     {!selectedChapter.parent_id && (
-                                                        <button onClick={() => handleOpenModal(null, selectedChapter.id)} className="flex items-center gap-1.5 px-3 py-1.5 bg-amber-50 text-amber-700 rounded-lg text-xs font-medium hover:bg-amber-100 transition-colors"><Folder size={14} /> Add Sub-chapter</button>
+                                                        <button onClick={() => handleOpenModal(null, selectedChapter.id)} className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 bg-amber-50 text-amber-700 rounded-lg text-xs font-semibold hover:bg-amber-100 transition-colors cursor-pointer"><Folder size={13} /> Sub-chapter</button>
                                                     )}
-                                                    <button onClick={() => handleOpenContentModal('video', selectedChapter.id)} className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-blue-700 rounded-lg text-xs font-medium hover:bg-blue-100 transition-colors"><Video size={14} /> Add Video</button>
-                                                    <button onClick={() => handleOpenContentModal('pdf', selectedChapter.id)} className="flex items-center gap-1.5 px-3 py-1.5 bg-red-50 text-red-700 rounded-lg text-xs font-medium hover:bg-red-100 transition-colors"><FileText size={14} /> Add PDF</button>
-                                                    <button onClick={() => handleOpenContentModal('exam', selectedChapter.id)} className="flex items-center gap-1.5 px-3 py-1.5 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-medium hover:bg-emerald-100 transition-colors"><CheckCircle size={14} /> Add Exam</button>
-                                                    <button onClick={() => { setAiExamChapterId(selectedChapter.id); setShowAiExamModal(true); }} className="flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg text-xs font-semibold hover:from-blue-700 hover:to-indigo-700 transition-all shadow-sm"><Sparkles size={14} className="animate-pulse" /> ✨ AI Generate Exam</button>
-                                                    <button onClick={() => handleOpenContentModal('ebooklet', selectedChapter.id)} className="flex items-center gap-1.5 px-3 py-1.5 bg-purple-50 text-purple-700 rounded-lg text-xs font-medium hover:bg-purple-100 transition-colors"><BookOpen size={14} /> Add PYQ E-Booklet</button>
-                                                    <button onClick={() => handleOpenContentModal('enotes', selectedChapter.id)} className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-medium hover:bg-indigo-100 transition-colors"><BookOpen size={14} /> Add eNotes</button>
+                                                    <button onClick={() => handleOpenContentModal('video', selectedChapter.id)} className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 bg-blue-50 text-blue-700 rounded-lg text-xs font-semibold hover:bg-blue-100 transition-colors cursor-pointer"><Video size={13} /> Video</button>
+                                                    <button onClick={() => handleOpenContentModal('pdf', selectedChapter.id)} className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 bg-red-50 text-red-700 rounded-lg text-xs font-semibold hover:bg-red-100 transition-colors cursor-pointer"><FileText size={13} /> PDF</button>
+                                                    <button onClick={() => handleOpenContentModal('exam', selectedChapter.id)} className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 bg-emerald-50 text-emerald-700 rounded-lg text-xs font-semibold hover:bg-emerald-100 transition-colors cursor-pointer"><CheckCircle size={13} /> Exam</button>
+                                                    <button onClick={() => { setAiExamChapterId(selectedChapter.id); setShowAiExamModal(true); }} className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 text-white rounded-lg text-xs font-bold hover:from-blue-700 hover:to-indigo-700 transition-all shadow-xs cursor-pointer"><Sparkles size={13} className="animate-pulse" /> ✨ AI Exam</button>
+                                                    <button onClick={() => handleOpenContentModal('ebooklet', selectedChapter.id)} className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 bg-purple-50 text-purple-700 rounded-lg text-xs font-semibold hover:bg-purple-100 transition-colors cursor-pointer"><BookOpen size={13} /> PYQ Booklet</button>
+                                                    <button onClick={() => handleOpenContentModal('enotes', selectedChapter.id)} className="shrink-0 flex items-center gap-1.5 px-2.5 py-1.5 bg-indigo-50 text-indigo-700 rounded-lg text-xs font-semibold hover:bg-indigo-100 transition-colors cursor-pointer"><BookOpen size={13} /> eNotes</button>
                                                 </div>
                                             </div>
 
@@ -1086,53 +1344,7 @@ const CourseChapters = () => {
                                                 <Droppable droppableId={`contents-${selectedChapter.id}`} type={`CONTENTS_${selectedChapter.id}`}>
                                                     {(provided) => (
                                                         <div {...provided.droppableProps} ref={provided.innerRef} className="divide-y divide-slate-100">
-                                                            {(selectedChapter.chapter_contents || []).sort((a, b) => a.order - b.order).map((content, index) => (
-                                                                <Draggable key={content.id} draggableId={`content-${content.id}`} index={index}>
-                                                                    {(provided, snapshot) => (
-                                                                        <div
-                                                                            ref={provided.innerRef}
-                                                                            {...provided.draggableProps}
-                                                                            className={`flex items-center gap-3 py-2 px-3 transition-all group
-                                                                            ${snapshot.isDragging
-                                                                                    ? 'bg-white shadow-xl ring-1 ring-slate-200 rounded-lg z-50 relative'
-                                                                                    : 'hover:bg-slate-50'}
-                                                                        `}
-                                                                        >
-                                                                            <div {...provided.dragHandleProps} className="text-slate-300 group-hover:text-slate-500 cursor-grab active:cursor-grabbing">
-                                                                                <GripVertical size={16} />
-                                                                            </div>
-                                                                            <div className="shrink-0 text-slate-400">
-                                                                                {getIconForType(content.type)}
-                                                                            </div>
-                                                                            <div className="flex-1 min-w-0">
-                                                                                <h4 className="font-medium text-slate-900 truncate">{content.title}</h4>
-                                                                                {content.available_from && (
-                                                                                    <div className="flex items-center gap-2 text-[10px] text-slate-500 mt-0">
-                                                                                        <span>Available: {new Date(content.available_from).toLocaleDateString()}</span>
-                                                                                    </div>
-                                                                                )}
-                                                                            </div>
-                                                                            {content.free_preview && <span className="text-[9px] font-bold px-1.5 py-0.5 bg-emerald-100 text-emerald-700 rounded-md uppercase tracking-wide shrink-0 mr-2">Preview</span>}
-                                                                            <div className="flex items-center opacity-0 group-hover:opacity-100 transition-opacity gap-1">
-                                                                                <button onClick={() => handleTogglePreview(content, selectedChapter.id)} className={`p-1.5 rounded-md transition-colors ${content.free_preview ? 'text-emerald-600 hover:bg-emerald-50' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`} title={content.free_preview ? "Disable Free Preview" : "Enable Free Preview"}>
-                                                                                    {content.free_preview ? <Unlock size={14} /> : <Lock size={14} />}
-                                                                                </button>
-                                                                                <button onClick={() => handleCopyStudentLink(content, selectedChapter)} className={`p-1.5 rounded-md transition-colors ${copiedContentId === content.id ? 'text-emerald-600 bg-emerald-50' : 'text-slate-400 hover:text-blue-600 hover:bg-blue-50'}`} title={copiedContentId === content.id ? "Copied!" : "Copy Student Link"}>
-                                                                                    {copiedContentId === content.id ? <Check size={14} /> : <Link2 size={14} />}
-                                                                                </button>
-                                                                                <button onClick={() => handleOpenNotification(content, selectedChapter)} className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors" title="Send Notification">
-                                                                                    <Bell size={14} />
-                                                                                </button>
-                                                                                <button onClick={() => handleViewContent(content)} className="p-1.5 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-md transition-colors" title="View Content"><Eye size={14} /></button>
-                                                                                <button onClick={() => handleOpenTransferModal('COPY', content, 'CONTENT')} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors" title="Copy Content"><Copy size={14} /></button>
-                                                                                <button onClick={() => handleOpenTransferModal('MOVE', content, 'CONTENT')} className="p-1.5 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-md transition-colors" title="Move Content"><ArrowRightCircle size={14} /></button>
-                                                                                <button onClick={() => handleEditContentClick(content, selectedChapter.id)} className="p-1.5 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-md transition-colors" title="Edit Content"><Edit2 size={14} /></button>
-                                                                                <button onClick={() => handleDeleteContentClick(content, selectedChapter.id)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors" title="Delete Content"><Trash2 size={14} /></button>
-                                                                            </div>
-                                                                        </div>
-                                                                    )}
-                                                                </Draggable>
-                                                            ))}
+                                                            {(selectedChapter.chapter_contents || []).sort((a, b) => a.order - b.order).map((content, index) => renderContentItemRow(content, index, selectedChapter))}
                                                             {provided.placeholder}
                                                             {(!selectedChapter.chapter_contents || selectedChapter.chapter_contents.length === 0) && (
                                                                 <div className="py-12 text-center">
