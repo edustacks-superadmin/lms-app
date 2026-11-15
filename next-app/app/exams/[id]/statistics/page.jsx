@@ -6,7 +6,7 @@ import ExamStatistics from '../../../../components/ExamStatistics';
 const ExamStatisticsPage = ({ params }) => {
     const resolvedParams = React.use(params);
     return (
-        <div style={{ backgroundColor: 'white', minHeight: '100vh', padding: '20px' }}>
+        <div className="bg-slate-50 min-h-screen w-full">
             <ExamStatistics examId={resolvedParams.id} />
         </div>
     );

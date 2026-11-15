@@ -209,34 +209,34 @@ const CreateExam = ({ examId }) => {
     if (initialLoading) return <div className="p-10 flex justify-center text-gray-500">Loading exam details...</div>;
 
     return (
-        <div className="max-w-5xl mx-auto p-6 pb-20">
-            <div className="mb-6">
+        <div className="max-w-5xl mx-auto px-2.5 sm:px-6 py-3 sm:py-6 pb-20">
+            <div className="mb-4 sm:mb-6">
                 <button
                     onClick={() => router.push('/exams')}
-                    className="flex items-center gap-2 text-gray-500 hover:text-blue-600 transition-colors bg-transparent border-none cursor-pointer"
+                    className="flex items-center gap-2 text-gray-500 hover:text-blue-600 transition-colors bg-transparent border-none cursor-pointer text-sm font-medium"
                 >
-                    <ArrowLeft size={20} /> Back to Exams
+                    <ArrowLeft size={18} /> Back to Exams
                 </button>
             </div>
 
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-8">
-                <h1 className="text-3xl font-bold text-gray-900 m-0">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 sm:gap-4 mb-4 sm:mb-8">
+                <h1 className="text-2xl sm:text-3xl font-bold text-gray-900 m-0">
                     {id ? 'Edit Exam' : 'Create New Exam'}
                 </h1>
                 <button
                     onClick={handleSubmit}
                     disabled={loading}
-                    className="px-6 py-2.5 bg-blue-600 text-white rounded-lg font-medium shadow-lg shadow-blue-600/20 hover:bg-blue-700 active:scale-[0.98] transition-all disabled:opacity-70 disabled:cursor-not-allowed flex items-center gap-2"
+                    className="w-full sm:w-auto px-5 sm:px-6 py-2.5 bg-blue-600 text-white rounded-xl font-semibold shadow-md shadow-blue-600/20 hover:bg-blue-700 active:scale-[0.98] transition-all disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer text-sm sm:text-base"
                 >
                     <Save size={18} /> {loading ? 'Saving...' : 'Save Exam'}
                 </button>
             </div>
 
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-6">
                 {/* Exam Details - Left Column */}
-                <div className="space-y-6">
-                    <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
-                        <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+                <div className="space-y-4 sm:space-y-6">
+                    <div className="bg-white p-3.5 sm:p-6 rounded-xl sm:rounded-2xl border border-gray-200/80 shadow-xs">
+                        <h2 className="text-base sm:text-lg font-bold text-gray-800 mb-3 sm:mb-4 flex items-center gap-2">
                             📝 Exam Details
                         </h2>
 
@@ -288,7 +288,7 @@ const CreateExam = ({ examId }) => {
                                 <p className="text-xs text-gray-400 mt-1">Leave empty to auto-generate from title</p>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                                 <div>
                                     <label className="block text-sm font-semibold text-gray-700 mb-1.5">Start Date</label>
                                     <input
@@ -312,7 +312,7 @@ const CreateExam = ({ examId }) => {
                             </div>
 
                             {/* Variable Marks Toggle */}
-                            <div className="bg-blue-50 p-4 rounded-xl border border-blue-100">
+                            <div className="bg-blue-50 p-3 sm:p-4 rounded-xl border border-blue-100">
                                 <label className="flex items-center gap-3 cursor-pointer">
                                     <input
                                         type="checkbox"
@@ -321,7 +321,7 @@ const CreateExam = ({ examId }) => {
                                         onChange={handleChange}
                                         className="w-5 h-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                                     />
-                                    <span className="font-semibold text-blue-900">Variable Marks Mode</span>
+                                    <span className="font-semibold text-blue-900 text-sm sm:text-base">Variable Marks Mode</span>
                                 </label>
                                 <p className="text-xs text-blue-700 mt-2 pl-8 leading-relaxed">
                                     {formData.variable_marks
@@ -330,7 +330,7 @@ const CreateExam = ({ examId }) => {
                                 </p>
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                                 <div>
                                     <label className="block text-sm font-semibold text-gray-700 mb-1.5">Total Questions</label>
                                     <input
@@ -360,7 +360,7 @@ const CreateExam = ({ examId }) => {
                                 )}
                             </div>
 
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                                 <div>
                                     <label className="block text-sm font-semibold text-gray-700 mb-1.5">Duration (mins)</label>
                                     <input
@@ -411,9 +411,9 @@ const CreateExam = ({ examId }) => {
                 </div>
 
                 {/* Right Column - Settings */}
-                <div className="space-y-6">
+                <div className="space-y-4 sm:space-y-6">
                     {/* Result Display Settings */}
-                    <div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm">
+                    <div className="bg-white p-3.5 sm:p-6 rounded-xl sm:rounded-2xl border border-gray-200/80 shadow-xs">
                         <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
                             📊 Result Display Settings
                         </h2>
@@ -480,8 +480,8 @@ const CreateExam = ({ examId }) => {
                     </div>
 
                     {/* Quiz Mode Settings */}
-                    < div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm" >
-                        <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+                    <div className="bg-white p-3.5 sm:p-6 rounded-xl sm:rounded-2xl border border-gray-200/80 shadow-xs">
+                        <h2 className="text-base sm:text-lg font-bold text-gray-800 mb-3 sm:mb-4 flex items-center gap-2">
                             ⚡ Quiz Mode Settings
                         </h2>
                         <div className="space-y-4">
@@ -521,11 +521,11 @@ const CreateExam = ({ examId }) => {
                                 </div>
                             </label>
                         </div>
-                    </div >
+                    </div>
 
                     {/* Advanced Options */}
-                    < div className="bg-white p-6 rounded-2xl border border-gray-100 shadow-sm" >
-                        <h2 className="text-lg font-bold text-gray-800 mb-4 flex items-center gap-2">
+                    <div className="bg-white p-3.5 sm:p-6 rounded-xl sm:rounded-2xl border border-gray-200/80 shadow-xs">
+                        <h2 className="text-base sm:text-lg font-bold text-gray-800 mb-3 sm:mb-4 flex items-center gap-2">
                             ⚙️ Advanced Options
                         </h2>
 
@@ -627,7 +627,7 @@ const CreateExam = ({ examId }) => {
                                     </label>
                                 </div>
 
-                                <div className="grid grid-cols-2 gap-4">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
                                     <div>
                                         <label className="block text-xs font-semibold text-gray-700 mb-1">Max Attempts</label>
                                         <input
@@ -654,8 +654,19 @@ const CreateExam = ({ examId }) => {
                                 </div>
                             </div>
                         </div>
-                    </div >
-                </div >
+                    </div>
+
+                    {/* Bottom Save Action */}
+                    <div className="pt-2">
+                        <button
+                            onClick={handleSubmit}
+                            disabled={loading}
+                            className="w-full sm:w-auto px-6 py-2.5 bg-blue-600 text-white rounded-xl font-semibold shadow-md shadow-blue-600/20 hover:bg-blue-700 active:scale-[0.98] transition-all disabled:opacity-70 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer text-sm sm:text-base"
+                        >
+                            <Save size={18} /> {loading ? 'Saving...' : 'Save Exam'}
+                        </button>
+                    </div>
+                </div>
             </div >
         </div >
     );
