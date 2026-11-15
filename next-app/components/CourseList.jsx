@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect, useCallback, useRef } from 'react';
-import { Search, Plus, MoreVertical, Book, Copy, RefreshCw, Layers, Edit, Trash2, Users, Clock, Lock, Menu, Eye, GripVertical, LayoutGrid, BookOpen, GraduationCap } from 'lucide-react';
+import { Search, Plus, MoreVertical, Book, Copy, RefreshCw, Layers, Edit, Trash2, Users, Clock, Lock, Menu, Eye, GripVertical, LayoutGrid, BookOpen, GraduationCap, Globe } from 'lucide-react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useCourses } from '../context/CourseContext';
@@ -443,7 +443,7 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                                         e.stopPropagation();
                                                                         toggleCoursePublicStatus(course.id);
                                                                     }}
-                                                                    className={`px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-bold uppercase tracking-widest border transition-all hover:scale-105 active:scale-95 shrink-0 cursor-pointer ${course.is_public
+                                                                    className={`hidden sm:inline-flex px-1.5 py-0.5 rounded text-[9px] sm:text-[10px] font-bold uppercase tracking-widest border transition-all hover:scale-105 active:scale-95 shrink-0 cursor-pointer ${course.is_public
                                                                         ? 'bg-emerald-50 text-emerald-600 border-emerald-200 hover:bg-emerald-100'
                                                                         : 'bg-slate-50 text-slate-400 border-slate-200 hover:bg-slate-100'
                                                                         }`}
@@ -558,6 +558,27 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                                                 className="flex items-center gap-2.5 px-3.5 py-2.5 w-full text-left text-slate-700 hover:bg-slate-50 hover:text-amber-600 font-medium cursor-pointer"
                                                                             >
                                                                                 <Lock size={15} className="text-amber-500 shrink-0" /> Access Control
+                                                                            </button>
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={(e) => {
+                                                                                    e.stopPropagation();
+                                                                                    setActiveMenuId(null);
+                                                                                    toggleCoursePublicStatus(course.id);
+                                                                                }}
+                                                                                className="flex items-center gap-2.5 px-3.5 py-2.5 w-full text-left text-slate-700 hover:bg-slate-50 font-medium cursor-pointer sm:hidden"
+                                                                            >
+                                                                                {course.is_public ? (
+                                                                                    <>
+                                                                                        <Lock size={15} className="text-slate-400 shrink-0" />
+                                                                                        <span>Make Private</span>
+                                                                                    </>
+                                                                                ) : (
+                                                                                    <>
+                                                                                        <Globe size={15} className="text-emerald-500 shrink-0" />
+                                                                                        <span className="text-emerald-700">Make Public</span>
+                                                                                    </>
+                                                                                )}
                                                                             </button>
                                                                         </div>
                                                                         <div className="py-1">
