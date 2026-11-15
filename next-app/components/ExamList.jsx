@@ -710,7 +710,7 @@ const ExamList = ({ activeTab = 'running', selectedCourses = [], selectedTags = 
                         return (
                             <div
                                 key={exam.id}
-                                className="group flex flex-col xl:flex-row gap-6 p-5 bg-white border border-gray-200 rounded-xl shadow-sm hover:shadow-md hover:border-blue-200 transition-all"
+                                className="group flex flex-col xl:flex-row gap-4 sm:gap-6 p-3.5 sm:p-5 bg-white border border-gray-200 rounded-xl shadow-xs hover:shadow-md hover:border-blue-200 transition-all"
                             >
                                 <div className="flex-1 min-w-0">
                                     {/* Title and Badge Perfectly Aligned */}

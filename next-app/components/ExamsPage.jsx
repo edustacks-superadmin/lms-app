@@ -98,7 +98,7 @@ const ExamsPage = ({ initialTab = 'running' }) => {
     return (
         <>
             {/* Main Content */}
-            <div className="content-area" style={{ flex: 1, padding: '20px' }}>
+            <div className="content-area flex-1 p-1.5 sm:p-5 lg:p-6">
                 <ExamList
                     activeTab={activeTab}
                     selectedCourses={selectedCourses}
