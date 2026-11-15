@@ -675,3 +675,54 @@ export function headingsToHtml(headings = []) {
         })
         .join('\n\n');
 }
+
+/**
+ * Ultra-resilient JSON parser that sanitizes HTML entities (&#x20;, &quot;),
+ * leading/trailing HTML tags (<h1>...</h1>), markdown fences (```json),
+ * and trailing backslashes often introduced when copying from LLM chat interfaces.
+ */
+export function cleanAndParseJson(raw) {
+    if (!raw) return null;
+    if (typeof raw === 'object') return raw;
+    if (typeof raw !== 'string') return null;
+
+    let res = raw.trim();
+    // 1. Direct fast parse
+    try {
+        return JSON.parse(res);
+    } catch {
+        // Continue to sanitization
+    }
+
+    // 2. Decode HTML entities
+    res = res
+        .replace(/&#x20;/gi, ' ')
+        .replace(/&#32;/gi, ' ')
+        .replace(/&quot;/gi, '"')
+        .replace(/&apos;/gi, "'")
+        .replace(/&#39;/gi, "'")
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&amp;/gi, '&');
+
+    // 3. Remove escaped newlines / trailing backslashes
+    res = res.replace(/\\\r?\n/g, '\n').replace(/\\+$/gm, '');
+
+    // 4. Strip markdown code fences
+    res = res.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+
+    // 5. Extract JSON object/array boundaries if surrounded by HTML tags like <h1>
+    const startIdx = res.search(/[{\[]/);
+    const endCurly = res.lastIndexOf('}');
+    const endBracket = res.lastIndexOf(']');
+    const endIdx = Math.max(endCurly, endBracket);
+    if (startIdx !== -1 && endIdx !== -1 && endIdx > startIdx) {
+        res = res.slice(startIdx, endIdx + 1);
+    }
+
+    try {
+        return JSON.parse(res);
+    } catch {
+        return null;
+    }
+}

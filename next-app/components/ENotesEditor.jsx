@@ -17,6 +17,7 @@ import {
     markdownToHeadings,
     smartGroupHeadings,
     stripHtmlTags,
+    cleanAndParseJson,
 } from '@/lib/eNotesFormat';
 
 const ENotesViewer = dynamic(() => import('./ENotesViewer'), { ssr: false });
@@ -66,8 +67,8 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
     const eNotesData = useMemo(() => {
         if (!value) return { title: title || '', subject: '', syllabus: '', headings: [] };
         try {
-            const parsed = typeof value === 'string' ? JSON.parse(value) : value;
-            return parsed;
+            const parsed = typeof value === 'string' ? cleanAndParseJson(value) : value;
+            return parsed || { title: title || '', subject: '', syllabus: '', headings: [] };
         } catch {
             return { title: title || '', subject: '', syllabus: '', headings: [] };
         }
@@ -544,13 +545,26 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
 
     const handleJsonChange = (jsonStr) => {
         rawDirtyRef.current = false;
-        setParseError(null);
+        const cleaned = cleanAndParseJson(jsonStr);
+        if (cleaned && (cleaned.headings || Array.isArray(cleaned))) {
+            setParseError(null);
+            // If dirty artifacts (HTML tags, entities, backslashes) were present, format into clean JSON immediately
+            if (jsonStr.includes('&#') || /<h[1-6]>/i.test(jsonStr) || /\\\r?\n/.test(jsonStr)) {
+                const formatted = JSON.stringify(cleaned, null, 2);
+                onChange(formatted);
+                if (cleaned.title && onTitleChange) onTitleChange(cleaned.title);
+                return;
+            }
+        }
         onChange(jsonStr);
     };
 
     const handleJsonBlur = () => {
         try {
-            if (value) JSON.parse(value);
+            if (value) {
+                const cleaned = cleanAndParseJson(value);
+                if (!cleaned) throw new Error('Could not parse JSON structure');
+            }
             setParseError(null);
         } catch (e) {
             setParseError('Invalid JSON: ' + e.message);

@@ -31,6 +31,7 @@ import {
     isNumberedChapterText,
     isPartBannerText,
     stripHtmlTags,
+    cleanAndParseJson,
 } from '@/lib/eNotesFormat';
 
 /**
@@ -86,19 +87,16 @@ export function normalizeENotesData(rawContent) {
     }
 
     if (typeof rawContent === 'string') {
-        const trimmed = rawContent.trim();
-        if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
-            try {
-                parsed = JSON.parse(trimmed);
-                if (Array.isArray(parsed)) {
-                    return {
-                        title: 'eNotes Study Material',
-                        headings: parsed
-                    };
-                }
-                return parsed;
-            } catch (e) {
-                console.error('Failed to parse eNotes JSON:', e);
+        const cleaned = cleanAndParseJson(rawContent);
+        if (cleaned) {
+            if (Array.isArray(cleaned)) {
+                return {
+                    title: 'eNotes Study Material',
+                    headings: cleaned,
+                };
+            }
+            if (cleaned.headings && Array.isArray(cleaned.headings)) {
+                return cleaned;
             }
         }
     }
