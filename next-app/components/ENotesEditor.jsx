@@ -62,6 +62,9 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
     const [showSyllabusBox, setShowSyllabusBox] = useState(false);
     const [syllabusParsing, setSyllabusParsing] = useState(false);
     const syllabusFileRef = useRef(null);
+    const [showPromptModal, setShowPromptModal] = useState(false);
+    const [promptModalTab, setPromptModalTab] = useState('qrc_html'); // 'qrc_html' | 'qrc_json' | 'enotes'
+    const [promptCopied, setPromptCopied] = useState(false);
 
     // Parse the current JSON value into structured data
     const eNotesData = useMemo(() => {
@@ -76,6 +79,164 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
 
     const headings = eNotesData.headings || [];
     const syllabusText = eNotesData.syllabus || '';
+
+    // Battle-tested prompts for ChatGPT, Gemini, or Claude
+    const generatedPrompts = useMemo(() => {
+        const effectiveTitle = (title || eNotesData.title || 'Course Unit / Chapter').trim();
+        const effectiveSyllabus = (syllabusText || '').trim() || '[Paste your unit syllabus topics / subtopics here]';
+        const effectiveExam = (examStandard || 'TNPSC / State PSC Competitive Exam').trim();
+
+        const qrcHtml = `You are an Elite Competitive Exam Content Architect and Chief Question Setter.
+Your task is to take an official syllabus outline and synthesize an ultra-dense, exam-ready QUICK REVISION CHART (QRC) in clean HTML format.
+
+Strict Rules:
+- NEVER write conversational introductions, historical prose essays, or textbook filler.
+- Every topic MUST be delivered as a high-yield tabular revision matrix with exact codal values, articles, formulas, and exam traps.
+- Render all mathematical equations, limits, and ratios in clean display KaTeX ($$...$$).
+- Output CLEAN HTML with <h2>, <h3>, <table>, <ul>, and callout <blockquote> tags only. Do NOT wrap in markdown codeblocks (no \`\`\`html).
+
+TITLE: "${effectiveTitle}"
+TARGET EXAM: "${effectiveExam}"
+
+OFFICIAL SYLLABUS:
+"""
+${effectiveSyllabus}
+"""
+
+FORMAT TEMPLATE FOR EACH TOPIC:
+<h2>1. [Topic Heading]</h2>
+<p><strong>Summary:</strong> [1-line rapid scan note < 15 words]</p>
+
+<h3>High-Yield Key Takeaways</h3>
+<ul>
+  <li><strong>Key Fact:</strong> [Razor-sharp takeaway < 12 words]</li>
+  <li><strong>Key Fact:</strong> [Razor-sharp takeaway < 12 words]</li>
+  <li><strong>Key Fact:</strong> [Razor-sharp takeaway < 12 words]</li>
+</ul>
+
+<h3>Quick Revision Matrix</h3>
+<table border="1" cellpadding="6" cellspacing="0" style="border-collapse: collapse; width: 100%;">
+  <thead>
+    <tr style="background-color: #f1f5f9;">
+      <th style="text-align: left;">Concept / Sub-Topic</th>
+      <th style="text-align: left;">Key Value / Article / Formula / Provision</th>
+      <th style="text-align: left;">Exam Tip &amp; Trap Angle</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><strong>[Concept 1]</strong></td>
+      <td>[Exact value, article, or KaTeX formula $$...$$]</td>
+      <td>[High-yield tip or common confusion]</td>
+    </tr>
+    <!-- Include 4 to 8 dense rows covering all tested codal values, formulas, or articles -->
+  </tbody>
+</table>
+
+<blockquote style="background: #fff1f2; border-left: 4px solid #f43f5e; padding: 8px 12px; margin: 12px 0;">
+  <strong>[!TRAP] Exam Pitfall:</strong> [Common trick options, exceptions, negative-marking pitfalls]
+</blockquote>
+
+<blockquote style="background: #eff6ff; border-left: 4px solid #3b82f6; padding: 8px 12px; margin: 12px 0;">
+  <strong>[!MNEMONIC] Memory Code:</strong> [Practical acronym / formula trick for rapid recall]
+</blockquote>
+<hr/>`;
+
+        const qrcJson = `You are an Elite Competitive Exam Content Architect and Chief Question Setter.
+Your task is to take an official syllabus outline and synthesize an ultra-dense, exam-ready QUICK REVISION CHART (QRC) matrix from scratch.
+
+Strict Rules:
+- NEVER write conversational introductions, historical prose essays, or textbook filler.
+- Every topic MUST be delivered as a high-yield tabular revision matrix with exact codal values, articles, formulas, and exam traps.
+- Respond strictly in valid JSON format matching the schema below. No conversational preamble.
+
+TITLE: "${effectiveTitle}"
+TARGET EXAM: "${effectiveExam}"
+
+OFFICIAL SYLLABUS:
+"""
+${effectiveSyllabus}
+"""
+
+GENERATION INSTRUCTIONS (STRICT):
+1. SYLLABUS BREAKDOWN:
+   - Identify every distinct topic and sub-topic mentioned in the syllabus.
+   - Generate exactly one structured revision card per topic (keep them sequentially ordered).
+
+2. ZERO PROSE / 100% TABULAR REVISION MATRIX:
+   - Do NOT write introductory paragraphs or narrative explanations.
+   - Format each topic's "content" as a crisp Markdown Comparison / Classification Table:
+     | Concept / Sub-Topic | Key Value / Article / Formula / Provision | Exam Tip & Trap Angle |
+     |---|---|---|
+   - Include 4 to 8 dense table rows covering authentic facts, years, constitutional articles, amendments, codal limits, or formulas.
+
+3. DISPLAY FORMULAS (KATEX):
+   - Render all numerical limits, mathematical equations, and ratios in clean display KaTeX ($$...$$).
+
+4. MANDATORY EXAM CALLOUTS (Must append to "content"):
+   - Exactly 1 > [!TRAP] callout: Highlighting common trick options, exceptions, or negative-marking pitfalls.
+   - Exactly 1 > [!MNEMONIC] callout: A practical memory trick / acronym for rapid recall.
+
+5. HIGH-DENSITY METADATA:
+   - heading: Numbered topic title (e.g. "1. Constitutional Issues").
+   - tag: Choose strictly from ["Comparison Table", "Formula Chart", "High Yield", "Exam Trap", "Rapid Fact Sheet"].
+   - summary: 1-line rapid scan note (< 15 words).
+   - keyTakeaways: Exactly 3 to 5 razor-sharp bullet points (< 12 words each).
+
+OUTPUT JSON SCHEMA:
+{
+  "title": "${effectiveTitle}",
+  "headings": [
+    {
+      "id": "topic-1",
+      "heading": "1. [Topic Title]",
+      "tag": "Comparison Table",
+      "summary": "1-line rapid scan note",
+      "readTime": "2 mins",
+      "keyTakeaways": [
+        "Takeaway bullet 1",
+        "Takeaway bullet 2",
+        "Takeaway bullet 3"
+      ],
+      "content": "| Concept / Sub-Topic | Key Value / Article / Provision | Exam Tip & Trap Angle |\\n|---|---|---|\\n| ... | ... | ... |\\n\\n> [!TRAP] ...\\n\\n> [!MNEMONIC] ..."
+    }
+  ]
+}`;
+
+        const enotes = `You are an Expert Subject Matter Specialist and Senior Professor.
+Your task is to take an official syllabus outline and author a comprehensive, in-depth digital eNotes module.
+
+TITLE: "${effectiveTitle}"
+TARGET EXAM / AUDIENCE: "${effectiveExam}"
+
+OFFICIAL SYLLABUS:
+"""
+${effectiveSyllabus}
+"""
+
+AUTHORING GUIDELINES:
+1. Cover every syllabus topic and sub-topic thoroughly with deep theoretical explanations, standard derivations, and real-world engineering/governance applications.
+2. For each topic:
+   - Provide 3 to 5 high-yield bullet takeaways.
+   - Structure into clear sub-sections with bold headings.
+   - Include comparison tables where multiple mechanisms, classifications, or components are discussed.
+   - Render all formulas in clean KaTeX ($$...$$).
+3. Output format: Clean HTML with <h2>, <h3>, <p>, <ul>, <table>, and <blockquote> tags for notes/traps.`;
+
+        return {
+            qrc_html: qrcHtml,
+            qrc_json: qrcJson,
+            enotes,
+        };
+    }, [title, eNotesData.title, syllabusText, examStandard]);
+
+    const handleCopyPromptText = () => {
+        const textToCopy = generatedPrompts[promptModalTab] || '';
+        if (!textToCopy) return;
+        navigator.clipboard.writeText(textToCopy);
+        setPromptCopied(true);
+        setTimeout(() => setPromptCopied(false), 2000);
+    };
 
     // Persist changes back to parent
     const persistChanges = useCallback((newHeadings, extraFields = {}) => {
@@ -846,6 +1007,16 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                             : '+ Add Official Syllabus'}
                     </button>
 
+                    <button
+                        type="button"
+                        onClick={() => setShowPromptModal(true)}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-purple-50 to-indigo-50 border border-purple-200 text-purple-900 hover:from-purple-100 hover:to-indigo-100 text-xs font-bold transition-all cursor-pointer shadow-2xs"
+                        title="View and copy battle-tested prompts for ChatGPT, Gemini, or Claude"
+                    >
+                        <Copy size={12} className="text-purple-600" />
+                        <span>Copy AI Prompt</span>
+                    </button>
+
                     <input
                         ref={syllabusFileRef}
                         type="file"
@@ -1489,6 +1660,135 @@ export default function ENotesEditor({ value, onChange, title, onTitleChange }) 
                             chapterTitle={title || eNotesData.title}
                             onClose={() => setPreviewOpen(false)}
                         />
+                    </div>
+                </div>
+            )}
+
+            {/* ═══════════ AI Prompt Modal (for ChatGPT, Gemini, Claude) ═══════════ */}
+            {showPromptModal && (
+                <div
+                    className="fixed inset-0 z-[99999] bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4"
+                    onClick={() => setShowPromptModal(false)}
+                >
+                    <div
+                        className="bg-white rounded-2xl shadow-2xl max-w-3xl w-full border border-slate-200 overflow-hidden flex flex-col max-h-[90vh] animate-in fade-in duration-150"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        {/* Header */}
+                        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-gradient-to-r from-purple-50/70 via-indigo-50/50 to-white">
+                            <div className="flex items-center gap-2.5">
+                                <div className="p-2 rounded-xl bg-purple-600 text-white shadow-xs">
+                                    <Sparkles size={16} />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-bold text-slate-800">
+                                        External AI Generation Prompts
+                                    </h3>
+                                    <p className="text-[11px] text-slate-500">
+                                        Copy pre-populated prompt into ChatGPT, Gemini, or Claude, then paste output here.
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowPromptModal(false)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer transition-colors"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        {/* Tabs */}
+                        <div className="flex items-center gap-1 px-5 pt-3 border-b border-slate-100 bg-slate-50/50">
+                            <button
+                                type="button"
+                                onClick={() => setPromptModalTab('qrc_html')}
+                                className={`px-3 py-2 text-xs font-bold rounded-t-lg transition-all border-b-2 cursor-pointer ${
+                                    promptModalTab === 'qrc_html'
+                                        ? 'border-purple-600 text-purple-700 bg-white shadow-2xs'
+                                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                                }`}
+                            >
+                                ⚡ QRC (HTML) <span className="ml-1 text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-semibold">Recommended</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setPromptModalTab('qrc_json')}
+                                className={`px-3 py-2 text-xs font-bold rounded-t-lg transition-all border-b-2 cursor-pointer ${
+                                    promptModalTab === 'qrc_json'
+                                        ? 'border-purple-600 text-purple-700 bg-white shadow-2xs'
+                                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                                }`}
+                            >
+                                ⚡ QRC (JSON)
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setPromptModalTab('enotes')}
+                                className={`px-3 py-2 text-xs font-bold rounded-t-lg transition-all border-b-2 cursor-pointer ${
+                                    promptModalTab === 'enotes'
+                                        ? 'border-purple-600 text-purple-700 bg-white shadow-2xs'
+                                        : 'border-transparent text-slate-500 hover:text-slate-800'
+                                }`}
+                            >
+                                📖 Comprehensive eNotes
+                            </button>
+                        </div>
+
+                        {/* Prompt Text Box */}
+                        <div className="p-5 overflow-y-auto flex-1 space-y-3">
+                            <div className="relative">
+                                <textarea
+                                    readOnly
+                                    value={generatedPrompts[promptModalTab]}
+                                    rows={14}
+                                    className="w-full p-3.5 bg-slate-900 text-slate-100 rounded-xl font-mono text-[11.5px] leading-relaxed border border-slate-800 shadow-inner select-all focus:outline-none"
+                                />
+                            </div>
+
+                            {/* Workflow steps reminder */}
+                            <div className="p-3 rounded-xl bg-purple-50/70 border border-purple-200/80 text-[11.5px] text-purple-950 space-y-1">
+                                <p className="font-bold flex items-center gap-1.5 text-purple-900">
+                                    <Lightbulb size={13} className="text-amber-500" />
+                                    How to use outside the LMS:
+                                </p>
+                                <ol className="list-decimal list-inside space-y-0.5 text-slate-700 pl-1">
+                                    <li>Click <strong>Copy Prompt</strong> below.</li>
+                                    <li>Paste directly into <strong>ChatGPT</strong>, <strong>Claude</strong>, or <strong>Gemini</strong>.</li>
+                                    <li>
+                                        {promptModalTab === 'qrc_html' || promptModalTab === 'enotes' ? (
+                                            <>Paste the output into the <strong>HTML</strong> tab in this editor and click <strong>&quot;Convert to Topics&quot;</strong>.</>
+                                        ) : (
+                                            <>Paste the JSON response directly into the <strong>JSON</strong> tab in this editor.</>
+                                        )}
+                                    </li>
+                                </ol>
+                            </div>
+                        </div>
+
+                        {/* Footer */}
+                        <div className="flex items-center justify-between px-5 py-3.5 border-t border-slate-100 bg-slate-50">
+                            <span className="text-xs text-slate-500">
+                                Pre-filled with: <span className="font-semibold text-slate-700">{title || 'Unit Title'}</span>
+                            </span>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowPromptModal(false)}
+                                    className="px-3.5 py-1.5 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 cursor-pointer transition-colors"
+                                >
+                                    Close
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleCopyPromptText}
+                                    className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition-colors cursor-pointer shadow-xs"
+                                >
+                                    {promptCopied ? <Check size={13} /> : <Copy size={13} />}
+                                    <span>{promptCopied ? 'Copied to Clipboard!' : 'Copy Prompt'}</span>
+                                </button>
+                            </div>
+                        </div>
                     </div>
                 </div>
             )}
