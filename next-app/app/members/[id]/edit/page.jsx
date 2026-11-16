@@ -12,17 +12,19 @@ const EditMemberPage = ({ params }) => {
     const id = resolvedParams.id;
 
     const router = useRouter();
-    const { users, updateUser, loading: contextLoading } = useUsers();
+    const { users, updateUser } = useUsers();
     const [member, setMember] = useState(null);
     const [achievements, setAchievements] = useState([]);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
+        let isMounted = true;
+
         const loadMember = async () => {
             let loadedMember = null;
 
             // 1. Try to find in context first
-            if (!contextLoading && users.length > 0) {
+            if (users && users.length > 0) {
                 loadedMember = users.find(u => String(u.id) === String(id));
             }
 
@@ -39,7 +41,7 @@ const EditMemberPage = ({ params }) => {
                 }
             }
 
-            if (loadedMember) {
+            if (loadedMember && isMounted) {
                 // 3. Fetch Achievements separately
                 const { data: achData } = await supabase
                     .from('member_achievements')
@@ -58,14 +60,22 @@ const EditMemberPage = ({ params }) => {
                     is_achiever: freshMember ? freshMember.is_achiever : loadedMember.is_achiever
                 });
                 setAchievements(achData || []);
-            } else {
+            } else if (isMounted) {
                 setMember(null);
             }
-            setLoading(false);
+
+            if (isMounted) {
+                setLoading(false);
+            }
         };
 
         loadMember();
-    }, [id, users, contextLoading]);
+
+        return () => {
+            isMounted = false;
+        };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [id]);
 
     const handleUpdateMember = async (formData) => {
         // 1. Separate Achiever Data
@@ -86,16 +96,13 @@ const EditMemberPage = ({ params }) => {
             console.error('Error updating achiever status:', e);
         }
 
-        // 3. Update basic user data via Context
+        // 3. Update basic user data via Context (in-memory update, no full re-fetch)
         const result = await updateUser(id, otherData);
-        if (result.success) {
-            // Redirect to member detail page after successful update
-            router.push(`/members/${id}`);
-        }
+        // UserForm will show success notification and redirect to redirectUrl
         return result;
     };
 
-    if (contextLoading || loading) {
+    if (loading) {
         return (
             <div className="flex justify-center items-center p-10 text-slate-500 min-h-screen bg-slate-50">
                 <div className="flex items-center gap-2">

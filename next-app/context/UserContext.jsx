@@ -403,7 +403,8 @@ export const UserProvider = ({ children }) => {
                 }
             }
 
-            await fetchUsers();
+            // Prepend new member to local state directly (instant, avoids re-fetching all 15,000 members)
+            setUsers(prev => [memberData, ...prev]);
             return { success: true, data: memberData };
 
         } catch (error) {
@@ -498,8 +499,18 @@ export const UserProvider = ({ children }) => {
                 }
             }
 
-            // 3. Refresh user data
-            await fetchUsers();
+            // 3. Update local state directly (instant, avoids re-fetching all 15,000 members)
+            setUsers(prev => prev.map(u => {
+                if (String(u.id) === String(userId)) {
+                    return {
+                        ...u,
+                        ...updatedMember,
+                        displayName: updatedMember.display_name || u.displayName,
+                        ...(userData.batches !== undefined && { batchIds: userData.batches })
+                    };
+                }
+                return u;
+            }));
 
             return { success: true };
 
