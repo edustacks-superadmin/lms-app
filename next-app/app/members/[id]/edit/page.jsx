@@ -147,7 +147,7 @@ const EditMemberPage = ({ params }) => {
     };
 
     return (
-        <div className="bg-white min-h-screen p-6 sm:p-8">
+        <div className="bg-slate-50 min-h-screen p-3 sm:p-6 lg:p-8">
             <div className="max-w-4xl mx-auto">
                 <UserForm
                     mode="edit"

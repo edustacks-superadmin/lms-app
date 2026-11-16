@@ -223,18 +223,18 @@ const UserForm = ({
                     </div>
                 )}
 
-                <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
+                <div className="max-w-4xl mx-auto px-0 sm:px-4 lg:px-8">
                     {/* Header */}
-                    <div className="flex items-center gap-4 mb-8 pt-6">
+                    <div className="flex items-start sm:items-center gap-3 sm:gap-4 mb-6 sm:mb-8 pt-2 sm:pt-4">
                         <button
                             onClick={() => router.push(backPath)}
-                            className="p-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 transition-colors shadow-sm"
+                            className="p-2 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 text-slate-600 transition-colors shadow-sm shrink-0 mt-0.5 sm:mt-0"
                         >
                             <ChevronLeft size={20} />
                         </button>
-                        <div>
-                            <h1 className="text-2xl font-bold text-slate-900">{title}</h1>
-                            <p className="text-slate-500 mt-1 text-sm">{subtitle}</p>
+                        <div className="min-w-0 flex-1">
+                            <h1 className="text-xl sm:text-2xl font-bold text-slate-900 leading-snug break-words">{title}</h1>
+                            <p className="text-slate-500 mt-0.5 text-xs sm:text-sm">{subtitle}</p>
                         </div>
                     </div>
 
@@ -247,11 +247,11 @@ const UserForm = ({
                         </div>
                     ) : (
                         <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                            <div className="p-6 md:p-8">
+                            <div className="p-4 sm:p-6 md:p-8">
                                 {/* Photo Upload Section */}
-                                <div className="flex flex-col items-center mb-8">
+                                <div className="flex flex-col items-center mb-6 sm:mb-8">
                                     <div className="relative mb-4 group">
-                                        <div className="w-24 h-24 rounded-full bg-slate-100 border-2 border-slate-200 flex items-center justify-center overflow-hidden">
+                                        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-full bg-slate-100 border-2 border-slate-200 flex items-center justify-center overflow-hidden">
                                             {photoPreview || currentPhotoUrl ? (
                                                 <img
                                                     src={photoPreview || currentPhotoUrl}
@@ -259,7 +259,7 @@ const UserForm = ({
                                                     className="w-full h-full object-cover"
                                                 />
                                             ) : (
-                                                <Camera size={32} className="text-slate-300" />
+                                                <Camera size={30} className="text-slate-300" />
                                             )}
                                         </div>
                                         {(photoPreview || currentPhotoUrl) && (
@@ -278,10 +278,10 @@ const UserForm = ({
                                         className="hidden"
                                         id="photo-upload"
                                     />
-                                    <div className="flex gap-3">
+                                    <div className="flex flex-wrap justify-center gap-2 sm:gap-3">
                                         <label
                                             htmlFor="photo-upload"
-                                            className="px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer shadow-sm flex items-center gap-2"
+                                            className="px-3.5 sm:px-4 py-2 bg-white border border-slate-300 rounded-lg text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer shadow-sm flex items-center gap-1.5 sm:gap-2"
                                         >
                                             <Camera size={16} />
                                             {currentPhotoUrl || photoPreview ? 'Change Photo' : 'Upload Photo'}
@@ -290,7 +290,7 @@ const UserForm = ({
                                             <button
                                                 type="button"
                                                 onClick={handleCropExisting}
-                                                className="px-4 py-2 bg-white border border-slate-300 rounded-lg text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-sm flex items-center gap-2"
+                                                className="px-3.5 sm:px-4 py-2 bg-white border border-slate-300 rounded-lg text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors shadow-sm flex items-center gap-1.5 sm:gap-2"
                                             >
                                                 <Crop size={16} />
                                                 Crop Photo
@@ -300,9 +300,9 @@ const UserForm = ({
                                 </div>
 
                                 {/* Form Grid */}
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-6">
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-x-8 gap-y-5 sm:gap-y-6">
                                     {/* Left Column: Personal Info */}
-                                    <div className="space-y-6">
+                                    <div className="space-y-4 sm:space-y-6">
                                         <h3 className="text-base font-semibold text-slate-900 border-b border-slate-100 pb-3 flex items-center gap-2">
                                             <User size={18} className="text-blue-500" /> Personal Information
                                         </h3>
@@ -552,7 +552,7 @@ const UserForm = ({
                                                                 </button>
                                                             </div>
 
-                                                            <div className="grid grid-cols-2 gap-3">
+                                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                                                                 <div className="space-y-1">
                                                                     <label className="text-xs text-slate-500">Exam Name</label>
                                                                     <input
@@ -623,12 +623,12 @@ const UserForm = ({
                                     </div>
 
                                     {/* Full Width Address Fields */}
-                                    <div className="col-span-1 md:col-span-2 space-y-6 pt-2">
-                                        <h3 className="text-base font-semibold text-slate-900 border-b border-slate-100 pb-3 flex items-center gap-2">
+                                    <div className="col-span-1 md:col-span-2 space-y-4 sm:space-y-6 pt-2">
+                                        <h3 className="text-sm sm:text-base font-semibold text-slate-900 border-b border-slate-100 pb-2.5 sm:pb-3 flex items-center gap-2">
                                             <MapPin size={18} className="text-blue-500" /> Address Information
                                         </h3>
 
-                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
                                             <div className="space-y-1">
                                                 <label className="block text-sm font-medium text-slate-700">Address Line 1</label>
                                                 <div className="relative">
@@ -638,7 +638,7 @@ const UserForm = ({
                                                         name="address1"
                                                         value={formData.address1}
                                                         onChange={handleChange}
-                                                        className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-sm"
+                                                        className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-sm text-sm"
                                                         placeholder="Street address, building name"
                                                     />
                                                 </div>
@@ -653,14 +653,14 @@ const UserForm = ({
                                                         name="address2"
                                                         value={formData.address2}
                                                         onChange={handleChange}
-                                                        className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-sm"
+                                                        className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-sm text-sm"
                                                         placeholder="Apartment, suite, floor (optional)"
                                                     />
                                                 </div>
                                             </div>
                                         </div>
 
-                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
+                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6">
                                             <div className="space-y-1">
                                                 <label className="block text-sm font-medium text-slate-700">City</label>
                                                 <div className="relative">
@@ -670,7 +670,7 @@ const UserForm = ({
                                                         name="city"
                                                         value={formData.city}
                                                         onChange={handleChange}
-                                                        className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-sm"
+                                                        className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-sm text-sm"
                                                         placeholder="City"
                                                     />
                                                 </div>
@@ -685,7 +685,7 @@ const UserForm = ({
                                                         name="state"
                                                         value={formData.state}
                                                         onChange={handleChange}
-                                                        className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-sm"
+                                                        className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-sm text-sm"
                                                         placeholder="State"
                                                     />
                                                 </div>
@@ -700,7 +700,7 @@ const UserForm = ({
                                                         name="zip"
                                                         value={formData.zip}
                                                         onChange={handleChange}
-                                                        className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-sm"
+                                                        className="w-full pl-10 pr-3 py-2 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all shadow-sm text-sm"
                                                         placeholder="ZIP"
                                                     />
                                                 </div>
@@ -710,11 +710,11 @@ const UserForm = ({
 
                                     {/* Notifications (Create Mode Only) */}
                                     {mode === 'create' && (
-                                        <div className="col-span-1 md:col-span-2 mt-4 p-5 bg-blue-50/50 rounded-xl border border-blue-100">
+                                        <div className="col-span-1 md:col-span-2 mt-4 p-4 sm:p-5 bg-blue-50/50 rounded-xl border border-blue-100">
                                             <h3 className="text-sm font-semibold text-blue-900 mb-3 flex items-center gap-2">
                                                 <Mail size={16} /> Notification Preferences
                                             </h3>
-                                            <div className="flex flex-col sm:flex-row gap-6">
+                                            <div className="flex flex-col sm:flex-row gap-4 sm:gap-6">
                                                 <label className="flex items-center gap-3 cursor-pointer group">
                                                     <input
                                                         type="checkbox"
@@ -741,15 +741,15 @@ const UserForm = ({
                                 </div>
 
                                 {/* Action Buttons */}
-                                <div className="mt-8 pt-6 border-t border-slate-100 flex justify-end gap-3 sticky bottom-0 bg-white/95 backdrop-blur-sm z-10 px-8 py-4 -mx-8 -mb-8 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
+                                <div className="mt-8 pt-4 sm:pt-6 border-t border-slate-100 flex items-center justify-end gap-3 sticky bottom-0 bg-white/95 backdrop-blur-sm z-10 px-4 sm:px-6 md:px-8 py-3 sm:py-4 -mx-4 sm:-mx-6 md:-mx-8 -mb-4 sm:-mb-6 md:-mb-8 shadow-[0_-4px_6px_-1px_rgba(0,0,0,0.05)]">
                                     <button
-                                        className="px-5 py-2.5 border border-slate-300 shadow-sm text-sm font-medium rounded-lg text-slate-700 bg-white hover:bg-slate-50 transition-colors"
+                                        className="flex-1 sm:flex-none justify-center px-4 sm:px-5 py-2.5 border border-slate-300 shadow-sm text-sm font-medium rounded-lg text-slate-700 bg-white hover:bg-slate-50 transition-colors text-center cursor-pointer"
                                         onClick={() => router.push(backPath)}
                                     >
                                         Cancel
                                     </button>
                                     <button
-                                        className="px-6 py-2.5 border border-transparent text-sm font-medium rounded-lg text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                                        className="flex-1 sm:flex-none justify-center px-5 sm:px-6 py-2.5 border border-transparent text-sm font-medium rounded-lg text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-colors shadow-sm disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 whitespace-nowrap cursor-pointer"
                                         onClick={handleSubmit}
                                         disabled={isSaving}
                                     >
