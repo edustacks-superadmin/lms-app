@@ -65,12 +65,22 @@ export async function POST(request) {
             }
 
             if (updatedOrders && updatedOrders.length > 0) {
+                const userEmail = updatedOrders[0].user_email;
                 // Get member (using email from the first order)
                 const { data: member } = await supabaseAdmin
                     .from('members')
                     .select('*')
-                    .eq('email', updatedOrders[0].user_email)
-                    .single();
+                    .ilike('email', userEmail)
+                    .maybeSingle();
+
+                const productNames = updatedOrders.map(o => o.products?.title || 'Course').join(', ');
+                const totalAmount = updatedOrders.reduce((sum, o) => sum + parseFloat(o.amount || o.total_amount || 0), 0);
+                const memberName = member
+                    ? ([member.first_name, member.last_name].filter(Boolean).join(' ') || member.display_name || member.username || 'Student')
+                    : (updatedOrders[0]?.billing_name || updatedOrders[0]?.name || userEmail?.split('@')[0] || 'Student');
+                const studentEmail = member?.email || userEmail || 'N/A';
+                const studentPhone = member?.phone_number || updatedOrders[0]?.phone || updatedOrders[0]?.billing_phone || '';
+                const displayOrderId = updatedOrders[0]?.id || orderId;
 
                 if (member) {
                     // Trigger referral reward check if referee makes qualifying purchase
@@ -156,13 +166,9 @@ export async function POST(request) {
 
                     // --- Send Order Confirmation Email ---
                     try {
-                        const productNames = updatedOrders.map(o => o.products?.title || 'Course').join(', ');
-                        const totalAmount = updatedOrders.reduce((sum, o) => sum + parseFloat(o.amount || 0), 0);
-                        const memberName = [member.first_name, member.last_name].filter(Boolean).join(' ') || member.display_name || 'Student';
-
                         await sendEmail({
                             to: member.email,
-                            instituteId: 10,
+                            instituteId: updatedOrders[0]?.institute_id || 10,
                             templateName: 'Order Confirmation',
                             variables: {
                                 '{{student_name}}': memberName,
@@ -181,43 +187,39 @@ export async function POST(request) {
                     // --- Send Order Confirmation WhatsApp (Dynamic Template) ---
                     try {
                         const tplConfig = await getActiveWhatsAppTemplate('order_confirmation');
-                        if (tplConfig?.enabled !== false) {
-                            const studentPhone = member.phone_number || updatedOrders[0]?.phone || updatedOrders[0]?.billing_phone;
-                            if (studentPhone) {
-                                const waMessage = renderWhatsAppTemplate(tplConfig.template, {
-                                    student_name: memberName,
-                                    product_name: productNames,
-                                    order_id: orderId,
-                                    amount: totalAmount.toFixed(2),
-                                    dashboard_url: `${process.env.NEXT_PUBLIC_APP_URL || 'https://maheshiesacademy.edustacks.co.in'}/student/dashboard`
-                                });
-                                await sendWhatsAppMessage({
-                                    to: studentPhone,
-                                    message: waMessage
-                                });
-                            }
+                        if (tplConfig?.enabled !== false && studentPhone) {
+                            const waMessage = renderWhatsAppTemplate(tplConfig.template, {
+                                student_name: memberName,
+                                product_name: productNames,
+                                order_id: orderId,
+                                amount: totalAmount.toFixed(2),
+                                dashboard_url: `${process.env.NEXT_PUBLIC_APP_URL || 'https://maheshiesacademy.edustacks.co.in'}/student/dashboard`
+                            });
+                            await sendWhatsAppMessage({
+                                to: studentPhone,
+                                message: waMessage
+                            });
                         }
                     } catch (waErr) {
                         console.error('WhatsApp notification failed:', waErr);
                     }
+                }
 
-                    // --- Send Admin Telegram Order Alert ---
-                    try {
-                        const { notifyTelegramNewOrder } = await import('@/lib/telegram-admin');
-                        const displayOrderId = updatedOrders[0]?.id || orderId;
-                        await notifyTelegramNewOrder({
-                            orderId: displayOrderId,
-                            amount: totalAmount,
-                            productName: productNames,
-                            userEmail: member.email,
-                            userName: memberName,
-                            userPhone: member.phone_number || updatedOrders[0]?.phone || '',
-                            paymentMethod: 'Razorpay',
-                            instituteId: updatedOrders[0]?.institute_id || 10
-                        });
-                    } catch (tgErr) {
-                        console.error('Telegram admin order alert failed:', tgErr);
-                    }
+                // --- Send Admin Telegram Order Alert ---
+                try {
+                    const { notifyTelegramNewOrder } = await import('@/lib/telegram-admin');
+                    await notifyTelegramNewOrder({
+                        orderId: displayOrderId,
+                        amount: totalAmount,
+                        productName: productNames,
+                        userEmail: studentEmail,
+                        userName: memberName,
+                        userPhone: studentPhone,
+                        paymentMethod: 'Razorpay',
+                        instituteId: updatedOrders[0]?.institute_id || 10
+                    });
+                } catch (tgErr) {
+                    console.error('Telegram admin order alert failed:', tgErr);
                 }
             }
         }

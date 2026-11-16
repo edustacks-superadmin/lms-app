@@ -128,9 +128,15 @@ export default async function handler(req, res) {
                 if (productIdsToEnroll.length > 0 && userEmail) {
                     const { data: member } = await supabase
                         .from('members')
-                        .select('id, institute_id')
+                        .select('id, institute_id, first_name, last_name, display_name, phone_number, username')
                         .ilike('email', userEmail)
                         .maybeSingle();
+
+                    // Fetch product validity & title details
+                    const { data: productsData } = await supabase
+                        .from('products')
+                        .select('id, title, validity_type, validity')
+                        .in('id', productIdsToEnroll);
 
                     if (member) {
                         const { data: courses } = await supabase
@@ -142,12 +148,6 @@ export default async function handler(req, res) {
                             Array.isArray(c.allowed_products) &&
                             productIdsToEnroll.some(pid => c.allowed_products.includes(pid))
                         );
-
-                        // Fetch product validity details
-                        const { data: productsData } = await supabase
-                            .from('products')
-                            .select('id, validity_type, validity')
-                            .in('id', productIdsToEnroll);
 
                         for (const c of matchedCourses) {
                             const matchingProduct = (productsData || []).find(p => c.allowed_products.includes(p.id));
@@ -203,30 +203,65 @@ export default async function handler(req, res) {
                             .delete()
                             .eq('member_id', member.id);
                         console.log(`[verify-payment] Cleared cart for member ${member.id}`);
+                    }
 
-                        // Send Admin Telegram Order Alert
-                        try {
-                            const { data: dbAdmins } = await supabase
-                                .from('admin_preferences')
-                                .select('chat_id');
-                            const envIds = (process.env.TELEGRAM_ADMIN_CHAT_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
-                            const chatIds = [...new Set([...(dbAdmins || []).map(a => String(a.chat_id)), ...envIds])];
-                            const botToken = process.env.TELEGRAM_BOT_TOKEN;
+                    // Send Admin Telegram Order Alert (runs reliably regardless of member record)
+                    try {
+                        const { data: dbAdmins } = await supabase
+                            .from('admin_preferences')
+                            .select('chat_id');
+                        const envIds = (process.env.TELEGRAM_ADMIN_CHAT_IDS || '').split(',').map(s => s.trim()).filter(Boolean);
+                        const chatIds = [...new Set([...(dbAdmins || []).map(a => String(a.chat_id)), ...envIds])];
+                        const botToken = process.env.TELEGRAM_BOT_TOKEN;
 
-                            if (botToken && chatIds.length > 0) {
-                                const prodTitle = (productsData || []).map(p => p.title || `Product #${p.id}`).join(', ') || 'Course';
-                                const msgText = `🎉 <b>New Order Received!</b>\n━━━━━━━━━━━━━━━━━━━\n📦 <b>Product:</b> ${prodTitle}\n💰 <b>Amount:</b> <b>₹${order.amount || 0}</b>\n💳 <b>Payment:</b> Razorpay\n🆔 <b>Order ID:</b> <code>MAHESH${order.id}</code>\n\n👤 <b>Student:</b> ${order.user_email || 'N/A'}`;
-                                for (const cid of chatIds) {
+                        if (botToken && chatIds.length > 0) {
+                            const prodTitle = (productsData || []).map(p => p.title || `Product #${p.id}`).join(', ') || 'Course';
+                            const memberName = member
+                                ? ([member.first_name, member.last_name].filter(Boolean).join(' ') || member.display_name || member.username || 'Student')
+                                : 'Student';
+                            const studentPhone = member?.phone_number || order?.phone || '';
+                            const formattedAmount = Number(order.amount || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                            const dateStr = new Date().toLocaleString('en-IN', {
+                                timeZone: 'Asia/Kolkata',
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                                hour12: true
+                            });
+
+                            const messageLines = [
+                                `🎉 <b>New Order Received!</b>`,
+                                `━━━━━━━━━━━━━━━━━━━`,
+                                `📦 <b>Product:</b> ${prodTitle}`,
+                                `💰 <b>Amount:</b> <b>₹${formattedAmount}</b>`,
+                                `💳 <b>Payment:</b> Razorpay`,
+                                `🆔 <b>Order ID:</b> <code>MAHESH${order.id}</code>`,
+                                ``,
+                                `👤 <b>Student Details:</b>`,
+                                `• <b>Name:</b> ${memberName}`,
+                                `• <b>Email:</b> <code>${userEmail}</code>`,
+                                studentPhone ? `• <b>Phone:</b> <code>${studentPhone}</code>` : null,
+                                ``,
+                                `📅 <b>Date:</b> ${dateStr}`,
+                                `🏛 <b>Institute:</b> <i>Mahesh IES Academy</i>`
+                            ].filter(Boolean);
+
+                            const msgText = messageLines.join('\n');
+                            await Promise.all(
+                                chatIds.map(cid =>
                                     fetch(`https://api.telegram.org/bot${botToken}/sendMessage`, {
                                         method: 'POST',
                                         headers: { 'Content-Type': 'application/json' },
                                         body: JSON.stringify({ chat_id: cid, text: msgText, parse_mode: 'HTML' })
-                                    }).catch(() => {});
-                                }
-                            }
-                        } catch (tgErr) {
-                            console.warn('[verify-payment] Telegram alert warning:', tgErr.message);
+                                    }).catch(err => console.warn('[verify-payment] Telegram send failed:', err.message))
+                                )
+                            );
+                            console.log(`[verify-payment] Sent Telegram order alert for MAHESH${order.id} to ${chatIds.length} chat(s)`);
                         }
+                    } catch (tgErr) {
+                        console.warn('[verify-payment] Telegram alert warning:', tgErr.message);
                     }
                 }
             }
