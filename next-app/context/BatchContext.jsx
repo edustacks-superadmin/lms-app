@@ -59,32 +59,27 @@ export const BatchProvider = ({ children }) => {
     const fetchedForInstitute = React.useRef(null);
 
     useEffect(() => {
-        if (user && institute?.id) {
-            // Only auto-fetch if on a route that uses batches to prevent background Server Actions from disrupting unrelated routes (like /questions/edit)
-            const isBatchRoute = typeof window !== 'undefined' && (
-                window.location.pathname.startsWith('/batches') ||
-                window.location.pathname.startsWith('/admin/batches')
-            );
-            if (isBatchRoute) {
-                console.log('BatchContext: Institute/Auth active, fetching batches for institute:', institute.id);
-                fetchBatches({ instituteId: institute.id });
-            }
+        // Only auto-fetch if on a route that uses batches to prevent background Server Actions from disrupting unrelated routes (like /questions/edit)
+        const isBatchRoute = typeof window !== 'undefined' && (
+            window.location.pathname.startsWith('/batches') ||
+            window.location.pathname.startsWith('/admin/batches')
+        );
+        if (isBatchRoute) {
+            const instId = institute?.id || 10;
+            console.log('BatchContext: fetching batches for institute:', instId);
+            fetchBatches({ instituteId: instId });
         }
-    }, [user, institute?.id]);
+    }, [institute?.id]);
 
     // Use current state values if arguments are not provided, allowing strict control when needed
     const fetchBatches = async ({ page = pagination.page, limit = pagination.limit, search = searchTerm, instituteId = institute?.id } = {}) => {
         try {
-            if (!instituteId) {
-                console.warn('fetchBatches: No instituteId provided or available in context');
-                // Optional: set empty batches or return
-            }
-
+            const effectiveInstituteId = instituteId || institute?.id || 10;
             setLoading(true);
             setError(null);
-            console.log('Fetching batches via Server Action with:', { page, limit, search, instituteId });
+            console.log('Fetching batches via Server Action with:', { page, limit, search, instituteId: effectiveInstituteId });
 
-            const result = await getBatchesAction({ page, limit, search, instituteId });
+            const result = await getBatchesAction({ page, limit, search, instituteId: effectiveInstituteId });
 
             if (!result.success) {
                 throw new Error(result.error);

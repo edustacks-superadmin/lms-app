@@ -24,6 +24,7 @@ const BatchManagement = () => {
         batches,
         pagination,
         searchTerm,
+        loading,
         error,
         fetchBatches,
         deleteBatch,
@@ -84,11 +85,9 @@ const BatchManagement = () => {
         return () => clearTimeout(timer);
     }, [localSearchTerm, urlSearch, updateUrl]);
 
-    // Whenever URL params change, fetch the appropriate batch list
+    // Fetch batches when URL parameters change, or on initial mount
     useEffect(() => {
-        if (pagination.page !== urlPage || searchTerm !== urlSearch || pagination.limit !== urlLimit) {
-            fetchBatches({ page: urlPage, limit: urlLimit, search: urlSearch });
-        }
+        fetchBatches({ page: urlPage, limit: urlLimit, search: urlSearch });
     }, [urlSearch, urlPage, urlLimit]);
 
     const handleSearchChange = (e) => {
@@ -218,7 +217,12 @@ const BatchManagement = () => {
 
                     {/* Batches List */}
                     <div className="flex flex-col">
-                        {batches.length === 0 ? (
+                        {loading ? (
+                            <div className="p-12 text-center text-slate-500 flex items-center justify-center gap-2.5">
+                                <div className="w-5 h-5 border-2 border-slate-300 border-t-blue-600 rounded-full animate-spin"></div>
+                                <span className="text-sm font-medium">Loading batches...</span>
+                            </div>
+                        ) : batches.length === 0 ? (
                             <div className="p-8 sm:p-10 text-center text-slate-500 text-sm">
                                 No batches found matching your search.
                             </div>
