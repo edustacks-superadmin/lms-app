@@ -151,19 +151,28 @@ const BatchManagement = () => {
     return (
         <div className="flex-1">
             {/* Main Content */}
-            <div className="p-6 max-w-[1600px] mx-auto">
-                <div className="bg-white rounded-xl shadow-sm border border-slate-200">
+            <div className="p-3 sm:p-6 max-w-[1600px] mx-auto">
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
                     {/* Header with Search and Create Button */}
-                    <div className="flex justify-between items-center p-5 border-b border-slate-200">
-                        <h2 className="text-xl font-semibold text-slate-800 m-0">Batches</h2>
-                        <div className="flex gap-3 items-center">
-                            <div className="relative w-80">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4 p-4 sm:p-5 border-b border-slate-200">
+                        <div className="flex items-center justify-between w-full lg:w-auto">
+                            <h2 className="text-lg sm:text-xl font-bold text-slate-800 m-0">Batches</h2>
+                            <button
+                                className="sm:hidden flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors shadow-sm font-medium text-xs whitespace-nowrap cursor-pointer"
+                                onClick={() => router.push('/batches/create')}
+                            >
+                                <Plus size={14} /> Create Batch
+                            </button>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3 sm:items-center w-full lg:w-auto">
+                            <div className="relative w-full sm:w-64 md:w-80">
                                 <input
                                     type="text"
                                     placeholder="Search batches..."
                                     value={localSearchTerm}
                                     onChange={handleSearchChange}
-                                    className="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm text-slate-900 placeholder:text-slate-400"
+                                    className="w-full pl-10 pr-8 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none text-sm text-slate-900 placeholder:text-slate-400"
                                 />
                                 <Search size={18} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
                                 {localSearchTerm ? (
@@ -180,66 +189,71 @@ const BatchManagement = () => {
                                     </button>
                                 ) : null}
                             </div>
-                            <button
-                                className="flex items-center gap-2 px-3 py-2 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg transition-colors font-medium text-sm border border-slate-200"
-                                onClick={() => setBulkUploadBatchesModal(true)}
-                                title="Bulk Upload Batches"
-                            >
-                                <FileSpreadsheet size={16} />
-                                <span className="hidden xl:inline">Bulk Upload</span>
-                            </button>
-                            <button
-                                className="flex items-center gap-2 px-3 py-2 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg transition-colors font-medium text-sm border border-slate-200"
-                                onClick={() => setTestpressImportModal(true)}
-                                title="Import from Testpress"
-                            >
-                                <RefreshCw size={16} />
-                                <span className="hidden xl:inline">Import</span>
-                            </button>
-                            <button
-                                className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors shadow-sm font-medium text-sm"
-                                onClick={() => router.push('/batches/create')}
-                            >
-                                <Plus size={16} /> Create Batch
-                            </button>
+                            <div className="flex items-center gap-2 w-full sm:w-auto">
+                                <button
+                                    className="flex-1 sm:flex-none justify-center flex items-center gap-1.5 px-3 py-2 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg transition-colors font-medium text-xs sm:text-sm border border-slate-200 cursor-pointer"
+                                    onClick={() => setBulkUploadBatchesModal(true)}
+                                    title="Bulk Upload Batches"
+                                >
+                                    <FileSpreadsheet size={16} />
+                                    <span>Bulk Upload</span>
+                                </button>
+                                <button
+                                    className="flex-1 sm:flex-none justify-center flex items-center gap-1.5 px-3 py-2 bg-slate-100 text-slate-700 hover:bg-slate-200 rounded-lg transition-colors font-medium text-xs sm:text-sm border border-slate-200 cursor-pointer"
+                                    onClick={() => setTestpressImportModal(true)}
+                                    title="Import from Testpress"
+                                >
+                                    <RefreshCw size={16} />
+                                    <span>Import</span>
+                                </button>
+                                <button
+                                    className="hidden sm:flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors shadow-sm font-medium text-sm whitespace-nowrap cursor-pointer"
+                                    onClick={() => router.push('/batches/create')}
+                                >
+                                    <Plus size={16} /> Create Batch
+                                </button>
+                            </div>
                         </div>
                     </div>
 
                     {/* Batches List */}
                     <div className="flex flex-col">
                         {batches.length === 0 ? (
-                            <div className="p-10 text-center text-slate-500">
+                            <div className="p-8 sm:p-10 text-center text-slate-500 text-sm">
                                 No batches found matching your search.
                             </div>
                         ) : (
                             batches.map((batch) => (
                                 <div
                                     key={batch.id}
-                                    className="flex items-center justify-between p-5 border-b border-slate-100 last:border-0 hover:bg-slate-50 transition-colors"
+                                    className="flex flex-col sm:flex-row sm:items-center justify-between p-4 sm:p-5 border-b border-slate-100 last:border-0 hover:bg-slate-50 transition-colors gap-3 sm:gap-4"
                                 >
-                                    <div className="flex-1">
+                                    <div className="flex-1 min-w-0">
                                         <button
                                             onClick={() => router.push(`/batches/${batch.id}`)}
-                                            className="text-base font-semibold text-slate-900 hover:text-blue-600 hover:underline bg-transparent border-none cursor-pointer p-0 text-left"
+                                            className="text-sm sm:text-base font-semibold text-slate-900 hover:text-blue-600 hover:underline bg-transparent border-none cursor-pointer p-0 text-left block w-full truncate"
+                                            title={batch.name}
                                         >
                                             {batch.name}
                                         </button>
-                                        <div className="text-xs text-slate-500 mt-1">
+                                        <div className="text-xs text-slate-500 mt-0.5 sm:mt-1">
                                             Last modified: {new Date(batch.modified || batch.created_at).toLocaleDateString()}
                                         </div>
                                     </div>
-                                    <div className="flex items-center gap-8">
-                                        <div className="text-center min-w-[80px]">
-                                            <div className="text-lg font-bold text-slate-700">{batch.users}</div>
-                                            <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-400">users</div>
-                                        </div>
-                                        <div className="text-center min-w-[80px]">
-                                            <div className="text-lg font-bold text-slate-700">{batch.courses}</div>
-                                            <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-400">courses</div>
+                                    <div className="flex items-center justify-between sm:justify-end gap-3 sm:gap-6 md:gap-8 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                                        <div className="flex items-center gap-4 sm:gap-6">
+                                            <div className="text-center min-w-[50px] sm:min-w-[70px]">
+                                                <div className="text-base sm:text-lg font-bold text-slate-700">{batch.users}</div>
+                                                <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-400">users</div>
+                                            </div>
+                                            <div className="text-center min-w-[50px] sm:min-w-[70px]">
+                                                <div className="text-base sm:text-lg font-bold text-slate-700">{batch.courses}</div>
+                                                <div className="text-[10px] uppercase tracking-wider font-semibold text-slate-400">courses</div>
+                                            </div>
                                         </div>
                                         <div className="relative">
                                             <button
-                                                className="flex items-center gap-1 px-3 py-1.5 bg-white border border-slate-200 rounded text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors text-sm font-medium shadow-sm"
+                                                className="flex items-center gap-1 px-3 py-1.5 bg-white border border-slate-200 rounded text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition-colors text-xs sm:text-sm font-medium shadow-sm cursor-pointer"
                                                 onClick={() => setOpenDropdown(openDropdown === batch.id ? null : batch.id)}
                                             >
                                                 <span>Actions</span>
@@ -247,72 +261,75 @@ const BatchManagement = () => {
                                             </button>
 
                                             {openDropdown === batch.id && (
-                                                <div className="absolute top-full right-0 min-w-[220px] bg-white border border-slate-200 rounded-lg shadow-xl z-50 py-2 mt-1 animate-in fade-in zoom-in-95 duration-100 origin-top-right">
-                                                    <button
-                                                        onClick={() => {
-                                                            router.push('/members/create?selectedBatchId=' + batch.id);
-                                                            setOpenDropdown(null);
-                                                        }}
-                                                        className="w-full flex items-center gap-3 px-5 py-2.5 text-slate-700 text-sm hover:bg-slate-50 transition-colors text-left"
-                                                    >
-                                                        <UserPlus size={16} className="text-violet-600" /> Create User
-                                                    </button>
-                                                    <button
-                                                        onClick={() => {
-                                                            setAddUsersModal({ isOpen: true, batch });
-                                                            setOpenDropdown(null);
-                                                        }}
-                                                        className="w-full flex items-center gap-3 px-5 py-2.5 text-slate-700 text-sm hover:bg-slate-50 transition-colors text-left"
-                                                    >
-                                                        <Users size={16} className="text-violet-600" /> Add Existing Users
-                                                    </button>
-                                                    <button
-                                                        onClick={() => {
-                                                            setUnassignUsersModal({ isOpen: true, batch });
-                                                            setOpenDropdown(null);
-                                                        }}
-                                                        className="w-full flex items-center gap-3 px-5 py-2.5 text-slate-700 text-sm hover:bg-slate-50 transition-colors text-left"
-                                                    >
-                                                        <UserMinus size={16} className="text-violet-600" /> Bulk Unassign Users
-                                                    </button>
-                                                    <button
-                                                        onClick={() => {
-                                                            setBulkCreateModal({ isOpen: true, batch });
-                                                            setOpenDropdown(null);
-                                                        }}
-                                                        className="w-full flex items-center gap-3 px-5 py-2.5 text-slate-700 text-sm hover:bg-slate-50 transition-colors text-left"
-                                                    >
-                                                        <Users size={16} className="text-violet-600" /> Bulk Create Users
-                                                    </button>
-                                                    <div className="h-px bg-slate-100 my-1"></div>
-                                                    <button
-                                                        onClick={() => handleCloneBatch(batch.id)}
-                                                        className="w-full flex items-center gap-3 px-5 py-2.5 text-slate-700 text-sm hover:bg-slate-50 transition-colors text-left"
-                                                    >
-                                                        <Copy size={16} className="text-amber-500" /> Clone Batch
-                                                    </button>
-                                                    <button
-                                                        onClick={() => {
-                                                            setForceLogoutModal({ isOpen: true, batch });
-                                                            setOpenDropdown(null);
-                                                        }}
-                                                        className="w-full flex items-center gap-3 px-5 py-2.5 text-slate-700 text-sm hover:bg-slate-50 transition-colors text-left"
-                                                    >
-                                                        <LogOut size={16} className="text-orange-500" /> Force Logout
-                                                    </button>
-                                                    <button
-                                                        onClick={() => router.push(`/batches/edit/${batch.id}`)}
-                                                        className="w-full flex items-center gap-3 px-5 py-2.5 text-slate-700 text-sm hover:bg-slate-50 transition-colors text-left"
-                                                    >
-                                                        <EditIcon size={16} className="text-amber-500" /> Edit
-                                                    </button>
-                                                    <button
-                                                        onClick={() => handleDeleteClick(batch)}
-                                                        className="w-full flex items-center gap-3 px-5 py-2.5 text-red-600 text-sm hover:bg-red-50 transition-colors text-left"
-                                                    >
-                                                        <Trash2 size={16} className="text-red-500" /> Delete
-                                                    </button>
-                                                </div>
+                                                <>
+                                                    <div className="fixed inset-0 z-40" onClick={() => setOpenDropdown(null)}></div>
+                                                    <div className="absolute top-full right-0 min-w-[200px] sm:min-w-[220px] bg-white border border-slate-200 rounded-lg shadow-xl z-50 py-2 mt-1 animate-in fade-in zoom-in-95 duration-100 origin-top-right">
+                                                        <button
+                                                            onClick={() => {
+                                                                router.push('/members/create?selectedBatchId=' + batch.id);
+                                                                setOpenDropdown(null);
+                                                            }}
+                                                            className="w-full flex items-center gap-3 px-5 py-2.5 text-slate-700 text-sm hover:bg-slate-50 transition-colors text-left"
+                                                        >
+                                                            <UserPlus size={16} className="text-violet-600" /> Create User
+                                                        </button>
+                                                        <button
+                                                            onClick={() => {
+                                                                setAddUsersModal({ isOpen: true, batch });
+                                                                setOpenDropdown(null);
+                                                            }}
+                                                            className="w-full flex items-center gap-3 px-5 py-2.5 text-slate-700 text-sm hover:bg-slate-50 transition-colors text-left"
+                                                        >
+                                                            <Users size={16} className="text-violet-600" /> Add Existing Users
+                                                        </button>
+                                                        <button
+                                                            onClick={() => {
+                                                                setUnassignUsersModal({ isOpen: true, batch });
+                                                                setOpenDropdown(null);
+                                                            }}
+                                                            className="w-full flex items-center gap-3 px-5 py-2.5 text-slate-700 text-sm hover:bg-slate-50 transition-colors text-left"
+                                                        >
+                                                            <UserMinus size={16} className="text-violet-600" /> Bulk Unassign Users
+                                                        </button>
+                                                        <button
+                                                            onClick={() => {
+                                                                setBulkCreateModal({ isOpen: true, batch });
+                                                                setOpenDropdown(null);
+                                                            }}
+                                                            className="w-full flex items-center gap-3 px-5 py-2.5 text-slate-700 text-sm hover:bg-slate-50 transition-colors text-left"
+                                                        >
+                                                            <Users size={16} className="text-violet-600" /> Bulk Create Users
+                                                        </button>
+                                                        <div className="h-px bg-slate-100 my-1"></div>
+                                                        <button
+                                                            onClick={() => handleCloneBatch(batch.id)}
+                                                            className="w-full flex items-center gap-3 px-5 py-2.5 text-slate-700 text-sm hover:bg-slate-50 transition-colors text-left"
+                                                        >
+                                                            <Copy size={16} className="text-amber-500" /> Clone Batch
+                                                        </button>
+                                                        <button
+                                                            onClick={() => {
+                                                                setForceLogoutModal({ isOpen: true, batch });
+                                                                setOpenDropdown(null);
+                                                            }}
+                                                            className="w-full flex items-center gap-3 px-5 py-2.5 text-slate-700 text-sm hover:bg-slate-50 transition-colors text-left"
+                                                        >
+                                                            <LogOut size={16} className="text-orange-500" /> Force Logout
+                                                        </button>
+                                                        <button
+                                                            onClick={() => router.push(`/batches/edit/${batch.id}`)}
+                                                            className="w-full flex items-center gap-3 px-5 py-2.5 text-slate-700 text-sm hover:bg-slate-50 transition-colors text-left"
+                                                        >
+                                                            <EditIcon size={16} className="text-amber-500" /> Edit
+                                                        </button>
+                                                        <button
+                                                            onClick={() => handleDeleteClick(batch)}
+                                                            className="w-full flex items-center gap-3 px-5 py-2.5 text-red-600 text-sm hover:bg-red-50 transition-colors text-left"
+                                                        >
+                                                            <Trash2 size={16} className="text-red-500" /> Delete
+                                                        </button>
+                                                    </div>
+                                                </>
                                             )}
                                         </div>
                                     </div>
