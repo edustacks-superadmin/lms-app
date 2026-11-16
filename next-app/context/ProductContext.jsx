@@ -186,14 +186,21 @@ export const ProductProvider = ({ children }) => {
         setLoading(true);
         setError(null);
         try {
-            // Fetch product
-            const { data: product, error: productError } = await supabase
-                .from('products')
-                .select('*')
-                .eq('id', id)
-                .single();
+            // Fetch product by ID or Slug
+            const rawVal = String(id || '').trim();
+            const isNumeric = /^\d+$/.test(rawVal);
+
+            let query = supabase.from('products').select('*');
+            if (isNumeric) {
+                query = query.eq('id', Number(rawVal));
+            } else {
+                query = query.ilike('slug', rawVal);
+            }
+
+            const { data: product, error: productError } = await query.maybeSingle();
 
             if (productError) throw productError;
+            if (!product) throw new Error('Product not found');
 
             // Extract tag IDs from product.tags int8[] array and load details
             const tagIds = Array.isArray(product.tags) ? product.tags.map(Number) : [];
