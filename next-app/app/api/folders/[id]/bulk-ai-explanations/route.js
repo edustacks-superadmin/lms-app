@@ -466,13 +466,27 @@ OUTPUT JSON ONLY:
                 };
             });
 
-            const prompt = `You are an expert exam auditor and subject-matter specialist in engineering, surveying, and technical sciences.
-Your task is to generate clear, mathematically sound, step-by-step explanations for the following batch of ${questions.length} multiple-choice questions.
+            const prompt = `You are an expert exam auditor, educator, and subject-matter specialist.
+Your task is to generate clear, academically sound, step-by-step explanations for the following batch of ${questions.length} multiple-choice questions.
 
 INPUT QUESTIONS BATCH:
 ${JSON.stringify(batchPayload, null, 2)}
 
 MODE: ${mode === 'full_rectify' ? 'FULL RECTIFY & EXPLANATION' : 'EXPLANATIONS ONLY'}
+
+LANGUAGE INSTRUCTION (MANDATORY & STRICT):
+- IF A QUESTION IS IN TAMIL ONLY (e.g. Tamil Eligibility Test, Tamil grammar, literature, or question text is purely in Tamil):
+  * The explanation MUST BE WRITTEN ENTIRELY IN TAMIL (தமிழ் மொழியில் மட்டுமே விளக்கம் அமைய வேண்டும்).
+  * NEVER write the explanation in English for Tamil language/grammar questions!
+  * Use Tamil headings: <p><strong>விளக்கம்:</strong><br/>...</p>
+  * Explain why the correct option is right in clear, grammatically sound Tamil.
+- IF A QUESTION IS IN TELUGU ONLY:
+  * The explanation MUST BE WRITTEN ENTIRELY IN TELUGU (తెలుగులోనే వివరణ ఉండాలి).
+  * Use Telugu headings: <p><strong>వివరణ:</strong><br/>...</p>
+- IF A QUESTION IS BILINGUAL (English + Tamil or English + Telugu):
+  * Provide the explanation with LaTeX formulas and step-by-step reasoning in English and Tamil/Telugu as appropriate.
+- IF A QUESTION IS IN ENGLISH ONLY:
+  * Write the explanation in English.
 
 FORMATTING & ACADEMIC RULES:
 1. MATHEMATICAL FORMULAS & FORMATTING:

@@ -2774,8 +2774,20 @@ textarea.form-input {
   display: block !important;
   width: 100% !important;
   max-width: 100% !important;
-  margin: 0.75em 0 !important;
+  margin: 0.25em 0 !important;
   clear: both;
+}
+
+.katex-display-container + .katex-display-container,
+.katex-container:has(.katex-display) + .katex-container:has(.katex-display) {
+  margin-top: 0.1em !important;
+}
+
+.katex-display-container + br,
+br + .katex-display-container,
+.katex-container:has(.katex-display) + br,
+br + .katex-container:has(.katex-display) {
+  display: none !important;
 }
 
 .katex-display {
@@ -2783,7 +2795,7 @@ textarea.form-input {
   max-width: 100% !important;
   text-align: center !important;
   margin: 0 !important;
-  padding: 8px 4px !important;
+  padding: 2px 4px !important;
   overflow-x: auto !important;
   overflow-y: hidden !important;
   -webkit-overflow-scrolling: touch !important;

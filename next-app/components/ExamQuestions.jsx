@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Plus, Trash2, X, Layers, AlertCircle, FileQuestion, FolderOpen, CheckCircle, Tag, Edit2, Search, PieChart, Scale, ShieldAlert, RefreshCw, Zap, Copy } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, X, Layers, AlertCircle, FileQuestion, FolderOpen, CheckCircle, Tag, Edit2, Search, PieChart, Scale, ShieldAlert, RefreshCw, Zap, Copy, Filter } from 'lucide-react';
 import { useExams } from '../context/ExamContext';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
 import MathText from './MathText';
@@ -32,6 +32,9 @@ const ExamQuestions = ({ examId }) => {
     const [exam, setExam] = useState(null);
     const [examQuestions, setExamQuestions] = useState([]);
     const [searchTerm, setSearchTerm] = useState('');
+    const [selectedSubject, setSelectedSubject] = useState('all');
+    const [selectedAccuracy, setSelectedAccuracy] = useState('all');
+    const [sortOrder, setSortOrder] = useState('default');
     const [loading, setLoading] = useState(true);
     const [showQuestionSelector, setShowQuestionSelector] = useState(false);
     const [showFolderSelector, setShowFolderSelector] = useState(false);
@@ -139,26 +142,88 @@ const ExamQuestions = ({ examId }) => {
         }
     };
 
-    const filteredExamQuestions = examQuestions.filter(eq => {
-        if (!searchTerm.trim()) return true;
-        const term = searchTerm.toLowerCase().trim();
-        const q = eq.questions || {};
-        const qText = (q.question_text || '').toLowerCase();
-        const qId = String(eq.question_id || q.id || '');
-        const subject = (q.subjects?.name || q.subject?.name || q.subject || '').toLowerCase();
-        const explanation = (q.explanation || '').toLowerCase();
-        const optionsText = (q.options || []).map(opt => opt.option_text || '').join(' ').toLowerCase();
-        const tagsText = (q.tags || []).map(t => t.tag_name || '').join(' ').toLowerCase();
+    // Extract unique subjects with counts
+    const availableSubjects = useMemo(() => {
+        const subjMap = new Map();
+        examQuestions.forEach(eq => {
+            const sName = eq.questions?.subjects?.name || eq.questions?.subject?.name || eq.questions?.subject;
+            if (sName && String(sName).trim()) {
+                const trimmed = String(sName).trim();
+                subjMap.set(trimmed, (subjMap.get(trimmed) || 0) + 1);
+            }
+        });
+        return Array.from(subjMap.entries()).map(([name, count]) => ({ name, count }));
+    }, [examQuestions]);
 
-        return (
-            qText.includes(term) ||
-            qId.includes(term) ||
-            subject.includes(term) ||
-            explanation.includes(term) ||
-            optionsText.includes(term) ||
-            tagsText.includes(term)
-        );
-    });
+    const isFiltered = Boolean(searchTerm.trim() || selectedSubject !== 'all' || selectedAccuracy !== 'all' || sortOrder !== 'default');
+
+    const filteredExamQuestions = useMemo(() => {
+        let result = examQuestions.filter(eq => {
+            const q = eq.questions || {};
+
+            // 1. Subject filter
+            if (selectedSubject !== 'all') {
+                const sName = q.subjects?.name || q.subject?.name || q.subject || '';
+                if (sName !== selectedSubject) return false;
+            }
+
+            // 2. Accuracy filter
+            if (selectedAccuracy !== 'all') {
+                const acc = q.percentage_correct;
+                const hasAcc = acc !== null && acc !== undefined && !isNaN(Number(acc));
+                if (selectedAccuracy === 'no_data') {
+                    if (hasAcc) return false;
+                } else if (!hasAcc) {
+                    return false;
+                } else {
+                    const num = Number(acc);
+                    if (selectedAccuracy === 'very_low' && num >= 30) return false;
+                    if (selectedAccuracy === 'low' && (num < 30 || num >= 50)) return false;
+                    if (selectedAccuracy === 'medium' && (num < 50 || num > 70)) return false;
+                    if (selectedAccuracy === 'high' && num <= 70) return false;
+                }
+            }
+
+            // 3. Search term filter
+            if (searchTerm.trim()) {
+                const term = searchTerm.toLowerCase().trim();
+                const qText = (q.question_text || '').toLowerCase();
+                const qId = String(eq.question_id || q.id || '');
+                const subject = (q.subjects?.name || q.subject?.name || q.subject || '').toLowerCase();
+                const explanation = (q.explanation || '').toLowerCase();
+                const optionsText = (q.options || []).map(opt => opt.option_text || '').join(' ').toLowerCase();
+                const tagsText = (q.tags || []).map(t => t.tag_name || '').join(' ').toLowerCase();
+
+                return (
+                    qText.includes(term) ||
+                    qId.includes(term) ||
+                    subject.includes(term) ||
+                    explanation.includes(term) ||
+                    optionsText.includes(term) ||
+                    tagsText.includes(term)
+                );
+            }
+
+            return true;
+        });
+
+        // 4. Sort
+        if (sortOrder === 'accuracy_asc') {
+            result = [...result].sort((a, b) => {
+                const accA = a.questions?.percentage_correct != null ? Number(a.questions.percentage_correct) : 999;
+                const accB = b.questions?.percentage_correct != null ? Number(b.questions.percentage_correct) : 999;
+                return accA - accB;
+            });
+        } else if (sortOrder === 'accuracy_desc') {
+            result = [...result].sort((a, b) => {
+                const accA = a.questions?.percentage_correct != null ? Number(a.questions.percentage_correct) : -1;
+                const accB = b.questions?.percentage_correct != null ? Number(b.questions.percentage_correct) : -1;
+                return accB - accA;
+            });
+        }
+
+        return result;
+    }, [examQuestions, selectedSubject, selectedAccuracy, searchTerm, sortOrder]);
 
     const isAllSelected = filteredExamQuestions.length > 0 && filteredExamQuestions.every(eq => selectedQuestionIds.has(eq.question_id));
 
@@ -345,7 +410,7 @@ const ExamQuestions = ({ examId }) => {
                         <h3 className="text-base sm:text-lg font-semibold text-slate-800 flex items-center gap-2">
                             All Questions
                             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
-                                {searchTerm.trim() ? `${filteredExamQuestions.length} / ${examQuestions.length}` : examQuestions.length}
+                                {isFiltered ? `${filteredExamQuestions.length} / ${examQuestions.length}` : examQuestions.length}
                             </span>
                         </h3>
                     </div>
@@ -416,40 +481,108 @@ const ExamQuestions = ({ examId }) => {
                     </div>
                 )}
 
-                {/* Search & Select All Row */}
+                {/* Search, Filter & Select All Row */}
                 {examQuestions.length > 0 && (
-                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3 pt-3 border-t border-slate-100">
-                        <div className="relative flex-1 w-full sm:max-w-md">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-                            <input
-                                type="text"
-                                placeholder="Search questions in this exam..."
-                                value={searchTerm}
-                                onChange={(e) => setSearchTerm(e.target.value)}
-                                className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-xs sm:text-sm text-slate-700 placeholder:text-slate-400 transition-all"
-                            />
-                            {searchTerm && (
-                                <button
-                                    onClick={() => setSearchTerm('')}
-                                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-200/50"
-                                    title="Clear search"
+                    <div className="flex flex-col gap-2.5 pt-3 border-t border-slate-100">
+                        <div className="flex flex-wrap items-center gap-2.5">
+                            {/* Search Input */}
+                            <div className="relative flex-1 min-w-[200px]">
+                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={15} />
+                                <input
+                                    type="text"
+                                    placeholder="Search questions in this exam..."
+                                    value={searchTerm}
+                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                    className="w-full pl-9 pr-8 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-xs sm:text-sm text-slate-700 placeholder:text-slate-400 transition-all"
+                                />
+                                {searchTerm && (
+                                    <button
+                                        onClick={() => setSearchTerm('')}
+                                        className="absolute right-2.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-200/50"
+                                        title="Clear search"
+                                    >
+                                        <X size={14} />
+                                    </button>
+                                )}
+                            </div>
+
+                            {/* Subject Filter Dropdown */}
+                            {availableSubjects.length > 0 && (
+                                <div className="w-full sm:w-auto min-w-[150px]">
+                                    <select
+                                        value={selectedSubject}
+                                        onChange={(e) => setSelectedSubject(e.target.value)}
+                                        className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm text-slate-700 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none font-medium transition-all cursor-pointer"
+                                    >
+                                        <option value="all">All Subjects ({examQuestions.length})</option>
+                                        {availableSubjects.map((s) => (
+                                            <option key={s.name} value={s.name}>
+                                                {s.name} ({s.count})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            )}
+
+                            {/* Accuracy Filter Dropdown */}
+                            <div className="w-full sm:w-auto min-w-[170px]">
+                                <select
+                                    value={selectedAccuracy}
+                                    onChange={(e) => setSelectedAccuracy(e.target.value)}
+                                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm text-slate-700 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none font-medium transition-all cursor-pointer"
                                 >
-                                    <X size={14} />
+                                    <option value="all">All Accuracy Levels</option>
+                                    <option value="very_low">Hard (&lt; 30% Accuracy)</option>
+                                    <option value="low">Challenging (30% - 50%)</option>
+                                    <option value="medium">Moderate (50% - 70%)</option>
+                                    <option value="high">Easy (&gt; 70% Accuracy)</option>
+                                    <option value="no_data">No Accuracy Data</option>
+                                </select>
+                            </div>
+
+                            {/* Sort Order Dropdown */}
+                            <div className="w-full sm:w-auto min-w-[170px]">
+                                <select
+                                    value={sortOrder}
+                                    onChange={(e) => setSortOrder(e.target.value)}
+                                    className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs sm:text-sm text-slate-700 focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none font-medium transition-all cursor-pointer"
+                                >
+                                    <option value="default">Sort: Exam Order</option>
+                                    <option value="accuracy_asc">Accuracy: Lowest First</option>
+                                    <option value="accuracy_desc">Accuracy: Highest First</option>
+                                </select>
+                            </div>
+
+                            {/* Active Filter Reset Button */}
+                            {isFiltered && (
+                                <button
+                                    onClick={() => {
+                                        setSearchTerm('');
+                                        setSelectedSubject('all');
+                                        setSelectedAccuracy('all');
+                                        setSortOrder('default');
+                                    }}
+                                    className="px-2.5 py-1.5 text-xs text-rose-600 hover:text-rose-700 hover:bg-rose-50 rounded-lg font-medium transition-colors flex items-center gap-1 cursor-pointer"
+                                    title="Reset all filters"
+                                >
+                                    <X size={13} />
+                                    <span>Reset Filters</span>
                                 </button>
                             )}
-                        </div>
 
-                        <div className="flex items-center gap-2 px-3 py-1.5 sm:py-2 bg-slate-50 rounded-lg border border-slate-200 self-start sm:self-auto shrink-0">
-                            <input
-                                type="checkbox"
-                                checked={isAllSelected}
-                                onChange={toggleSelectAll}
-                                id="select-all-exam"
-                                className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 transition-all cursor-pointer accent-blue-600"
-                            />
-                            <label htmlFor="select-all-exam" className="text-xs sm:text-sm font-medium text-slate-600 cursor-pointer select-none">
-                                Select All {searchTerm.trim() ? `(${filteredExamQuestions.length})` : ''}
-                            </label>
+                            {/* Select All */}
+                            <div className="flex items-center gap-2 px-3 py-1.5 sm:py-2 bg-slate-50 rounded-lg border border-slate-200 ml-auto shrink-0">
+                                <input
+                                    type="checkbox"
+                                    checked={isAllSelected}
+                                    onChange={toggleSelectAll}
+                                    id="select-all-exam"
+                                    className="w-4 h-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 transition-all cursor-pointer accent-blue-600"
+                                />
+                                <label htmlFor="select-all-exam" className="text-xs sm:text-sm font-medium text-slate-600 cursor-pointer select-none">
+                                    Select All {isFiltered ? `(${filteredExamQuestions.length})` : ''}
+                                </label>
+                            </div>
                         </div>
                     </div>
                 )}
@@ -516,12 +649,17 @@ const ExamQuestions = ({ examId }) => {
                     </div>
                 ) : filteredExamQuestions.length === 0 ? (
                     <div className="text-center py-10 bg-white rounded-xl border border-slate-200 shadow-sm p-6">
-                        <p className="text-slate-600 text-sm font-medium">No questions matched your search &quot;{searchTerm}&quot;.</p>
+                        <p className="text-slate-600 text-sm font-medium">No questions matched the active filters.</p>
                         <button
-                            onClick={() => setSearchTerm('')}
+                            onClick={() => {
+                                setSearchTerm('');
+                                setSelectedSubject('all');
+                                setSelectedAccuracy('all');
+                                setSortOrder('default');
+                            }}
                             className="mt-3 px-3.5 py-1.5 text-xs text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg font-medium transition-colors cursor-pointer"
                         >
-                            Clear Search
+                            Reset Filters
                         </button>
                     </div>
                 ) : (

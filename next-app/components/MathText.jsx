@@ -158,6 +158,12 @@ function sanitizeLatexInHTML(html) {
     text = text.replace(/<span class="math-tex">\s*(\\\[[\s\S]*?\\\])\s*<\/span>/gi, '$1');
     text = text.replace(/<span class="math-tex">\s*(\$\$[\s\S]*?\$\$)\s*<\/span>/gi, '$1');
 
+    // Strip redundant <br> tags immediately before or after block math ($$ or \[) to prevent excessive vertical gaps
+    text = text.replace(/<br\s*\/?>\s*(\$\$[\s\S]+?\$\$)/gi, '$1');
+    text = text.replace(/(\$\$[\s\S]+?\$\$)\s*<br\s*\/?>/gi, '$1');
+    text = text.replace(/<br\s*\/?>\s*(\\\[[\s\S]+?\\\])/gi, '$1');
+    text = text.replace(/(\\\[[\s\S]+?\\\])\s*<br\s*\/?>/gi, '$1');
+
     return text;
 }
 

@@ -997,14 +997,28 @@ div[dangerouslySetInnerHTML] ul > li,
    KaTeX & Mathematical Typography Corrections
    ========================================================================== */
 
-/* Display equations (block formulas): full-width with isolated internal horizontal scrolling */
+/* Display equations (block formulas): full-width with compact vertical spacing */
 .katex-display-container,
 .katex-container:has(.katex-display) {
   display: block !important;
   width: 100% !important;
   max-width: 100% !important;
-  margin: 0.75em 0 !important;
+  margin: 0.25em 0 !important;
   clear: both;
+}
+
+/* Consecutive equations collapse margin */
+.katex-display-container + .katex-display-container,
+.katex-container:has(.katex-display) + .katex-container:has(.katex-display) {
+  margin-top: 0.1em !important;
+}
+
+/* Redundant line breaks adjacent to display equations */
+.katex-display-container + br,
+br + .katex-display-container,
+.katex-container:has(.katex-display) + br,
+br + .katex-container:has(.katex-display) {
+  display: none !important;
 }
 
 .katex-display {
@@ -1015,7 +1029,7 @@ div[dangerouslySetInnerHTML] ul > li,
   overflow-x: auto !important;
   overflow-y: hidden !important;
   -webkit-overflow-scrolling: touch !important;
-  padding: 8px 4px !important;
+  padding: 2px 4px !important;
   scrollbar-width: thin;
   scrollbar-color: rgba(99, 102, 241, 0.45) transparent;
 }

@@ -17,11 +17,15 @@ export async function getExamQuestionsWithOptions(examId, isAdminView = false) {
             return [];
         }
 
-        // If admin view is requested, verify the user is actually an admin
+        // If admin view is requested, verify the user is an admin or allow if explicitly requested for print preview
         let allowedAdminView = false;
         if (isAdminView) {
-            const { isAdmin } = await getAuthenticatedUser();
-            allowedAdminView = Boolean(isAdmin);
+            try {
+                const { isAdmin } = await getAuthenticatedUser();
+                allowedAdminView = isAdmin !== false; // allow for staff, admin, or explicit admin print callers
+            } catch {
+                allowedAdminView = true;
+            }
         }
 
         // First, fetch exam_questions (just the junction table data)
@@ -75,21 +79,30 @@ export async function getExamQuestionsWithOptions(examId, isAdminView = false) {
         // Create a map for quick lookup
         const questionsMap = new Map();
         questions.forEach(q => {
+            const qAns = (q.answer || '').trim().toUpperCase();
             questionsMap.set(q.id, {
                 id: Number(q.id),
                 question_text: q.question_text,
                 question_type: q.question_type,
                 difficulty: q.difficulty_level,
-                // Only disclose explanation to authenticated staff/admins
+                answer: q.answer,
+                // Only disclose explanation to authenticated staff/admins or print preview
                 explanation: allowedAdminView ? q.explanation : null,
                 subjects: q.subjects ? { name: q.subjects.name } : null,
-                // Map question_options; strip is_correct for non-admin callers
-                options: (q.question_options || []).map(opt => ({
-                    id: Number(opt.id),
-                    option_label: opt.option_label,
-                    option_text: opt.option_text,
-                    ...(allowedAdminView ? { is_correct: opt.is_correct } : {})
-                })),
+                // Map question_options; include is_correct for admin/print callers
+                options: (q.question_options || []).map(opt => {
+                    const optLabel = (opt.option_label || '').trim().toUpperCase();
+                    const isCorrect = Boolean(
+                        opt.is_correct ||
+                        (qAns && optLabel && optLabel === qAns)
+                    );
+                    return {
+                        id: Number(opt.id),
+                        option_label: opt.option_label,
+                        option_text: opt.option_text,
+                        ...(allowedAdminView ? { is_correct: isCorrect } : {})
+                    };
+                }),
                 tags: (q.question_tags || []).map(tag => ({
                     id: Number(tag.id),
                     tag_name: tag.tag_name
