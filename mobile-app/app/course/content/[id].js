@@ -682,6 +682,8 @@ export default function ContentPlayer() {
                         <PdfViewer
                             key={content.id || content.url}
                             url={content.url || getApiUrl(`/api/proxy-pdf?id=${content.id}`)}
+                            title={content.title}
+                            contentId={content.id}
                             headers={{ 'x-platform': 'mobile' }}
                             initialPage={lastPosition || 1}
                             onPageChanged={(page) => {

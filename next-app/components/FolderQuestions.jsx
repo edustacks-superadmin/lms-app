@@ -24,6 +24,16 @@ const sortOptions = (options) => {
     });
 };
 
+const stripExplanationHeader = (text) => {
+    if (!text || typeof text !== 'string') return text;
+    return text
+        .replace(/^\s*<p[^>]*>\s*<(?:strong|b)>\s*Explanation\s*[:\-]?\s*<\/(?:strong|b)>\s*(?:<br\s*\/?>)?\s*/i, '<p>')
+        .replace(/^\s*<p[^>]*>\s*<(?:strong|b)>\s*Explanation\s*[:\-]?\s*<\/(?:strong|b)>\s*<\/p>\s*/i, '')
+        .replace(/^\s*<p[^>]*>\s*Explanation\s*[:\-]?\s*<\/p>\s*/i, '')
+        .replace(/^\s*(?:\*\*)?Explanation\s*[:\-]?(?:\*\*)?\s*(?:<br\s*\/?>)?\s*/i, '')
+        .trim();
+};
+
 const FolderQuestions = () => {
     const { id } = useParams();
     const router = useRouter();
@@ -490,7 +500,7 @@ const FolderQuestions = () => {
                                     {question?.explanation && (
                                         <div className="mb-3 sm:mb-4 p-3 sm:p-4 bg-slate-50 border border-slate-100 rounded-lg text-xs sm:text-sm text-slate-700 leading-relaxed min-w-0 break-words overflow-hidden">
                                             <span className="font-semibold text-slate-900 block mb-1">Explanation:</span>
-                                            <MathText>{question.explanation}</MathText>
+                                            <MathText>{stripExplanationHeader(question.explanation)}</MathText>
                                         </div>
                                     )}
 

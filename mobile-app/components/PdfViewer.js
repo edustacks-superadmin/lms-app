@@ -393,7 +393,19 @@ export default function PdfViewer({ url, headers, ...props }) {
     const saveBookmark = React.useCallback((page) => {
         if (!fileKey || page < 1) return;
         AsyncStorage.setItem(`pdf_bookmark_${fileKey}`, String(page)).catch(() => {});
-    }, [fileKey]);
+
+        // Save metadata for Unified Bookmark Hub
+        const metaObj = {
+            fileKey,
+            title: props.title || 'Course Material',
+            page,
+            totalPages: totalPages || 0,
+            contentId: props.contentId || null,
+            url: finalUrl,
+            updatedAt: new Date().toISOString()
+        };
+        AsyncStorage.setItem(`pdf_meta_${fileKey}`, JSON.stringify(metaObj)).catch(() => {});
+    }, [fileKey, props.title, props.contentId, totalPages, finalUrl]);
 
     // Download PDF to local cache first (avoids SSL/network issues with react-native-pdf)
     React.useEffect(() => {

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { prisma } from '@/lib/prisma';
 
 // Initialize Supabase Admin Client
 const supabaseAdmin = createClient(
@@ -134,7 +135,106 @@ export async function PUT(request, { params }) {
             if (tagError) throw tagError;
         }
 
-        return NextResponse.json({ success: true });
+        // 4. Auto-recalculate Accuracy & Re-score Past Attempts
+        let updatedAccuracy = null;
+        const qIdInt = parseInt(id, 10);
+        if (options && Array.isArray(options) && qIdInt) {
+            try {
+                // Find correct option index in 0-based sorted options
+                const sortedOpts = [...options].sort((a, b) =>
+                    (a.option_order ?? 0) - (b.option_order ?? 0) ||
+                    (a.option_label || '').localeCompare(b.option_label || '')
+                );
+                const correctIdx = sortedOpts.findIndex(o => o.is_correct);
+
+                if (correctIdx !== -1) {
+                    const totalAnswers = await prisma.exam_answers.count({
+                        where: { question_id: qIdInt }
+                    });
+
+                    if (totalAnswers > 0) {
+                        // Find linked exams to check marking scheme
+                        const examLinks = await prisma.exam_questions.findMany({
+                            where: { question_id: qIdInt },
+                            include: { exams: true }
+                        });
+
+                        const defaultMarks = Number(examLinks[0]?.marks || examLinks[0]?.exams?.marks_per_question) || 1;
+                        const isNegEnabled = Boolean(examLinks[0]?.exams?.negative_marking_enabled);
+                        const negMarks = isNegEnabled ? (Number(examLinks[0]?.exams?.negative_marks_per_question) || 0) : 0;
+
+                        // Update exam_answers is_correct & marks_obtained
+                        await prisma.$executeRaw`
+                            UPDATE exam_answers
+                            SET is_correct = (selected_option_index = ${correctIdx}),
+                                marks_obtained = CASE
+                                    WHEN selected_option_index = ${correctIdx} THEN ${defaultMarks}
+                                    WHEN selected_option_index IS NOT NULL AND ${isNegEnabled} = true THEN -${negMarks}
+                                    ELSE 0
+                                END
+                            WHERE question_id = ${qIdInt}
+                        `;
+
+                        // Recompute percentage_correct
+                        const correctCount = await prisma.exam_answers.count({
+                            where: { question_id: qIdInt, is_correct: true }
+                        });
+                        updatedAccuracy = ((correctCount / totalAnswers) * 100).toFixed(2);
+
+                        await prisma.questions.update({
+                            where: { id: qIdInt },
+                            data: { percentage_correct: updatedAccuracy }
+                        });
+
+                        // Recompute affected attempt scores
+                        const affectedAttempts = await prisma.exam_answers.findMany({
+                            where: { question_id: qIdInt, attempt_id: { not: null } },
+                            select: { attempt_id: true },
+                            distinct: ['attempt_id']
+                        });
+
+                        for (const { attempt_id } of affectedAttempts) {
+                            // Fetch attempt exam details
+                            const att = await prisma.exam_attempts.findUnique({
+                                where: { id: attempt_id },
+                                select: {
+                                    id: true,
+                                    exams: {
+                                        select: {
+                                            marks_per_question: true,
+                                            negative_marking_enabled: true,
+                                            negative_marks_per_question: true
+                                        }
+                                    }
+                                }
+                            });
+                            const pos = Number(att?.exams?.marks_per_question) || defaultMarks;
+                            const neg = Boolean(att?.exams?.negative_marking_enabled) ? (Number(att?.exams?.negative_marks_per_question) || 0) : 0;
+
+                            const aCorrect = await prisma.exam_answers.count({
+                                where: { attempt_id, is_correct: true }
+                            });
+                            const aWrong = await prisma.exam_answers.count({
+                                where: { attempt_id, is_correct: false, selected_option_index: { not: null } }
+                            });
+
+                            const newScore = Math.max(0, Math.round(((aCorrect * pos) - (aWrong * neg)) * 100) / 100);
+                            await prisma.exam_attempts.update({
+                                where: { id: attempt_id },
+                                data: { score: newScore }
+                            });
+                        }
+                    }
+                }
+            } catch (syncErr) {
+                console.warn('Could not auto-sync accuracy on question update:', syncErr);
+            }
+        }
+
+        return NextResponse.json({
+            success: true,
+            percentage_correct: updatedAccuracy
+        });
 
     } catch (err) {
         console.error('API Update Error:', err);

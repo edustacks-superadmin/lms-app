@@ -23,6 +23,16 @@ const sortOptions = (options) => {
     });
 };
 
+const stripExplanationHeader = (text) => {
+    if (!text || typeof text !== 'string') return text;
+    return text
+        .replace(/^\s*<p[^>]*>\s*<(?:strong|b)>\s*Explanation\s*[:\-]?\s*<\/(?:strong|b)>\s*(?:<br\s*\/?>)?\s*/i, '<p>')
+        .replace(/^\s*<p[^>]*>\s*<(?:strong|b)>\s*Explanation\s*[:\-]?\s*<\/(?:strong|b)>\s*<\/p>\s*/i, '')
+        .replace(/^\s*<p[^>]*>\s*Explanation\s*[:\-]?\s*<\/p>\s*/i, '')
+        .replace(/^\s*(?:\*\*)?Explanation\s*[:\-]?(?:\*\*)?\s*(?:<br\s*\/?>)?\s*/i, '')
+        .trim();
+};
+
 const ExamQuestions = ({ examId }) => {
     const params = useParams();
     const id = examId || params?.id;
@@ -50,6 +60,42 @@ const ExamQuestions = ({ examId }) => {
     const [rebalanceData, setRebalanceData] = useState(null);
     const [newExamTitle, setNewExamTitle] = useState('');
     const [selectedPlan, setSelectedPlan] = useState('in_place'); // 'in_place' (Plan B) | 'plan_a' (Plan A)
+
+    // Re-score state
+    const [isRescoring, setIsRescoring] = useState(false);
+    const [rescoreFeedback, setRescoreFeedback] = useState(null);
+
+    const handleRescoreExam = async () => {
+        if (!id) return;
+        const confirmed = window.confirm(
+            `Are you sure you want to re-score this exam?\n\nThis will re-evaluate all past student attempts against the latest answer keys and recalculate student scores and question accuracies.`
+        );
+        if (!confirmed) return;
+
+        setIsRescoring(true);
+        setRescoreFeedback(null);
+        try {
+            const res = await fetch(`/api/exams/${id}/rescore`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' }
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Failed to re-score exam');
+
+            setRescoreFeedback({
+                type: 'success',
+                message: `Successfully re-scored ${data.attemptsRescored} student attempts across ${data.questionsReevaluated} questions. Accuracies updated!`
+            });
+            await loadQuestions();
+        } catch (err) {
+            setRescoreFeedback({
+                type: 'error',
+                message: err.message || 'Failed to re-score exam'
+            });
+        } finally {
+            setIsRescoring(false);
+        }
+    };
 
     useEffect(() => {
         loadExamData();
@@ -470,14 +516,25 @@ const ExamQuestions = ({ examId }) => {
                             </div>
                         </div>
 
-                        <button
-                            onClick={openRebalanceModal}
-                            className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-medium rounded-lg shadow-sm transition-all cursor-pointer self-start lg:self-auto shrink-0"
-                            title="Rebalance options to equal 25% distribution across A, B, C, D"
-                        >
-                            <Scale size={13} />
-                            <span>Rebalance Options</span>
-                        </button>
+                        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto shrink-0">
+                            <button
+                                onClick={handleRescoreExam}
+                                disabled={isRescoring}
+                                className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 text-xs font-medium rounded-lg shadow-2xs transition-all cursor-pointer disabled:opacity-50"
+                                title="Re-evaluate all past student attempts against current answer keys and update question accuracies"
+                            >
+                                <RefreshCw size={13} className={isRescoring ? 'animate-spin text-blue-600' : 'text-slate-500'} />
+                                <span>{isRescoring ? 'Re-scoring...' : 'Re-score Exam'}</span>
+                            </button>
+                            <button
+                                onClick={openRebalanceModal}
+                                className="flex items-center justify-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white text-xs font-medium rounded-lg shadow-sm transition-all cursor-pointer"
+                                title="Rebalance options to equal 25% distribution across A, B, C, D"
+                            >
+                                <Scale size={13} />
+                                <span>Rebalance Options</span>
+                            </button>
+                        </div>
                     </div>
                 )}
 
@@ -621,6 +678,31 @@ const ExamQuestions = ({ examId }) => {
                 </div>
             )}
 
+            {/* Rescore Feedback Banner */}
+            {rescoreFeedback && (
+                <div className={`p-3.5 rounded-xl flex items-center justify-between text-xs sm:text-sm shadow-2xs ${
+                    rescoreFeedback.type === 'success' 
+                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200' 
+                        : 'bg-red-50 text-red-800 border border-red-200'
+                }`}>
+                    <div className="flex items-center gap-2">
+                        {rescoreFeedback.type === 'success' ? (
+                            <CheckCircle size={18} className="text-emerald-600 shrink-0" />
+                        ) : (
+                            <AlertCircle size={18} className="text-red-600 shrink-0" />
+                        )}
+                        <span className="font-medium">{rescoreFeedback.message}</span>
+                    </div>
+                    <button
+                        onClick={() => setRescoreFeedback(null)}
+                        className="p-1 hover:bg-black/5 rounded-full transition-colors cursor-pointer ml-2"
+                        title="Dismiss"
+                    >
+                        <X size={15} />
+                    </button>
+                </div>
+            )}
+
             {/* Questions List (Separate Section - Excluded from the Toolbar Card) */}
             <div className="space-y-3.5 sm:space-y-4 w-full min-w-0">
                 {examQuestions.length === 0 ? (
@@ -748,7 +830,7 @@ const ExamQuestions = ({ examId }) => {
                                         {eq.questions?.explanation && (
                                             <div className="mb-3 sm:mb-4 p-3 sm:p-4 bg-slate-50 border border-slate-100 rounded-lg text-xs sm:text-sm text-slate-700 leading-relaxed min-w-0 break-words overflow-hidden">
                                                 <span className="font-semibold text-slate-900 block mb-1">Explanation:</span>
-                                                <MathText>{eq.questions.explanation}</MathText>
+                                                <MathText>{stripExplanationHeader(eq.questions.explanation)}</MathText>
                                             </div>
                                         )}
 
