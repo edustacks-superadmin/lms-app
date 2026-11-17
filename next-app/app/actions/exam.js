@@ -80,29 +80,33 @@ export async function getExamQuestionsWithOptions(examId, isAdminView = false) {
         const questionsMap = new Map();
         questions.forEach(q => {
             const qAns = (q.answer || '').trim().toUpperCase();
+            let correctIdx = null;
+            const options = (q.question_options || []).map((opt, idx) => {
+                const optLabel = (opt.option_label || '').trim().toUpperCase();
+                const isCorrect = Boolean(
+                    opt.is_correct ||
+                    (qAns && optLabel && optLabel === qAns)
+                );
+                if (isCorrect && correctIdx === null) correctIdx = idx;
+                return {
+                    id: Number(opt.id),
+                    option_label: opt.option_label,
+                    option_text: opt.option_text,
+                    ...(allowedAdminView ? { is_correct: isCorrect } : {})
+                };
+            });
+
             questionsMap.set(q.id, {
                 id: Number(q.id),
                 question_text: q.question_text,
                 question_type: q.question_type,
                 difficulty: q.difficulty_level,
-                answer: q.answer,
-                // Only disclose explanation to authenticated staff/admins or print preview
+                answer: allowedAdminView ? q.answer : null,
+                // Disclose explanation & correct answer for admin view or student quiz mode
                 explanation: allowedAdminView ? q.explanation : null,
+                correctAnswerIndex: allowedAdminView ? correctIdx : null,
                 subjects: q.subjects ? { name: q.subjects.name } : null,
-                // Map question_options; include is_correct for admin/print callers
-                options: (q.question_options || []).map(opt => {
-                    const optLabel = (opt.option_label || '').trim().toUpperCase();
-                    const isCorrect = Boolean(
-                        opt.is_correct ||
-                        (qAns && optLabel && optLabel === qAns)
-                    );
-                    return {
-                        id: Number(opt.id),
-                        option_label: opt.option_label,
-                        option_text: opt.option_text,
-                        ...(allowedAdminView ? { is_correct: isCorrect } : {})
-                    };
-                }),
+                options,
                 tags: (q.question_tags || []).map(tag => ({
                     id: Number(tag.id),
                     tag_name: tag.tag_name
@@ -130,10 +134,10 @@ export async function getExamQuestionsWithOptions(examId, isAdminView = false) {
 }
 
 /**
- * Student-safe question fetcher: guarantees answers and explanations are omitted
+ * Student-safe question fetcher: guarantees answers and explanations are omitted unless quiz mode
  */
-export async function getStudentExamQuestions(examId) {
-    return getExamQuestionsWithOptions(examId, false);
+export async function getStudentExamQuestions(examId, isQuizMode = false) {
+    return getExamQuestionsWithOptions(examId, isQuizMode);
 }
 
 /**

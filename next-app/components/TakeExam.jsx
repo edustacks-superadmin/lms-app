@@ -25,7 +25,8 @@ import {
     ArrowLeft,
     History,
     HelpCircle,
-    AlertTriangle
+    AlertTriangle,
+    Zap
 } from 'lucide-react';
 import { getExamById, getExamSections, getStudentExamQuestions, submitExamAttemptAction } from '../app/actions/exam';
 
@@ -37,6 +38,7 @@ const TakeExam = () => {
     const mode = searchParams?.get('mode');
     const mistakeIds = searchParams?.get('mistakeIds');
     const isMistakeMode = mode === 'mistakes';
+    const [chosenMode, setChosenMode] = useState(mode || null);
     const { user } = useAuth();
     const { canTakeExam, getStudentAttempts } = useExams();
 
@@ -136,8 +138,9 @@ const TakeExam = () => {
                 const sectionsData = await getExamSections(id);
                 setSections(sectionsData || []);
 
-                // 3. Fetch Questions with options
-                const qData = await getStudentExamQuestions(id);
+                // 3. Fetch Questions with options (include answers & explanations if quiz mode or toggleable)
+                const isQuizRequested = (mode === 'quiz') || (chosenMode === 'quiz') || examData.allow_mode_toggle || examData.enable_instant_feedback;
+                const qData = await getStudentExamQuestions(id, isQuizRequested);
                 console.log("Fetched qData with options:", qData);
 
                 if (!qData || qData.length === 0) {
@@ -152,10 +155,6 @@ const TakeExam = () => {
                     if (!q) return null;
 
                     // Options are already sorted by label in server action, but helper returns objects.
-                    // Map to strings for component compatibility, but keep objects available if needed?
-                    // Component expects `options` to be array of strings or MathText content.
-
-                    // Logic to extract text from options objects:
                     const optionsArray = (q.options || []).slice().sort((a, b) => {
                         if (a.option_order != null && b.option_order != null && a.option_order !== b.option_order) {
                             return Number(a.option_order) - Number(b.option_order);
@@ -165,10 +164,17 @@ const TakeExam = () => {
                         return labelA.localeCompare(labelB);
                     });
                     const optionTexts = optionsArray.map(opt => opt.option_text);
+                    let correctOptionIdx = q.correctAnswerIndex;
+                    if (optionsArray.some(opt => opt.is_correct !== undefined)) {
+                        const foundIdx = optionsArray.findIndex(opt => opt.is_correct);
+                        if (foundIdx !== -1) correctOptionIdx = foundIdx;
+                    }
                     return {
                         id: q.id,
                         question: q.question_text,
                         options: optionTexts,
+                        correctAnswerIndex: correctOptionIdx,
+                        explanation: q.explanation,
                         marks: item.marks,
                         section_id: item.section_id,
                         is_mandatory: item.is_mandatory === true,
@@ -203,10 +209,14 @@ const TakeExam = () => {
                     finalQuestions = finalQuestions.map(q => {
                         const optionsWithIndex = q.options.map((opt, idx) => ({ text: opt, originalIndex: idx }));
                         const shuffledOptions = shuffleArray(optionsWithIndex);
+                        const newCorrectIdx = q.correctAnswerIndex != null
+                            ? shuffledOptions.findIndex(opt => opt.originalIndex === q.correctAnswerIndex)
+                            : null;
                         return {
                             ...q,
                             options: shuffledOptions.map(opt => opt.text),
-                            optionIndexMap: shuffledOptions.map(opt => opt.originalIndex)
+                            optionIndexMap: shuffledOptions.map(opt => opt.originalIndex),
+                            correctAnswerIndex: newCorrectIdx !== -1 && newCorrectIdx != null ? newCorrectIdx : q.correctAnswerIndex
                         };
                     });
                 }
@@ -339,9 +349,13 @@ const TakeExam = () => {
             ...prev,
             [questions[currentQuestionIndex].id]: optionIndex
         }));
+        if (isQuizMode) {
+            setShowAnswer(true);
+        }
     };
 
     const handleNext = (save = true) => {
+        setShowAnswer(false);
         const nextIndex = Math.min(questions.length - 1, currentQuestionIndex + 1);
         setCurrentQuestionIndex(nextIndex);
         setVisited(prev => new Set(prev).add(nextIndex));
@@ -540,7 +554,7 @@ const TakeExam = () => {
     }
 
     // Quiz Mode Logic
-    const isQuizMode = exam?.type === 'practice' || exam?.settings?.show_answers_immediately;
+    const isQuizMode = chosenMode === 'quiz' || (!chosenMode && !exam?.allow_mode_toggle && (exam?.enable_instant_feedback || exam?.type === 'practice' || exam?.settings?.show_answers_immediately));
     const handleCheckAnswer = () => setShowAnswer(true);
 
     const getDataTextSizeClass = () => {
@@ -550,6 +564,55 @@ const TakeExam = () => {
             default: return 'text-base';
         }
     };
+
+    // Mode Selection Modal if allow_mode_toggle is enabled and mode was not chosen yet
+    if (exam?.allow_mode_toggle && !chosenMode && !isMistakeMode) {
+        return (
+            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                <div className="bg-white rounded-2xl max-w-lg w-full p-6 sm:p-8 shadow-2xl border border-slate-100">
+                    <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4">
+                        <Zap size={24} />
+                    </div>
+                    <h2 className="text-xl font-bold text-slate-900 mb-1">Choose Your Test Mode</h2>
+                    <p className="text-sm text-slate-500 mb-6">
+                        This test supports multiple modes. Please select how you want to attempt it:
+                    </p>
+                    <div className="space-y-3 mb-2">
+                        <button
+                            type="button"
+                            onClick={() => setChosenMode('exam')}
+                            className="w-full p-4 rounded-xl border-2 border-slate-200 hover:border-blue-500 hover:bg-blue-50/50 text-left transition-all group"
+                        >
+                            <div className="flex items-center justify-between mb-1">
+                                <span className="font-bold text-slate-900 group-hover:text-blue-600 text-sm">
+                                    📝 Exam Mode (Standard)
+                                </span>
+                                <span className="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded font-medium">Timed</span>
+                            </div>
+                            <p className="text-xs text-slate-500">
+                                Standard exam simulation. Submit at the end to view score, analytics, and answers.
+                            </p>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setChosenMode('quiz')}
+                            className="w-full p-4 rounded-xl border-2 border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/50 text-left transition-all group"
+                        >
+                            <div className="flex items-center justify-between mb-1">
+                                <span className="font-bold text-slate-900 group-hover:text-indigo-600 text-sm">
+                                    ⚡ Quiz Mode (Instant Feedback)
+                                </span>
+                                <span className="text-xs bg-indigo-100 text-indigo-700 px-2 py-0.5 rounded font-medium">Practice</span>
+                            </div>
+                            <p className="text-xs text-slate-500">
+                                Learn as you go. View correct answers and detailed explanations immediately after answering.
+                            </p>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     if (isMobile) {
         return (
@@ -704,18 +767,62 @@ const TakeExam = () => {
                         </div>
 
                         <div className="space-y-3 max-w-3xl">
-                            {questions[currentQuestionIndex].options && questions[currentQuestionIndex].options.map((option, idx) => (
-                                <label key={idx} className={`flex items-start p-4 rounded-xl border-2 cursor-pointer transition-all ${answers[questions[currentQuestionIndex].id] === idx ? 'border-blue-500 bg-blue-50/50 shadow-sm' : 'border-slate-200 hover:border-blue-300 hover:bg-slate-50'}`}>
-                                    <div className="pt-1 shrink-0 mr-4">
-                                        <div className={`w-5 h-5 rounded-full border flex items-center justify-center ${answers[questions[currentQuestionIndex].id] === idx ? 'border-blue-600 bg-blue-600' : 'border-slate-300 bg-white'}`}>
-                                            {answers[questions[currentQuestionIndex].id] === idx && <div className="w-2 h-2 rounded-full bg-white" />}
+                            {questions[currentQuestionIndex].options && questions[currentQuestionIndex].options.map((option, idx) => {
+                                const qId = questions[currentQuestionIndex].id;
+                                const isSelected = answers[qId] === idx;
+                                const isAnswered = answers[qId] !== undefined;
+                                const isCorrect = idx === questions[currentQuestionIndex].correctAnswerIndex;
+
+                                let borderClass = 'border-slate-200 hover:border-blue-300 hover:bg-slate-50';
+                                let radioColor = 'border-slate-300 bg-white';
+                                let textColor = 'text-slate-700';
+
+                                if (isQuizMode && isAnswered) {
+                                    if (isCorrect) {
+                                        borderClass = 'border-emerald-500 bg-emerald-50/70 text-emerald-900 shadow-sm';
+                                        radioColor = 'border-emerald-600 bg-emerald-600';
+                                        textColor = 'text-emerald-900 font-medium';
+                                    } else if (isSelected) {
+                                        borderClass = 'border-rose-500 bg-rose-50/70 text-rose-900 shadow-sm';
+                                        radioColor = 'border-rose-600 bg-rose-600';
+                                        textColor = 'text-rose-900 font-medium';
+                                    }
+                                } else if (isSelected) {
+                                    borderClass = 'border-blue-500 bg-blue-50/50 shadow-sm';
+                                    radioColor = 'border-blue-600 bg-blue-600';
+                                }
+
+                                return (
+                                    <label key={idx} className={`flex items-start p-4 rounded-xl border-2 cursor-pointer transition-all ${borderClass}`}>
+                                        <div className="pt-1 shrink-0 mr-4">
+                                            <div className={`w-5 h-5 rounded-full border flex items-center justify-center ${radioColor}`}>
+                                                {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
+                                            </div>
+                                            <input
+                                                type="radio"
+                                                name={`q-${qId}`}
+                                                className="hidden"
+                                                checked={isSelected}
+                                                onChange={() => handleAnswer(idx)}
+                                            />
                                         </div>
-                                        <input type="radio" name={`q-${questions[currentQuestionIndex].id}`} className="hidden" checked={answers[questions[currentQuestionIndex].id] === idx} onChange={() => handleAnswer(idx)} />
-                                    </div>
-                                    <span className={`${getDataTextSizeClass()} text-slate-700`}><MathText>{option}</MathText></span>
-                                </label>
-                            ))}
+                                        <span className={`${getDataTextSizeClass()} ${textColor}`}><MathText>{option}</MathText></span>
+                                    </label>
+                                );
+                            })}
                         </div>
+
+                        {/* Quiz Mode Explanation in Desktop View */}
+                        {isQuizMode && answers[questions[currentQuestionIndex].id] !== undefined && (
+                            <div className="mt-6 max-w-3xl p-5 bg-amber-50 rounded-xl border border-amber-200 animate-in fade-in duration-200">
+                                <h4 className="flex items-center gap-2 font-bold text-amber-800 mb-2 text-sm uppercase tracking-wide">
+                                    <HelpCircle size={16} /> Explanation:
+                                </h4>
+                                <div className="text-sm text-amber-950/80 leading-relaxed">
+                                    <MathText>{questions[currentQuestionIndex].explanation || "No explanation provided for this question."}</MathText>
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     <div className="border-t border-gray-200 bg-slate-50 p-4 px-8 flex justify-between items-center shrink-0">

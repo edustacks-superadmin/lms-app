@@ -18,6 +18,7 @@ const ExamInstructionsPage = () => {
     const [exam, setExam] = useState(null);
     const [loading, setLoading] = useState(true);
     const [attempts, setAttempts] = useState([]);
+    const [selectedMode, setSelectedMode] = useState('exam');
 
     useEffect(() => {
         const fetchData = async () => {
@@ -190,11 +191,74 @@ const ExamInstructionsPage = () => {
                     </div>
                 )}
 
+                {/* Choose Mode if allowed */}
+                {exam.allow_mode_toggle && (
+                    <div className="mb-8 p-5 rounded-2xl bg-gradient-to-r from-blue-50/70 to-indigo-50/70 border border-blue-100">
+                        <div className="flex items-center gap-2 mb-2">
+                            <span className="text-blue-600 font-bold text-sm uppercase tracking-wider flex items-center gap-1.5">
+                                ⚡ Choose Your Test Mode
+                            </span>
+                        </div>
+                        <p className="text-xs text-slate-500 mb-4">
+                            You can choose how you would like to attempt this test before starting:
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <button
+                                type="button"
+                                onClick={() => setSelectedMode('exam')}
+                                className={`p-4 rounded-xl border-2 text-left transition-all relative ${
+                                    selectedMode === 'exam'
+                                        ? 'border-blue-600 bg-white shadow-md shadow-blue-500/10'
+                                        : 'border-slate-200 bg-white/70 hover:border-slate-300'
+                                }`}
+                            >
+                                <div className="flex items-center justify-between mb-1">
+                                    <span className="font-bold text-slate-900 text-sm">
+                                        📝 Exam Mode
+                                    </span>
+                                    <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                                        selectedMode === 'exam' ? 'border-blue-600' : 'border-slate-300'
+                                    }`}>
+                                        {selectedMode === 'exam' && <span className="w-2 h-2 rounded-full bg-blue-600" />}
+                                    </span>
+                                </div>
+                                <p className="text-xs text-slate-500 leading-relaxed">
+                                    Standard timed exam. Answers & score revealed after you submit.
+                                </p>
+                            </button>
+
+                            <button
+                                type="button"
+                                onClick={() => setSelectedMode('quiz')}
+                                className={`p-4 rounded-xl border-2 text-left transition-all relative ${
+                                    selectedMode === 'quiz'
+                                        ? 'border-indigo-600 bg-white shadow-md shadow-indigo-500/10'
+                                        : 'border-slate-200 bg-white/70 hover:border-slate-300'
+                                }`}
+                            >
+                                <div className="flex items-center justify-between mb-1">
+                                    <span className="font-bold text-indigo-900 text-sm">
+                                        ⚡ Quiz Mode
+                                    </span>
+                                    <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                                        selectedMode === 'quiz' ? 'border-indigo-600' : 'border-slate-300'
+                                    }`}>
+                                        {selectedMode === 'quiz' && <span className="w-2 h-2 rounded-full bg-indigo-600" />}
+                                    </span>
+                                </div>
+                                <p className="text-xs text-slate-500 leading-relaxed">
+                                    Instant feedback. See correct answer & explanation right after selecting an option.
+                                </p>
+                            </button>
+                        </div>
+                    </div>
+                )}
+
                 <button
-                    onClick={() => router.push(`/student/exam/${exam.id}/take?courseId=${courseId || ''}`)}
+                    onClick={() => router.push(`/student/exam/${exam.id}/take?courseId=${courseId || ''}${exam.allow_mode_toggle ? `&mode=${selectedMode}` : ''}`)}
                     className="w-full py-4 bg-blue-600 text-white rounded-xl font-bold text-lg hover:bg-blue-700 shadow-lg shadow-blue-600/20 transition-all flex items-center justify-center gap-2 hover:-translate-y-0.5 active:translate-y-0 active:shadow-md"
                 >
-                    Start Exam <ArrowRight size={20} />
+                    Start {exam.allow_mode_toggle && selectedMode === 'quiz' ? 'Quiz' : 'Exam'} <ArrowRight size={20} />
                 </button>
             </div>
         </div>
