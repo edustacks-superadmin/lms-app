@@ -173,34 +173,34 @@ const ReportedQuestions = () => {
     };
 
     return (
-        <div className="space-y-6 animate-in fade-in slide-in-from-bottom-5 duration-300">
+        <div className="space-y-4 sm:space-y-6 animate-in fade-in slide-in-from-bottom-5 duration-300 w-full">
             {/* Header Section */}
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-4 sm:p-5 lg:p-6 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
                 <div>
-                    <h1 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
-                        <Flag className="text-red-600" size={24} />
-                        Reported Questions
+                    <h1 className="text-xl sm:text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+                        <Flag className="text-red-600 shrink-0" size={24} />
+                        <span>Reported Questions</span>
                     </h1>
-                    <p className="text-sm text-slate-500 mt-1">
-                        Review and manage issues reported by students. Total: {totalRecords}
+                    <p className="text-xs sm:text-sm text-slate-500 mt-1">
+                        Review and manage issues reported by students. Total: <span className="font-semibold text-slate-700">{totalRecords}</span>
                     </p>
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-3">
-                    <div className="relative">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 sm:gap-3">
+                    <div className="relative flex-1 sm:w-64 lg:w-72">
                         <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
                         <input
                             type="text"
                             placeholder="Search in comments..."
-                            className="pl-9 pr-4 py-2 w-full sm:w-60 border border-slate-300 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors"
+                            className="pl-9 pr-4 py-2 w-full border border-slate-300 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors"
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
                         />
                     </div>
 
-                    <div className="flex gap-2">
+                    <div className="grid grid-cols-2 sm:flex gap-2">
                         <select
-                            className="pl-3 pr-8 py-2 w-full sm:w-40 appearance-none border border-slate-300 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors cursor-pointer"
+                            className="px-3 py-2 w-full sm:w-36 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors cursor-pointer"
                             value={filter}
                             onChange={(e) => setFilter(e.target.value)}
                         >
@@ -211,7 +211,7 @@ const ReportedQuestions = () => {
                         </select>
 
                         <select
-                            className="pl-3 pr-8 py-2 w-full sm:w-48 appearance-none border border-slate-300 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors cursor-pointer"
+                            className="px-3 py-2 w-full sm:w-44 border border-slate-300 rounded-lg text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-colors cursor-pointer"
                             value={issueTypeFilter}
                             onChange={(e) => setIssueTypeFilter(e.target.value)}
                         >
@@ -227,29 +227,29 @@ const ReportedQuestions = () => {
 
             {/* Bulk Actions Bar */}
             {selectedIds.length > 0 && (
-                <div className="bg-blue-50 border border-blue-200 rounded-xl p-4 flex items-center justify-between animate-in fade-in slide-in-from-top-2">
-                    <div className="flex items-center gap-2 text-blue-800 font-medium">
-                        <CheckCircle size={18} />
-                        {selectedIds.length} items selected
+                <div className="bg-blue-50 border border-blue-200 rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 animate-in fade-in slide-in-from-top-2">
+                    <div className="flex items-center gap-2 text-blue-900 font-semibold text-sm">
+                        <CheckCircle size={18} className="text-blue-600 shrink-0" />
+                        <span>{selectedIds.length} {selectedIds.length === 1 ? 'item' : 'items'} selected</span>
                     </div>
-                    <div className="flex gap-2">
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
                         <button
                             onClick={handleBulkResolve}
                             disabled={actionLoading}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium transition-colors shadow-sm"
+                            className="flex-1 sm:flex-initial bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors shadow-sm disabled:opacity-60"
                         >
                             Mark Resolved
                         </button>
                         <button
                             onClick={handleBulkDelete}
                             disabled={actionLoading}
-                            className="bg-red-600 hover:bg-red-700 text-white px-3 py-1.5 rounded-lg text-sm font-medium transition-colors shadow-sm"
+                            className="flex-1 sm:flex-initial bg-red-600 hover:bg-red-700 text-white px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors shadow-sm disabled:opacity-60"
                         >
                             Delete Selected
                         </button>
                         <button
                             onClick={() => setSelectedIds([])}
-                            className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-600 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors"
+                            className="bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium transition-colors"
                         >
                             Cancel
                         </button>
@@ -275,45 +275,185 @@ const ReportedQuestions = () => {
                     <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mb-4"></div>
                     <p className="text-slate-500 font-medium">Loading reports...</p>
                 </div>
+            ) : reports.length === 0 ? (
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-12 text-center text-slate-500">
+                    <div className="flex flex-col items-center gap-3">
+                        <div className="w-12 h-12 bg-slate-50 text-slate-300 rounded-full flex items-center justify-center">
+                            <CheckCircle size={24} />
+                        </div>
+                        <p className="font-medium text-slate-700">No reports found matching your criteria</p>
+                        <p className="text-xs text-slate-400">Try adjusting your filters or search keywords.</p>
+                    </div>
+                </div>
             ) : (
-                <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-                    <div className="overflow-x-auto">
-                        <table className="w-full">
-                            <thead>
-                                <tr className="bg-slate-50/50 border-b border-slate-200 text-left">
-                                    <th className="px-6 py-4 w-10">
+                <div className="space-y-4">
+                    {/* MOBILE CARD VIEW (< md) */}
+                    <div className="md:hidden space-y-3">
+                        {/* Select All Bar on Mobile */}
+                        <div className="bg-white px-3.5 py-2.5 rounded-lg border border-slate-200 flex items-center justify-between text-xs text-slate-600 shadow-sm">
+                            <label className="flex items-center gap-2 cursor-pointer font-medium text-slate-800">
+                                <input
+                                    type="checkbox"
+                                    checked={reports.length > 0 && selectedIds.length === reports.length}
+                                    onChange={handleSelectAll}
+                                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
+                                />
+                                Select All on Page ({reports.length})
+                            </label>
+                            <span className="text-slate-400">Page {page} of {totalPages || 1}</span>
+                        </div>
+
+                        {/* Cards List */}
+                        {reports.map((report) => (
+                            <div
+                                key={report.id}
+                                className={`bg-white rounded-xl border p-4 shadow-sm transition-all space-y-3 ${
+                                    selectedIds.includes(report.id)
+                                        ? 'border-blue-300 ring-2 ring-blue-100 bg-blue-50/20'
+                                        : 'border-slate-200'
+                                }`}
+                            >
+                                {/* Card Header: Checkbox + Reporter + Status */}
+                                <div className="flex items-start justify-between gap-2.5">
+                                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
                                         <input
                                             type="checkbox"
-                                            checked={reports.length > 0 && selectedIds.length === reports.length}
-                                            onChange={handleSelectAll}
-                                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
+                                            checked={selectedIds.includes(report.id)}
+                                            onChange={() => handleSelectRow(report.id)}
+                                            className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 mt-0.5 cursor-pointer shrink-0"
                                         />
-                                    </th>
-                                    <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Date</th>
-                                    <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Reporter</th>
-                                    <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Issue Type</th>
-                                    <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider w-1/3">Question Preview</th>
-                                    <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Comment</th>
-                                    <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider text-center">Status</th>
-                                    <th className="px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">Actions</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-slate-100">
-                                {reports.length === 0 ? (
-                                    <tr>
-                                        <td colSpan="8" className="px-6 py-12 text-center text-slate-500">
-                                            <div className="flex flex-col items-center gap-3">
-                                                <div className="w-12 h-12 bg-slate-50 text-slate-300 rounded-full flex items-center justify-center">
-                                                    <CheckCircle size={24} />
-                                                </div>
-                                                <p className="font-medium">No reports found matching your criteria</p>
-                                            </div>
-                                        </td>
+                                        <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 text-xs font-bold shrink-0">
+                                            {report.reporter.full_name?.charAt(0) || 'U'}
+                                        </div>
+                                        <div className="min-w-0 flex-1">
+                                            <Link
+                                                href={`/members/${report.reporter.member_id}`}
+                                                className="text-sm font-semibold text-slate-900 hover:text-blue-600 block truncate"
+                                            >
+                                                {report.reporter.full_name}
+                                            </Link>
+                                            <div className="text-xs text-slate-500 truncate">{report.reporter.email}</div>
+                                        </div>
+                                    </div>
+                                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${getStatusStyle(report.status)} uppercase tracking-wider shrink-0`}>
+                                        {report.status}
+                                    </span>
+                                </div>
+
+                                {/* Issue Type & Timestamp */}
+                                <div className="flex flex-wrap items-center gap-2 text-xs">
+                                    <span className="px-2.5 py-0.5 rounded-md font-medium bg-slate-100 text-slate-700 border border-slate-200">
+                                        {report.report_type}
+                                    </span>
+                                    <span className="text-slate-400">•</span>
+                                    <span className="text-slate-500">
+                                        {new Date(report.created_at).toLocaleDateString()} {new Date(report.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                    </span>
+                                </div>
+
+                                {/* Student Comment */}
+                                {report.comment && (
+                                    <div className="bg-amber-50/70 border border-amber-200/70 rounded-lg p-2.5 text-xs text-slate-800">
+                                        <span className="font-semibold text-amber-800 block text-[11px] mb-0.5 uppercase tracking-wide flex items-center gap-1">
+                                            <MessageSquare size={12} className="text-amber-700" />
+                                            Student Comment:
+                                        </span>
+                                        "{report.comment}"
+                                    </div>
+                                )}
+
+                                {/* Question Preview */}
+                                <div className="bg-slate-50 border border-slate-200/80 rounded-lg p-2.5 text-xs text-slate-700">
+                                    <span className="font-semibold text-slate-500 block text-[11px] mb-1 uppercase tracking-wide">
+                                        Question Preview (ID #{report.question_id}):
+                                    </span>
+                                    {report.exam_questions?.questions?.question_text ? (
+                                        <div className="line-clamp-2 leading-relaxed">
+                                            <MathText>{report.exam_questions.questions.question_text}</MathText>
+                                        </div>
+                                    ) : (
+                                        <span className="text-red-500 italic flex items-center gap-1">
+                                            <AlertTriangle size={12} /> Question deleted or hidden
+                                        </span>
+                                    )}
+                                </div>
+
+                                {/* Action Buttons */}
+                                <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-1.5">
+                                    <button
+                                        onClick={() => setSelectedReport(report)}
+                                        className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold rounded-lg transition-colors"
+                                    >
+                                        <Eye size={14} />
+                                        <span>Details</span>
+                                    </button>
+
+                                    <Link
+                                        href={`/questions/edit/${report.question_id}?returnUrl=${encodeURIComponent('/questions/reported')}`}
+                                        className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-semibold rounded-lg transition-colors border border-blue-200/60"
+                                    >
+                                        <Edit size={14} />
+                                        <span>Edit</span>
+                                    </Link>
+
+                                    {report.status === 'open' && (
+                                        <>
+                                            <button
+                                                onClick={() => handleStatusUpdate(report.id, 'resolved')}
+                                                className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors border border-emerald-200"
+                                                title="Mark as Resolved"
+                                            >
+                                                <CheckCircle size={16} />
+                                            </button>
+                                            <button
+                                                onClick={() => handleStatusUpdate(report.id, 'rejected')}
+                                                className="p-1.5 text-orange-600 hover:bg-orange-50 rounded-lg transition-colors border border-orange-200"
+                                                title="Reject Report"
+                                            >
+                                                <XCircle size={16} />
+                                            </button>
+                                        </>
+                                    )}
+
+                                    <button
+                                        onClick={() => handleDelete(report.id)}
+                                        className="p-1.5 text-red-600 hover:bg-red-50 rounded-lg transition-colors border border-red-200"
+                                        title="Delete Report"
+                                    >
+                                        <Trash2 size={16} />
+                                    </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* DESKTOP TABLE VIEW (>= md) */}
+                    <div className="hidden md:block bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left border-collapse">
+                                <thead>
+                                    <tr className="bg-slate-50/75 border-b border-slate-200">
+                                        <th className="px-4 lg:px-6 py-4 w-10">
+                                            <input
+                                                type="checkbox"
+                                                checked={reports.length > 0 && selectedIds.length === reports.length}
+                                                onChange={handleSelectAll}
+                                                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
+                                            />
+                                        </th>
+                                        <th className="px-4 lg:px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap">Date</th>
+                                        <th className="px-4 lg:px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap">Reporter</th>
+                                        <th className="px-4 lg:px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider whitespace-nowrap">Issue Type</th>
+                                        <th className="px-4 lg:px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Question Preview</th>
+                                        <th className="px-4 lg:px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Comment</th>
+                                        <th className="px-4 lg:px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider text-center whitespace-nowrap">Status</th>
+                                        <th className="px-4 lg:px-6 py-4 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right whitespace-nowrap">Actions</th>
                                     </tr>
-                                ) : (
-                                    reports.map((report) => (
-                                        <tr key={report.id} className={`hover:bg-slate-50/50 transition-colors ${selectedIds.includes(report.id) ? 'bg-blue-50/30' : ''}`}>
-                                            <td className="px-6 py-4">
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {reports.map((report) => (
+                                        <tr key={report.id} className={`hover:bg-slate-50/60 transition-colors ${selectedIds.includes(report.id) ? 'bg-blue-50/40' : ''}`}>
+                                            <td className="px-4 lg:px-6 py-4">
                                                 <input
                                                     type="checkbox"
                                                     checked={selectedIds.includes(report.id)}
@@ -321,34 +461,34 @@ const ReportedQuestions = () => {
                                                     className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 w-4 h-4 cursor-pointer"
                                                 />
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap">
-                                                <div className="text-sm font-medium text-slate-900">
+                                            <td className="px-4 lg:px-6 py-4 whitespace-nowrap">
+                                                <div className="text-sm font-semibold text-slate-900">
                                                     {new Date(report.created_at).toLocaleDateString()}
                                                 </div>
                                                 <div className="text-xs text-slate-500">
                                                     {new Date(report.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                                                 </div>
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap">
-                                                <div className="flex items-center gap-2">
-                                                    <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-500 text-xs font-bold">
+                                            <td className="px-4 lg:px-6 py-4 whitespace-nowrap">
+                                                <div className="flex items-center gap-2.5">
+                                                    <div className="w-8 h-8 rounded-full bg-slate-100 flex items-center justify-center text-slate-600 text-xs font-bold shrink-0">
                                                         {report.reporter.full_name?.charAt(0) || 'U'}
                                                     </div>
                                                     <div>
-                                                        <Link href={`/members/${report.reporter.member_id}`} className="text-sm font-medium text-blue-600 hover:text-blue-800 hover:underline">
+                                                        <Link href={`/members/${report.reporter.member_id}`} className="text-sm font-semibold text-blue-600 hover:text-blue-800 hover:underline">
                                                             {report.reporter.full_name}
                                                         </Link>
                                                         <div className="text-xs text-slate-500">{report.reporter.email}</div>
                                                     </div>
                                                 </div>
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap">
-                                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-800 border border-slate-200 capitalize truncate max-w-[150px]" title={report.report_type}>
+                                            <td className="px-4 lg:px-6 py-4 whitespace-nowrap">
+                                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-800 border border-slate-200 capitalize" title={report.report_type}>
                                                     {report.report_type}
                                                 </span>
                                             </td>
-                                            <td className="px-6 py-4">
-                                                <div className="text-sm text-slate-600 line-clamp-2 max-w-xs">
+                                            <td className="px-4 lg:px-6 py-4">
+                                                <div className="text-sm text-slate-700 line-clamp-2 max-w-sm lg:max-w-md">
                                                     {report.exam_questions?.questions?.question_text ? (
                                                         <MathText>{report.exam_questions.questions.question_text}</MathText>
                                                     ) : (
@@ -358,18 +498,18 @@ const ReportedQuestions = () => {
                                                     )}
                                                 </div>
                                             </td>
-                                            <td className="px-6 py-4">
-                                                <div className="text-sm text-slate-600 truncate max-w-[200px]" title={report.comment}>
-                                                    {report.comment}
+                                            <td className="px-4 lg:px-6 py-4">
+                                                <div className="text-sm text-slate-700 line-clamp-2 max-w-xs" title={report.comment}>
+                                                    {report.comment || <span className="text-slate-400 italic">No comment</span>}
                                                 </div>
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-center">
-                                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${getStatusStyle(report.status)} uppercase tracking-wide`}>
+                                            <td className="px-4 lg:px-6 py-4 whitespace-nowrap text-center">
+                                                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border ${getStatusStyle(report.status)} uppercase tracking-wide`}>
                                                     {report.status}
                                                 </span>
                                             </td>
-                                            <td className="px-6 py-4 whitespace-nowrap text-right">
-                                                <div className="flex items-center justify-end gap-2">
+                                            <td className="px-4 lg:px-6 py-4 whitespace-nowrap text-right">
+                                                <div className="flex items-center justify-end gap-1.5">
                                                     <button
                                                         onClick={() => setSelectedReport(report)}
                                                         className="p-1.5 text-blue-600 hover:bg-blue-50 rounded-lg transition-colors border border-transparent hover:border-blue-100"
@@ -377,6 +517,14 @@ const ReportedQuestions = () => {
                                                     >
                                                         <Eye size={16} />
                                                     </button>
+
+                                                    <Link
+                                                        href={`/questions/edit/${report.question_id}?returnUrl=${encodeURIComponent('/questions/reported')}`}
+                                                        className="p-1.5 text-slate-600 hover:bg-slate-100 rounded-lg transition-colors border border-transparent hover:border-slate-200"
+                                                        title="Edit Question"
+                                                    >
+                                                        <Edit size={16} />
+                                                    </Link>
 
                                                     {report.status === 'open' && (
                                                         <>
@@ -407,30 +555,33 @@ const ReportedQuestions = () => {
                                                 </div>
                                             </td>
                                         </tr>
-                                    ))
-                                )}
-                            </tbody>
-                        </table>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
 
                     {/* Pagination Controls */}
                     {totalPages > 1 && (
-                        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 flex items-center justify-between">
-                            <span className="text-sm text-slate-600">
-                                Page <span className="font-medium text-slate-900">{page}</span> of <span className="font-medium text-slate-900">{totalPages}</span>
+                        <div className="bg-white rounded-xl border border-slate-200 px-4 sm:px-6 py-3.5 flex items-center justify-between shadow-sm">
+                            <span className="text-xs sm:text-sm text-slate-600">
+                                Page <span className="font-semibold text-slate-900">{page}</span> of <span className="font-semibold text-slate-900">{totalPages}</span>
+                                <span className="hidden sm:inline text-slate-400 ml-1.5">({totalRecords} total records)</span>
                             </span>
-                            <div className="flex gap-2">
+                            <div className="flex items-center gap-1.5 sm:gap-2">
                                 <button
                                     onClick={() => setPage(p => Math.max(1, p - 1))}
                                     disabled={page === 1}
-                                    className="p-2 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                    className="p-1.5 sm:p-2 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors text-slate-700 shadow-sm"
+                                    title="Previous Page"
                                 >
                                     <ChevronLeft size={16} />
                                 </button>
                                 <button
                                     onClick={() => setPage(p => Math.min(totalPages, p + 1))}
                                     disabled={page === totalPages}
-                                    className="p-2 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                    className="p-1.5 sm:p-2 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors text-slate-700 shadow-sm"
+                                    title="Next Page"
                                 >
                                     <ChevronRight size={16} />
                                 </button>
@@ -442,82 +593,84 @@ const ReportedQuestions = () => {
 
             {/* Detail Modal */}
             {selectedReport && (
-                <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-[100] flex items-center justify-center p-4 animate-in fade-in duration-200">
-                    <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col animate-in zoom-in-95 duration-200">
+                <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] flex items-center justify-center p-3 sm:p-4 animate-in fade-in duration-200">
+                    <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[92vh] flex flex-col animate-in zoom-in-95 duration-200">
                         {/* Modal Header */}
-                        <div className="px-6 py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/50 rounded-t-xl">
-                            <h2 className="text-lg font-bold text-slate-800">Report Details</h2>
+                        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 flex justify-between items-center bg-slate-50/75 rounded-t-xl">
+                            <h2 className="text-base sm:text-lg font-bold text-slate-800">Report Details</h2>
                             <button
                                 onClick={() => setSelectedReport(null)}
-                                className="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors"
+                                className="p-1.5 sm:p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors"
                             >
                                 <X size={20} />
                             </button>
                         </div>
 
                         {/* Modal Body */}
-                        <div className="p-6 overflow-y-auto custom-scrollbar">
+                        <div className="p-4 sm:p-6 overflow-y-auto custom-scrollbar">
                             {/* Actions Bar */}
-                            <div className="flex flex-col sm:flex-row gap-2 mb-6 justify-between items-start sm:items-center">
+                            <div className="flex flex-wrap gap-2 mb-5 sm:mb-6 justify-between items-center">
                                 {/* Edit Question Button */}
                                 <Link
                                     href={`/questions/edit/${selectedReport.question_id}?returnUrl=${encodeURIComponent('/questions/reported')}`}
                                     target="_blank"
-                                    className="flex items-center gap-2 px-4 py-2 bg-blue-50 text-blue-600 border border-blue-100 text-sm font-medium rounded-lg hover:bg-blue-100 transition-colors shadow-sm"
+                                    className="flex items-center gap-2 px-3.5 py-2 bg-blue-50 text-blue-600 border border-blue-200/60 text-xs sm:text-sm font-semibold rounded-lg hover:bg-blue-100 transition-colors shadow-sm"
                                 >
                                     <Edit size={16} />
-                                    Edit Question
-                                    <ExternalLink size={14} className="opacity-50" />
+                                    <span>Edit Question</span>
+                                    <ExternalLink size={13} className="opacity-50" />
                                 </Link>
 
-                                <div className="flex gap-2">
+                                <div className="flex items-center gap-2">
                                     {selectedReport.status !== 'resolved' && (
                                         <button
                                             onClick={() => handleStatusUpdate(selectedReport.id, 'resolved')}
                                             disabled={actionLoading}
-                                            className="flex items-center gap-2 px-4 py-2 bg-emerald-600 text-white text-sm font-medium rounded-lg hover:bg-emerald-700 transition-colors shadow-sm disabled:opacity-70"
+                                            className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 text-white text-xs sm:text-sm font-semibold rounded-lg hover:bg-emerald-700 transition-colors shadow-sm disabled:opacity-70"
                                         >
                                             <CheckCircle size={16} />
-                                            Resolve
+                                            <span>Resolve</span>
                                         </button>
                                     )}
                                     {selectedReport.status !== 'rejected' && (
                                         <button
                                             onClick={() => handleStatusUpdate(selectedReport.id, 'rejected')}
                                             disabled={actionLoading}
-                                            className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-300 text-slate-700 text-sm font-medium rounded-lg hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-70"
+                                            className="flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 text-slate-700 text-xs sm:text-sm font-semibold rounded-lg hover:bg-slate-50 transition-colors shadow-sm disabled:opacity-70"
                                         >
                                             <XCircle size={16} />
-                                            Reject
+                                            <span>Reject</span>
                                         </button>
                                     )}
                                 </div>
                             </div>
 
                             {/* Reporter Info Card */}
-                            <div className="bg-blue-50 border border-blue-100 rounded-xl p-5 mb-6">
-                                <div className="flex items-start gap-4">
+                            <div className="bg-blue-50/75 border border-blue-100 rounded-xl p-3.5 sm:p-5 mb-5 sm:mb-6">
+                                <div className="flex items-start gap-3 sm:gap-4">
                                     <div className="p-2 bg-blue-100 text-blue-600 rounded-full shrink-0">
                                         <User size={20} />
                                     </div>
-                                    <div className="flex-1">
-                                        <div className="flex justify-between items-start">
-                                            <Link href={`/members/${selectedReport.reporter.member_id}`} className="font-bold text-blue-900 hover:underline flex items-center gap-2 group">
-                                                {selectedReport.reporter.full_name}
-                                                <ExternalLink size={12} className="opacity-0 group-hover:opacity-100 transition-opacity" />
+                                    <div className="flex-1 min-w-0">
+                                        <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-1">
+                                            <Link href={`/members/${selectedReport.reporter.member_id}`} className="font-bold text-blue-900 hover:underline flex items-center gap-1.5 group truncate">
+                                                <span className="truncate">{selectedReport.reporter.full_name}</span>
+                                                <ExternalLink size={12} className="opacity-0 group-hover:opacity-100 transition-opacity shrink-0" />
                                             </Link>
-                                            <span className="text-xs font-medium text-blue-600 flex items-center gap-1 bg-blue-100 px-2 py-1 rounded">
+                                            <span className="text-[11px] font-medium text-blue-600 flex items-center gap-1 bg-blue-100/80 px-2 py-0.5 rounded self-start shrink-0">
                                                 <Calendar size={12} />
                                                 {new Date(selectedReport.created_at).toLocaleString()}
                                             </span>
                                         </div>
-                                        <p className="text-sm text-blue-700 mb-4">{selectedReport.reporter.email}</p>
+                                        <p className="text-xs sm:text-sm text-blue-700 mb-3 truncate">{selectedReport.reporter.email}</p>
 
-                                        <div className="bg-white rounded-lg border border-blue-100 p-3">
-                                            <div className="text-xs font-bold text-blue-500 uppercase mb-1 flex items-center gap-1">
-                                                <MessageSquare size={12} /> User Comment
+                                        <div className="bg-white rounded-lg border border-blue-100 p-3 shadow-xs">
+                                            <div className="text-[11px] font-bold text-blue-600 uppercase mb-1 flex items-center gap-1">
+                                                <MessageSquare size={12} /> Student Comment
                                             </div>
-                                            <p className="text-sm text-slate-700">"{selectedReport.comment}"</p>
+                                            <p className="text-xs sm:text-sm text-slate-800 leading-relaxed">
+                                                "{selectedReport.comment || 'No comment provided'}"
+                                            </p>
                                         </div>
                                     </div>
                                 </div>
@@ -528,20 +681,20 @@ const ReportedQuestions = () => {
                                 <h3 className="text-xs font-bold text-slate-500 uppercase tracking-wider mb-2">
                                     Reported Question Content
                                 </h3>
-                                <div className="bg-white border border-slate-200 rounded-xl p-6 shadow-sm">
+                                <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 shadow-sm">
                                     {selectedReport.exam_questions?.questions ? (
                                         <>
-                                            <div className="text-base text-slate-800 leading-relaxed mb-4">
+                                            <div className="text-sm sm:text-base text-slate-800 leading-relaxed mb-4">
                                                 <MathText formatQuestion>{selectedReport.exam_questions.questions.question_text}</MathText>
                                             </div>
-                                            <div className="pt-4 border-t border-slate-100 flex gap-6 text-sm text-slate-500">
-                                                <span><span className="font-medium text-slate-700">Question ID:</span> {selectedReport.question_id}</span>
-                                                <span><span className="font-medium text-slate-700">Type:</span> {selectedReport.exam_questions.questions.question_type}</span>
+                                            <div className="pt-3.5 border-t border-slate-100 flex flex-wrap gap-4 sm:gap-6 text-xs sm:text-sm text-slate-500">
+                                                <span><span className="font-semibold text-slate-700">Question ID:</span> #{selectedReport.question_id}</span>
+                                                <span><span className="font-semibold text-slate-700">Type:</span> {selectedReport.exam_questions.questions.question_type}</span>
                                             </div>
                                         </>
                                     ) : (
-                                        <div className="flex items-center gap-2 text-red-600 bg-red-50 p-4 rounded-lg">
-                                            <AlertTriangle size={20} />
+                                        <div className="flex items-center gap-2 text-red-600 bg-red-50 p-3.5 rounded-lg text-sm">
+                                            <AlertTriangle size={18} className="shrink-0" />
                                             Original question data is missing or has been deleted.
                                         </div>
                                     )}
@@ -550,10 +703,10 @@ const ReportedQuestions = () => {
                         </div>
 
                         {/* Modal Footer */}
-                        <div className="px-6 py-4 bg-slate-50 border-t border-slate-200 rounded-b-xl flex justify-end">
+                        <div className="px-4 sm:px-6 py-3 sm:py-4 bg-slate-50 border-t border-slate-200 rounded-b-xl flex justify-end">
                             <button
                                 onClick={() => setSelectedReport(null)}
-                                className="px-4 py-2 bg-white border border-slate-300 text-slate-700 font-medium rounded-lg hover:bg-slate-50 transition-colors shadow-sm"
+                                className="w-full sm:w-auto px-5 py-2 bg-white border border-slate-300 text-slate-700 font-semibold text-xs sm:text-sm rounded-lg hover:bg-slate-50 transition-colors shadow-sm"
                             >
                                 Close Details
                             </button>
