@@ -124,7 +124,14 @@ const TakeExam = () => {
                     throw new Error(`Exam with ID ${id} not found`);
                 }
                 setExam(examData);
-                setTimeLeft(examData.duration_minutes * 60);
+                let initialSeconds = examData.duration_minutes * 60;
+                if (examData.end_date) {
+                    const windowRemainingSeconds = Math.floor((new Date(examData.end_date) - now) / 1000);
+                    if (windowRemainingSeconds > 0) {
+                        initialSeconds = Math.min(initialSeconds, windowRemainingSeconds);
+                    }
+                }
+                setTimeLeft(initialSeconds);
 
                 // Guard: Timing Verification (start_date and end_date)
                 const now = new Date();
@@ -355,6 +362,14 @@ const TakeExam = () => {
         if (!exam || timeLeft <= 0 || isPaused) return;
         const timer = setInterval(() => {
             setTimeLeft((prev) => {
+                if (exam?.end_date && new Date() >= new Date(exam.end_date)) {
+                    clearInterval(timer);
+                    if (exam.auto_submit_on_timeout) {
+                        setIsAutoSubmitted(true);
+                        handleSubmit();
+                    }
+                    return 0;
+                }
                 if (prev <= 1) {
                     clearInterval(timer);
                     if (exam.auto_submit_on_timeout) {

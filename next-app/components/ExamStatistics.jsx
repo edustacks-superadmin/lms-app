@@ -18,6 +18,7 @@ const ExamStatistics = ({ examId }) => {
     const [activeTab, setActiveTab] = useState('completed'); // 'completed' | 'live'
     const [searchQuery, setSearchQuery] = useState('');
     const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
+    const [isTerminatingAll, setIsTerminatingAll] = useState(false);
     const [stats, setStats] = useState({
         totalAttempts: 0,
         averageScore: 0,
@@ -84,6 +85,25 @@ const ExamStatistics = ({ examId }) => {
 
             if (sessionsError) {
                 console.error('Error fetching live sessions:', sessionsError);
+            }
+
+            // Auto-finalize sessions if exam has ended
+            if (examData?.end_date && new Date(examData.end_date) <= new Date() && sessionsData && sessionsData.length > 0) {
+                try {
+                    const finalizeRes = await fetch('/api/admin/exams/sessions', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ examId: id, action: 'finalize_expired' })
+                    });
+                    if (finalizeRes.ok) {
+                        const finData = await finalizeRes.json();
+                        if (finData.count > 0) {
+                            return fetchExamStatistics();
+                        }
+                    }
+                } catch (e) {
+                    console.error('Auto-finalize expired sessions error:', e);
+                }
             }
 
             const sessionMemberIds = (sessionsData || []).map(s => s.member_id).filter(Boolean);
@@ -303,7 +323,42 @@ const ExamStatistics = ({ examId }) => {
         }
     };
 
-    const formatTimeRemaining = (seconds) => {
+    const handleTerminateAllSessions = async () => {
+        if (!confirm(`Are you sure you want to terminate and evaluate all ${liveSessions.length} live sessions? Their submitted answers will be graded and saved as completed attempts.`)) {
+            return;
+        }
+
+        setIsTerminatingAll(true);
+        try {
+            const res = await fetch('/api/admin/exams/sessions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ examId: id, action: 'finalize_all' })
+            });
+
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data.error || 'Failed to terminate all sessions');
+            }
+
+            alert(`Successfully terminated and scored ${data.count || 0} student sessions!`);
+            fetchExamStatistics();
+        } catch (err) {
+            console.error('Error terminating all sessions:', err);
+            alert(`Failed: ${err.message}`);
+        } finally {
+            setIsTerminatingAll(false);
+        }
+    };
+
+    const formatTimeRemaining = (seconds, examEndDate) => {
+        if (examEndDate) {
+            const windowSecs = Math.floor((new Date(examEndDate) - new Date()) / 1000);
+            if (windowSecs <= 0) return '0m (Ended)';
+            if (seconds !== null && seconds !== undefined) {
+                seconds = Math.min(seconds, windowSecs);
+            }
+        }
         if (seconds === null || seconds === undefined || seconds <= 0) return '0m';
         const hrs = Math.floor(seconds / 3600);
         const mins = Math.floor((seconds % 3600) / 60);
@@ -686,6 +741,27 @@ const ExamStatistics = ({ examId }) => {
                     >
                         <RotateCw size={16} className={loading && "animate-spin"} /> Refresh
                     </button>
+                    {activeTab === 'live' && liveSessions.length > 0 && (
+                        <button
+                            className="btn"
+                            style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: '6px',
+                                background: '#dc2626',
+                                color: 'white',
+                                borderColor: '#dc2626',
+                                fontSize: '12px',
+                                fontWeight: '600'
+                            }}
+                            onClick={handleTerminateAllSessions}
+                            disabled={isTerminatingAll}
+                            title="Force terminate and auto-grade all live sessions immediately"
+                        >
+                            <Trash2 size={14} />
+                            {isTerminatingAll ? 'Terminating...' : `End & Score All (${liveSessions.length})`}
+                        </button>
+                    )}
                     {activeTab === 'completed' && (
                         <button
                             className="btn btn-outline"
@@ -764,7 +840,7 @@ const ExamStatistics = ({ examId }) => {
                                                 )}
                                             </td>
                                             <td style={{ padding: '12px 16px', fontSize: '14px', textAlign: 'center', fontWeight: '500', color: '#d97706' }}>
-                                                {formatTimeRemaining(session.time_left)}
+                                                {formatTimeRemaining(session.time_left, exam?.end_date)}
                                             </td>
                                             <td style={{ padding: '12px 16px', fontSize: '13px', color: '#333', fontWeight: '500' }}>
                                                 {formatISTDateTime(session.started_at, false)}
@@ -781,50 +857,98 @@ const ExamStatistics = ({ examId }) => {
                                                 </span>
                                             </td>
                                             <td style={{ padding: '12px 16px', textAlign: 'center' }}>
-                                                {session.time_left <= 0 ? (
-                                                    <span style={{
-                                                        display: 'inline-flex',
-                                                        alignItems: 'center',
-                                                        gap: '4px',
-                                                        padding: '4px 10px',
-                                                        borderRadius: '12px',
-                                                        fontSize: '12px',
-                                                        fontWeight: '500',
-                                                        background: '#fee2e2',
-                                                        color: '#b91c1c'
-                                                    }}>
-                                                        <Clock size={12} /> Time Expired
-                                                    </span>
-                                                ) : session.is_paused ? (
-                                                    <span style={{
-                                                        display: 'inline-flex',
-                                                        alignItems: 'center',
-                                                        gap: '4px',
-                                                        padding: '4px 10px',
-                                                        borderRadius: '12px',
-                                                        fontSize: '12px',
-                                                        fontWeight: '500',
-                                                        background: '#fef3c7',
-                                                        color: '#b45309'
-                                                    }}>
-                                                        <PauseCircle size={12} /> Paused
-                                                    </span>
-                                                ) : (
-                                                    <span style={{
-                                                        display: 'inline-flex',
-                                                        alignItems: 'center',
-                                                        gap: '4px',
-                                                        padding: '4px 10px',
-                                                        borderRadius: '12px',
-                                                        fontSize: '12px',
-                                                        fontWeight: '500',
-                                                        background: '#dcfce7',
-                                                        color: '#15803d'
-                                                    }}>
-                                                        <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#16a34a' }} />
-                                                        Actively Writing
-                                                    </span>
-                                                )}
+                                                {(() => {
+                                                    const isExamEnded = exam?.end_date && new Date(exam.end_date) <= new Date();
+                                                    const lastSavedDate = parseUtcDate(session.last_saved_at);
+                                                    const lastActiveDiffSec = lastSavedDate ? (Date.now() - lastSavedDate.getTime()) / 1000 : 999999;
+                                                    const isInactive = lastActiveDiffSec > 300; // > 5 mins without save
+
+                                                    if (isExamEnded) {
+                                                        return (
+                                                            <span style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '4px',
+                                                                padding: '4px 10px',
+                                                                borderRadius: '12px',
+                                                                fontSize: '12px',
+                                                                fontWeight: '500',
+                                                                background: '#fee2e2',
+                                                                color: '#b91c1c'
+                                                            }}>
+                                                                <Clock size={12} /> Exam Ended
+                                                            </span>
+                                                        );
+                                                    }
+                                                    if (session.time_left <= 0) {
+                                                        return (
+                                                            <span style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '4px',
+                                                                padding: '4px 10px',
+                                                                borderRadius: '12px',
+                                                                fontSize: '12px',
+                                                                fontWeight: '500',
+                                                                background: '#fee2e2',
+                                                                color: '#b91c1c'
+                                                            }}>
+                                                                <Clock size={12} /> Time Expired
+                                                            </span>
+                                                        );
+                                                    }
+                                                    if (session.is_paused) {
+                                                        return (
+                                                            <span style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '4px',
+                                                                padding: '4px 10px',
+                                                                borderRadius: '12px',
+                                                                fontSize: '12px',
+                                                                fontWeight: '500',
+                                                                background: '#fef3c7',
+                                                                color: '#b45309'
+                                                            }}>
+                                                                <PauseCircle size={12} /> Paused
+                                                            </span>
+                                                        );
+                                                    }
+                                                    if (isInactive) {
+                                                        return (
+                                                            <span style={{
+                                                                display: 'inline-flex',
+                                                                alignItems: 'center',
+                                                                gap: '4px',
+                                                                padding: '4px 10px',
+                                                                borderRadius: '12px',
+                                                                fontSize: '12px',
+                                                                fontWeight: '500',
+                                                                background: '#fef3c7',
+                                                                color: '#b45309'
+                                                            }}>
+                                                                <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#d97706' }} />
+                                                                Inactive / Left
+                                                            </span>
+                                                        );
+                                                    }
+                                                    return (
+                                                        <span style={{
+                                                            display: 'inline-flex',
+                                                            alignItems: 'center',
+                                                            gap: '4px',
+                                                            padding: '4px 10px',
+                                                            borderRadius: '12px',
+                                                            fontSize: '12px',
+                                                            fontWeight: '500',
+                                                            background: '#dcfce7',
+                                                            color: '#15803d'
+                                                        }}>
+                                                            <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#16a34a' }} />
+                                                            Actively Writing
+                                                        </span>
+                                                    );
+                                                })()}
                                             </td>
                                             <td style={{ padding: '12px 16px', textAlign: 'center' }}>
                                                 <div style={{ display: 'flex', justifyContent: 'center', gap: '8px' }}>

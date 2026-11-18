@@ -374,6 +374,22 @@ export default function NativeExamScreen() {
 
         const timer = setInterval(() => {
             setTimeLeft((prev) => {
+                // Hard close when exam end_date is reached
+                if (exam?.end_date && new Date() >= new Date(exam.end_date)) {
+                    clearInterval(timer);
+                    if (!hasAutoSubmittedRef.current) {
+                        hasAutoSubmittedRef.current = true;
+                        setTimeout(() => {
+                            if (handleSubmitRef.current) {
+                                handleSubmitRef.current(true);
+                            } else {
+                                handleSubmit(true);
+                            }
+                        }, 0);
+                    }
+                    return 0;
+                }
+
                 if (prev <= 1) {
                     clearInterval(timer);
                     if (!hasAutoSubmittedRef.current) {
@@ -699,7 +715,14 @@ export default function NativeExamScreen() {
 
             if (examError) throw examError;
             setExam(examData);
-            setTimeLeft(examData.duration_minutes * 60);
+            let initialSeconds = examData.duration_minutes * 60;
+            if (examData.end_date) {
+                const windowRemainingSeconds = Math.floor((new Date(examData.end_date) - new Date()) / 1000);
+                if (windowRemainingSeconds > 0) {
+                    initialSeconds = Math.min(initialSeconds, windowRemainingSeconds);
+                }
+            }
+            setTimeLeft(initialSeconds);
 
             // Guard: Timing Verification (start_date and end_date)
             const nowTime = new Date();
@@ -938,8 +961,15 @@ export default function NativeExamScreen() {
                 const mistakeMinutes = Math.min(examData.duration_minutes || 60, Math.max(10, formattedQuestions.length * 2));
                 setTimeLeft(mistakeMinutes * 60);
                 setQuizMode(true); // Instant feedback for mistake practice
-            } else {
-                setTimeLeft(examData.duration_minutes * 60);
+            } else if (!restoredQuestionOrder) {
+                let initialSeconds = examData.duration_minutes * 60;
+                if (examData.end_date) {
+                    const windowRemainingSeconds = Math.floor((new Date(examData.end_date) - new Date()) / 1000);
+                    if (windowRemainingSeconds > 0) {
+                        initialSeconds = Math.min(initialSeconds, windowRemainingSeconds);
+                    }
+                }
+                setTimeLeft(initialSeconds);
             }
 
             setQuestions(formattedQuestions);
