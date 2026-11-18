@@ -89,6 +89,19 @@ export default function StudyPlannerAdminPage() {
         setStudentDetail(null);
     };
 
+    // Close on Escape key
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                handleCloseDrawer();
+            }
+        };
+        if (selectedStudentId) {
+            window.addEventListener('keydown', handleKeyDown);
+        }
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [selectedStudentId]);
+
     // Export to CSV
     const handleExportCSV = () => {
         if (!students.length) return;
@@ -603,19 +616,28 @@ export default function StudyPlannerAdminPage() {
 
             {/* Student Task History Drawer / Modal */}
             {selectedStudentId && (
-                <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex justify-end">
-                    <div className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-200">
+                <div
+                    className="fixed inset-0 z-[120] bg-slate-900/60 backdrop-blur-xs flex justify-end animate-in fade-in duration-150 cursor-pointer"
+                    onClick={handleCloseDrawer}
+                >
+                    <div
+                        className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col animate-in slide-in-from-right duration-200 cursor-default"
+                        onClick={(e) => e.stopPropagation()}
+                    >
                         {/* Drawer Header */}
-                        <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50/70">
+                        <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50 sticky top-0 z-10 shadow-xs">
                             <div>
-                                <h3 className="text-base font-bold text-slate-900">Student Study Schedule</h3>
+                                <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                                    <span>Student Study Schedule</span>
+                                </h3>
                                 <p className="text-xs text-slate-500">Live planned tasks, durations, and notes</p>
                             </div>
                             <button
                                 onClick={handleCloseDrawer}
-                                className="w-8 h-8 rounded-lg bg-white border border-slate-200 flex items-center justify-center text-slate-500 hover:text-slate-800 transition"
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs shadow-xs transition"
                             >
-                                <X size={18} />
+                                <X size={16} />
+                                <span>Close (Esc)</span>
                             </button>
                         </div>
 
@@ -757,6 +779,17 @@ export default function StudyPlannerAdminPage() {
                                 </div>
                             </div>
                         ) : null}
+
+                        {/* Drawer Sticky Bottom Bar */}
+                        <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between sticky bottom-0 z-10">
+                            <span className="text-[11px] text-slate-500 font-medium">Click outside or press Esc to close</span>
+                            <button
+                                onClick={handleCloseDrawer}
+                                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs transition"
+                            >
+                                Done & Close
+                            </button>
+                        </div>
                     </div>
                 </div>
             )}

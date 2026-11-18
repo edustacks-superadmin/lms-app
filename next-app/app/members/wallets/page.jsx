@@ -116,6 +116,23 @@ export default function MemberWalletsAdminPage() {
         }
     };
 
+    const handleCloseLedger = () => {
+        setSelectedMemberId(null);
+        setStudentLedger(null);
+    };
+
+    // Close ledger on Escape key
+    useEffect(() => {
+        const handleKeyDown = (e) => {
+            if (e.key === 'Escape') {
+                if (awardModalOpen) setAwardModalOpen(false);
+                else if (selectedMemberId) handleCloseLedger();
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    }, [selectedMemberId, awardModalOpen]);
+
     // Handle Award / Credit Submit
     const handleCreditSubmit = async (e) => {
         e.preventDefault();
@@ -855,10 +872,16 @@ export default function MemberWalletsAdminPage() {
 
             {/* Student Ledger Slide-Over Drawer */}
             {selectedMemberId && (
-                <div className="fixed inset-0 z-50 overflow-hidden bg-slate-900/40 backdrop-blur-xs flex justify-end">
-                    <div className="bg-white w-full max-w-lg h-full shadow-2xl flex flex-col border-l border-slate-200 animate-in slide-in-from-right duration-200">
+                <div
+                    className="fixed inset-0 z-[120] overflow-hidden bg-slate-900/60 backdrop-blur-xs flex justify-end animate-in fade-in duration-150 cursor-pointer"
+                    onClick={handleCloseLedger}
+                >
+                    <div
+                        className="bg-white w-full max-w-lg h-full shadow-2xl flex flex-col border-l border-slate-200 animate-in slide-in-from-right duration-200 cursor-default"
+                        onClick={(e) => e.stopPropagation()}
+                    >
                         {/* Drawer Header */}
-                        <div className="p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+                        <div className="p-4 sm:p-5 border-b border-slate-200 flex items-center justify-between bg-slate-50 sticky top-0 z-10 shadow-xs">
                             <div>
                                 <h3 className="font-extrabold text-base text-slate-900 flex items-center gap-2">
                                     <FileText size={18} className="text-blue-600" /> Student Wallet Ledger
@@ -868,13 +891,11 @@ export default function MemberWalletsAdminPage() {
                                 </p>
                             </div>
                             <button
-                                onClick={() => {
-                                    setSelectedMemberId(null);
-                                    setStudentLedger(null);
-                                }}
-                                className="w-8 h-8 rounded-lg border border-slate-200 hover:bg-slate-100 flex items-center justify-center text-slate-500 transition-colors"
+                                onClick={handleCloseLedger}
+                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-300 hover:bg-slate-100 text-slate-700 font-bold text-xs shadow-xs transition"
                             >
                                 <X size={16} />
+                                <span>Close (Esc)</span>
                             </button>
                         </div>
 
@@ -968,6 +989,17 @@ export default function MemberWalletsAdminPage() {
                                     </div>
                                 </>
                             ) : null}
+                        </div>
+
+                        {/* Drawer Sticky Bottom Bar */}
+                        <div className="p-4 border-t border-slate-200 bg-slate-50 flex items-center justify-between sticky bottom-0 z-10">
+                            <span className="text-[11px] text-slate-500 font-medium">Click outside or press Esc to close</span>
+                            <button
+                                onClick={handleCloseLedger}
+                                className="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs shadow-xs transition"
+                            >
+                                Done & Close
+                            </button>
                         </div>
                     </div>
                 </div>
