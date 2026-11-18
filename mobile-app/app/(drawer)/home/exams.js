@@ -397,7 +397,7 @@ export default function Exams() {
     };
 
     const handleReviewExam = (exam) => {
-        if (exam.show_answers === false) {
+        if (exam.show_answers === false || exam.show_answers === 0 || exam.show_answers === 'false') {
             Alert.alert("Review Not Available", "The administrator has disabled viewing question answers and solutions for this exam.");
             return;
         }
@@ -495,7 +495,7 @@ export default function Exams() {
                     <View className="flex-row items-center gap-2">
                         {isCompleted ? (
                             <>
-                                {item.show_answers !== false ? (
+                                {item.show_answers !== false && item.show_answers !== 0 && item.show_answers !== 'false' ? (
                                     <TouchableOpacity
                                         activeOpacity={0.8}
                                         onPress={() => handleReviewExam(item)}

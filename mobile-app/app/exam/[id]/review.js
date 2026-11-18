@@ -273,7 +273,7 @@ export default function ExamReviewScreen() {
             setExam(examRes.data);
 
             // Guard: If admin disabled "Show Answers", block review
-            if (examRes.data && examRes.data.show_answers === false) {
+            if (examRes.data && (examRes.data.show_answers === false || examRes.data.show_answers === 0 || examRes.data.show_answers === 'false')) {
                 setIsReviewDisabled(true);
                 setLoading(false);
                 return;
