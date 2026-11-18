@@ -397,6 +397,10 @@ export default function Exams() {
     };
 
     const handleReviewExam = (exam) => {
+        if (exam.show_answers === false) {
+            Alert.alert("Review Not Available", "The administrator has disabled viewing question answers and solutions for this exam.");
+            return;
+        }
         if (exam.latestAttemptId) {
             router.push(`/exam/${exam.id}/review?attemptId=${exam.latestAttemptId}`);
         } else {
@@ -491,14 +495,21 @@ export default function Exams() {
                     <View className="flex-row items-center gap-2">
                         {isCompleted ? (
                             <>
-                                <TouchableOpacity
-                                    activeOpacity={0.8}
-                                    onPress={() => handleReviewExam(item)}
-                                    className="flex-row items-center justify-center py-1.5 px-3 rounded-lg bg-blue-600 shadow-sm"
-                                >
-                                    <Ionicons name="eye-outline" size={13} color="#ffffff" />
-                                    <Text className="text-white text-xs font-bold ml-1">Review</Text>
-                                </TouchableOpacity>
+                                {item.show_answers !== false ? (
+                                    <TouchableOpacity
+                                        activeOpacity={0.8}
+                                        onPress={() => handleReviewExam(item)}
+                                        className="flex-row items-center justify-center py-1.5 px-3 rounded-lg bg-blue-600 shadow-sm"
+                                    >
+                                        <Ionicons name="eye-outline" size={13} color="#ffffff" />
+                                        <Text className="text-white text-xs font-bold ml-1">Review</Text>
+                                    </TouchableOpacity>
+                                ) : (
+                                    <View className="flex-row items-center justify-center py-1.5 px-2.5 rounded-lg bg-slate-100 border border-slate-200">
+                                        <Ionicons name="lock-closed" size={12} color="#64748b" />
+                                        <Text className="text-slate-500 text-xs font-medium ml-1">Completed</Text>
+                                    </View>
+                                )}
 
                                 {item.canRetake && (
                                     <TouchableOpacity

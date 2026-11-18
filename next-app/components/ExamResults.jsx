@@ -4,7 +4,7 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { 
     CheckCircle, XCircle, AlertTriangle, ArrowLeft, RotateCcw, Award, ChevronLeft, Bookmark, Flag, X,
-    Printer, Share2, Copy, Check, Trash2, User, Edit, RefreshCw, ChevronDown
+    Printer, Share2, Copy, Check, Trash2, User, Edit, RefreshCw, ChevronDown, Lock
 } from 'lucide-react';
 import MathText from './MathText';
 import ReviewPdfModal from './ReviewPdfModal';
@@ -25,7 +25,8 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
 
     const currentQuery = searchParams?.toString() ? `?${searchParams.toString()}` : '';
     const currentUrl = `${pathname}${currentQuery}`;
-    const isAdmin = role === 'admin' || role?.includes('admin') || role === 'instructor' || role === 'staff' || Boolean(attemptId);
+    const isStaffOrAdmin = role === 'admin' || role?.includes('admin') || role === 'instructor' || role === 'staff';
+    const isAdmin = isStaffOrAdmin;
 
     const [loading, setLoading] = useState(true);
     const [exam, setExam] = useState(null);
@@ -353,7 +354,8 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                     percentage: percentageVal,
                     rank: "N/A",
                     gradingStatus: currentAttempt.status === 'completed' ? 'Completed' : 'Pending',
-                    examTitle: exam.title
+                    examTitle: exam.title,
+                    showAnswers: exam.show_answers !== false
                 });
 
                 setQuestions(processedQuestions);
@@ -763,19 +765,21 @@ ${reviewUrl}`;
                                     Export & Share
                                 </div>
 
-                                <button
-                                    onClick={() => {
-                                        setShowActionsDropdown(false);
-                                        setShowPdfModal(true);
-                                    }}
-                                    className="w-full text-left px-3.5 py-2 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors cursor-pointer"
-                                >
-                                    <Printer size={15} className="text-gray-500" />
-                                    <div>
-                                        <div className="font-semibold text-gray-800">Get Review PDF</div>
-                                        <div className="text-[10px] text-gray-400">Customizable questions & answers PDF</div>
-                                    </div>
-                                </button>
+                                {(isStaffOrAdmin || exam?.show_answers !== false) && (
+                                    <button
+                                        onClick={() => {
+                                            setShowActionsDropdown(false);
+                                            setShowPdfModal(true);
+                                        }}
+                                        className="w-full text-left px-3.5 py-2 text-xs text-gray-700 hover:bg-gray-50 flex items-center gap-2.5 transition-colors cursor-pointer"
+                                    >
+                                        <Printer size={15} className="text-gray-500" />
+                                        <div>
+                                            <div className="font-semibold text-gray-800">Get Review PDF</div>
+                                            <div className="text-[10px] text-gray-400">Customizable questions & answers PDF</div>
+                                        </div>
+                                    </button>
+                                )}
 
                                 <button
                                     onClick={handleShareWhatsApp}
@@ -921,7 +925,19 @@ ${reviewUrl}`;
                 </table>
             </div>
 
-            <div className="flex gap-2 mb-5 justify-between items-center flex-wrap no-print">
+            {!isStaffOrAdmin && exam?.show_answers === false ? (
+                <div className="bg-white rounded-xl border border-amber-200 p-8 text-center my-6 shadow-sm no-print">
+                    <div className="w-14 h-14 bg-amber-50 text-amber-600 rounded-full flex items-center justify-center mx-auto mb-3 border border-amber-200">
+                        <Lock size={26} />
+                    </div>
+                    <h3 className="text-lg font-bold text-slate-800 mb-1">Answers and Solutions Hidden</h3>
+                    <p className="text-sm text-slate-500 max-w-md mx-auto leading-relaxed">
+                        The administrator has disabled viewing questions, correct answers, and detailed solutions for this exam.
+                    </p>
+                </div>
+            ) : (
+                <>
+                    <div className="flex gap-2 mb-5 justify-between items-center flex-wrap no-print">
                 {exam?.allow_mistake_practice !== false && resultData.totalWrong > 0 && (
                     <button
                         onClick={() => {
@@ -1179,6 +1195,8 @@ ${reviewUrl}`;
                 ))
                 }
             </div>
+            </>
+            )}
 
             {/* Delete Attempt Modal */}
             {showDeleteModal && (

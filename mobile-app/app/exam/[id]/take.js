@@ -1839,6 +1839,7 @@ export default function NativeExamScreen() {
                 score={finalScore}
                 totalMarks={questions.reduce((sum, q) => sum + (q.marks || 1), 0)}
                 stats={submissionStats}
+                showAnswers={exam?.show_answers !== false}
                 onReview={() => {
                     setShowSuccessModal(false);
                     router.replace({ pathname: `/exam/${id}/review`, params: { id: id } });

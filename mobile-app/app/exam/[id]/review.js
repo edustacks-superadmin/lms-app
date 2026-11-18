@@ -65,6 +65,7 @@ export default function ExamReviewScreen() {
     }, [isTablet, fontSizeLevel]);
 
     const [loading, setLoading] = useState(true);
+    const [isReviewDisabled, setIsReviewDisabled] = useState(false);
     const [exam, setExam] = useState(null);
     const [questions, setQuestions] = useState([]);
     const [attempt, setAttempt] = useState(null);
@@ -270,6 +271,13 @@ export default function ExamReviewScreen() {
 
             if (examRes.error) throw examRes.error;
             setExam(examRes.data);
+
+            // Guard: If admin disabled "Show Answers", block review
+            if (examRes.data && examRes.data.show_answers === false) {
+                setIsReviewDisabled(true);
+                setLoading(false);
+                return;
+            }
 
             if (qLinksRes.error) throw qLinksRes.error;
             const qLinks = qLinksRes.data || [];
@@ -949,6 +957,27 @@ export default function ExamReviewScreen() {
             <View className="flex-1 justify-center items-center bg-white">
                 <ActivityIndicator size="large" color="#2563EB" />
             </View>
+        );
+    }
+
+    if (isReviewDisabled) {
+        return (
+            <SafeAreaView className="flex-1 bg-white justify-center items-center px-6">
+                <Stack.Screen options={{ headerShown: false }} />
+                <View className="w-20 h-20 rounded-full bg-amber-50 items-center justify-center mb-4 border border-amber-200">
+                    <Ionicons name="lock-closed" size={36} color="#d97706" />
+                </View>
+                <Text className="text-xl font-bold text-slate-800 text-center mb-2">Review Not Available</Text>
+                <Text className="text-sm text-slate-500 text-center mb-6 leading-relaxed max-w-xs">
+                    The administrator has disabled viewing question answers and solutions for this exam.
+                </Text>
+                <TouchableOpacity
+                    onPress={() => router.back()}
+                    className="px-6 py-3 rounded-xl bg-blue-600 shadow-sm"
+                >
+                    <Text className="text-white font-bold text-sm">Go Back</Text>
+                </TouchableOpacity>
+            </SafeAreaView>
         );
     }
 

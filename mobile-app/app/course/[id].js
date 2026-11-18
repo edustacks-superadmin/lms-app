@@ -404,6 +404,10 @@ export default function CoursePlayer() {
     };
 
     const handleReviewExam = (exam) => {
+        if (exam.show_answers === false) {
+            Alert.alert("Review Not Available", "The administrator has disabled viewing question answers and solutions for this exam.");
+            return;
+        }
         if (exam.latestAttemptId) {
             router.push(`/exam/${exam.id}/review?attemptId=${exam.latestAttemptId}`);
         } else {

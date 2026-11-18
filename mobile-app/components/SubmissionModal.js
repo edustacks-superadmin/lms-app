@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, Modal, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
-const SubmissionModal = ({ visible, score, totalMarks, stats, onReview, onGoBack }) => {
+const SubmissionModal = ({ visible, score, totalMarks, stats, showAnswers = true, onReview, onGoBack }) => {
     return (
         <Modal
             animationType="fade"
@@ -73,14 +73,16 @@ const SubmissionModal = ({ visible, score, totalMarks, stats, onReview, onGoBack
 
                         {/* Buttons */}
                         <View className="w-full gap-3">
-                            <TouchableOpacity
-                                onPress={onReview}
-                                activeOpacity={0.8}
-                                className="bg-blue-600 py-3.5 rounded-xl flex-row justify-center items-center shadow-blue-200 shadow-lg"
-                            >
-                                <Ionicons name="eye-outline" size={20} color="white" style={{ marginRight: 8 }} />
-                                <Text className="text-white font-bold text-base">Review Answers</Text>
-                            </TouchableOpacity>
+                            {showAnswers !== false && (
+                                <TouchableOpacity
+                                    onPress={onReview}
+                                    activeOpacity={0.8}
+                                    className="bg-blue-600 py-3.5 rounded-xl flex-row justify-center items-center shadow-blue-200 shadow-lg"
+                                >
+                                    <Ionicons name="eye-outline" size={20} color="white" style={{ marginRight: 8 }} />
+                                    <Text className="text-white font-bold text-base">Review Answers</Text>
+                                </TouchableOpacity>
+                            )}
 
                             <TouchableOpacity
                                 onPress={onGoBack}

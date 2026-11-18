@@ -230,7 +230,7 @@ export default function ContentPlayer() {
 
                 const { data: examMeta } = await supabase
                     .from('exams')
-                    .select('duration_minutes, max_attempts, allow_mode_toggle, enable_instant_feedback, negative_marking_enabled, negative_marks_per_question')
+                    .select('duration_minutes, max_attempts, allow_mode_toggle, enable_instant_feedback, negative_marking_enabled, negative_marks_per_question, show_answers')
                     .eq('id', data.exam_id)
                     .single();
 
@@ -248,12 +248,12 @@ export default function ContentPlayer() {
                     questions: questionCount,
                     marks: totalMarks,
                     maxAttempts: examMeta?.max_attempts || 0,
-                    maxAttempts: examMeta?.max_attempts || 0,
                     attemptsUsed: attemptCount,  // Use the stored count
                     allowModeToggle: examMeta?.allow_mode_toggle,
                     enableInstantFeedback: examMeta?.enable_instant_feedback,
                     negativeMarkingEnabled: Boolean(examMeta?.negative_marking_enabled),
-                    negativeMarks: examMeta?.negative_marks_per_question ?? 0.33
+                    negativeMarks: examMeta?.negative_marks_per_question ?? 0.33,
+                    showAnswers: examMeta?.show_answers !== false
                 });
             }
 
@@ -885,15 +885,17 @@ export default function ContentPlayer() {
                                                     </View>
                                                 )}
                                             </View>
-                                            <TouchableOpacity
-                                                onPress={() => router.push({
-                                                    pathname: `/exam/${content.exam_id}/review`,
-                                                    params: { id: content.exam_id, attemptId: attempt.id }
-                                                })}
-                                                className="bg-slate-700 px-4 py-2 rounded-lg active:bg-slate-600 ml-2"
-                                            >
-                                                <Text className="text-white text-xs font-semibold">Review</Text>
-                                            </TouchableOpacity>
+                                            {examDetails?.showAnswers !== false && (
+                                                <TouchableOpacity
+                                                    onPress={() => router.push({
+                                                        pathname: `/exam/${content.exam_id}/review`,
+                                                        params: { id: content.exam_id, attemptId: attempt.id }
+                                                    })}
+                                                    className="bg-slate-700 px-4 py-2 rounded-lg active:bg-slate-600 ml-2"
+                                                >
+                                                    <Text className="text-white text-xs font-semibold">Review</Text>
+                                                </TouchableOpacity>
+                                            )}
                                         </View>
                                     );
                                 })}
