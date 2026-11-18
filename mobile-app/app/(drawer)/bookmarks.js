@@ -13,7 +13,8 @@ import {
     ScrollView,
     Animated,
     StyleSheet,
-    Platform
+    Platform,
+    RefreshControl
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -86,6 +87,7 @@ export default function BookmarksScreen() {
     // ==========================================
     const [loadingDocs, setLoadingDocs] = useState(false);
     const [docBookmarks, setDocBookmarks] = useState([]);
+    const [refreshing, setRefreshing] = useState(false);
 
     // ==========================================
     // Global Undo Snackbar State
@@ -314,6 +316,47 @@ export default function BookmarksScreen() {
             console.error("Error fetching doc bookmarks:", err);
         } finally {
             setLoadingDocs(false);
+        }
+    };
+
+    // ==========================================
+    // Unified Pull-to-Refresh & Header Refresh
+    // ==========================================
+    const handleRefresh = async () => {
+        setRefreshing(true);
+        try {
+            let mInfo = memberInfo;
+            if (!mInfo) {
+                const { data: { user } } = await supabase.auth.getUser();
+                if (user) {
+                    const { data } = await supabase
+                        .from('members')
+                        .select('id, institute_id')
+                        .eq('user_id', user.id)
+                        .single();
+                    mInfo = data;
+                    if (!mInfo) {
+                        const { data: emailMember } = await supabase
+                            .from('members')
+                            .select('id, institute_id')
+                            .eq('email', user.email)
+                            .single();
+                        mInfo = emailMember;
+                    }
+                    if (mInfo) setMemberInfo(mInfo);
+                }
+            }
+
+            const promises = [fetchDocBookmarks()];
+            if (mInfo) {
+                promises.push(fetchQuestionBookmarks(mInfo.id));
+                promises.push(fetchDailyBookmarks(mInfo.id, mInfo.institute_id || ORG_CONFIG.id || 10));
+            }
+            await Promise.allSettled(promises);
+        } catch (err) {
+            console.error("Refresh bookmarks error:", err);
+        } finally {
+            setRefreshing(false);
         }
     };
 
@@ -895,6 +938,19 @@ export default function BookmarksScreen() {
                         Your saved study materials & mistake log
                     </Text>
                 </View>
+                <TouchableOpacity
+                    onPress={handleRefresh}
+                    disabled={refreshing}
+                    style={styles.refreshButton}
+                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                    activeOpacity={0.7}
+                >
+                    {refreshing ? (
+                        <ActivityIndicator size="small" color="#2563eb" />
+                    ) : (
+                        <Ionicons name="refresh" size={20} color="#2563eb" />
+                    )}
+                </TouchableOpacity>
             </View>
 
             {/* Segmented Hub Tabs */}
@@ -1062,34 +1118,58 @@ export default function BookmarksScreen() {
                             <Text style={styles.loadingText}>Loading saved questions...</Text>
                         </View>
                     ) : questions.length === 0 ? (
-                        <View style={styles.emptyContainer}>
-                            <View style={styles.emptyIconCircle}>
-                                <Ionicons name="bookmark-outline" size={44} color="#94a3b8" />
+                        <ScrollView
+                            contentContainerStyle={{ flexGrow: 1 }}
+                            refreshControl={
+                                <RefreshControl
+                                    refreshing={refreshing}
+                                    onRefresh={handleRefresh}
+                                    colors={['#2563eb']}
+                                    tintColor="#2563eb"
+                                />
+                            }
+                        >
+                            <View style={styles.emptyContainer}>
+                                <View style={styles.emptyIconCircle}>
+                                    <Ionicons name="bookmark-outline" size={44} color="#94a3b8" />
+                                </View>
+                                <Text style={styles.emptyTitle}>No MCQs Bookmarked</Text>
+                                <Text style={styles.emptySubtitle}>
+                                    Tap the bookmark icon 🔖 on any question during test review to save it here for revision.
+                                </Text>
                             </View>
-                            <Text style={styles.emptyTitle}>No MCQs Bookmarked</Text>
-                            <Text style={styles.emptySubtitle}>
-                                Tap the bookmark icon 🔖 on any question during test review to save it here for revision.
-                            </Text>
-                        </View>
+                        </ScrollView>
                     ) : filteredAndSortedQuestions.length === 0 ? (
-                        <View style={styles.emptyContainer}>
-                            <View style={styles.emptyIconCircle}>
-                                <Ionicons name="search-outline" size={40} color="#94a3b8" />
+                        <ScrollView
+                            contentContainerStyle={{ flexGrow: 1 }}
+                            refreshControl={
+                                <RefreshControl
+                                    refreshing={refreshing}
+                                    onRefresh={handleRefresh}
+                                    colors={['#2563eb']}
+                                    tintColor="#2563eb"
+                                />
+                            }
+                        >
+                            <View style={styles.emptyContainer}>
+                                <View style={styles.emptyIconCircle}>
+                                    <Ionicons name="search-outline" size={40} color="#94a3b8" />
+                                </View>
+                                <Text style={styles.emptyTitle}>No Matching Questions</Text>
+                                <Text style={styles.emptySubtitle}>
+                                    No bookmarks match your search "{searchQuery}" or selected subject.
+                                </Text>
+                                <TouchableOpacity
+                                    onPress={() => {
+                                        setSearchQuery('');
+                                        setSelectedSubjectId('all');
+                                    }}
+                                    style={styles.clearFilterButton}
+                                >
+                                    <Text style={styles.clearFilterButtonText}>Reset Filters</Text>
+                                </TouchableOpacity>
                             </View>
-                            <Text style={styles.emptyTitle}>No Matching Questions</Text>
-                            <Text style={styles.emptySubtitle}>
-                                No bookmarks match your search "{searchQuery}" or selected subject.
-                            </Text>
-                            <TouchableOpacity
-                                onPress={() => {
-                                    setSearchQuery('');
-                                    setSelectedSubjectId('all');
-                                }}
-                                style={styles.clearFilterButton}
-                            >
-                                <Text style={styles.clearFilterButtonText}>Reset Filters</Text>
-                            </TouchableOpacity>
-                        </View>
+                        </ScrollView>
                     ) : (
                         <FlatList
                             data={filteredAndSortedQuestions}
@@ -1100,6 +1180,14 @@ export default function BookmarksScreen() {
                             maxToRenderPerBatch={8}
                             windowSize={7}
                             removeClippedSubviews={Platform.OS === 'android'}
+                            refreshControl={
+                                <RefreshControl
+                                    refreshing={refreshing}
+                                    onRefresh={handleRefresh}
+                                    colors={['#2563eb']}
+                                    tintColor="#2563eb"
+                                />
+                            }
                         />
                     )}
                 </View>
@@ -1143,27 +1231,47 @@ export default function BookmarksScreen() {
                             <Text style={styles.loadingText}>Loading daily practice bookmarks...</Text>
                         </View>
                     ) : dailyBookmarks.length === 0 ? (
-                        <View style={styles.emptyContainer}>
-                            <View style={[styles.emptyIconCircle, { backgroundColor: '#fef3c7' }]}>
-                                <Ionicons name="calendar-outline" size={44} color="#d97706" />
+                        <ScrollView
+                            contentContainerStyle={{ flexGrow: 1 }}
+                            refreshControl={
+                                <RefreshControl
+                                    refreshing={refreshing}
+                                    onRefresh={handleRefresh}
+                                    colors={['#d97706']}
+                                    tintColor="#d97706"
+                                />
+                            }
+                        >
+                            <View style={styles.emptyContainer}>
+                                <View style={[styles.emptyIconCircle, { backgroundColor: '#fef3c7' }]}>
+                                    <Ionicons name="calendar-outline" size={44} color="#d97706" />
+                                </View>
+                                <Text style={styles.emptyTitle}>No Daily Practice Bookmarked</Text>
+                                <Text style={styles.emptySubtitle}>
+                                    Tap the bookmark icon 🔖 on Question of the Day or Current Affairs cards on your Dashboard to save them here.
+                                </Text>
+                                <TouchableOpacity
+                                    onPress={() => router.push('/(drawer)/home/Dashboard')}
+                                    style={[styles.clearFilterButton, { backgroundColor: '#d97706' }]}
+                                >
+                                    <Text style={styles.clearFilterButtonText}>Explore Daily Practice</Text>
+                                </TouchableOpacity>
                             </View>
-                            <Text style={styles.emptyTitle}>No Daily Practice Bookmarked</Text>
-                            <Text style={styles.emptySubtitle}>
-                                Tap the bookmark icon 🔖 on Question of the Day or Current Affairs cards on your Dashboard to save them here.
-                            </Text>
-                            <TouchableOpacity
-                                onPress={() => router.push('/(drawer)/home/Dashboard')}
-                                style={[styles.clearFilterButton, { backgroundColor: '#d97706' }]}
-                            >
-                                <Text style={styles.clearFilterButtonText}>Explore Daily Practice</Text>
-                            </TouchableOpacity>
-                        </View>
+                        </ScrollView>
                     ) : (
                         <FlatList
                             data={filteredDailyBookmarks}
                             renderItem={renderDailyItem}
                             keyExtractor={item => String(item.bookmarkId || item.contentId)}
                             contentContainerStyle={styles.listContent}
+                            refreshControl={
+                                <RefreshControl
+                                    refreshing={refreshing}
+                                    onRefresh={handleRefresh}
+                                    colors={['#d97706']}
+                                    tintColor="#d97706"
+                                />
+                            }
                         />
                     )}
                 </View>
@@ -1178,21 +1286,41 @@ export default function BookmarksScreen() {
                             <Text style={styles.loadingText}>Loading document reading positions...</Text>
                         </View>
                     ) : docBookmarks.length === 0 ? (
-                        <View style={styles.emptyContainer}>
-                            <View style={[styles.emptyIconCircle, { backgroundColor: '#eff6ff' }]}>
-                                <Ionicons name="document-text-outline" size={44} color="#2563eb" />
+                        <ScrollView
+                            contentContainerStyle={{ flexGrow: 1 }}
+                            refreshControl={
+                                <RefreshControl
+                                    refreshing={refreshing}
+                                    onRefresh={handleRefresh}
+                                    colors={['#2563eb']}
+                                    tintColor="#2563eb"
+                                />
+                            }
+                        >
+                            <View style={styles.emptyContainer}>
+                                <View style={[styles.emptyIconCircle, { backgroundColor: '#eff6ff' }]}>
+                                    <Ionicons name="document-text-outline" size={44} color="#2563eb" />
+                                </View>
+                                <Text style={styles.emptyTitle}>No ENotes or PDF Bookmarks</Text>
+                                <Text style={styles.emptySubtitle}>
+                                    When reading any course material or formula sheet, your reading position is automatically saved here so you can jump right back in.
+                                </Text>
                             </View>
-                            <Text style={styles.emptyTitle}>No ENotes or PDF Bookmarks</Text>
-                            <Text style={styles.emptySubtitle}>
-                                When reading any course material or formula sheet, your reading position is automatically saved here so you can jump right back in.
-                            </Text>
-                        </View>
+                        </ScrollView>
                     ) : (
                         <FlatList
                             data={docBookmarks}
                             renderItem={renderDocItem}
                             keyExtractor={item => item.fileKey}
                             contentContainerStyle={styles.listContent}
+                            refreshControl={
+                                <RefreshControl
+                                    refreshing={refreshing}
+                                    onRefresh={handleRefresh}
+                                    colors={['#2563eb']}
+                                    tintColor="#2563eb"
+                                />
+                            }
                         />
                     )}
                 </View>
@@ -1321,6 +1449,15 @@ const styles = StyleSheet.create({
     backButton: {
         marginRight: 12,
         padding: 4
+    },
+    refreshButton: {
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        backgroundColor: '#eff6ff',
+        alignItems: 'center',
+        justifyContent: 'center',
+        marginLeft: 8
     },
     titleWrap: {
         flex: 1
