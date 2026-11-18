@@ -1,0 +1,17 @@
+node_modules
+.next
+.git
+.github
+mobile-app
+scripts
+_recycle_bin
+android
+migrations
+
+*.log
+*.tmp
+*.mp4
+*.m4a
+*.wav
+*.mp3
+*.csv

@@ -1,0 +1,27 @@
+node_modules
+.next
+.git
+.github
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+
+# Development, scraping, and migration files
+scripts
+_recycle_bin
+android
+migrations
+
+# Build & temp files
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# Documentation & media
+*.md
+*.mp4
+*.m4a
+*.wav
+*.mp3
