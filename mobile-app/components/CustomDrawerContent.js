@@ -177,6 +177,19 @@ export default function CustomDrawerContent(props) {
                         }}
                     />
 
+                    {/* Study Planner */}
+                    <DrawerItem
+                        label="Study Planner"
+                        labelStyle={styles.menuItemLabel}
+                        icon={({ color, size }) => (
+                            <Ionicons name="calendar-outline" size={22} color="#2563eb" />
+                        )}
+                        onPress={() => {
+                            props.navigation.closeDrawer();
+                            router.push('/(drawer)/planner');
+                        }}
+                    />
+
                     {/* Bookmarks */}
                     {isFeatureEnabled(appConfig, 'bookmarksEnabled') && (
                         <DrawerItem

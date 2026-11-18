@@ -9,6 +9,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import HorizontalScrollSection from '../../../components/HorizontalScrollSection';
 import ContentCard from '../../../components/ContentCard';
 import BannerCard from '../../../components/BannerCard';
+import TodayStudyTargetsMiniCard from '../../../components/TodayStudyTargetsMiniCard';
 import { ORG_CONFIG, getApiUrl } from '../../../config/organization';
 import Constants from 'expo-constants';
 
@@ -325,6 +326,9 @@ export default function Dashboard() {
                 </View>
             )}
 
+            {/* Study Planner Today's Targets Widget */}
+            <TodayStudyTargetsMiniCard />
+
             {/* Separator Line */}
             <View style={{ height: 1, backgroundColor: '#e2e8f0', marginHorizontal: 24, marginBottom: 16 }} />
 
@@ -611,6 +615,9 @@ export default function Dashboard() {
                     </View>
                 )
             }
+
+            {/* Study Planner Today's Targets Widget */}
+            <TodayStudyTargetsMiniCard />
 
             {/* Separator Line */}
             {

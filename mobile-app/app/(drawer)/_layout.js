@@ -40,6 +40,13 @@ export default function DrawerLayout() {
                     }}
                 />
                 <Drawer.Screen
+                    name="planner"
+                    options={{
+                        drawerLabel: 'Study Planner',
+                        title: 'Study Planner',
+                    }}
+                />
+                <Drawer.Screen
                     name="wallet"
                     options={{
                         drawerLabel: 'My Wallet',
