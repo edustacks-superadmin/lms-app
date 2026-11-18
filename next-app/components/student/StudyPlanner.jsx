@@ -834,6 +834,41 @@ export default function StudyPlanner() {
                   onChange={e => setGoalForm({ ...goalForm, target_exam_date: e.target.value })}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
                 />
+                {goalForm.target_exam_date && (
+                  <p className="text-xs text-emerald-600 font-semibold mt-1">
+                    {(() => {
+                      const target = new Date(goalForm.target_exam_date + 'T00:00:00');
+                      const today = new Date();
+                      today.setHours(0, 0, 0, 0);
+                      const diff = Math.ceil((target - today) / (1000 * 60 * 60 * 24));
+                      if (diff > 0) return `🎯 ${diff} days remaining to prepare`;
+                      if (diff === 0) return '🎯 Exam is today!';
+                      return `⚠️ Exam date passed (${Math.abs(diff)} days ago)`;
+                    })()}
+                  </p>
+                )}
+                <div className="flex items-center gap-1.5 mt-2">
+                  <span className="text-[11px] text-slate-400 font-medium">Quick:</span>
+                  {[
+                    { label: '+30d', days: 30 },
+                    { label: '+60d', days: 60 },
+                    { label: '+90d', days: 90 },
+                    { label: '+6m', days: 180 }
+                  ].map(p => (
+                    <button
+                      key={p.days}
+                      type="button"
+                      onClick={() => {
+                        const d = new Date();
+                        d.setDate(d.getDate() + p.days);
+                        setGoalForm({ ...goalForm, target_exam_date: d.toISOString().split('T')[0] });
+                      }}
+                      className="px-2 py-0.5 text-[11px] font-semibold bg-slate-100 hover:bg-blue-50 text-slate-600 hover:text-blue-600 rounded-md border border-slate-200 transition"
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div>

@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { supabase } from '../../lib/supabase';
 import { ORG_CONFIG } from '../../config/organization';
 
@@ -55,6 +56,7 @@ export default function StudyPlannerScreen() {
     // Goal Form
     const [targetExamName, setTargetExamName] = useState('');
     const [targetExamDate, setTargetExamDate] = useState('');
+    const [showDatePicker, setShowDatePicker] = useState(false);
     const [dailyTargetHours, setDailyTargetHours] = useState('3.0');
     const [savingGoal, setSavingGoal] = useState(false);
 
@@ -429,6 +431,58 @@ export default function StudyPlannerScreen() {
             setAvailableExams(activeExams);
         } catch (err) {
             console.error('Quick picker error:', err);
+        }
+    };
+
+    // Date Picker Handlers & Helpers for Exam Target
+    const handleDateChange = (event, selectedDate) => {
+        if (Platform.OS === 'android') {
+            setShowDatePicker(false);
+            if (event.type === 'set' && selectedDate) {
+                const y = selectedDate.getFullYear();
+                const m = String(selectedDate.getMonth() + 1).padStart(2, '0');
+                const d = String(selectedDate.getDate()).padStart(2, '0');
+                setTargetExamDate(`${y}-${m}-${d}`);
+            }
+        } else {
+            // iOS spinner keeps updating
+            if (selectedDate) {
+                const y = selectedDate.getFullYear();
+                const m = String(selectedDate.getMonth() + 1).padStart(2, '0');
+                const d = String(selectedDate.getDate()).padStart(2, '0');
+                setTargetExamDate(`${y}-${m}-${d}`);
+            }
+        }
+    };
+
+    const handleQuickPresetDays = (days) => {
+        const d = new Date();
+        d.setDate(d.getDate() + days);
+        const y = d.getFullYear();
+        const m = String(d.getMonth() + 1).padStart(2, '0');
+        const day = String(d.getDate()).padStart(2, '0');
+        setTargetExamDate(`${y}-${m}-${day}`);
+        setShowDatePicker(false);
+    };
+
+    const getExamDateSummary = (dateStr) => {
+        if (!dateStr) return null;
+        try {
+            const targetD = new Date(dateStr + 'T00:00:00');
+            if (isNaN(targetD.getTime())) return { formatted: dateStr, diffDays: null };
+            const formatted = targetD.toLocaleDateString('en-IN', {
+                weekday: 'short',
+                day: 'numeric',
+                month: 'short',
+                year: 'numeric'
+            });
+            const today = new Date();
+            today.setHours(0, 0, 0, 0);
+            targetD.setHours(0, 0, 0, 0);
+            const diffDays = Math.ceil((targetD.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+            return { formatted, diffDays };
+        } catch {
+            return { formatted: dateStr, diffDays: null };
         }
     };
 
@@ -1015,14 +1069,106 @@ export default function StudyPlannerScreen() {
                             onChangeText={setTargetExamName}
                         />
 
-                        <Text style={styles.inputLabel}>EXAM DATE (YYYY-MM-DD)</Text>
-                        <TextInput
-                            style={styles.textInput}
-                            placeholder="e.g. 2026-11-25"
-                            placeholderTextColor="#94a3b8"
-                            value={targetExamDate}
-                            onChangeText={setTargetExamDate}
-                        />
+                        <Text style={styles.inputLabel}>EXAM DATE (OPTIONAL)</Text>
+                        <TouchableOpacity
+                            style={[
+                                styles.datePickerBtn,
+                                targetExamDate ? styles.datePickerBtnActive : null
+                            ]}
+                            onPress={() => setShowDatePicker(true)}
+                            activeOpacity={0.7}
+                        >
+                            <View style={styles.datePickerLeft}>
+                                <View style={[styles.calendarIconCircle, targetExamDate ? styles.calendarIconCircleActive : null]}>
+                                    <Ionicons
+                                        name="calendar"
+                                        size={16}
+                                        color={targetExamDate ? "#2563eb" : "#64748b"}
+                                    />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={[styles.datePickerText, targetExamDate ? styles.datePickerTextActive : null]}>
+                                        {targetExamDate
+                                            ? getExamDateSummary(targetExamDate)?.formatted
+                                            : 'Tap to pick exam date'}
+                                    </Text>
+                                    {targetExamDate ? (
+                                        <Text style={styles.datePickerDaysLeft}>
+                                            {(() => {
+                                                const summary = getExamDateSummary(targetExamDate);
+                                                if (!summary || summary.diffDays == null) return '';
+                                                if (summary.diffDays > 0) return `🎯 ${summary.diffDays} days remaining to prepare`;
+                                                if (summary.diffDays === 0) return '🎯 Exam is today!';
+                                                return `⚠️ Exam date passed (${Math.abs(summary.diffDays)} days ago)`;
+                                            })()}
+                                        </Text>
+                                    ) : null}
+                                </View>
+                            </View>
+
+                            {targetExamDate ? (
+                                <TouchableOpacity
+                                    onPress={(e) => {
+                                        e.stopPropagation?.();
+                                        setTargetExamDate('');
+                                    }}
+                                    hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                                    style={styles.clearDateBtn}
+                                >
+                                    <Ionicons name="close-circle" size={18} color="#94a3b8" />
+                                </TouchableOpacity>
+                            ) : (
+                                <Ionicons name="chevron-forward" size={16} color="#94a3b8" />
+                            )}
+                        </TouchableOpacity>
+
+                        {/* Quick Presets */}
+                        <View style={styles.quickPresetRow}>
+                            <Text style={styles.quickPresetLabel}>Quick:</Text>
+                            {[
+                                { label: '+30d', days: 30 },
+                                { label: '+60d', days: 60 },
+                                { label: '+90d', days: 90 },
+                                { label: '+6m', days: 180 }
+                            ].map(p => (
+                                <TouchableOpacity
+                                    key={p.days}
+                                    onPress={() => handleQuickPresetDays(p.days)}
+                                    style={styles.quickPresetChip}
+                                    activeOpacity={0.7}
+                                >
+                                    <Text style={styles.quickPresetChipText}>{p.label}</Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+
+                        {/* iOS Picker Wrap */}
+                        {showDatePicker && Platform.OS === 'ios' && (
+                            <View style={styles.iosPickerWrap}>
+                                <View style={styles.iosPickerHeader}>
+                                    <Text style={styles.iosPickerTitle}>Select Exam Date</Text>
+                                    <TouchableOpacity onPress={() => setShowDatePicker(false)}>
+                                        <Text style={styles.iosPickerDone}>Done</Text>
+                                    </TouchableOpacity>
+                                </View>
+                                <DateTimePicker
+                                    value={targetExamDate ? new Date(targetExamDate + 'T00:00:00') : new Date()}
+                                    mode="date"
+                                    display="spinner"
+                                    onChange={handleDateChange}
+                                />
+                            </View>
+                        )}
+
+                        {/* Android Native Picker Dialog */}
+                        {showDatePicker && Platform.OS === 'android' && (
+                            <DateTimePicker
+                                value={targetExamDate ? new Date(targetExamDate + 'T00:00:00') : new Date()}
+                                mode="date"
+                                display="default"
+                                onChange={handleDateChange}
+                            />
+                        )}
 
                         <Text style={styles.inputLabel}>DAILY TARGET (HOURS)</Text>
                         <TextInput
@@ -1768,6 +1914,111 @@ const styles = StyleSheet.create({
         fontSize: 13,
         color: '#0f172a',
         backgroundColor: '#f8fafc'
+    },
+    datePickerBtn: {
+        borderWidth: 1,
+        borderColor: '#cbd5e1',
+        borderRadius: 12,
+        paddingHorizontal: 12,
+        paddingVertical: 10,
+        backgroundColor: '#f8fafc',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        minHeight: 46
+    },
+    datePickerBtnActive: {
+        borderColor: '#93c5fd',
+        backgroundColor: '#eff6ff'
+    },
+    datePickerLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 10,
+        flex: 1
+    },
+    calendarIconCircle: {
+        width: 32,
+        height: 32,
+        borderRadius: 16,
+        backgroundColor: '#f1f5f9',
+        alignItems: 'center',
+        justifyContent: 'center'
+    },
+    calendarIconCircleActive: {
+        backgroundColor: '#dbeafe'
+    },
+    datePickerText: {
+        fontSize: 13,
+        color: '#94a3b8',
+        fontWeight: '500'
+    },
+    datePickerTextActive: {
+        fontSize: 13,
+        color: '#0f172a',
+        fontWeight: '700'
+    },
+    datePickerDaysLeft: {
+        fontSize: 11,
+        color: '#059669',
+        fontWeight: '600',
+        marginTop: 2
+    },
+    clearDateBtn: {
+        padding: 4
+    },
+    quickPresetRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginTop: 8,
+        marginBottom: 2
+    },
+    quickPresetLabel: {
+        fontSize: 11,
+        color: '#64748b',
+        fontWeight: '700'
+    },
+    quickPresetChip: {
+        backgroundColor: '#f1f5f9',
+        paddingHorizontal: 9,
+        paddingVertical: 4.5,
+        borderRadius: 8,
+        borderWidth: 1,
+        borderColor: '#e2e8f0'
+    },
+    quickPresetChipText: {
+        fontSize: 10,
+        fontWeight: '700',
+        color: '#334155'
+    },
+    iosPickerWrap: {
+        backgroundColor: '#fff',
+        borderRadius: 12,
+        marginTop: 8,
+        borderWidth: 1,
+        borderColor: '#e2e8f0',
+        overflow: 'hidden'
+    },
+    iosPickerHeader: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        paddingHorizontal: 14,
+        paddingVertical: 8,
+        backgroundColor: '#f8fafc',
+        borderBottomWidth: 1,
+        borderBottomColor: '#e2e8f0'
+    },
+    iosPickerTitle: {
+        fontSize: 12,
+        fontWeight: '700',
+        color: '#475569'
+    },
+    iosPickerDone: {
+        fontSize: 13,
+        fontWeight: '700',
+        color: '#2563eb'
     },
     modalActionRow: {
         flexDirection: 'row',
