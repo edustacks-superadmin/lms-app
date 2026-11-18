@@ -180,6 +180,9 @@ export async function getExamById(examId) {
             enable_instant_feedback: exam.enable_instant_feedback,
             allow_mode_toggle: exam.allow_mode_toggle,
             chapter_id: exam.chapter_id,
+            start_date: exam.start_date?.toISOString(),
+            end_date: exam.end_date?.toISOString(),
+            is_active: exam.is_active,
             created_at: exam.created_at?.toISOString(),
         }));
     } catch (error) {

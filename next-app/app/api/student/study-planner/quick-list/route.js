@@ -52,13 +52,33 @@ export async function GET() {
         })
       : [];
 
-    // Fetch active exams (either linked to these courses or active published exams)
+    // Fetch active exams that are currently live (opened and not ended)
+    const now = new Date();
     const exams = await prisma.exams.findMany({
       where: {
         is_active: true,
-        OR: [
-          ...(courseIds.length > 0 ? [{ course_id: { in: courseIds } }] : []),
-          { course_id: null }
+        AND: [
+          // Enrolled courses or open mock test
+          {
+            OR: [
+              ...(courseIds.length > 0 ? [{ course_id: { in: courseIds } }] : []),
+              { course_id: null }
+            ]
+          },
+          // Must already have started (cannot take upcoming future exams)
+          {
+            OR: [
+              { start_date: null },
+              { start_date: { lte: now } }
+            ]
+          },
+          // Must not have expired
+          {
+            OR: [
+              { end_date: null },
+              { end_date: { gte: now } }
+            ]
+          }
         ]
       },
       select: {
@@ -66,7 +86,9 @@ export async function GET() {
         title: true,
         duration_minutes: true,
         total_marks: true,
-        course_id: true
+        course_id: true,
+        start_date: true,
+        end_date: true
       },
       orderBy: { created_at: 'desc' },
       take: 50

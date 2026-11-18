@@ -346,14 +346,25 @@ export default function StudyPlannerScreen() {
                 setAvailableCourses(courses || []);
             }
 
-            // Get active exams
-            const { data: exams } = await supabase
+            // Get active exams that are currently live (opened and not expired)
+            const nowIso = new Date().toISOString();
+            const { data: rawExams } = await supabase
                 .from('exams')
-                .select('id, title, duration_minutes')
+                .select('id, title, duration_minutes, start_date, end_date, course_id')
                 .eq('is_active', true)
                 .order('created_at', { ascending: false })
-                .limit(40);
-            setAvailableExams(exams || []);
+                .limit(50);
+
+            const activeExams = (rawExams || []).filter(ex => {
+                // Must belong to student's course or be open test
+                if (ex.course_id && !courseIds.includes(ex.course_id)) return false;
+                // Cannot be an upcoming exam that hasn't started yet
+                if (ex.start_date && new Date(ex.start_date) > new Date()) return false;
+                // Cannot be an expired exam
+                if (ex.end_date && new Date(ex.end_date) < new Date()) return false;
+                return true;
+            });
+            setAvailableExams(activeExams);
         } catch (err) {
             console.error('Quick picker error:', err);
         }

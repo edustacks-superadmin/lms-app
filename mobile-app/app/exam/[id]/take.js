@@ -701,6 +701,36 @@ export default function NativeExamScreen() {
             setExam(examData);
             setTimeLeft(examData.duration_minutes * 60);
 
+            // Guard: Timing Verification (start_date and end_date)
+            const nowTime = new Date();
+            if (examData.start_date && new Date(examData.start_date) > nowTime) {
+                const formattedStartTime = new Date(examData.start_date).toLocaleString('en-IN', {
+                    day: 'numeric',
+                    month: 'short',
+                    year: 'numeric',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    hour12: true
+                });
+                Alert.alert(
+                    "⏳ Exam Not Started Yet",
+                    `This exam is scheduled to open on ${formattedStartTime}. You cannot start this exam before the opening time.`,
+                    [{ text: "OK", onPress: () => router.back() }]
+                );
+                setLoading(false);
+                return;
+            }
+
+            if (examData.end_date && new Date(examData.end_date) < nowTime) {
+                Alert.alert(
+                    "🔒 Exam Ended",
+                    "This exam has already ended and is no longer available to take.",
+                    [{ text: "OK", onPress: () => router.back() }]
+                );
+                setLoading(false);
+                return;
+            }
+
             // Guard: If admin disabled mistake practice for this exam
             if (isMistakeMode && examData.allow_mistake_practice === false) {
                 Alert.alert(

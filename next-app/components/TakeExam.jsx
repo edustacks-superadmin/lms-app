@@ -126,6 +126,38 @@ const TakeExam = () => {
                 setExam(examData);
                 setTimeLeft(examData.duration_minutes * 60);
 
+                // Guard: Timing Verification (start_date and end_date)
+                const now = new Date();
+                if (examData.start_date && new Date(examData.start_date) > now) {
+                    const formattedStartTime = new Date(examData.start_date).toLocaleString('en-IN', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: true
+                    });
+                    setAttemptError(`This exam is scheduled to open on ${formattedStartTime}. You cannot start this exam before the opening time.`);
+                    setCanAttempt(false);
+                    setLoading(false);
+                    return;
+                }
+
+                if (examData.end_date && new Date(examData.end_date) < now) {
+                    const formattedEndTime = new Date(examData.end_date).toLocaleString('en-IN', {
+                        day: 'numeric',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        hour12: true
+                    });
+                    setAttemptError(`This exam has ended on ${formattedEndTime}.`);
+                    setCanAttempt(false);
+                    setLoading(false);
+                    return;
+                }
+
                 // Guard: If admin disabled mistake practice for this exam
                 if (isMistakeMode && examData.allow_mistake_practice === false) {
                     setAttemptError('Mistake practice has been disabled for this exam by the administrator.');
