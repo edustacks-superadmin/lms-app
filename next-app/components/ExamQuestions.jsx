@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { ArrowLeft, Plus, Trash2, X, Layers, AlertCircle, FileQuestion, FolderOpen, CheckCircle, Tag, Edit2, Search, PieChart, Scale, ShieldAlert, RefreshCw, Zap, Copy, Filter } from 'lucide-react';
+import { ArrowLeft, Plus, Trash2, X, Layers, AlertCircle, FileQuestion, FolderOpen, CheckCircle, Tag, Edit2, Search, PieChart, Scale, ShieldAlert, RefreshCw, Zap, Copy, Filter, Sparkles, FileText } from 'lucide-react';
 import { useExams } from '../context/ExamContext';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
 import MathText from './MathText';
@@ -10,6 +10,8 @@ import QuestionSelector from './QuestionSelector';
 import FolderQuestionSelector from './FolderQuestionSelector';
 import SectionManager from './SectionManager';
 import QuestionUsages from './QuestionUsages';
+import BulkAIExplanationModal from './BulkAIExplanationModal';
+import ClassifyFolderSubjectsModal from './ClassifyFolderSubjectsModal';
 
 const sortOptions = (options) => {
     if (!options || !Array.isArray(options)) return [];
@@ -60,6 +62,11 @@ const ExamQuestions = ({ examId }) => {
     const [rebalanceData, setRebalanceData] = useState(null);
     const [newExamTitle, setNewExamTitle] = useState('');
     const [selectedPlan, setSelectedPlan] = useState('in_place'); // 'in_place' (Plan B) | 'plan_a' (Plan A)
+
+    // AI Tools modal states
+    const [showBulkAIModal, setShowBulkAIModal] = useState(false);
+    const [bulkModalInitialMode, setBulkModalInitialMode] = useState('explanations_only');
+    const [showClassifyModal, setShowClassifyModal] = useState(false);
 
     // Re-score state
     const [isRescoring, setIsRescoring] = useState(false);
@@ -534,6 +541,75 @@ const ExamQuestions = ({ examId }) => {
                                 <Scale size={13} />
                                 <span>Rebalance Options</span>
                             </button>
+                        </div>
+                    </div>
+                )}
+
+                {/* AI Tools & Selection Actions Toolbar */}
+                {examQuestions.length > 0 && (
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-slate-100">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mr-0.5">
+                                AI Tools
+                            </span>
+                            <button
+                                onClick={() => {
+                                    setBulkModalInitialMode('explanations_only');
+                                    setShowBulkAIModal(true);
+                                }}
+                                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs sm:text-sm font-semibold rounded-lg hover:bg-indigo-100 transition-colors cursor-pointer"
+                                title="Generate AI explanations for questions in this exam"
+                            >
+                                <Zap size={14} />
+                                <span>Explain All</span>
+                            </button>
+                            <button
+                                onClick={() => setShowClassifyModal(true)}
+                                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs sm:text-sm font-semibold rounded-lg hover:bg-indigo-100 transition-colors cursor-pointer"
+                                title="Auto-classify question subjects with AI"
+                            >
+                                <Sparkles size={14} />
+                                <span>Auto-Classify</span>
+                            </button>
+                            <button
+                                onClick={() => {
+                                    setBulkModalInitialMode('image_to_text');
+                                    setShowBulkAIModal(true);
+                                }}
+                                className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-amber-50 text-amber-800 border border-amber-200 text-xs sm:text-sm font-semibold rounded-lg hover:bg-amber-100 transition-colors cursor-pointer"
+                                title="Convert image-based MCQ stems & options into clean editable text (preserves diagrams)"
+                            >
+                                <FileText size={14} />
+                                <span>Image → Text</span>
+                            </button>
+
+                            {selectedQuestionIds.size > 0 && (
+                                <>
+                                    <span className="hidden sm:inline-block h-5 w-px bg-slate-200 mx-0.5" />
+                                    <button
+                                        onClick={() => {
+                                            setBulkModalInitialMode('explanations_only');
+                                            setShowBulkAIModal(true);
+                                        }}
+                                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-purple-50 text-purple-700 border border-purple-200 text-xs sm:text-sm font-semibold rounded-lg hover:bg-purple-100 transition-colors cursor-pointer"
+                                        title="Generate AI explanations for selected questions"
+                                    >
+                                        <Sparkles size={14} />
+                                        <span>AI Explain ({selectedQuestionIds.size})</span>
+                                    </button>
+                                    <button
+                                        onClick={() => {
+                                            setBulkModalInitialMode('image_to_text');
+                                            setShowBulkAIModal(true);
+                                        }}
+                                        className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-amber-50 text-amber-800 border border-amber-200 text-xs sm:text-sm font-semibold rounded-lg hover:bg-amber-100 transition-colors cursor-pointer"
+                                        title="Convert selected image MCQs & options into editable text"
+                                    >
+                                        <FileText size={14} />
+                                        <span>Img→Text ({selectedQuestionIds.size})</span>
+                                    </button>
+                                </>
+                            )}
                         </div>
                     </div>
                 )}
@@ -1113,6 +1189,34 @@ const ExamQuestions = ({ examId }) => {
                         </div>
                     </div>
                 </div>
+            )}
+
+            {/* Bulk AI Explanation Modal */}
+            {showBulkAIModal && (
+                <BulkAIExplanationModal
+                    isOpen={showBulkAIModal}
+                    onClose={() => setShowBulkAIModal(false)}
+                    examId={id}
+                    examName={exam?.title || ''}
+                    selectedQuestionIds={Array.from(selectedQuestionIds)}
+                    initialMode={bulkModalInitialMode}
+                    onComplete={() => {
+                        loadQuestions();
+                    }}
+                />
+            )}
+
+            {/* AI Classify Subjects Modal */}
+            {showClassifyModal && (
+                <ClassifyFolderSubjectsModal
+                    isOpen={showClassifyModal}
+                    onClose={() => setShowClassifyModal(false)}
+                    examId={id}
+                    totalQuestions={examQuestions.length}
+                    onComplete={() => {
+                        loadQuestions();
+                    }}
+                />
             )}
         </div>
     );

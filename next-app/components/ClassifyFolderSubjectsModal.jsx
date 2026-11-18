@@ -6,7 +6,11 @@ import {
 } from 'lucide-react';
 import { useSubjects } from '../context/SubjectContext';
 
-export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId, totalQuestions, onComplete }) {
+export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId, examId, totalQuestions, onComplete }) {
+    const isExam = Boolean(examId);
+    const entityLabel = isExam ? 'exam' : 'folder';
+    const apiBase = isExam ? `/api/exams/${examId}/classify-subjects` : `/api/folders/${folderId}/classify-subjects`;
+
     const { subjects, fetchSubjects } = useSubjects();
 
     const [selectedSubjects, setSelectedSubjects] = useState([]);
@@ -44,7 +48,7 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
             setSearchTerm('');
             setIsDropdownOpen(false);
         }
-    }, [isOpen, folderId]);
+    }, [isOpen, folderId, examId]);
 
     // Close dropdown on outside click
     useEffect(() => {
@@ -60,7 +64,7 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
     const fetchFolderStats = async () => {
         setIsLoadingStats(true);
         try {
-            const res = await fetch(`/api/folders/${folderId}/classify-subjects`);
+            const res = await fetch(apiBase);
             if (res.ok) {
                 const data = await res.json();
                 if (data.success) {
@@ -288,7 +292,7 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
 
         try {
             // 1. Get targets
-            const targetRes = await fetch(`/api/folders/${folderId}/classify-subjects`, {
+            const targetRes = await fetch(apiBase, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -303,8 +307,8 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
 
             if (targetIds.length === 0) {
                 setError(overwriteAll
-                    ? 'No questions found in this folder.'
-                    : 'All questions in this folder are already tagged! Toggle "Reclassify all" to re-tag them.'
+                    ? `No questions found in this ${entityLabel}.`
+                    : `All questions in this ${entityLabel} are already tagged! Toggle "Reclassify all" to re-tag them.`
                 );
                 setIsProcessing(false);
                 return;
@@ -323,7 +327,7 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
 
                 setCurrentStatus(`Classifying questions ${i + 1}–${Math.min(i + BATCH_SIZE, targetIds.length)} of ${targetIds.length} (Batch ${currentBatchNum}/${totalBatches})...`);
 
-                const batchRes = await fetch(`/api/folders/${folderId}/classify-subjects`, {
+                const batchRes = await fetch(apiBase, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({

@@ -12,10 +12,17 @@ export default function BulkAIExplanationModal({
     onClose,
     folderId,
     folderName = '',
+    examId,
+    examName = '',
     selectedQuestionIds = [],
     initialMode = 'explanations_only',
     onComplete
 }) {
+    const isExam = Boolean(examId);
+    const entityLabel = isExam ? 'exam' : 'folder';
+    const entityTitle = isExam ? (examName || '') : (folderName || '');
+    const apiBase = isExam ? `/api/exams/${examId}/bulk-ai-explanations` : `/api/folders/${folderId}/bulk-ai-explanations`;
+
     // Mode state: 'explanations_only' | 'full_rectify' | 'format_questions' | 'image_to_text'
     const [mode, setMode] = useState(initialMode);
     const [provider, setProvider] = useState(initialMode === 'image_to_text' ? 'gemini' : 'nvidia');
@@ -29,7 +36,8 @@ export default function BulkAIExplanationModal({
         withoutExplanationCount: 0,
         withExplanationCount: 0,
         withImagesCount: 0,
-        folderName: folderName || ''
+        folderName: folderName || '',
+        examName: examName || ''
     });
     const [isLoadingStats, setIsLoadingStats] = useState(false);
 
@@ -67,14 +75,14 @@ export default function BulkAIExplanationModal({
             } else {
                 setScope('only_missing');
             }
-            fetchFolderStats();
+            fetchStats();
         }
-    }, [isOpen, folderId, initialMode]);
+    }, [isOpen, folderId, examId, initialMode]);
 
-    const fetchFolderStats = async () => {
+    const fetchStats = async () => {
         setIsLoadingStats(true);
         try {
-            const res = await fetch(`/api/folders/${folderId}/bulk-ai-explanations`);
+            const res = await fetch(apiBase);
             if (res.ok) {
                 const data = await res.json();
                 if (data.success) {
@@ -101,7 +109,7 @@ export default function BulkAIExplanationModal({
         try {
             // 1. Get Target Questions
             setCurrentStatus('Finding target questions...');
-            const targetRes = await fetch(`/api/folders/${folderId}/bulk-ai-explanations`, {
+            const targetRes = await fetch(apiBase, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -123,9 +131,9 @@ export default function BulkAIExplanationModal({
             if (targetIds.length === 0) {
                 setError(
                     mode === 'image_to_text' && scope === 'only_missing'
-                        ? 'No questions with images found in this folder!'
+                        ? `No questions with images found in this ${entityLabel}!`
                         : scope === 'only_missing'
-                            ? 'All questions in this folder already have explanations! Choose "All questions in folder" to regenerate.'
+                            ? `All questions in this ${entityLabel} already have explanations! Choose "All questions in ${entityLabel}" to regenerate.`
                             : 'No matching questions found to process.'
                 );
                 setIsProcessing(false);
@@ -150,7 +158,7 @@ export default function BulkAIExplanationModal({
 
                 setCurrentStatus(`${mode === 'image_to_text' ? 'Converting images to text for questions' : mode === 'format_questions' ? 'Formatting questions' : 'Generating explanations for questions'} ${i + 1}–${Math.min(i + BATCH_SIZE, targetIds.length)} of ${targetIds.length} (Batch ${currentBatchNum}/${totalBatches})...`);
 
-                let batchRes = await fetch(`/api/folders/${folderId}/bulk-ai-explanations`, {
+                let batchRes = await fetch(apiBase, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
@@ -164,7 +172,7 @@ export default function BulkAIExplanationModal({
                 if (!batchRes.ok) {
                     console.warn(`Batch ${currentBatchNum} failed, retrying in 1.5s...`);
                     await new Promise(res => setTimeout(res, 1500));
-                    batchRes = await fetch(`/api/folders/${folderId}/bulk-ai-explanations`, {
+                    batchRes = await fetch(apiBase, {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({
@@ -228,6 +236,7 @@ export default function BulkAIExplanationModal({
     if (!isOpen) return null;
 
     const canSelectSelectedScope = selectedQuestionIds && selectedQuestionIds.length > 0;
+    const resolvedTitle = isExam ? (examName || stats.examName || stats.folderName) : (folderName || stats.folderName);
 
     return (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
@@ -246,7 +255,7 @@ export default function BulkAIExplanationModal({
                                 </span>
                             </div>
                             <p className="text-xs text-slate-500 mt-0.5">
-                                {stats.folderName || folderName ? `Folder: ${stats.folderName || folderName}` : 'Generate comprehensive step-by-step explanations'}
+                                {resolvedTitle ? `${isExam ? 'Exam' : 'Folder'}: ${resolvedTitle}` : 'Generate comprehensive step-by-step explanations'}
                             </p>
                         </div>
                     </div>
@@ -468,8 +477,8 @@ export default function BulkAIExplanationModal({
                                         />
                                         <span>
                                             {mode === 'format_questions'
-                                                ? `All questions in this folder (${stats.totalQuestions} questions - formats Match, A/R & Statements; preserves explanations)`
-                                                : `All questions in this folder (${stats.totalQuestions} questions - will overwrite existing explanations)`}
+                                                ? `All questions in this ${entityLabel} (${stats.totalQuestions} questions - formats Match, A/R & Statements; preserves explanations)`
+                                                : `All questions in this ${entityLabel} (${stats.totalQuestions} questions - will overwrite existing explanations)`}
                                         </span>
                                     </label>
                                 </div>
