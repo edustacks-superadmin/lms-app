@@ -2367,3 +2367,61 @@ model member_live_activity {
   @@index([course_id], map: "idx_member_live_activity_course")
   @@schema("public")
 }
+
+model student_study_goals {
+  id                 Int       @id @default(autoincrement())
+  member_id          Int?
+  user_email         String?   @db.VarChar(255)
+  institute_id       BigInt    @default(10)
+  target_exam_name   String    @db.VarChar(255)
+  target_exam_date   DateTime? @db.Date
+  daily_target_hours Decimal?  @default(3.0) @db.Decimal(4, 2)
+  is_active          Boolean   @default(true)
+  created_at         DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at         DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  @@index([member_id], map: "idx_study_goals_member")
+  @@index([user_email], map: "idx_study_goals_email")
+  @@schema("public")
+}
+
+model student_study_tasks {
+  id               Int       @id @default(autoincrement())
+  member_id        Int?
+  user_email       String?   @db.VarChar(255)
+  goal_id          Int?
+  scheduled_date   DateTime  @db.Date
+  title            String    @db.VarChar(500)
+  task_type        String?   @default("custom") @db.VarChar(50)
+  duration_minutes Int?      @default(30)
+  exam_id          Int?
+  exam_title       String?   @db.VarChar(255)
+  content_id       Int?
+  content_title    String?   @db.VarChar(255)
+  course_id        Int?
+  course_title     String?   @db.VarChar(255)
+  status           String?   @default("pending") @db.VarChar(50)
+  notes            String?
+  completed_at     DateTime? @db.Timestamptz(6)
+  created_at       DateTime  @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  institute_id     BigInt    @default(10)
+
+  @@index([member_id, scheduled_date], map: "idx_study_tasks_member_date")
+  @@index([user_email, scheduled_date], map: "idx_study_tasks_email_date")
+  @@schema("public")
+}
+
+model study_planner_telemetry {
+  id           Int      @id @default(autoincrement())
+  member_id    Int?
+  user_email   String?  @db.VarChar(255)
+  event_type   String   @db.VarChar(100)
+  metadata     Json?
+  institute_id BigInt   @default(10)
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([event_type, created_at], map: "idx_planner_telemetry_event")
+  @@index([member_id], map: "idx_planner_telemetry_member")
+  @@schema("public")
+}

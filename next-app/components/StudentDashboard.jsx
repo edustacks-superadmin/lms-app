@@ -8,6 +8,7 @@ import { supabase } from '../supabaseClient';
 import { BookOpen, CheckCircle, Clock, Award, PlayCircle, Trophy, ShoppingCart, MessageSquare, ArrowRight, Star, Medal, FileText, Video, Sparkles } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import DailyPracticeSection from './DailyPracticeSection';
+import TodayStudyTargetsCard from './student/TodayStudyTargetsCard';
 
 const StudentDashboard = () => {
     const router = useRouter();
@@ -470,6 +471,9 @@ const StudentDashboard = () => {
                     {/* Separator - Hidden on desktop, useful for mobile visual break */}
                     <div className="h-px bg-slate-100 md:hidden" />
 
+
+                    {/* Study Planner Today's Targets */}
+                    <TodayStudyTargetsCard />
 
                     {/* Daily Practice (MCQ & Current Affairs/News) */}
                     <DailyPracticeSection />
