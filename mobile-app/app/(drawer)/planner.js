@@ -16,6 +16,7 @@ import { useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../../lib/supabase';
 import { ORG_CONFIG } from '../../config/organization';
 
@@ -318,36 +319,97 @@ export default function StudyPlannerScreen() {
         }
     };
 
-    // 5. Quick Picker Data
+    // 5. Quick Picker Data (Mirrors My Courses / Learn page 100%)
     const loadQuickPickerData = async (member) => {
         try {
-            // Get enrolled courses
-            const { data: memberBatches } = await supabase
-                .from('batch_members')
-                .select('batch_id')
-                .eq('member_id', member.id);
-            const batchIds = (memberBatches || []).map(b => b.batch_id);
+            // First check if MyLearning cached courses exist for instant 100% sync
+            let courseList = [];
+            try {
+                const cachedRaw = await AsyncStorage.getItem('mylearning_courses_cache_v3');
+                if (cachedRaw) {
+                    const parsed = JSON.parse(cachedRaw);
+                    if (parsed && Array.isArray(parsed.courses) && parsed.courses.length > 0) {
+                        courseList = parsed.courses
+                            .map(c => c.courses || c)
+                            .filter(Boolean)
+                            .map(c => ({ id: c.id, title: c.title }));
+                    }
+                }
+            } catch (e) {}
 
-            let courseIds = [];
-            if (batchIds.length > 0) {
-                const { data: bCourses } = await supabase
-                    .from('batch_courses')
-                    .select('course_id')
-                    .in('batch_id', batchIds);
-                courseIds = (bCourses || []).map(bc => bc.course_id);
+            // Fallback: Query all enrollment streams directly if cache not ready
+            if (courseList.length === 0) {
+                const today = new Date().toISOString().split('T')[0];
+
+                const [manualRes, bmRes, subsRes, ordersRes, pubRes] = await Promise.all([
+                    // 1. Manual Enrollments
+                    supabase
+                        .from('enrollments')
+                        .select('course_id, courses(id, title)')
+                        .eq('member_id', member.id)
+                        .in('status', ['active', 'completed']),
+                    // 2. Batch Members
+                    supabase.from('batch_members').select('batch_id').eq('member_id', member.id),
+                    // 3. Subscriptions
+                    supabase.from('subscriptions').select('batch_id, status, expires_on').eq('member_id', member.id),
+                    // 4. Completed Orders
+                    supabase
+                        .from('orders')
+                        .select('product_id')
+                        .or(`member_id.eq.${member.id},user_id.eq.${member.id},user_email.ilike.${member.email}`)
+                        .eq('status', 'completed'),
+                    // 5. Public Courses
+                    supabase
+                        .from('courses')
+                        .select('id, title')
+                        .eq('is_public', true)
+                        .eq('institute_id', ORG_CONFIG.id)
+                ]);
+
+                const manualCourses = (manualRes.data || []).map(e => e.courses).filter(Boolean);
+                const publicCourses = pubRes.data || [];
+
+                // Valid Batches
+                const studentBatches = (bmRes.data || []).map(b => b.batch_id);
+                const validBatches = (subsRes.data || [])
+                    .filter(sub => studentBatches.includes(sub.batch_id))
+                    .filter(sub => sub.status === 'Active' && (!sub.expires_on || sub.expires_on >= today))
+                    .map(sub => sub.batch_id);
+
+                let batchCourses = [];
+                if (validBatches.length > 0) {
+                    const { data: bCourseLinks } = await supabase
+                        .from('batch_courses')
+                        .select('courses(id, title)')
+                        .in('batch_id', validBatches);
+                    batchCourses = (bCourseLinks || []).map(bc => bc.courses).filter(Boolean);
+                }
+
+                // Product Courses
+                let productCourses = [];
+                const purchasedProductIds = (ordersRes.data || []).map(o => o.product_id).filter(Boolean);
+                if (purchasedProductIds.length > 0) {
+                    const { data: prodCourses } = await supabase
+                        .from('courses')
+                        .select('id, title')
+                        .overlaps('allowed_products', purchasedProductIds);
+                    productCourses = prodCourses || [];
+                }
+
+                // Merge & Deduplicate
+                const courseMap = new Map();
+                [...manualCourses, ...batchCourses, ...productCourses, ...publicCourses].forEach(c => {
+                    if (c && c.id && !courseMap.has(c.id)) {
+                        courseMap.set(c.id, { id: c.id, title: c.title });
+                    }
+                });
+                courseList = Array.from(courseMap.values());
             }
 
-            if (courseIds.length > 0) {
-                const { data: courses } = await supabase
-                    .from('courses')
-                    .select('id, title')
-                    .in('id', courseIds)
-                    .order('title');
-                setAvailableCourses(courses || []);
-            }
+            setAvailableCourses(courseList);
+            const courseIds = courseList.map(c => c.id);
 
             // Get active exams that are currently live (opened and not expired)
-            const nowIso = new Date().toISOString();
             const { data: rawExams } = await supabase
                 .from('exams')
                 .select('id, title, duration_minutes, start_date, end_date, course_id')

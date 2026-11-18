@@ -18,41 +18,134 @@ export async function GET() {
     }
 
     const memberId = auth.member.id;
+    const userEmail = auth.member.email || auth.user?.email || null;
 
-    // 1. Get batches member is in
+    // =========================================================================
+    // 1. Fetch Enrolled Courses (Mirrors MyCourses.jsx / My Learning 100%)
+    // =========================================================================
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    // Stream A: Manual Enrollments (active / completed)
+    const manualEnrollments = await prisma.enrollments.findMany({
+      where: {
+        member_id: memberId,
+        course_id: { not: null },
+        status: { in: ['active', 'completed'] },
+        OR: [
+          { expires_at: null },
+          { expires_at: { gte: today } }
+        ]
+      },
+      select: { course_id: true }
+    });
+    const manualCourseIds = manualEnrollments.map(e => e.course_id);
+
+    // Stream B: Batch Memberships & Subscriptions
     const memberBatches = await prisma.batch_members.findMany({
       where: { member_id: memberId },
       select: { batch_id: true }
     });
-    const batchIds = memberBatches.map(b => b.batch_id);
+    const studentBatches = memberBatches.map(b => b.batch_id);
 
-    // 2. Get enrolled courses from batches
-    let courseIds = [];
-    if (batchIds.length > 0) {
-      const batchCourses = await prisma.batch_courses.findMany({
-        where: { batch_id: { in: batchIds } },
-        select: { course_id: true }
+    let validBatches = [];
+    if (studentBatches.length > 0) {
+      const subscriptions = await prisma.subscriptions.findMany({
+        where: {
+          member_id: memberId,
+          batch_id: { in: studentBatches }
+        },
+        select: { batch_id: true, status: true, expires_on: true }
       });
-      courseIds = [...new Set(batchCourses.map(bc => bc.course_id))];
+
+      if (subscriptions.length > 0) {
+        validBatches = subscriptions
+          .filter(sub => {
+            if (sub.status !== 'Active') return false;
+            if (sub.expires_on && new Date(sub.expires_on) < today) return false;
+            return true;
+          })
+          .map(sub => sub.batch_id);
+      } else {
+        // If no explicit subscriptions table entries, grant assigned batches
+        validBatches = studentBatches;
+      }
     }
 
-    // Also get directly enrolled courses if any in enrollments
-    const directEnrollments = await prisma.enrollments.findMany({
-      where: { member_id: memberId, course_id: { not: null } },
-      select: { course_id: true }
-    });
-    courseIds = [...new Set([...courseIds, ...directEnrollments.map(e => e.course_id)])];
+    let batchCourseIds = [];
+    if (validBatches.length > 0) {
+      // B.1 Batch Courses link table
+      const batchCourses = await prisma.batch_courses.findMany({
+        where: { batch_id: { in: validBatches } },
+        select: { course_id: true }
+      });
+      batchCourseIds = batchCourses.map(bc => bc.course_id);
 
-    // Fetch course details
-    const courses = courseIds.length > 0
+      // B.2 Courses matching allowed_batches
+      const allowedBatchCourses = await prisma.courses.findMany({
+        where: {
+          allowed_batches: {
+            hasSome: validBatches
+          }
+        },
+        select: { id: true }
+      });
+      batchCourseIds = [...batchCourseIds, ...allowedBatchCourses.map(c => c.id)];
+    }
+
+    // Stream C: Product / Order Based Courses (orders status = 'completed')
+    let productCourseIds = [];
+    const orders = await prisma.orders.findMany({
+      where: {
+        OR: [
+          { member_id: memberId },
+          ...(userEmail ? [{ user_email: { equals: userEmail, mode: 'insensitive' } }] : [])
+        ],
+        status: 'completed'
+      },
+      select: { product_id: true }
+    });
+    const purchasedProductIds = orders.map(o => o.product_id).filter(Boolean);
+
+    if (purchasedProductIds.length > 0) {
+      const allowedProdCourses = await prisma.courses.findMany({
+        where: {
+          allowed_products: {
+            hasSome: purchasedProductIds
+          }
+        },
+        select: { id: true }
+      });
+      productCourseIds = allowedProdCourses.map(c => c.id);
+    }
+
+    // Stream D: Public / Free Courses
+    const publicCourses = await prisma.courses.findMany({
+      where: { is_public: true },
+      select: { id: true }
+    });
+    const publicCourseIds = publicCourses.map(c => c.id);
+
+    // Merge and Deduplicate all Course IDs
+    const finalCourseIds = Array.from(new Set([
+      ...manualCourseIds,
+      ...batchCourseIds,
+      ...productCourseIds,
+      ...publicCourseIds
+    ])).filter(Boolean);
+
+    // Fetch full course objects matching MyCourses count
+    const courses = finalCourseIds.length > 0
       ? await prisma.courses.findMany({
-          where: { id: { in: courseIds } },
+          where: { id: { in: finalCourseIds } },
           select: { id: true, title: true, slug: true },
           orderBy: { title: 'asc' }
         })
       : [];
 
-    // Fetch active exams that are currently live (opened and not ended)
+    // =========================================================================
+    // 2. Fetch Active, Live Exams for Enrolled Courses
+    // =========================================================================
     const now = new Date();
     const exams = await prisma.exams.findMany({
       where: {
@@ -61,7 +154,7 @@ export async function GET() {
           // Enrolled courses or open mock test
           {
             OR: [
-              ...(courseIds.length > 0 ? [{ course_id: { in: courseIds } }] : []),
+              ...(finalCourseIds.length > 0 ? [{ course_id: { in: finalCourseIds } }] : []),
               { course_id: null }
             ]
           },
