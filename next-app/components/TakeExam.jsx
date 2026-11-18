@@ -469,6 +469,14 @@ const TakeExam = () => {
         const isAnswered = answers[qId] !== undefined;
         const isMarked = markedForReview.has(qId);
         const isVisited = visited.has(index);
+
+        if (isQuizMode && isAnswered) {
+            const q = questions[index];
+            const isCorrect = q && answers[qId] === q.correctAnswerIndex;
+            if (isMarked) return isCorrect ? 'quiz-correct-marked' : 'quiz-incorrect-marked';
+            return isCorrect ? 'quiz-correct' : 'quiz-incorrect';
+        }
+
         if (isAnswered && isMarked) return 'answered-marked';
         if (isMarked) return 'marked';
         if (isAnswered) return 'answered';
@@ -517,6 +525,25 @@ const TakeExam = () => {
         answered: Object.keys(answers).length,
         notAnswered: visited.size - Object.keys(answers).length,
         notVisited: questions.length - visited.size,
+        marked: markedForReview.size,
+    };
+
+    let quizCorrectCount = 0;
+    let quizIncorrectCount = 0;
+    if (isQuizMode) {
+        questions.forEach(q => {
+            const userAns = answers[q.id];
+            if (userAns !== undefined) {
+                if (userAns === q.correctAnswerIndex) quizCorrectCount++;
+                else quizIncorrectCount++;
+            }
+        });
+    }
+
+    const quizStats = {
+        correct: quizCorrectCount,
+        incorrect: quizIncorrectCount,
+        unanswered: Math.max(0, questions.length - Object.keys(answers).length),
         marked: markedForReview.size,
     };
 
@@ -665,6 +692,7 @@ const TakeExam = () => {
                 handleSubmit={handleSubmit}
                 submitting={submitting}
                 stats={stats}
+                quizStats={quizStats}
                 showSidebar={showSidebar}
                 setShowSidebar={setShowSidebar}
                 getQuestionStatus={getQuestionStatus}
@@ -880,15 +908,25 @@ const TakeExam = () => {
                         </div>
                     </div>
 
-                    <div className="p-4 grid grid-cols-2 gap-2 border-b border-gray-200 bg-white text-xs text-slate-600">
-                        <div className="flex items-center gap-2"><span className="w-6 h-6 rounded flex items-center justify-center bg-emerald-500 text-white font-bold">{stats.answered}</span> Answered</div>
-                        <div className="flex items-center gap-2"><span className="w-6 h-6 rounded flex items-center justify-center bg-rose-500 text-white font-bold">{stats.notAnswered}</span> Not Answered</div>
-                        <div className="flex items-center gap-2"><span className="w-6 h-6 rounded flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-500 font-bold">{stats.notVisited}</span> Not Visited</div>
-                        <div className="flex items-center gap-2"><span className="w-6 h-6 rounded-full flex items-center justify-center bg-purple-600 text-white font-bold">{stats.marked}</span> Marked Review</div>
-                    </div>
+                    {isQuizMode ? (
+                        <div className="p-4 grid grid-cols-2 gap-2 border-b border-gray-200 bg-white text-xs text-slate-600">
+                            <div className="flex items-center gap-2"><span className="w-6 h-6 rounded flex items-center justify-center bg-emerald-500 text-white font-bold">{quizStats.correct}</span> Correct</div>
+                            <div className="flex items-center gap-2"><span className="w-6 h-6 rounded flex items-center justify-center bg-rose-500 text-white font-bold">{quizStats.incorrect}</span> Incorrect</div>
+                            <div className="flex items-center gap-2"><span className="w-6 h-6 rounded flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-500 font-bold">{quizStats.unanswered}</span> Unanswered</div>
+                            <div className="flex items-center gap-2"><span className="w-6 h-6 rounded-full flex items-center justify-center bg-purple-600 text-white font-bold">{quizStats.marked}</span> Marked Review</div>
+                        </div>
+                    ) : (
+                        <div className="p-4 grid grid-cols-2 gap-2 border-b border-gray-200 bg-white text-xs text-slate-600">
+                            <div className="flex items-center gap-2"><span className="w-6 h-6 rounded flex items-center justify-center bg-emerald-500 text-white font-bold">{stats.answered}</span> Answered</div>
+                            <div className="flex items-center gap-2"><span className="w-6 h-6 rounded flex items-center justify-center bg-rose-500 text-white font-bold">{stats.notAnswered}</span> Not Answered</div>
+                            <div className="flex items-center gap-2"><span className="w-6 h-6 rounded flex items-center justify-center bg-slate-100 border border-slate-300 text-slate-500 font-bold">{stats.notVisited}</span> Not Visited</div>
+                            <div className="flex items-center gap-2"><span className="w-6 h-6 rounded-full flex items-center justify-center bg-purple-600 text-white font-bold">{stats.marked}</span> Marked Review</div>
+                        </div>
+                    )}
 
                     <div className="bg-slate-100 px-4 py-2 border-b border-gray-200 text-xs font-bold text-slate-500 uppercase tracking-wider flex justify-between items-center">
-                        <span>Question Palette</span><span className="bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full text-[10px]">{questions.length} Qs</span>
+                        <span>{isQuizMode ? '⚡ Quiz Palette' : 'Question Palette'}</span>
+                        <span className="bg-slate-200 text-slate-600 px-2 py-0.5 rounded-full text-[10px]">{questions.length} Qs</span>
                     </div>
 
                     <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
@@ -896,7 +934,11 @@ const TakeExam = () => {
                             {questions.map((q, idx) => {
                                 const status = getQuestionStatus(q.id, idx);
                                 let btnClasses = "h-9 w-full flex items-center justify-center text-xs font-bold transition-all relative rounded ";
-                                if (status === 'answered') btnClasses += "bg-emerald-500 text-white border border-emerald-600 hover:bg-emerald-600";
+                                if (status === 'quiz-correct') btnClasses += "bg-emerald-500 text-white border border-emerald-600 hover:bg-emerald-600 shadow-xs";
+                                else if (status === 'quiz-incorrect') btnClasses += "bg-rose-500 text-white border border-rose-600 hover:bg-rose-600 shadow-xs";
+                                else if (status === 'quiz-correct-marked') btnClasses += "bg-purple-600 text-white border border-purple-700 rounded-full hover:bg-purple-700 ring-2 ring-emerald-400 ring-offset-1";
+                                else if (status === 'quiz-incorrect-marked') btnClasses += "bg-purple-600 text-white border border-purple-700 rounded-full hover:bg-purple-700 ring-2 ring-rose-400 ring-offset-1";
+                                else if (status === 'answered') btnClasses += "bg-emerald-500 text-white border border-emerald-600 hover:bg-emerald-600";
                                 else if (status === 'not-answered') btnClasses += "bg-rose-500 text-white border border-rose-600 hover:bg-rose-600";
                                 else if (status === 'marked') btnClasses += "bg-purple-600 text-white border border-purple-700 rounded-full hover:bg-purple-700";
                                 else if (status === 'answered-marked') btnClasses += "bg-purple-600 text-white border border-purple-700 rounded-full hover:bg-purple-700 ring-2 ring-emerald-400 ring-offset-1";
@@ -906,7 +948,12 @@ const TakeExam = () => {
                                 return (
                                     <button key={q.id} onClick={() => { setCurrentQuestionIndex(idx); setVisited(s => new Set(s).add(idx)); }} className={btnClasses}>
                                         {idx + 1}
-                                        {status === 'answered-marked' && <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-emerald-500 border-2 border-white rounded-full"></div>}
+                                        {(status === 'answered-marked' || status === 'quiz-correct-marked') && (
+                                            <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-emerald-500 border-2 border-white rounded-full"></div>
+                                        )}
+                                        {status === 'quiz-incorrect-marked' && (
+                                            <div className="absolute -bottom-1 -right-1 w-3 h-3 bg-rose-500 border-2 border-white rounded-full"></div>
+                                        )}
                                     </button>
                                 );
                             })}

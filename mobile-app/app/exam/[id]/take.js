@@ -1683,25 +1683,47 @@ export default function NativeExamScreen() {
 
                     {/* Legend / Status Filter Chips */}
                     <View className="flex-row gap-2 p-3 border-b border-gray-100 justify-center bg-white flex-wrap">
-                        {[
-                            { key: 'all', label: `All (${questions.length})`, activeBg: 'bg-slate-800', inactiveBg: 'bg-slate-100 text-slate-700' },
-                            { key: 'answered', label: `Answered (${Object.keys(answers).length})`, activeBg: 'bg-emerald-600', inactiveBg: 'bg-emerald-50 text-emerald-800 border border-emerald-200' },
-                            { key: 'review', label: `Review (${marked.size})`, activeBg: 'bg-purple-600', inactiveBg: 'bg-purple-50 text-purple-800 border border-purple-200' },
-                            { key: 'skipped', label: `Skipped (${Math.max(0, questions.length - Object.keys(answers).length)})`, activeBg: 'bg-gray-700', inactiveBg: 'bg-gray-100 text-gray-700 border border-gray-200' }
-                        ].map(tab => {
-                            const isActive = paletteFilter === tab.key;
-                            return (
-                                <TouchableOpacity
-                                    key={tab.key}
-                                    onPress={() => setPaletteFilter(tab.key)}
-                                    className={`px-3 py-1.5 rounded-full ${isActive ? tab.activeBg : tab.inactiveBg}`}
-                                >
-                                    <Text className={`text-xs font-bold ${isActive ? 'text-white' : ''}`}>
-                                        {tab.label}
-                                    </Text>
-                                </TouchableOpacity>
-                            );
-                        })}
+                        {(() => {
+                            let quizCorrect = 0;
+                            let quizIncorrect = 0;
+                            if (quizMode) {
+                                questions.forEach(q => {
+                                    const a = answers[q.id];
+                                    if (a !== undefined) {
+                                        if (a === q.correctAnswerIndex) quizCorrect++;
+                                        else quizIncorrect++;
+                                    }
+                                });
+                            }
+
+                            const filterTabs = quizMode ? [
+                                { key: 'all', label: `All (${questions.length})`, activeBg: 'bg-slate-800', inactiveBg: 'bg-slate-100 text-slate-700' },
+                                { key: 'correct', label: `Correct (${quizCorrect})`, activeBg: 'bg-emerald-600', inactiveBg: 'bg-emerald-50 text-emerald-800 border border-emerald-200' },
+                                { key: 'incorrect', label: `Incorrect (${quizIncorrect})`, activeBg: 'bg-rose-600', inactiveBg: 'bg-rose-50 text-rose-800 border border-rose-200' },
+                                { key: 'skipped', label: `Skipped (${Math.max(0, questions.length - Object.keys(answers).length)})`, activeBg: 'bg-gray-700', inactiveBg: 'bg-gray-100 text-gray-700 border border-gray-200' },
+                                { key: 'review', label: `Review (${marked.size})`, activeBg: 'bg-purple-600', inactiveBg: 'bg-purple-50 text-purple-800 border border-purple-200' }
+                            ] : [
+                                { key: 'all', label: `All (${questions.length})`, activeBg: 'bg-slate-800', inactiveBg: 'bg-slate-100 text-slate-700' },
+                                { key: 'answered', label: `Answered (${Object.keys(answers).length})`, activeBg: 'bg-emerald-600', inactiveBg: 'bg-emerald-50 text-emerald-800 border border-emerald-200' },
+                                { key: 'review', label: `Review (${marked.size})`, activeBg: 'bg-purple-600', inactiveBg: 'bg-purple-50 text-purple-800 border border-purple-200' },
+                                { key: 'skipped', label: `Skipped (${Math.max(0, questions.length - Object.keys(answers).length)})`, activeBg: 'bg-gray-700', inactiveBg: 'bg-gray-100 text-gray-700 border border-gray-200' }
+                            ];
+
+                            return filterTabs.map(tab => {
+                                const isActive = paletteFilter === tab.key;
+                                return (
+                                    <TouchableOpacity
+                                        key={tab.key}
+                                        onPress={() => setPaletteFilter(tab.key)}
+                                        className={`px-3 py-1.5 rounded-full ${isActive ? tab.activeBg : tab.inactiveBg}`}
+                                    >
+                                        <Text className={`text-xs font-bold ${isActive ? 'text-white' : ''}`}>
+                                            {tab.label}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            });
+                        })()}
                     </View>
 
                     <ScrollView className="flex-1 p-4">
@@ -1711,19 +1733,53 @@ export default function NativeExamScreen() {
                                 const isReview = marked.has(idx);
                                 const isSkipped = !isAnswered;
                                 const isCurrent = currentIndex === idx;
+                                const isCorrect = isAnswered && answers[q.id] === q.correctAnswerIndex;
+                                const isIncorrect = isAnswered && answers[q.id] !== q.correctAnswerIndex;
 
-                                if (paletteFilter === 'answered' && !isAnswered) return null;
-                                if (paletteFilter === 'review' && !isReview) return null;
-                                if (paletteFilter === 'skipped' && !isSkipped) return null;
+                                if (quizMode) {
+                                    if (paletteFilter === 'correct' && !isCorrect) return null;
+                                    if (paletteFilter === 'incorrect' && !isIncorrect) return null;
+                                    if (paletteFilter === 'review' && !isReview) return null;
+                                    if (paletteFilter === 'skipped' && !isSkipped) return null;
+                                } else {
+                                    if (paletteFilter === 'answered' && !isAnswered) return null;
+                                    if (paletteFilter === 'review' && !isReview) return null;
+                                    if (paletteFilter === 'skipped' && !isSkipped) return null;
+                                }
 
                                 let bgColor = 'bg-gray-100';
                                 let textColor = 'text-gray-600';
                                 let borderColor = 'border-transparent';
 
-                                if (isReview) { bgColor = 'bg-purple-100'; textColor = 'text-purple-700'; borderColor = 'border-purple-300'; }
-                                else if (isAnswered) { bgColor = 'bg-green-100'; textColor = 'text-green-700'; borderColor = 'border-green-300'; }
+                                if (quizMode) {
+                                    if (isReview) {
+                                        bgColor = 'bg-purple-100';
+                                        textColor = 'text-purple-700';
+                                        borderColor = 'border-purple-300';
+                                    } else if (isCorrect) {
+                                        bgColor = 'bg-emerald-100';
+                                        textColor = 'text-emerald-700';
+                                        borderColor = 'border-emerald-300';
+                                    } else if (isIncorrect) {
+                                        bgColor = 'bg-rose-100';
+                                        textColor = 'text-rose-700';
+                                        borderColor = 'border-rose-300';
+                                    }
+                                } else {
+                                    if (isReview) {
+                                        bgColor = 'bg-purple-100';
+                                        textColor = 'text-purple-700';
+                                        borderColor = 'border-purple-300';
+                                    } else if (isAnswered) {
+                                        bgColor = 'bg-green-100';
+                                        textColor = 'text-green-700';
+                                        borderColor = 'border-green-300';
+                                    }
+                                }
 
-                                if (isCurrent) { borderColor = 'border-blue-600'; }
+                                if (isCurrent) {
+                                    borderColor = 'border-blue-600';
+                                }
 
                                 return (
                                     <TouchableOpacity
@@ -1734,9 +1790,18 @@ export default function NativeExamScreen() {
                                                 scrollToQuestion(idx, false);
                                             }, 50);
                                         }}
-                                        className={`w-12 h-12 rounded-xl items-center justify-center border-2 ${bgColor} ${borderColor}`}
+                                        className={`w-12 h-12 rounded-xl items-center justify-center border-2 relative ${bgColor} ${borderColor}`}
                                     >
                                         <Text className={`font-bold ${textColor}`}>{idx + 1}</Text>
+                                        {quizMode && isCorrect && (
+                                            <Ionicons name="checkmark-circle" size={13} color="#059669" style={{ position: 'absolute', top: 2, right: 2 }} />
+                                        )}
+                                        {quizMode && isIncorrect && (
+                                            <Ionicons name="close-circle" size={13} color="#e11d48" style={{ position: 'absolute', top: 2, right: 2 }} />
+                                        )}
+                                        {isReview && (
+                                            <Ionicons name="bookmark" size={11} color="#9333ea" style={{ position: 'absolute', top: 2, left: 2 }} />
+                                        )}
                                     </TouchableOpacity>
                                 );
                             })}

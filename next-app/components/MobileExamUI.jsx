@@ -19,6 +19,7 @@ const MobileExamUI = ({
     handleSubmit,
     submitting,
     stats,
+    quizStats,
     showSidebar,
     setShowSidebar,
     getQuestionStatus,
@@ -89,7 +90,9 @@ const MobileExamUI = ({
                 <div className="fixed inset-0 z-50 flex">
                     <div className="w-[85%] max-w-[320px] bg-white h-full flex flex-col shadow-2xl animate-slide-in-left z-50">
                         <div className="p-4 border-b border-gray-200 flex justify-between items-center bg-slate-50">
-                            <div className="font-bold text-lg text-slate-800">Question Palette</div>
+                            <div className="font-bold text-lg text-slate-800 flex items-center gap-1.5">
+                                <span>{isQuizMode ? '⚡ Quiz Palette' : 'Question Palette'}</span>
+                            </div>
                             <button onClick={() => setShowSidebar(false)} className="text-slate-500 hover:text-slate-700"><X size={24} /></button>
                         </div>
                         <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
@@ -98,7 +101,11 @@ const MobileExamUI = ({
                                     const status = getQuestionStatus(q.id, idx);
                                     let btnClasses = "h-10 w-full flex items-center justify-center text-sm font-bold transition-all relative rounded ";
 
-                                    if (status === 'answered') btnClasses += "bg-emerald-500 text-white border border-emerald-600";
+                                    if (status === 'quiz-correct') btnClasses += "bg-emerald-500 text-white border border-emerald-600 shadow-xs";
+                                    else if (status === 'quiz-incorrect') btnClasses += "bg-rose-500 text-white border border-rose-600 shadow-xs";
+                                    else if (status === 'quiz-correct-marked') btnClasses += "bg-purple-600 text-white border border-purple-700 rounded-full ring-2 ring-emerald-400 ring-offset-1";
+                                    else if (status === 'quiz-incorrect-marked') btnClasses += "bg-purple-600 text-white border border-purple-700 rounded-full ring-2 ring-rose-400 ring-offset-1";
+                                    else if (status === 'answered') btnClasses += "bg-emerald-500 text-white border border-emerald-600";
                                     else if (status === 'not-answered') btnClasses += "bg-rose-500 text-white border border-rose-600";
                                     else if (status === 'marked') btnClasses += "bg-purple-600 text-white border border-purple-700 rounded-full";
                                     else if (status === 'answered-marked') btnClasses += "bg-purple-600 text-white border border-purple-700 rounded-full ring-2 ring-emerald-400 ring-offset-1";
@@ -116,8 +123,11 @@ const MobileExamUI = ({
                                             className={btnClasses}
                                         >
                                             {idx + 1}
-                                            {status === 'answered-marked' && (
+                                            {(status === 'answered-marked' || status === 'quiz-correct-marked') && (
                                                 <div className="absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-emerald-500 border-2 border-white rounded-full"></div>
+                                            )}
+                                            {status === 'quiz-incorrect-marked' && (
+                                                <div className="absolute -bottom-1 -right-1 w-2.5 h-2.5 bg-rose-500 border-2 border-white rounded-full"></div>
                                             )}
                                         </button>
                                     );
@@ -125,12 +135,21 @@ const MobileExamUI = ({
                             </div>
                         </div>
                         <div className="p-4 border-t border-gray-200 bg-slate-50 text-xs text-slate-600">
-                            <div className="grid grid-cols-2 gap-2">
-                                <div className="flex items-center gap-2"><span className="w-5 h-5 rounded bg-emerald-500 block shadow-sm"></span> Answered</div>
-                                <div className="flex items-center gap-2"><span className="w-5 h-5 rounded bg-rose-500 block shadow-sm"></span> Not Ans</div>
-                                <div className="flex items-center gap-2"><span className="w-5 h-5 rounded-full bg-purple-600 block shadow-sm"></span> Review</div>
-                                <div className="flex items-center gap-2"><span className="w-5 h-5 rounded bg-white border border-slate-300 block shadow-sm"></span> No Visit</div>
-                            </div>
+                            {isQuizMode ? (
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div className="flex items-center gap-2"><span className="w-5 h-5 rounded bg-emerald-500 text-white font-bold text-[10px] flex items-center justify-center shadow-xs">{quizStats?.correct || 0}</span> Correct</div>
+                                    <div className="flex items-center gap-2"><span className="w-5 h-5 rounded bg-rose-500 text-white font-bold text-[10px] flex items-center justify-center shadow-xs">{quizStats?.incorrect || 0}</span> Incorrect</div>
+                                    <div className="flex items-center gap-2"><span className="w-5 h-5 rounded bg-white border border-slate-300 block shadow-xs"></span> Unanswered</div>
+                                    <div className="flex items-center gap-2"><span className="w-5 h-5 rounded-full bg-purple-600 block shadow-xs"></span> Review</div>
+                                </div>
+                            ) : (
+                                <div className="grid grid-cols-2 gap-2">
+                                    <div className="flex items-center gap-2"><span className="w-5 h-5 rounded bg-emerald-500 block shadow-sm"></span> Answered</div>
+                                    <div className="flex items-center gap-2"><span className="w-5 h-5 rounded bg-rose-500 block shadow-sm"></span> Not Ans</div>
+                                    <div className="flex items-center gap-2"><span className="w-5 h-5 rounded-full bg-purple-600 block shadow-sm"></span> Review</div>
+                                    <div className="flex items-center gap-2"><span className="w-5 h-5 rounded bg-white border border-slate-300 block shadow-sm"></span> No Visit</div>
+                                </div>
+                            )}
                         </div>
                     </div>
                     <div className="flex-1 bg-black/50 backdrop-blur-sm" onClick={() => setShowSidebar(false)}></div>
