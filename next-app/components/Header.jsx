@@ -199,6 +199,12 @@ const Header = () => {
                                         NEW
                                     </span>
                                 </Link>
+                                <Link href="/members/wallets" className="flex items-center justify-between px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition-colors">
+                                    <span>Student Wallets</span>
+                                    <span className="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200">
+                                        PRIZES
+                                    </span>
+                                </Link>
                                 <Link href="/batches" className="block px-4 py-2 text-sm text-slate-700 hover:bg-slate-50 hover:text-blue-600 transition-colors">
                                     Batch Management
                                 </Link>
@@ -386,6 +392,14 @@ const Header = () => {
                                     >
                                         <span>Study Planner Hub</span>
                                         <span className="text-[10px] font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">NEW</span>
+                                    </Link>
+                                    <Link
+                                        href="/members/wallets"
+                                        onClick={() => setIsMobileNavOpen(false)}
+                                        className="flex items-center justify-between py-2 text-xs font-medium text-slate-600 hover:text-blue-600"
+                                    >
+                                        <span>Student Wallets</span>
+                                        <span className="text-[10px] font-bold text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded">PRIZES</span>
                                     </Link>
                                     <Link
                                         href="/batches"
