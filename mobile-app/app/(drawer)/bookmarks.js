@@ -725,9 +725,20 @@ export default function BookmarksScreen() {
 
                 <View style={styles.dailyBody}>
                     <Text style={styles.dailyTitle}>{item.title}</Text>
-                    {item.summary ? (
-                        <Text style={styles.dailySummary}>{item.summary}</Text>
-                    ) : null}
+
+                    {isCa ? (
+                        item.summary ? (
+                            <Text style={styles.dailySummary}>{item.summary}</Text>
+                        ) : null
+                    ) : (
+                        <View style={[styles.webViewWrap, { marginTop: 4, marginBottom: 8 }]}>
+                            <MathWebView
+                                content={mcqData.question_text || mcqData.question || item.summary}
+                                isQuestion={true}
+                                fontSize={13}
+                            />
+                        </View>
+                    )}
 
                     {isCa && points.length > 0 && (
                         <View style={styles.caPointsBox}>
@@ -800,9 +811,12 @@ export default function BookmarksScreen() {
                             {mcqData.explanation ? (
                                 <View style={styles.dailyExplBox}>
                                     <Text style={styles.dailyExplTitle}>Explanation:</Text>
-                                    <Text style={styles.dailyExplText}>
-                                        {stripSimpleHtml(mcqData.explanation)}
-                                    </Text>
+                                    <View style={{ marginTop: 2 }}>
+                                        <MathWebView
+                                            content={stripExplanationHeader(mcqData.explanation)}
+                                            fontSize={11.5}
+                                        />
+                                    </View>
                                 </View>
                             ) : null}
                         </View>
