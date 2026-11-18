@@ -297,11 +297,7 @@ export default function ProductDetails() {
                                 <Ionicons name="image-outline" size={64} color="#cbd5e1" />
                             </View>
                         )}
-                        {discount > 0 && (
-                            <View className="absolute bottom-4 left-4 bg-green-500 px-3 py-1 rounded-full shadow-sm">
-                                <Text className="text-white font-bold text-xs">{discount}% OFF</Text>
-                            </View>
-                        )}
+                        {/* Removed badge from over image */}
                     </View>
 
                     <View className="px-5 pt-6">
@@ -343,14 +339,21 @@ export default function ProductDetails() {
                             </View>
                         )}
 
-                        <View className="flex-row items-baseline mb-6">
-                            <Text className="text-3xl font-black text-blue-600 mr-3">
+                        <View className="flex-row items-center flex-wrap gap-2 mb-6">
+                            <Text className="text-3xl font-black text-blue-600">
                                 {product.price > 0 ? `₹${product.price}` : 'Free'}
                             </Text>
                             {product.strikethrough_price && (
                                 <Text className="text-base text-slate-400 line-through">
                                     ₹{product.strikethrough_price}
                                 </Text>
+                            )}
+                            {discount > 0 && (
+                                <View className="bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
+                                    <Text className="text-emerald-700 font-extrabold text-xs">
+                                        {discount}% OFF
+                                    </Text>
+                                </View>
                             )}
                         </View>
 

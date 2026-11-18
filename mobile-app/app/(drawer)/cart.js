@@ -206,11 +206,6 @@ export default function CartScreen() {
                     ) : (
                         <Ionicons name="book-outline" size={28} color="#94a3b8" />
                     )}
-                    {itemDiscount > 0 && (
-                        <View className="absolute top-1 left-1 bg-emerald-600 px-1.5 py-0.5 rounded shadow-xs">
-                            <Text className="text-white font-extrabold text-[8.5px]">{itemDiscount}% OFF</Text>
-                        </View>
-                    )}
                 </TouchableOpacity>
 
                 {/* Course details with enhanced readability */}
@@ -237,11 +232,13 @@ export default function CartScreen() {
                                 <Text className="text-xs text-slate-400 line-through">
                                     ₹{item.strikethrough_price}
                                 </Text>
-                                <View className="bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                                    <Text className="text-[10px] font-bold text-emerald-700">
-                                        Save ₹{itemSavings}
-                                    </Text>
-                                </View>
+                                {itemDiscount > 0 && (
+                                    <View className="bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                        <Text className="text-[10px] font-extrabold text-emerald-700">
+                                            {itemDiscount}% OFF
+                                        </Text>
+                                    </View>
+                                )}
                             </>
                         )}
                     </View>

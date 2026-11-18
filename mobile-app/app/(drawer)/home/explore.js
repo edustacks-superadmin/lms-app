@@ -612,7 +612,7 @@ export default function Store() {
 
         return (
             <TouchableOpacity
-                className="bg-white px-4 py-3 flex-row items-center active:bg-slate-50"
+                className="bg-white px-4 py-3 flex-row items-start active:bg-slate-50"
                 activeOpacity={0.7}
                 onPress={() => {
                     if (item.id) {
@@ -626,7 +626,7 @@ export default function Store() {
                 {/* Compact 16:9 Aspect Ratio Small Thumbnail */}
                 <View
                     style={{ width: 92, aspectRatio: 16 / 9 }}
-                    className="rounded-lg bg-slate-100 overflow-hidden relative mr-3.5 shrink-0 items-center justify-center border border-slate-200/60"
+                    className="rounded-lg bg-slate-100 overflow-hidden relative mr-3.5 shrink-0 items-center justify-center border border-slate-200/60 mt-0.5"
                 >
                     {imageUrl ? (
                         <Image
@@ -637,15 +637,10 @@ export default function Store() {
                     ) : (
                         <Ionicons name="book-outline" size={22} color="#94a3b8" />
                     )}
-                    {discount > 0 && (
-                        <View className="absolute top-1 left-1 bg-emerald-600 px-1 py-0.5 rounded shadow-xs">
-                            <Text className="text-white font-black text-[7.5px]">{discount}% OFF</Text>
-                        </View>
-                    )}
                 </View>
 
                 {/* Content */}
-                <View className="flex-1 justify-center py-0.5 mr-2">
+                <View className="flex-1 min-w-0">
                     {/* Title */}
                     <Text
                         className="text-[13.5px] font-bold text-slate-900 leading-[18px]"
@@ -682,43 +677,55 @@ export default function Store() {
                         )}
                     </View>
 
-                    {/* Price Row */}
-                    <View className="flex-row items-baseline mt-1.5">
-                        <Text className="text-[14px] font-black text-slate-900 mr-1.5">
-                            {item.price > 0 ? `₹${item.price}` : 'Free'}
-                        </Text>
-                        {item.strikethrough_price && item.price < item.strikethrough_price && (
-                            <Text className="text-[11px] text-slate-400 line-through">
-                                ₹{item.strikethrough_price}
+                    {/* Price, Discount & Add to Cart Action Row */}
+                    <View className="flex-row items-center justify-between mt-2">
+                        {/* Left: Price, Strikethrough & % OFF badge */}
+                        <View className="flex-row items-center flex-wrap gap-1.5 flex-1 mr-2">
+                            <Text className="text-[14.5px] font-black text-slate-900">
+                                {item.price > 0 ? `₹${item.price}` : 'Free'}
                             </Text>
-                        )}
+                            {item.strikethrough_price && item.price < item.strikethrough_price && (
+                                <>
+                                    <Text className="text-[11.5px] text-slate-400 line-through">
+                                        ₹{item.strikethrough_price}
+                                    </Text>
+                                    {discount > 0 && (
+                                        <View className="bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                                            <Text className="text-emerald-700 font-extrabold text-[10px]">
+                                                {discount}% OFF
+                                            </Text>
+                                        </View>
+                                    )}
+                                </>
+                            )}
+                        </View>
+
+                        {/* Right: Compact In Cart / Add Button */}
+                        <TouchableOpacity
+                            onPress={(e) => {
+                                e.stopPropagation?.();
+                                handleAddToCart(item);
+                            }}
+                            className={`px-3 py-1.5 rounded-lg flex-row items-center gap-1 shrink-0 ${
+                                isInCart
+                                    ? 'bg-emerald-50 border border-emerald-300'
+                                    : 'bg-blue-600 active:bg-blue-700'
+                            }`}
+                            activeOpacity={0.8}
+                        >
+                            <Ionicons
+                                name={isInCart ? "checkmark-circle" : "cart"}
+                                size={13}
+                                color={isInCart ? "#059669" : "#ffffff"}
+                            />
+                            <Text className={`text-[11px] font-bold ${
+                                isInCart ? 'text-emerald-700' : 'text-white'
+                            }`}>
+                                {isInCart ? 'In Cart' : 'Add'}
+                            </Text>
+                        </TouchableOpacity>
                     </View>
                 </View>
-
-                {/* Compact In Cart / Add Button */}
-                <TouchableOpacity
-                    onPress={(e) => {
-                        e.stopPropagation?.();
-                        handleAddToCart(item);
-                    }}
-                    className={`px-3 py-1.5 rounded-lg flex-row items-center gap-1 shrink-0 ${
-                        isInCart
-                            ? 'bg-emerald-50 border border-emerald-300'
-                            : 'bg-blue-600 active:bg-blue-700'
-                    }`}
-                    activeOpacity={0.8}
-                >
-                    <Ionicons
-                        name={isInCart ? "checkmark-circle" : "cart"}
-                        size={13}
-                        color={isInCart ? "#059669" : "#ffffff"}
-                    />
-                    <Text className={`text-[11px] font-bold ${
-                        isInCart ? 'text-emerald-700' : 'text-white'
-                    }`}>
-                        {isInCart ? 'In Cart' : 'Add'}
-                    </Text>
-                </TouchableOpacity>
             </TouchableOpacity>
         );
     };

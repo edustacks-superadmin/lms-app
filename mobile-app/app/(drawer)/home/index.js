@@ -693,23 +693,23 @@ export default function Dashboard() {
                                     <View className="mb-2">
                                         <Text className="text-sm font-bold text-slate-900 leading-5" numberOfLines={2}>{item.title}</Text>
                                     </View>
-                                    <View className="flex-row items-center flex-wrap">
-                                        <Text className="text-sm text-blue-600 font-extrabold mr-2">
+                                    <View className="flex-row items-center flex-wrap gap-1.5">
+                                        <Text className="text-sm text-blue-600 font-extrabold">
                                             {item.price > 0 ? `₹${item.price}` : 'Free'}
                                         </Text>
                                         {item.strikethrough_price > item.price && (
-                                            <Text className="text-[10px] text-slate-400 line-through mr-2">
-                                                ₹{item.strikethrough_price}
-                                            </Text>
+                                            <>
+                                                <Text className="text-[10px] text-slate-400 line-through">
+                                                    ₹{item.strikethrough_price}
+                                                </Text>
+                                                <View className="bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-100">
+                                                    <Text className="text-[9px] font-extrabold text-emerald-700">
+                                                        {Math.round(((item.strikethrough_price - item.price) / item.strikethrough_price) * 100)}% OFF
+                                                    </Text>
+                                                </View>
+                                            </>
                                         )}
                                     </View>
-                                    {item.strikethrough_price > item.price && (
-                                        <View className="mt-1 self-start bg-green-50 px-1.5 py-0.5 rounded border border-green-100">
-                                            <Text className="text-[9px] font-bold text-green-600">
-                                                {Math.round(((item.strikethrough_price - item.price) / item.strikethrough_price) * 100)}% OFF
-                                            </Text>
-                                        </View>
-                                    )}
                                 </View>
                             </TouchableOpacity>
                         )}
