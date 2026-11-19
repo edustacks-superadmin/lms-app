@@ -75,7 +75,7 @@ const ExamQuestions = ({ examId }) => {
     const handleRescoreExam = async () => {
         if (!id) return;
         const confirmed = window.confirm(
-            `Are you sure you want to re-score this exam?\n\nThis will re-evaluate all past student attempts against the latest answer keys and recalculate student scores and question accuracies.`
+            `Are you sure you want to re-score this exam?\n\nThis will re-evaluate online student attempts against the latest answer keys and recalculate student scores and question accuracies.\n\nNote: Offline/manual scores are kept safe and will not be overwritten or deleted.`
         );
         if (!confirmed) return;
 
@@ -89,9 +89,10 @@ const ExamQuestions = ({ examId }) => {
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || 'Failed to re-score exam');
 
+            const offlineMsg = data.offlineAttemptsSkipped > 0 ? ` (${data.offlineAttemptsSkipped} offline score${data.offlineAttemptsSkipped > 1 ? 's' : ''} preserved)` : '';
             setRescoreFeedback({
                 type: 'success',
-                message: `Successfully re-scored ${data.attemptsRescored} student attempts across ${data.questionsReevaluated} questions. Accuracies updated!`
+                message: `Successfully re-scored ${data.attemptsRescored} student attempts${offlineMsg} across ${data.questionsReevaluated} questions. Accuracies updated!`
             });
             await loadQuestions();
         } catch (err) {

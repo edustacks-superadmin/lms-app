@@ -70,7 +70,7 @@ export async function POST(request, { params }) {
         // Fetch all attempts for this exam
         const attempts = await prisma.exam_attempts.findMany({
             where: { exam_id: examId },
-            select: { id: true, score: true }
+            select: { id: true, score: true, answers: true }
         });
         const attemptIds = attempts.map(a => a.id);
 
@@ -129,7 +129,25 @@ export async function POST(request, { params }) {
 
         // 4. Recalculate Total Scores for all Attempts of this Exam
         let rescoredAttemptsCount = 0;
+        let skippedOfflineAttemptsCount = 0;
         for (const attempt of attempts) {
+            // Check if attempt is an offline/manual attempt or has no recorded question answers
+            const isOffline = Boolean(
+                attempt.answers?._meta?.is_offline ||
+                attempt.answers?.is_offline ||
+                attempt.answers?._meta?.source === 'manual_offline_entry'
+            );
+
+            const totalAnswersForAttempt = await prisma.exam_answers.count({
+                where: { attempt_id: attempt.id }
+            });
+
+            // Offline attempts with manually recorded scores (and no question-level answers) must NEVER be overwritten to 0
+            if (isOffline || totalAnswersForAttempt === 0) {
+                skippedOfflineAttemptsCount++;
+                continue;
+            }
+
             const correctCount = await prisma.exam_answers.count({
                 where: { attempt_id: attempt.id, is_correct: true }
             });
@@ -160,6 +178,7 @@ export async function POST(request, { params }) {
             examTitle: exam.title,
             questionsReevaluated: questions.length,
             attemptsRescored: rescoredAttemptsCount,
+            offlineAttemptsSkipped: skippedOfflineAttemptsCount,
             updatedQuestionsStats
         });
 
