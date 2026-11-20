@@ -91,13 +91,7 @@ export default function ContentPlayer() {
 
             if (error) throw error;
 
-            // Flatten the course_id from the chapter
-            const contentWithCourseId = {
-                ...data,
-                course_id: data.chapters?.course_id
-            };
-
-            // Resolve logged-in member ID for all content types (ebooklet, video, pdf, etc.)
+            // Resolve logged-in member ID for all content types (ebooklet, enotes, video, pdf, etc.)
             let currentMemberId = null;
             if (user) {
                 let { data: memberData } = await supabase.from('members').select('id').eq('auth_user_id', user.id).single();
@@ -145,6 +139,13 @@ export default function ContentPlayer() {
                     }
                 }
             }
+
+            // Flatten the course_id and attach member_id
+            const contentWithCourseId = {
+                ...data,
+                course_id: data.chapters?.course_id,
+                member_id: currentMemberId
+            };
 
             setContent(contentWithCourseId);
 
@@ -911,8 +912,8 @@ export default function ContentPlayer() {
                 ) : content.type === 'ebooklet' ? (
                     <View className="flex-1 bg-white">
                         <WebView
-                            key={`ebooklet-${content.id}-${memberId || 'guest'}`}
-                            source={{ uri: `${getApiUrl(`/ebooklet/${content.id}?mobile=true${memberId ? `&memberId=${memberId}` : ''}`)}` }}
+                            key={`ebooklet-${content.id}-${memberId || content.member_id || 'guest'}`}
+                            source={{ uri: `${getApiUrl(`/ebooklet/${content.id}?mobile=true${(memberId || content.member_id) ? `&memberId=${memberId || content.member_id}` : ''}`)}` }}
                             startInLoadingState={true}
                             renderLoading={() => (
                                 <View className="flex-1 bg-slate-900 justify-center items-center">
@@ -930,7 +931,8 @@ export default function ContentPlayer() {
                 ) : content.type === 'enotes' ? (
                     <View className="flex-1 bg-white">
                         <WebView
-                            source={{ uri: `${getApiUrl(`/enotes/${content.id}?mobile=true`)}` }}
+                            key={`enotes-${content.id}-${memberId || content.member_id || 'guest'}`}
+                            source={{ uri: `${getApiUrl(`/enotes/${content.id}?mobile=true${(memberId || content.member_id) ? `&memberId=${memberId || content.member_id}` : ''}`)}` }}
                             startInLoadingState={true}
                             renderLoading={() => (
                                 <View className="flex-1 bg-slate-900 justify-center items-center">
