@@ -44,13 +44,13 @@ const CreateExam = ({ examId }) => {
         show_pass_or_fail: true,
         enable_ranks: true,
         is_public_result: false,
-        allow_mistake_practice: true,
+        allow_mistake_practice: false,
         result_publish_date: '',
         // Quiz Mode Settings
         enable_instant_feedback: false,
-        allow_mode_toggle: false,
+        allow_mode_toggle: true,
         // Advanced options
-        randomize_questions: false,
+        randomize_questions: true,
         randomize_options: false,
         auto_submit_on_timeout: true,
         negative_marking_enabled: false,
@@ -58,7 +58,6 @@ const CreateExam = ({ examId }) => {
         round_off_marks: false,
         detect_tab_switch: false,
         restrict_copy_paste: true,
-        max_attempts: 1,
         max_attempts: 1,
         attempt_gap_minutes: 0,
         tags: [] // Initialize tags
