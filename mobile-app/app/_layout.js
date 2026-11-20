@@ -2,6 +2,7 @@ import { Stack, useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { useFonts } from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
+import { Alert, AppState } from 'react-native';
 import '../global.css';
 import ErrorBoundary from '../components/ErrorBoundary';
 import MaintenanceScreen from '../components/MaintenanceScreen';
@@ -117,7 +118,7 @@ export default function RootLayout() {
     }, []);
 
     useEffect(() => {
-        // Register push token when user logs in
+        // Register push token when user logs in, or redirect on sign out
         const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
             if (event === 'SIGNED_IN' && session?.user) {
                 // 1. Fetch Member
@@ -145,14 +146,19 @@ export default function RootLayout() {
                 if (member) {
                     registerPushToken(member.id);
                 }
+            } else if (event === 'SIGNED_OUT') {
+                router.replace('/');
             }
         });
 
         // -----------------------------------------------------------------
         // SINGLE DEVICE POLICY ENFORCEMENT
-        // Periodically check if the current session is still valid
+        // Periodically and on app focus check if the current session is still valid
         // -----------------------------------------------------------------
-        const sessionCheckInterval = setInterval(async () => {
+        let isHandlingLogout = false;
+
+        const enforceSingleDevicePolicy = async () => {
+            if (isHandlingLogout) return;
             try {
                 // Only run check if user is logged in
                 const { data: { session } } = await supabase.auth.getSession();
@@ -162,19 +168,39 @@ export default function RootLayout() {
 
                 // If false, it means we have been kicked out by another device
                 // (i.e. is_current was set to false by another login)
-                if (!isValid) {
-                    console.log('Device session invalidated. Logging out.');
-                    await supabase.auth.signOut();
-                    alert('You have been logged out because this account was logged in on another device.');
+                if (!isValid && !isHandlingLogout) {
+                    isHandlingLogout = true;
+                    console.log('Device session invalidated. Logging out and redirecting to login screen.');
+                    try {
+                        await supabase.auth.signOut();
+                    } catch (signOutErr) {
+                        console.error('Sign out error:', signOutErr);
+                    }
+                    router.replace('/');
+                    Alert.alert(
+                        'Session Expired',
+                        'You have been logged out because this account was logged in on another device.',
+                        [{ text: 'Login Again', onPress: () => router.replace('/') }]
+                    );
                 }
             } catch (err) {
                 console.error('Session validity check failed:', err);
             }
-        }, 60000); // Check every minute
+        };
+
+        const sessionCheckInterval = setInterval(enforceSingleDevicePolicy, 30000); // Check every 30 seconds
+
+        // Check immediately when app transitions to active/foreground
+        const appStateSub = AppState.addEventListener('change', (nextAppState) => {
+            if (nextAppState === 'active') {
+                enforceSingleDevicePolicy();
+            }
+        });
 
         return () => {
             subscription.unsubscribe();
             clearInterval(sessionCheckInterval);
+            appStateSub.remove();
             if (notificationListener.current) {
                 notificationListener.current.remove();
             }

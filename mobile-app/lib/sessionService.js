@@ -2,6 +2,7 @@ import * as Device from 'expo-device';
 import Constants from 'expo-constants';
 import { supabase } from './supabase';
 import { Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Get device information
 export const getDeviceInfo = () => {
@@ -131,6 +132,10 @@ export const recordSession = async (userId) => {
             result = data;
         }
 
+        if (result?.id) {
+            await AsyncStorage.setItem('app_active_session_id', String(result.id));
+        }
+
         return result;
     } catch (error) {
         console.error('Error recording session:', error);
@@ -172,6 +177,8 @@ export const logoutAllDevices = async () => {
 
         if (error) throw error;
 
+        await AsyncStorage.removeItem('app_active_session_id');
+
         // Sign out from current device
         await supabase.auth.signOut();
         return true;
@@ -200,6 +207,11 @@ export const updateLastActive = async () => {
 // Delete a specific session
 export const deleteSession = async (sessionId) => {
     try {
+        const savedSessionId = await AsyncStorage.getItem('app_active_session_id');
+        if (savedSessionId === String(sessionId)) {
+            await AsyncStorage.removeItem('app_active_session_id');
+        }
+
         const { error } = await supabase
             .from('user_sessions')
             .delete()
@@ -219,29 +231,43 @@ export const checkSessionValidity = async () => {
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return true; // Not logged in, so "valid" state in terms of no conflict
 
+        // 1. First priority: Check by our persisted session ID
+        const savedSessionId = await AsyncStorage.getItem('app_active_session_id');
+        if (savedSessionId) {
+            const { data: session, error } = await supabase
+                .from('user_sessions')
+                .select('is_current')
+                .eq('id', savedSessionId)
+                .maybeSingle();
+
+            if (!error && session) {
+                // If another device logged in, it set our session's is_current to false
+                if (session.is_current === false) {
+                    return false; // INVALID!
+                }
+                return true;
+            }
+        }
+
+        // 2. Fallback: Check active session by device info
         const deviceInfo = getDeviceInfo();
         const deviceName = `${deviceInfo?.brand} ${deviceInfo?.model}`;
 
-        // Check if there is an active session for THIS device
-        const { data: session, error } = await supabase
+        const { data: sessions, error } = await supabase
             .from('user_sessions')
             .select('is_current')
             .eq('user_id', user.id)
             .eq('device_name', deviceName)
             .eq('os_name', deviceInfo?.systemName)
-            .eq('os_version', deviceInfo?.systemVersion)
-            .maybeSingle();
+            .order('last_active', { ascending: false })
+            .limit(1);
 
         if (error) {
             console.error('Error checking session validity:', error);
-            // On network error, don't kick user out immediately
             return true;
         }
 
-        // If session exists but is NOT current, it means another device took over.
-        // If session doesn't exist, it's also technically invalid if we enforce strict tracking,
-        // but let's just cover the 'kicked out' scenario (is_current === false).
-        if (session && session.is_current === false) {
+        if (sessions && sessions.length > 0 && sessions[0].is_current === false) {
             return false; // INVALID
         }
 
