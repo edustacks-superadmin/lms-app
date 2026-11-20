@@ -16,6 +16,7 @@ import { ORG_CONFIG, getApiUrl } from '../../../config/organization';
 import { fetchAppConfig } from '../../../lib/configService';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { checkSessionValidity } from '../../../lib/sessionService';
 
 const DASHBOARD_CACHE_KEY = '@dashboard_cache_v2';
 
@@ -82,6 +83,16 @@ export default function Dashboard() {
 
             if (authError || !user) {
                 console.log('Auth check failed or no user:', authError);
+                try { router.dismissAll(); } catch (_) {}
+                router.replace('/');
+                return;
+            }
+
+            const isSessionValid = await checkSessionValidity();
+            if (!isSessionValid) {
+                console.log('Session invalid on another device, logging out.');
+                await supabase.auth.signOut();
+                try { router.dismissAll(); } catch (_) {}
                 router.replace('/');
                 return;
             }

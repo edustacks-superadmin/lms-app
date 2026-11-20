@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useFonts } from 'expo-font';
 import { Ionicons } from '@expo/vector-icons';
 import { Alert, AppState } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import '../global.css';
 import ErrorBoundary from '../components/ErrorBoundary';
 import MaintenanceScreen from '../components/MaintenanceScreen';
@@ -58,7 +59,8 @@ export default function RootLayout() {
                             if (update.isAvailable) {
                                 console.log('[Updates] Fetching new bundle in background...');
                                 await Updates.fetchUpdateAsync();
-                                console.log('[Updates] New bundle ready for next launch.');
+                                console.log('[Updates] Reloading with latest bundle...');
+                                await Updates.reloadAsync();
                             }
                         } catch (updateErr) {
                             console.log('[Updates] Background update check:', updateErr?.message);
@@ -147,6 +149,9 @@ export default function RootLayout() {
                     registerPushToken(member.id);
                 }
             } else if (event === 'SIGNED_OUT') {
+                try {
+                    router.dismissAll();
+                } catch (_) {}
                 router.replace('/');
             }
         });
@@ -172,15 +177,29 @@ export default function RootLayout() {
                     isHandlingLogout = true;
                     console.log('Device session invalidated. Logging out and redirecting to login screen.');
                     try {
+                        await AsyncStorage.removeItem('app_active_session_id');
+                        await AsyncStorage.removeItem('@dashboard_cache_v2');
                         await supabase.auth.signOut();
                     } catch (signOutErr) {
                         console.error('Sign out error:', signOutErr);
                     }
+                    try {
+                        router.dismissAll();
+                    } catch (_) {}
                     router.replace('/');
                     Alert.alert(
                         'Session Expired',
                         'You have been logged out because this account was logged in on another device.',
-                        [{ text: 'Login Again', onPress: () => router.replace('/') }]
+                        [
+                            {
+                                text: 'OK',
+                                onPress: () => {
+                                    try { router.dismissAll(); } catch (_) {}
+                                    router.replace('/');
+                                }
+                            }
+                        ],
+                        { cancelable: false }
                     );
                 }
             } catch (err) {

@@ -1,10 +1,37 @@
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Drawer } from 'expo-router/drawer';
+import { useEffect } from 'react';
+import { useRouter } from 'expo-router';
+import { supabase } from '../../lib/supabase';
 
 import CustomDrawerContent from '../../components/CustomDrawerContent';
 
 export default function DrawerLayout() {
     console.log('[DrawerLayout] Rendering...');
+    const router = useRouter();
+
+    useEffect(() => {
+        // Enforce session check on drawer mount
+        supabase.auth.getSession().then(({ data: { session } }) => {
+            if (!session) {
+                console.log('[DrawerLayout] No active session, redirecting to login.');
+                try { router.dismissAll(); } catch (_) {}
+                router.replace('/');
+            }
+        });
+
+        // Listen for sign-out events inside drawer hierarchy
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+            if (event === 'SIGNED_OUT' || !session) {
+                console.log('[DrawerLayout] User signed out, redirecting to login.');
+                try { router.dismissAll(); } catch (_) {}
+                router.replace('/');
+            }
+        });
+
+        return () => subscription.unsubscribe();
+    }, []);
+
     return (
         <GestureHandlerRootView style={{ flex: 1 }}>
             <Drawer
