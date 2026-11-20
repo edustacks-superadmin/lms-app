@@ -136,12 +136,42 @@ export default function OrdersScreen() {
         return orders;
     }, [orders, selectedFilter, completedOrders, pendingOrders]);
 
+    // Financial calculation helper for orders and receipts (handles ₹0 wallet / promo enrollments)
+    const getReceiptFinancials = (order) => {
+        if (!order) return { amount: 0, originalPrice: 0, isWallet: false, isFree: false, paymentModeLabel: 'ONLINE' };
+        const rawAmt = Number(order.raw_amount !== undefined ? order.raw_amount : order.amount || 0);
+        const origPrice = Number(order.original_price || order.products?.price || order.products?.strikethrough_price || 0);
+        const method = (order.payment_method || '').toLowerCase();
+        const notes = (order.payment_notes || '').toLowerCase();
+        const isWallet = method.includes('wallet') || notes.includes('wallet');
+        const isFree = rawAmt === 0 && !isWallet;
+
+        // Display / effective price: if paid via wallet and raw amount is 0, the real course value paid is origPrice
+        const effectiveAmount = (rawAmt === 0 && isWallet) ? origPrice : (rawAmt > 0 ? rawAmt : origPrice);
+
+        let paymentModeLabel = (order.payment_method || 'Online').toUpperCase();
+        if (isWallet) {
+            paymentModeLabel = 'ACADEMY WALLET';
+        } else if (isFree) {
+            paymentModeLabel = '100% SCHOLARSHIP / GRANT';
+        }
+
+        return {
+            amount: effectiveAmount,
+            originalPrice: origPrice > 0 ? origPrice : effectiveAmount,
+            rawAmount: rawAmt,
+            isWallet,
+            isFree,
+            paymentModeLabel,
+            paymentNotes: order.payment_notes || null
+        };
+    };
+
     // Total course value (handles ₹0 wallet/promo enrollments by falling back to original price)
     const totalWorth = useMemo(() => {
         return completedOrders.reduce((sum, o) => {
-            const amt = Number(o.amount) || 0;
-            const orig = Number(o.original_price || o.products?.price || o.products?.strikethrough_price) || 0;
-            return sum + (amt > 0 ? amt : orig);
+            const fin = getReceiptFinancials(o);
+            return sum + (fin.amount > 0 ? fin.amount : fin.originalPrice);
         }, 0);
     }, [completedOrders]);
 
@@ -220,10 +250,42 @@ export default function OrdersScreen() {
 
     const handleShareReceipt = async (order) => {
         try {
-            const pTitle = order.product_title || order.products?.title || `Product #${order.product_id}`;
+            const pTitle = order.product_title || order.products?.title || (order.product_id ? `Product #${order.product_id}` : 'Course Package');
+            const fin = getReceiptFinancials(order);
+            const dateStr = formatDateTime(order.payment_verified_at || order.created_at);
+            const studentName = member?.display_name || member?.first_name || 'Student';
+            const studentEmail = member?.email || order.user_email || '';
+            const studentText = studentEmail ? `${studentName} (${studentEmail})` : studentName;
+            const refId = order.razorpay_payment_id || order.razorpay_order_id || `ORD_${order.id}`;
+
+            let amountPaidText = `₹${fin.amount.toLocaleString('en-IN')}`;
+            if (fin.isWallet) {
+                amountPaidText = `₹${fin.amount.toLocaleString('en-IN')} (Paid via Academy Wallet)`;
+            } else if (fin.isFree) {
+                amountPaidText = `₹0 (100% Scholarship / Free Grant)`;
+            }
+
+            const lines = [
+                `🧾 MAHESH IES ACADEMY — ENROLLMENT RECEIPT`,
+                `───────────────────────────`,
+                `Order No     : MAHESH${order.id}`,
+                `Item Enrolled: ${pTitle}`,
+                fin.originalPrice > 0 && fin.originalPrice !== fin.amount ? `Course Value : ₹${fin.originalPrice.toLocaleString('en-IN')}` : null,
+                `Amount Paid  : ${amountPaidText}`,
+                `Payment Mode : ${fin.paymentModeLabel}`,
+                refId ? `Transaction  : ${refId}` : null,
+                order.payment_notes ? `Payment Note : ${order.payment_notes}` : null,
+                `Date & Time  : ${dateStr}`,
+                `Status       : ✓ COMPLETED & ACTIVE`,
+                `───────────────────────────`,
+                `Student      : ${studentText}`,
+                `Mahesh IES Academy • edustacks.co.in`,
+                `Where Engineers Become Officers.`
+            ].filter(Boolean);
+
             await Share.share({
-                title: `Order Receipt #${order.id}`,
-                message: `Mahesh IES Academy - Payment Receipt\nOrder #${order.id}\nItem: ${pTitle}\nAmount: ₹${order.amount}\nStatus: ${(order.status || '').toUpperCase()}\nDate: ${formatDate(order.created_at)}`
+                title: `Mahesh IES Academy - Receipt #MAHESH${order.id}`,
+                message: lines.join('\n')
             });
         } catch (_) {}
     };
@@ -362,6 +424,7 @@ export default function OrdersScreen() {
                             {filteredOrders.map((order) => {
                                 const st = (order.status || '').toLowerCase();
                                 const isCompleted = st === 'completed' || st === 'success';
+                                const fin = getReceiptFinancials(order);
                                 const product = order.products || {};
                                 const productTitle = order.product_title || product.title || (order.product_id ? `Product #${order.product_id}` : 'Course / Test Series');
                                 const productImage = order.product_image || product.image || null;
@@ -472,11 +535,30 @@ export default function OrdersScreen() {
                                             </View>
 
                                             <View style={styles.priceContainer}>
-                                                <Text style={styles.priceAmount}>
-                                                    {isCompleted && Number(order.amount) === 0 ? 'PAID' : `₹${Number(order.amount || 0).toLocaleString('en-IN')}`}
-                                                </Text>
-                                                {isCompleted && Number(order.amount) === 0 && order.payment_method && (
-                                                    <Text style={styles.priceSubtext}>{order.payment_method.toUpperCase()}</Text>
+                                                {isCompleted && fin.isWallet ? (
+                                                    <>
+                                                        <Text style={styles.priceAmount}>
+                                                            ₹{fin.amount.toLocaleString('en-IN')}
+                                                        </Text>
+                                                        <View style={styles.walletPaidBadge}>
+                                                            <Ionicons name="wallet-outline" size={10} color="#047857" style={{ marginRight: 2 }} />
+                                                            <Text style={styles.walletPaidBadgeText}>WALLET PAID</Text>
+                                                        </View>
+                                                    </>
+                                                ) : isCompleted && fin.isFree ? (
+                                                    <>
+                                                        <Text style={[styles.priceAmount, { color: '#059669' }]}>FREE</Text>
+                                                        <Text style={styles.priceSubtext}>SCHOLARSHIP</Text>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <Text style={styles.priceAmount}>
+                                                            ₹{fin.amount.toLocaleString('en-IN')}
+                                                        </Text>
+                                                        {order.payment_method && (
+                                                            <Text style={styles.priceSubtext}>{order.payment_method.toUpperCase()}</Text>
+                                                        )}
+                                                    </>
                                                 )}
                                             </View>
                                         </View>
@@ -614,14 +696,23 @@ export default function OrdersScreen() {
                         </View>
 
                         {/* Modal Body */}
-                        {selectedReceipt && (
-                            <View style={styles.modalBody}>
-                                <View style={styles.receiptAmountRow}>
-                                    <Text style={styles.receiptAmountLabel}>Amount Paid</Text>
-                                    <Text style={styles.receiptAmountValue}>
-                                        {Number(selectedReceipt.amount) === 0 ? 'PAID (WALLET)' : `₹${Number(selectedReceipt.amount || 0).toLocaleString('en-IN')}`}
-                                    </Text>
-                                </View>
+                        {selectedReceipt && (() => {
+                            const rFin = getReceiptFinancials(selectedReceipt);
+                            const pTitle = selectedReceipt.product_title || selectedReceipt.products?.title || (selectedReceipt.product_id ? `Product #${selectedReceipt.product_id}` : 'Course Package');
+                            return (
+                                <View style={styles.modalBody}>
+                                    <View style={styles.receiptAmountRow}>
+                                        <Text style={styles.receiptAmountLabel}>Amount Paid</Text>
+                                        <Text style={styles.receiptAmountValue}>
+                                            ₹{rFin.amount.toLocaleString('en-IN')}
+                                        </Text>
+                                        {rFin.isWallet && (
+                                            <Text style={styles.receiptAmountSubtext}>Paid via Academy Wallet</Text>
+                                        )}
+                                        {rFin.isFree && (
+                                            <Text style={styles.receiptAmountSubtext}>100% Scholarship / Free Grant</Text>
+                                        )}
+                                    </View>
 
                                 <View style={styles.receiptDivider} />
 
@@ -633,18 +724,25 @@ export default function OrdersScreen() {
                                 <View style={styles.receiptDetailItem}>
                                     <Text style={styles.receiptDetailKey}>Item Purchased</Text>
                                     <Text style={[styles.receiptDetailVal, { flex: 1, textAlign: 'right' }]} numberOfLines={2}>
-                                        {selectedReceipt.product_title || selectedReceipt.products?.title || `Product #${selectedReceipt.product_id}`}
+                                        {pTitle}
                                     </Text>
                                 </View>
 
+                                {rFin.originalPrice > 0 && rFin.originalPrice !== rFin.amount && (
+                                    <View style={styles.receiptDetailItem}>
+                                        <Text style={styles.receiptDetailKey}>Course Value</Text>
+                                        <Text style={styles.receiptDetailVal}>₹{rFin.originalPrice.toLocaleString('en-IN')}</Text>
+                                    </View>
+                                )}
+
                                 <View style={styles.receiptDetailItem}>
                                     <Text style={styles.receiptDetailKey}>Date & Time</Text>
-                                    <Text style={styles.receiptDetailVal}>{formatDateTime(selectedReceipt.created_at)}</Text>
+                                    <Text style={styles.receiptDetailVal}>{formatDateTime(selectedReceipt.payment_verified_at || selectedReceipt.created_at)}</Text>
                                 </View>
 
                                 <View style={styles.receiptDetailItem}>
                                     <Text style={styles.receiptDetailKey}>Payment Method</Text>
-                                    <Text style={styles.receiptDetailVal}>{(selectedReceipt.payment_method || 'Online').toUpperCase()}</Text>
+                                    <Text style={styles.receiptDetailVal}>{rFin.paymentModeLabel}</Text>
                                 </View>
 
                                 {selectedReceipt.razorpay_payment_id && (
@@ -656,10 +754,19 @@ export default function OrdersScreen() {
                                     </View>
                                 )}
 
+                                {selectedReceipt.payment_notes && (
+                                    <View style={styles.receiptDetailItem}>
+                                        <Text style={styles.receiptDetailKey}>Payment Note</Text>
+                                        <Text style={[styles.receiptDetailVal, { flex: 1, textAlign: 'right', fontSize: 11 }]}>
+                                            {selectedReceipt.payment_notes}
+                                        </Text>
+                                    </View>
+                                )}
+
                                 <View style={styles.receiptDetailItem}>
                                     <Text style={styles.receiptDetailKey}>Status</Text>
                                     <Text style={[styles.receiptDetailVal, { color: '#047857', fontWeight: '800' }]}>
-                                        ✓ SUCCESSFUL
+                                        ✓ SUCCESSFUL & ACTIVE
                                     </Text>
                                 </View>
 
@@ -681,7 +788,7 @@ export default function OrdersScreen() {
                                         onPress={() => handleShareReceipt(selectedReceipt)}
                                     >
                                         <Ionicons name="share-social-outline" size={16} color="#059669" style={{ marginRight: 6 }} />
-                                        <Text style={styles.modalShareText}>Share</Text>
+                                        <Text style={styles.modalShareText}>Share Receipt</Text>
                                     </TouchableOpacity>
                                     <TouchableOpacity
                                         style={styles.modalDoneBtn}
@@ -691,7 +798,8 @@ export default function OrdersScreen() {
                                     </TouchableOpacity>
                                 </View>
                             </View>
-                        )}
+                            );
+                        })()}
                     </View>
                 </View>
             </Modal>
@@ -1005,6 +1113,23 @@ const styles = StyleSheet.create({
         color: '#64748b',
         marginTop: 1
     },
+    walletPaidBadge: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#ecfdf5',
+        borderWidth: 1,
+        borderColor: '#a7f3d0',
+        paddingHorizontal: 5,
+        paddingVertical: 1.5,
+        borderRadius: 4,
+        marginTop: 2
+    },
+    walletPaidBadgeText: {
+        fontSize: 8,
+        fontWeight: '800',
+        color: '#047857',
+        letterSpacing: 0.3
+    },
     comboBreakdown: {
         backgroundColor: '#f0fdf4',
         borderWidth: 1,
@@ -1187,6 +1312,12 @@ const styles = StyleSheet.create({
         fontWeight: '900',
         color: '#059669',
         marginTop: 4
+    },
+    receiptAmountSubtext: {
+        fontSize: 11,
+        color: '#059669',
+        fontWeight: '600',
+        marginTop: 3
     },
     receiptDivider: {
         height: 1,

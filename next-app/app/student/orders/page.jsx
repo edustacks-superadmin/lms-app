@@ -325,8 +325,13 @@ export default function StudentOrdersPage() {
                                             <div className="text-left md:text-right">
                                                 <p className="text-[11px] font-bold text-slate-400 uppercase tracking-wider">Amount Paid</p>
                                                 <p className="text-xl sm:text-2xl font-black text-slate-900">
-                                                    ₹ {order.amount.toFixed(2)}
+                                                    ₹ {Number(order.amount || 0).toFixed(2)}
                                                 </p>
+                                                {order.is_wallet && (
+                                                    <span className="inline-block mt-1 text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                                                        Paid via Wallet
+                                                    </span>
+                                                )}
                                             </div>
 
                                             {isCompleted ? (

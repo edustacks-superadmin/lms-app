@@ -120,6 +120,14 @@ export async function GET(request) {
                 };
             });
 
+            const prodPrice = Number(order.products?.price) || Number(order.products?.strikethrough_price) || 0;
+            const origPrice = order.original_price ? Number(order.original_price) : prodPrice;
+            const isWallet = (order.payment_method || '').toLowerCase().includes('wallet');
+            let effectiveAmt = order.amount ? Number(order.amount) : 0;
+            if (effectiveAmt === 0 && isWallet && origPrice > 0) {
+                effectiveAmt = origPrice;
+            }
+
             return {
                 id: order.id,
                 order_number: `MAHESH${order.id}`,
@@ -129,8 +137,10 @@ export async function GET(request) {
                 product_slug: order.products?.slug || null,
                 validity: order.products?.validity || null,
                 validity_type: order.products?.validity_type || null,
-                amount: order.amount ? Number(order.amount) : 0,
-                original_price: order.original_price ? Number(order.original_price) : 0,
+                amount: effectiveAmt,
+                raw_amount: order.amount ? Number(order.amount) : 0,
+                original_price: origPrice,
+                is_wallet: isWallet,
                 discount_amount: order.discount_amount ? Number(order.discount_amount) : 0,
                 status: order.status || 'pending',
                 payment_method: order.payment_method || 'Online',

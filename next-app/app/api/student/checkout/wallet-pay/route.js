@@ -105,12 +105,18 @@ export async function POST(request) {
             const { data: dbOrder, error: orderErr } = await supabaseAdmin
                 .from('orders')
                 .insert({
+                    member_id: member.id,
+                    user_id: member.id,
                     user_email: member.email,
                     product_id: product.id,
+                    amount: itemFinal,
                     total_amount: itemFinal,
+                    original_price: productPrice,
+                    discount_amount: itemDiscount,
                     offer_id: offerId || null,
                     status: 'completed',
                     payment_method: 'wallet',
+                    payment_notes: `Paid 100% via Mahesh IES Wallet (₹${itemFinal.toFixed(2)})`,
                     razorpay_order_id: walletOrderId,
                     razorpay_payment_id: `WLT_PAY_${walletOrderId}`,
                     payment_verified_at: new Date().toISOString(),

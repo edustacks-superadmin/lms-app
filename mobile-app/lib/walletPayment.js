@@ -219,10 +219,16 @@ export async function fulfillStudentEnrollment({
             ? `Split Payment: ₹${walletDeducted.toFixed(2)} from Wallet + ₹${amountPaid.toFixed(2)} via ${paymentMethod}`
             : (walletDeducted > 0 ? `Paid 100% via Mahesh IES Wallet (₹${walletDeducted.toFixed(2)})` : `Paid via ${paymentMethod}`);
 
+        const effectiveAmountPaid = amountPaid > 0 
+            ? amountPaid 
+            : (walletDeducted > 0 ? walletDeducted : (Number(product?.price) || 0));
+
         if (dbOrderId) {
             await supabase.from('orders').update({
                 status: 'completed',
                 payment_method: paymentMethod,
+                amount: effectiveAmountPaid,
+                original_price: Number(product?.price) || effectiveAmountPaid,
                 razorpay_order_id: razorpayOrderId || null,
                 razorpay_payment_id: razorpayPaymentId || null,
                 payment_notes: notes,
@@ -234,8 +240,8 @@ export async function fulfillStudentEnrollment({
                 user_id: memberId,
                 user_email: userEmail,
                 product_id: parseInt(productId),
-                amount: amountPaid,
-                original_price: product?.price || amountPaid,
+                amount: effectiveAmountPaid,
+                original_price: Number(product?.price) || effectiveAmountPaid,
                 status: 'completed',
                 payment_method: paymentMethod,
                 razorpay_order_id: razorpayOrderId || null,
