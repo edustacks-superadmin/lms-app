@@ -246,7 +246,7 @@ export default function ContentPlayer() {
 
                 const { data: examMeta } = await supabase
                     .from('exams')
-                    .select('duration_minutes, max_attempts, allow_mode_toggle, enable_instant_feedback, negative_marking_enabled, negative_marks_per_question, show_answers')
+                    .select('duration_minutes, max_attempts, allow_mode_toggle, enable_instant_feedback, negative_marking_enabled, negative_marks_per_question, show_answers, passing_marks, show_pass_or_fail')
                     .eq('id', data.exam_id)
                     .single();
 
@@ -269,7 +269,9 @@ export default function ContentPlayer() {
                     enableInstantFeedback: examMeta?.enable_instant_feedback,
                     negativeMarkingEnabled: Boolean(examMeta?.negative_marking_enabled),
                     negativeMarks: examMeta?.negative_marks_per_question ?? 0.33,
-                    showAnswers: examMeta?.show_answers !== false
+                    showAnswers: examMeta?.show_answers !== false,
+                    passingMarks: Number(examMeta?.passing_marks || 0),
+                    showPassOrFail: examMeta?.show_pass_or_fail !== false
                 });
             }
 
@@ -716,13 +718,20 @@ export default function ContentPlayer() {
                         contentContainerStyle={{ padding: 24, paddingBottom: 100 }}
                         showsVerticalScrollIndicator={false}
                     >
-                        <View className="items-center mb-8">
-                            <View className="w-20 h-20 bg-blue-500/10 rounded-full items-center justify-center mb-4 ring-4 ring-blue-500/20">
-                                <Ionicons name="school" size={40} color="#3b82f6" />
-                            </View>
-                            <Text className="text-white text-2xl font-bold text-center mb-2">{content.title}</Text>
-                            <Text className="text-slate-400 text-center">Ready to challenge yourself?</Text>
-                        </View>
+                        {(() => {
+                            const isExhausted = Boolean(examDetails && examDetails.maxAttempts > 0 && examDetails.attemptsUsed >= examDetails.maxAttempts);
+                            return (
+                                <View className="items-center mb-8">
+                                    <View className={`w-20 h-20 ${isExhausted ? 'bg-emerald-500/10 ring-emerald-500/20' : 'bg-blue-500/10 ring-blue-500/20'} rounded-full items-center justify-center mb-4 ring-4`}>
+                                        <Ionicons name={isExhausted ? "checkmark-done-circle" : "school"} size={42} color={isExhausted ? "#10b981" : "#3b82f6"} />
+                                    </View>
+                                    <Text className="text-white text-2xl font-bold text-center mb-2">{content.title}</Text>
+                                    <Text className={isExhausted ? "text-emerald-400 font-semibold text-center" : "text-slate-400 text-center"}>
+                                        {isExhausted ? "✓ Exam Completed • Review your answers below" : "Ready to challenge yourself?"}
+                                    </Text>
+                                </View>
+                            );
+                        })()}
 
                         {/* Exam Details Badge */}
                         {examDetails && (
@@ -758,9 +767,9 @@ export default function ContentPlayer() {
                                                     <Ionicons name={isExhausted ? 'close-circle' : 'checkmark-circle'} size={16} color={isExhausted ? '#ef4444' : '#22c55e'} />
                                                 </View>
                                                 <Text className={`${isExhausted ? 'text-red-400' : 'text-green-400'} font-bold`}>
-                                                    {isExhausted ? 'Used' : remaining === '∞' ? 'Unlimited' : `${remaining} Left`}
+                                                    {isExhausted ? `${examDetails.attemptsUsed} / ${examDetails.maxAttempts}` : remaining === '∞' ? 'Unlimited' : `${remaining} Left`}
                                                 </Text>
-                                                <Text className="text-slate-400 text-[10px] uppercase tracking-wider">Attempts</Text>
+                                                <Text className="text-slate-400 text-[10px] uppercase tracking-wider">{isExhausted ? 'Used' : 'Attempts'}</Text>
                                             </>
                                         );
                                     })()}
@@ -794,8 +803,8 @@ export default function ContentPlayer() {
                             )
                         )}
 
-                        {/* Mode Selection Toggle */}
-                        {examDetails?.allowModeToggle && (
+                        {/* Mode Selection Toggle - Only visible when student still has attempts */}
+                        {examDetails?.allowModeToggle && !(examDetails.maxAttempts > 0 && examDetails.attemptsUsed >= examDetails.maxAttempts) && (
                             <View className="mb-6">
                                 <Text className="text-white font-bold mb-3">Select Mode</Text>
                                 <View className="flex-row bg-slate-800 p-1 rounded-xl border border-slate-700">
@@ -818,98 +827,180 @@ export default function ContentPlayer() {
                             </View>
                         )}
 
-                        {/* Start Exam Button - Disabled if attempts exhausted */}
+                        {/* Primary Action Button - Review Solutions if exhausted, or Start Exam */}
                         {(() => {
                             const attemptsExhausted = examDetails?.attemptsUsed >= examDetails?.maxAttempts && examDetails?.maxAttempts > 0;
+                            const latestAttempt = attempts && attempts.length > 0 ? attempts[0] : null;
+
+                            if (attemptsExhausted) {
+                                return (
+                                    <TouchableOpacity
+                                        onPress={() => {
+                                            if (latestAttempt && examDetails?.showAnswers !== false) {
+                                                router.push({
+                                                    pathname: `/exam/${content.exam_id}/review`,
+                                                    params: { id: content.exam_id, attemptId: latestAttempt.id }
+                                                });
+                                            }
+                                        }}
+                                        className="w-full py-4 rounded-xl items-center shadow-lg bg-emerald-600 shadow-emerald-900/50 mb-8 active:opacity-90 flex-row justify-center px-4"
+                                    >
+                                        <Ionicons name="book-outline" size={22} color="#ffffff" style={{ marginRight: 10 }} />
+                                        <View className="items-center">
+                                            <Text className="text-white font-bold text-base">Review Detailed Solutions</Text>
+                                            <Text className="text-emerald-100 text-xs mt-0.5">View correct answers & in-depth explanations</Text>
+                                        </View>
+                                    </TouchableOpacity>
+                                );
+                            }
 
                             return (
                                 <TouchableOpacity
                                     onPress={() => {
-                                        if (!attemptsExhausted) {
-                                            const isQuiz = examDetails?.allowModeToggle
-                                                ? (selectedMode === 'quiz')
-                                                : Boolean(examDetails?.enableInstantFeedback);
-                                            router.replace({
-                                                pathname: `/exam/${content.exam_id}/take`,
-                                                params: {
-                                                    courseId: content.course_id,
-                                                    quizMode: isQuiz
-                                                }
-                                            });
-                                        }
+                                        const isQuiz = examDetails?.allowModeToggle
+                                            ? (selectedMode === 'quiz')
+                                            : Boolean(examDetails?.enableInstantFeedback);
+                                        router.replace({
+                                            pathname: `/exam/${content.exam_id}/take`,
+                                            params: {
+                                                courseId: content.course_id,
+                                                quizMode: isQuiz
+                                            }
+                                        });
                                     }}
-
-                                    disabled={attemptsExhausted}
-                                    className={`${attemptsExhausted ? 'bg-slate-700' : 'bg-blue-600'} w-full py-4 rounded-xl items-center shadow-lg ${attemptsExhausted ? 'shadow-slate-900/50' : 'shadow-blue-900/50'} mb-8 ${attemptsExhausted ? 'opacity-50' : 'active:opacity-90'}`}
+                                    className="bg-blue-600 w-full py-4 rounded-xl items-center shadow-lg shadow-blue-900/50 mb-8 active:opacity-90"
                                 >
-                                    {attemptsExhausted ? (
-                                        <>
-                                            <Text className="text-slate-400 font-bold text-lg">🚫 All Attempts Used</Text>
-                                            <Text className="text-slate-500 text-xs mt-1">View your results below</Text>
-                                        </>
-                                    ) : (
-                                        <>
-                                            <Text className="text-white font-bold text-lg">Start Exam Now</Text>
-                                            <Text className="text-blue-200 text-xs mt-1">Best of luck!</Text>
-                                        </>
-                                    )}
+                                    <Text className="text-white font-bold text-lg">Start Exam Now</Text>
+                                    <Text className="text-blue-200 text-xs mt-1">Best of luck!</Text>
                                 </TouchableOpacity>
                             );
                         })()}
 
-                        {/* Past Attempts */}
+                        {/* Past Attempts / History */}
                         {attempts.length > 0 && (
-                            <View>
+                            <View className="mt-2">
                                 <View className="flex-row items-center justify-between mb-4">
-                                    <Text className="text-white font-bold text-lg">History</Text>
-                                    <View className="bg-slate-800 px-2 py-1 rounded">
-                                        <Text className="text-slate-400 text-xs">{attempts.length} Attempts</Text>
+                                    <View className="flex-row items-center">
+                                        <Ionicons name="time-outline" size={20} color="#94a3b8" style={{ marginRight: 6 }} />
+                                        <Text className="text-white font-bold text-lg">Attempt History</Text>
+                                    </View>
+                                    <View className="bg-slate-800 px-3 py-1 rounded-full border border-slate-700">
+                                        <Text className="text-slate-300 text-xs font-semibold">{attempts.length} {attempts.length === 1 ? 'Attempt' : 'Attempts'}</Text>
                                     </View>
                                 </View>
 
                                 {attempts.map((attempt, idx) => {
-                                    const percentage = Math.round((attempt.score / attempt.total_marks) * 100) || 0;
+                                    const scoreNum = Number(attempt.score || 0);
+                                    const totalMarksNum = Number(attempt.total_marks || examDetails?.marks || 0);
+                                    const percentage = totalMarksNum > 0 ? Math.round((scoreNum / totalMarksNum) * 100) : 0;
+
                                     let scoreColor = 'text-slate-400';
-                                    if (percentage >= 80) scoreColor = 'text-green-400';
-                                    else if (percentage >= 50) scoreColor = 'text-yellow-400';
-                                    else scoreColor = 'text-red-400';
+                                    if (percentage >= 75) scoreColor = 'text-emerald-400';
+                                    else if (percentage >= 40) scoreColor = 'text-amber-400';
+                                    else scoreColor = 'text-rose-400';
+
+                                    const attemptedQ = (attempt.stats?.correct || 0) + (attempt.stats?.incorrect || 0);
+                                    const accuracy = attemptedQ > 0 ? Math.round(((attempt.stats?.correct || 0) / attemptedQ) * 100) : 0;
+
+                                    let timeSpentStr = null;
+                                    if (attempt.started_at && attempt.submitted_at) {
+                                        const diffSec = Math.max(0, Math.floor((new Date(attempt.submitted_at).getTime() - new Date(attempt.started_at).getTime()) / 1000));
+                                        const mins = Math.floor(diffSec / 60);
+                                        const secs = diffSec % 60;
+                                        timeSpentStr = mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
+                                    }
+
+                                    const isPassed = examDetails?.passingMarks > 0 ? scoreNum >= examDetails.passingMarks : null;
 
                                     return (
-                                        <View key={attempt.id} className="bg-slate-800 p-4 rounded-xl mb-3 border border-slate-700 flex-row justify-between items-center">
-                                            <View className="flex-1">
-                                                <View className="flex-row items-center mb-1">
-                                                    <Text className="text-white font-semibold mr-2">Attempt {attempts.length - idx}</Text>
-                                                    <Text className="text-slate-500 text-xs">{new Date(attempt.submitted_at).toLocaleDateString()}</Text>
+                                        <View key={attempt.id} className="bg-slate-800/90 p-4 rounded-2xl mb-4 border border-slate-700/70 shadow-sm">
+                                            {/* Header Row: Attempt Number + Mode Badge + Date */}
+                                            <View className="flex-row items-center justify-between pb-3 border-b border-slate-700/60">
+                                                <View className="flex-row items-center gap-2">
+                                                    <Text className="text-white font-bold text-base">Attempt {attempts.length - idx}</Text>
+                                                    {attempt.is_quiz_mode ? (
+                                                        <View className="bg-purple-950/70 border border-purple-700/60 px-2 py-0.5 rounded-full">
+                                                            <Text className="text-purple-300 text-[10px] font-bold">⚡ Quiz</Text>
+                                                        </View>
+                                                    ) : (
+                                                        <View className="bg-blue-950/70 border border-blue-700/60 px-2 py-0.5 rounded-full">
+                                                            <Text className="text-blue-300 text-[10px] font-bold">📝 Exam</Text>
+                                                        </View>
+                                                    )}
                                                 </View>
-                                                <Text className="text-slate-300 text-sm">
-                                                    Score: <Text className={`font-bold ${scoreColor}`}>{attempt.score}</Text> <Text className="text-slate-500">/ {attempt.total_marks}</Text>
+                                                <Text className="text-slate-400 text-xs">
+                                                    {attempt.submitted_at ? new Date(attempt.submitted_at).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : ''}
                                                 </Text>
-                                                {attempt.stats && (
-                                                    <View className="flex-row items-center gap-2 mt-2 flex-wrap">
-                                                        <View className="flex-row items-center gap-1 bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-800/40">
-                                                            <View className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                                                            <Text className="text-[11px] text-emerald-300 font-semibold">{attempt.stats.correct} Correct</Text>
+                                            </View>
+
+                                            {/* Key Metrics Row */}
+                                            <View className="flex-row justify-between items-center py-3">
+                                                <View>
+                                                    <Text className="text-slate-400 text-[10px] uppercase tracking-wider mb-0.5">Score</Text>
+                                                    <View className="flex-row items-baseline">
+                                                        <Text className={`text-2xl font-black ${scoreColor}`}>{attempt.score}</Text>
+                                                        <Text className="text-slate-400 text-xs font-semibold ml-1">/ {attempt.total_marks}</Text>
+                                                        <Text className="text-slate-500 text-xs ml-1.5">({percentage}%)</Text>
+                                                    </View>
+                                                </View>
+
+                                                <View className="items-center px-2">
+                                                    <Text className="text-slate-400 text-[10px] uppercase tracking-wider mb-0.5">Accuracy</Text>
+                                                    <Text className="text-white font-bold text-base">{accuracy}%</Text>
+                                                </View>
+
+                                                {timeSpentStr && (
+                                                    <View className="items-center">
+                                                        <Text className="text-slate-400 text-[10px] uppercase tracking-wider mb-0.5">Time Spent</Text>
+                                                        <View className="flex-row items-center">
+                                                            <Ionicons name="stopwatch-outline" size={13} color="#94a3b8" style={{ marginRight: 3 }} />
+                                                            <Text className="text-slate-200 font-semibold text-xs">{timeSpentStr}</Text>
                                                         </View>
-                                                        <View className="flex-row items-center gap-1 bg-rose-950/50 px-2 py-0.5 rounded border border-rose-800/40">
-                                                            <View className="w-1.5 h-1.5 rounded-full bg-rose-400" />
-                                                            <Text className="text-[11px] text-rose-300 font-semibold">{attempt.stats.incorrect} Incorrect</Text>
-                                                        </View>
-                                                        <View className="flex-row items-center gap-1 bg-slate-700/50 px-2 py-0.5 rounded border border-slate-600/40">
-                                                            <View className="w-1.5 h-1.5 rounded-full bg-slate-400" />
-                                                            <Text className="text-[11px] text-slate-300 font-medium">{attempt.stats.unattempted} Unattempted</Text>
+                                                    </View>
+                                                )}
+
+                                                {examDetails?.showPassOrFail && isPassed !== null && (
+                                                    <View className="items-end">
+                                                        <Text className="text-slate-400 text-[10px] uppercase tracking-wider mb-0.5">Status</Text>
+                                                        <View className={`px-2 py-0.5 rounded-full ${isPassed ? 'bg-emerald-500/20 border border-emerald-500/40' : 'bg-rose-500/20 border border-rose-500/40'}`}>
+                                                            <Text className={`text-[10px] font-bold ${isPassed ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                                                {isPassed ? 'PASSED' : 'FAILED'}
+                                                            </Text>
                                                         </View>
                                                     </View>
                                                 )}
                                             </View>
+
+                                            {/* Breakdown Stats Badges */}
+                                            {attempt.stats && (
+                                                <View className="flex-row items-center gap-2 pt-2.5 border-t border-slate-700/50 flex-wrap">
+                                                    <View className="flex-row items-center gap-1.5 bg-emerald-950/50 px-2.5 py-1 rounded-md border border-emerald-800/40">
+                                                        <View className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                                                        <Text className="text-[11px] text-emerald-300 font-semibold">{attempt.stats.correct} Correct</Text>
+                                                    </View>
+                                                    <View className="flex-row items-center gap-1.5 bg-rose-950/50 px-2.5 py-1 rounded-md border border-rose-800/40">
+                                                        <View className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                                                        <Text className="text-[11px] text-rose-300 font-semibold">{attempt.stats.incorrect} Incorrect</Text>
+                                                    </View>
+                                                    <View className="flex-row items-center gap-1.5 bg-slate-700/40 px-2.5 py-1 rounded-md border border-slate-600/40">
+                                                        <View className="w-1.5 h-1.5 rounded-full bg-slate-400" />
+                                                        <Text className="text-[11px] text-slate-300 font-medium">{attempt.stats.unattempted} Unattempted</Text>
+                                                    </View>
+                                                </View>
+                                            )}
+
+                                            {/* Review Questions & Solutions Button */}
                                             {examDetails?.showAnswers !== false && (
                                                 <TouchableOpacity
                                                     onPress={() => router.push({
                                                         pathname: `/exam/${content.exam_id}/review`,
                                                         params: { id: content.exam_id, attemptId: attempt.id }
                                                     })}
-                                                    className="bg-slate-700 px-4 py-2 rounded-lg active:bg-slate-600 ml-2"
+                                                    className="mt-3.5 bg-blue-600/20 active:bg-blue-600/30 border border-blue-500/40 py-2.5 px-4 rounded-xl flex-row items-center justify-center gap-2"
                                                 >
-                                                    <Text className="text-white text-xs font-semibold">Review</Text>
+                                                    <Ionicons name="document-text-outline" size={16} color="#60a5fa" />
+                                                    <Text className="text-blue-300 text-xs font-bold">Review Questions & Solutions</Text>
+                                                    <Ionicons name="chevron-forward" size={14} color="#60a5fa" />
                                                 </TouchableOpacity>
                                             )}
                                         </View>
