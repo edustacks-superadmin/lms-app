@@ -17,7 +17,9 @@ import {
     Video,
     CheckCircle,
     PlayCircle,
-    File as FileIcon
+    File as FileIcon,
+    AlertCircle,
+    PackageX
 } from 'lucide-react';
 import { useProducts } from '../context/ProductContext';
 import { useAuth } from '../context/AuthContext';
@@ -32,6 +34,8 @@ const PublicProductDetail = ({ productId }) => {
     const { showToast } = useToast();
 
     const [product, setProduct] = useState(null);
+    const [fetchingProduct, setFetchingProduct] = useState(true);
+    const [notFound, setNotFound] = useState(false);
     const [courses, setCourses] = useState([]);
     const [loadingCourses, setLoadingCourses] = useState(false);
     const [activeTab, setActiveTab] = useState('overview');
@@ -39,13 +43,26 @@ const PublicProductDetail = ({ productId }) => {
     const [expandedCourses, setExpandedCourses] = useState({});
 
     useEffect(() => {
+        let isMounted = true;
         const loadProduct = async () => {
-            const result = await getProductById(productId);
-            if (result.success) {
-                setProduct(result.data);
+            setFetchingProduct(true);
+            setNotFound(false);
+            try {
+                const result = await getProductById(productId);
+                if (!isMounted) return;
+                if (result.success && result.data) {
+                    setProduct(result.data);
+                } else {
+                    setNotFound(true);
+                }
+            } catch (err) {
+                if (isMounted) setNotFound(true);
+            } finally {
+                if (isMounted) setFetchingProduct(false);
             }
         };
         loadProduct();
+        return () => { isMounted = false; };
     }, [productId]);
 
     useEffect(() => {
@@ -111,10 +128,39 @@ const PublicProductDetail = ({ productId }) => {
         }
     };
 
-    if (productLoading || !product) {
+    if (fetchingProduct || (productLoading && !product && !notFound)) {
         return (
-            <div className="flex items-center justify-center min-h-screen">
+            <div className="flex flex-col items-center justify-center min-h-[60vh] gap-3">
                 <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-600"></div>
+                <p className="text-sm text-slate-500 font-medium">Loading product details...</p>
+            </div>
+        );
+    }
+
+    if (notFound || !product) {
+        return (
+            <div className="flex flex-col items-center justify-center min-h-[60vh] px-4 text-center py-16">
+                <div className="w-16 h-16 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center mb-4 border border-amber-200 shadow-sm">
+                    <PackageX size={32} />
+                </div>
+                <h1 className="text-2xl font-bold text-slate-900 mb-2">Product Not Found</h1>
+                <p className="text-slate-500 max-w-md mb-6 text-sm">
+                    The requested product (ID: #{productId}) does not exist or may have been updated.
+                </p>
+                <div className="flex items-center gap-3">
+                    <button
+                        onClick={() => router.push('/store')}
+                        className="px-5 py-2.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-semibold text-sm transition-colors shadow-sm"
+                    >
+                        Browse Store
+                    </button>
+                    <button
+                        onClick={() => router.push('/')}
+                        className="px-5 py-2.5 bg-white border border-slate-200 hover:bg-slate-50 text-slate-700 rounded-xl font-semibold text-sm transition-colors"
+                    >
+                        Go Home
+                    </button>
+                </div>
             </div>
         );
     }

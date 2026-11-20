@@ -241,14 +241,14 @@ async function handleTelegramQuiz(req) {
 
         const topicCourseLinks = {
             tnpsc: {
-                civil: { title: 'TNPSC JDO Civil (Code: 509) Test Series', url: 'https://maheshiesacademy.edustacks.co.in/store/product/248' },
-                general_studies: { title: 'TNPSC General Studies & Tamil Eligibility', url: 'https://maheshiesacademy.edustacks.co.in/store/product/263' },
-                aptitude: { title: 'TNPSC Aptitude & Mental Ability E-Booklet', url: 'https://maheshiesacademy.edustacks.co.in/store/product/28' }
+                civil: { title: 'TNPSC JDO Civil (Code: 509) Test Series', url: 'https://maheshiesacademy.edustacks.co.in/store/product/57' },
+                general_studies: { title: 'TNPSC General Studies & Tamil Eligibility', url: 'https://maheshiesacademy.edustacks.co.in/store/product/86' },
+                aptitude: { title: 'TNPSC Aptitude & Mental Ability E-Booklet', url: 'https://maheshiesacademy.edustacks.co.in/store/product/84' }
             },
             appsc: {
-                civil: { title: 'APPSC AEE/AE Civil Engineering Test Series', url: 'https://maheshiesacademy.edustacks.co.in/store/product/227' },
-                general_studies: { title: 'APPSC General Studies & Mental Ability Test Series', url: 'https://maheshiesacademy.edustacks.co.in/store/product/258' },
-                aptitude: { title: 'APPSC Mental Ability & Aptitude Prep', url: 'https://maheshiesacademy.edustacks.co.in/store/product/258' }
+                civil: { title: 'APPSC AEE/AE Civil Engineering Test Series', url: 'https://maheshiesacademy.edustacks.co.in/store/product/30' },
+                general_studies: { title: 'APPSC General Studies & Mental Ability Test Series', url: 'https://maheshiesacademy.edustacks.co.in/store/product/67' },
+                aptitude: { title: 'APPSC Mental Ability & Aptitude Prep', url: 'https://maheshiesacademy.edustacks.co.in/store/product/69' }
             }
         };
 
