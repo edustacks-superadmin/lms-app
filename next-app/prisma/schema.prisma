@@ -825,9 +825,9 @@ model exams {
   variable_marks              Boolean?            @default(false)
   show_answers                Boolean?            @default(true)
   show_score                  Boolean?            @default(true)
-  show_percentile             Boolean?            @default(false)
+  show_percentile             Boolean?            @default(true)
   show_pass_or_fail           Boolean?            @default(true)
-  enable_ranks                Boolean?            @default(false)
+  enable_ranks                Boolean?            @default(true)
   round_off_marks             Boolean?            @default(false)
   institute_id                BigInt?             @default(10)
   testpress_id                Int?                @unique
