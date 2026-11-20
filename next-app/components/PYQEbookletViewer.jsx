@@ -15,8 +15,10 @@ import {
   Hash,
   X,
   ChevronRight,
+  ChevronDown,
   Flag
 } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
 import MathText from './MathText';
 
 /**
@@ -66,12 +68,39 @@ export default function PYQEbookletViewer({
   const [isJumpModalOpen, setIsJumpModalOpen] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
-  // Reporting Question Modal State
+  // Member & Reporting Question Modal State
+  const [effectiveMemberId, setEffectiveMemberId] = useState(memberId || null);
   const [reportingQuestion, setReportingQuestion] = useState(null);
   const [reportType, setReportType] = useState('Wrong Answer Key');
+  const [showReportTypeDropdown, setShowReportTypeDropdown] = useState(false);
   const [reportComment, setReportComment] = useState('');
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
   const [reportFeedback, setReportFeedback] = useState(null);
+
+  // Auto-resolve logged in member if not supplied via prop or query
+  useEffect(() => {
+    if (memberId) {
+      setEffectiveMemberId(memberId);
+      return;
+    }
+    (async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user?.email) {
+          const { data: m } = await supabase
+            .from('members')
+            .select('id')
+            .eq('email', user.email)
+            .maybeSingle();
+          if (m?.id) {
+            setEffectiveMemberId(m.id);
+          }
+        }
+      } catch (err) {
+        // Silently continue
+      }
+    })();
+  }, [memberId]);
 
   const containerRef = useRef(null);
 
@@ -134,6 +163,19 @@ export default function PYQEbookletViewer({
           throw new Error(errData.error || `Failed to load booklet (HTTP ${res.status})`);
         }
         const json = await res.json();
+        // Hydrate local bookmarks as fallback so bookmarks never disappear
+        try {
+          const storageKey = `ebooklet_bookmarks_${contentId || 'all'}`;
+          const localSaved = JSON.parse(localStorage.getItem(storageKey) || '[]');
+          if (localSaved?.length > 0 && json?.questions) {
+            const localSet = new Set(localSaved);
+            json.questions.forEach(q => {
+              if (localSet.has(q.id)) {
+                q.is_bookmarked = true;
+              }
+            });
+          }
+        } catch (_) {}
         setData(json);
       } catch (e) {
         console.error('Failed to load ebooklet:', e);
@@ -194,29 +236,46 @@ export default function PYQEbookletViewer({
   }, []);
 
   const toggleBookmark = async (qId) => {
-    if (!memberId) {
-      alert('Please log in to bookmark questions.');
-      return;
-    }
-    try {
-      const res = await fetch('/api/student/ebooklet/bookmark', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ memberId, questionId: qId })
-      });
-      const { bookmarked } = await res.json();
-      setData(prev => ({
+    // 1. Instant optimistic state update
+    let nextState = false;
+    setData(prev => {
+      if (!prev?.questions) return prev;
+      const targetQ = prev.questions.find(q => q.id === qId);
+      nextState = !targetQ?.is_bookmarked;
+      return {
         ...prev,
-        questions: prev.questions.map(q => q.id === qId ? { ...q, is_bookmarked: bookmarked } : q)
-      }));
-    } catch (e) {
-      console.error('Bookmark error:', e);
+        questions: prev.questions.map(q => q.id === qId ? { ...q, is_bookmarked: nextState } : q)
+      };
+    });
+
+    // 2. Persist to local storage immediately
+    try {
+      const storageKey = `ebooklet_bookmarks_${contentId || 'all'}`;
+      const saved = JSON.parse(localStorage.getItem(storageKey) || '[]');
+      const updated = nextState
+        ? Array.from(new Set([...saved, qId]))
+        : saved.filter(id => id !== qId);
+      localStorage.setItem(storageKey, JSON.stringify(updated));
+    } catch (_) {}
+
+    // 3. Sync to server if effectiveMemberId is available
+    if (effectiveMemberId) {
+      try {
+        await fetch('/api/student/ebooklet/bookmark', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ memberId: effectiveMemberId, questionId: qId })
+        });
+      } catch (e) {
+        console.warn('Bookmark server sync error:', e);
+      }
     }
   };
 
   const openReportModal = (q) => {
     setReportingQuestion(q);
     setReportType('Wrong Answer Key');
+    setShowReportTypeDropdown(false);
     setReportComment('');
     setReportFeedback(null);
   };
@@ -233,7 +292,7 @@ export default function PYQEbookletViewer({
           questionId: reportingQuestion.id,
           reportType,
           comment: reportComment,
-          memberId
+          memberId: effectiveMemberId
         })
       });
       const data = await res.json();
@@ -976,22 +1035,47 @@ export default function PYQEbookletViewer({
               </div>
             ) : (
               <div className="mt-4 space-y-3">
-                <div>
+                <div className="relative">
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Select Issue Type:
                   </label>
-                  <select
-                    value={reportType}
-                    onChange={(e) => setReportType(e.target.value)}
-                    className="w-full text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                  <button
+                    type="button"
+                    onClick={() => setShowReportTypeDropdown(prev => !prev)}
+                    className="w-full text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg px-3 py-2.5 text-slate-800 flex items-center justify-between hover:bg-slate-100 transition-colors cursor-pointer"
                   >
-                    <option value="Wrong Answer Key">Wrong Answer Key</option>
-                    <option value="Question Incomplete or Typo">Question Incomplete or Typo</option>
-                    <option value="Formula / Formatting Error">Formula / Formatting Error</option>
-                    <option value="Incorrect Solution / Explanation">Incorrect Solution / Explanation</option>
-                    <option value="Translation or Language Error">Translation or Language Error</option>
-                    <option value="Other Issue">Other Issue</option>
-                  </select>
+                    <span>{reportType}</span>
+                    <ChevronDown size={14} className={`text-slate-400 transition-transform ${showReportTypeDropdown ? 'rotate-180' : ''}`} />
+                  </button>
+
+                  {showReportTypeDropdown && (
+                    <div className="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-xl z-30 max-h-52 overflow-y-auto divide-y divide-slate-100">
+                      {[
+                        'Wrong Answer Key',
+                        'Question Incomplete or Typo',
+                        'Formula / Formatting Error',
+                        'Incorrect Solution / Explanation',
+                        'Translation or Language Error',
+                        'Other Issue'
+                      ].map((type) => (
+                        <button
+                          key={type}
+                          type="button"
+                          onClick={() => {
+                            setReportType(type);
+                            setShowReportTypeDropdown(false);
+                          }}
+                          className={`w-full text-left px-3.5 py-2.5 text-xs font-medium transition-colors ${
+                            reportType === type
+                              ? 'bg-red-50 text-red-700 font-bold'
+                              : 'text-slate-700 hover:bg-slate-50'
+                          }`}
+                        >
+                          {type}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div>

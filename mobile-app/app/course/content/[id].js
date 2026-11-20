@@ -99,8 +99,8 @@ export default function ContentPlayer() {
 
             setContent(contentWithCourseId);
 
-            // Track content access for videos and PDFs (for Resume section)
-            if ((data.type === 'video' || data.type === 'pdf') && user) {
+            // Resolve logged-in member ID for all content types (ebooklet, video, pdf, etc.)
+            if (user) {
                 let { data: memberData } = await supabase.from('members').select('id').eq('auth_user_id', user.id).single();
                 if (!memberData) {
                     const { data: emailMember } = await supabase.from('members').select('id').eq('email', user.email).single();
@@ -109,36 +109,40 @@ export default function ContentPlayer() {
 
                 if (memberData) {
                     setMemberId(memberData.id);
-                    // Fetch existing progress first to get last position
-                    const { data: existingProgress, error: fetchError } = await supabase
-                        .from('content_progress')
-                        .select('last_position_seconds')
-                        .eq('member_id', memberData.id)
-                        .eq('content_id', parseInt(id))
-                        .maybeSingle();
 
-                    console.log('[ContentPlayer] Existing Progress Fetch:', { existingProgress, fetchError, memberId: memberData.id, contentId: parseInt(id) });
+                    // Track content access for videos and PDFs (for Resume section)
+                    if (data.type === 'video' || data.type === 'pdf') {
+                        // Fetch existing progress first to get last position
+                        const { data: existingProgress, error: fetchError } = await supabase
+                            .from('content_progress')
+                            .select('last_position_seconds')
+                            .eq('member_id', memberData.id)
+                            .eq('content_id', parseInt(id))
+                            .maybeSingle();
 
-                    if (existingProgress?.last_position_seconds) {
-                        console.log('Resuming video from:', existingProgress.last_position_seconds);
-                        setLastPosition(existingProgress.last_position_seconds);
-                        setLastWatchUpdate(existingProgress.last_position_seconds); // Prevent double counting
+                        console.log('[ContentPlayer] Existing Progress Fetch:', { existingProgress, fetchError, memberId: memberData.id, contentId: parseInt(id) });
+
+                        if (existingProgress?.last_position_seconds) {
+                            console.log('Resuming video from:', existingProgress.last_position_seconds);
+                            setLastPosition(existingProgress.last_position_seconds);
+                            setLastWatchUpdate(existingProgress.last_position_seconds); // Prevent double counting
+                        }
+
+                        // Upsert content access history (New Table)
+                        await supabase
+                            .from('content_progress')
+                            .upsert({
+                                member_id: memberData.id,
+                                content_id: parseInt(id),
+                                course_id: data.chapters?.course_id,
+                                chapter_id: data.chapter_id,
+                                content_type: data.type,
+                                content_title: data.title,
+                                updated_at: new Date().toISOString()
+                            }, {
+                                onConflict: 'member_id, content_id'
+                            });
                     }
-
-                    // Upsert content access history (New Table)
-                    await supabase
-                        .from('content_progress')
-                        .upsert({
-                            member_id: memberData.id,
-                            content_id: parseInt(id),
-                            course_id: data.chapters?.course_id,
-                            chapter_id: data.chapter_id,
-                            content_type: data.type,
-                            content_title: data.title,
-                            updated_at: new Date().toISOString()
-                        }, {
-                            onConflict: 'member_id, content_id'
-                        });
                 }
             }
 
