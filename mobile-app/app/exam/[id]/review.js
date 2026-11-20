@@ -613,16 +613,37 @@ export default function ExamReviewScreen() {
             }
             if (!memberData) throw new Error("Member not found");
 
-            const { error } = await supabase.from('question_reports').insert({
-                user_id: memberData.id,
-                question_id: reportQuestionId,
-                report_type: reportType,
-                comment: reportText,
-                status: 'pending',
-                institute_id: memberData.institute_id
-            });
+            // Submit report via API endpoint (triggers automatic AI resolution and links exact member profile)
+            let apiSuccess = false;
+            try {
+                const response = await fetch(getApiUrl('/api/student/questions/report'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        questionId: reportQuestionId,
+                        reportType: reportType,
+                        comment: reportText,
+                        memberId: memberData.id,
+                        userId: user.id,
+                        email: user.email
+                    })
+                });
+                if (response.ok) {
+                    apiSuccess = true;
+                }
+            } catch (_) {}
 
-            if (error) throw error;
+            if (!apiSuccess) {
+                const { error } = await supabase.from('question_reports').insert({
+                    user_id: memberData.id,
+                    question_id: reportQuestionId,
+                    report_type: reportType,
+                    comment: reportText,
+                    status: 'open',
+                    institute_id: memberData.institute_id
+                });
+                if (error) throw error;
+            }
 
             Alert.alert("Success", "Report submitted successfully. We will review it shortly.");
             setReportModalVisible(false);

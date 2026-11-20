@@ -488,16 +488,36 @@ export default function BookmarksScreen() {
             setSubmittingReport(true);
             if (!memberInfo?.id) throw new Error("Member not found");
 
-            const { error } = await supabase.from('question_reports').insert({
-                user_id: memberInfo.id,
-                question_id: reportQuestionId,
-                report_type: reportType,
-                comment: reportText,
-                status: 'pending',
-                institute_id: memberInfo.institute_id
-            });
+            let apiSuccess = false;
+            try {
+                const response = await fetch(getApiUrl('/api/student/questions/report'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        questionId: reportQuestionId,
+                        reportType: reportType,
+                        comment: reportText,
+                        memberId: memberInfo.id,
+                        userId: memberInfo.auth_user_id,
+                        email: memberInfo.email
+                    })
+                });
+                if (response.ok) {
+                    apiSuccess = true;
+                }
+            } catch (_) {}
 
-            if (error) throw error;
+            if (!apiSuccess) {
+                const { error } = await supabase.from('question_reports').insert({
+                    user_id: memberInfo.id,
+                    question_id: reportQuestionId,
+                    report_type: reportType,
+                    comment: reportText,
+                    status: 'open',
+                    institute_id: memberInfo.institute_id
+                });
+                if (error) throw error;
+            }
 
             Alert.alert("Success", "Report submitted successfully. We will review it shortly.");
             setReportModalVisible(false);

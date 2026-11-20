@@ -145,6 +145,19 @@ export default function CustomDrawerContent(props) {
                         }}
                     />
 
+                    {/* My Orders */}
+                    <DrawerItem
+                        label="My Orders"
+                        labelStyle={styles.menuItemLabel}
+                        icon={({ color, size }) => (
+                            <Ionicons name="receipt-outline" size={22} color="#059669" />
+                        )}
+                        onPress={() => {
+                            props.navigation.closeDrawer();
+                            router.push('/(drawer)/orders');
+                        }}
+                    />
+
                     {/* My Wallet */}
                     <DrawerItem
                         label="My Wallet"

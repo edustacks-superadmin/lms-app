@@ -87,6 +87,13 @@ export default function DrawerLayout() {
                         title: 'Refer & Earn',
                     }}
                 />
+                <Drawer.Screen
+                    name="orders"
+                    options={{
+                        drawerLabel: 'My Orders',
+                        title: 'My Orders',
+                    }}
+                />
             </Drawer>
         </GestureHandlerRootView>
     );

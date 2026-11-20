@@ -297,6 +297,24 @@ export default function PYQEbookletViewer({
     setReportFeedback(null);
     try {
       let resolvedMId = effectiveMemberId;
+      let userAuthId = null;
+      let userAuthEmail = null;
+
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          userAuthId = user.id;
+          userAuthEmail = user.email;
+          if (!resolvedMId) {
+            const { data: m } = await supabase.from('members').select('id').eq('auth_user_id', user.id).maybeSingle();
+            if (m?.id) {
+              resolvedMId = m.id;
+              setEffectiveMemberId(m.id);
+            }
+          }
+        }
+      } catch (_) {}
+
       if (!resolvedMId && typeof window !== 'undefined') {
         const urlParams = new URLSearchParams(window.location.search);
         resolvedMId = urlParams.get('memberId') || urlParams.get('member_id') || localStorage.getItem('ebooklet_active_member_id') || localStorage.getItem('app_logged_in_member_id');
@@ -312,6 +330,8 @@ export default function PYQEbookletViewer({
           reportType,
           comment: reportComment,
           memberId: resolvedMId || undefined,
+          userId: userAuthId || undefined,
+          email: userAuthEmail || undefined,
           contentId: effectiveCId || undefined
         })
       });

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect } from 'react';
-import { FileText, Clock, CheckCircle, XCircle, Tag, Plus, Users, Package } from 'lucide-react';
+import { FileText, Clock, CheckCircle, XCircle, Tag, Plus, Users, Package, DollarSign } from 'lucide-react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import Link from 'next/link';
 import { useProductCategories } from '../context/ProductCategoryContext';
@@ -36,6 +36,7 @@ const AdminStoreSidebar = () => {
 
     const menuItems = [
         { name: 'All Products', icon: Package, status: '', path: '/admin/store' },
+        { name: 'Orders & Sales', icon: DollarSign, path: '/settings/sales' },
         { name: 'Drafts', icon: FileText, status: 'draft' },
         { name: 'Pending Approval', icon: Clock, status: 'pending' },
         { name: 'Approved', icon: CheckCircle, status: 'approved' },

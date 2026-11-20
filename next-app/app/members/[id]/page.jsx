@@ -47,6 +47,7 @@ const MemberDetails = ({ params }) => {
     const [user, setUser] = useState(null);
     const [loading, setLoading] = useState(true);
     const [subscriptions, setSubscriptions] = useState([]);
+    const [enrollments, setEnrollments] = useState([]);
     const [orders, setOrders] = useState([]);
     const [sessions, setSessions] = useState([]);
     const [activeDropdown, setActiveDropdown] = useState(null);
@@ -163,14 +164,28 @@ const MemberDetails = ({ params }) => {
                 try {
                     const { data: orderData, error: orderError } = await supabase
                         .from('orders')
-                        .select('*, product:products(title)')
-                        .eq('member_id', user.id)
+                        .select('*, product:products(id, title, image, validity, validity_type)')
+                        .or(`member_id.eq.${user.id},user_id.eq.${user.id}`)
                         .order('created_at', { ascending: false });
 
                     if (orderError) console.error('Error fetching orders:', orderError);
                     else setOrders(orderData || []);
                 } catch (e) {
                     console.error("Order fetch error", e);
+                }
+
+                // Fetch Course Enrollments
+                try {
+                    const { data: enrData, error: enrError } = await supabase
+                        .from('enrollments')
+                        .select('*, courses(id, title)')
+                        .eq('member_id', user.id)
+                        .order('enrolled_at', { ascending: false });
+
+                    if (enrError) console.error('Error fetching enrollments:', enrError);
+                    else setEnrollments(enrData || []);
+                } catch (e) {
+                    console.error("Enrollment fetch error", e);
                 }
 
                 // Fetch Sessions (needs auth_user_id)
@@ -966,6 +981,78 @@ const MemberDetails = ({ params }) => {
                     </div>
                 </div>
 
+                {/* Enrolled Courses & Study Materials Section */}
+                <div className="bg-white rounded-xl shadow-sm border border-slate-200 mt-6 sm:mt-8 max-w-5xl mx-auto">
+                    <div className="p-4 sm:p-6 md:p-8">
+                        <div className="flex items-center gap-3 mb-4 sm:mb-6">
+                            <Layers size={20} className="text-slate-900" />
+                            <h3 className="text-base sm:text-lg font-bold text-slate-900">Enrolled Courses & Study Materials</h3>
+                        </div>
+                        <div className="overflow-x-auto -mx-4 sm:mx-0 px-4 sm:px-0">
+                            <table className="w-full min-w-[520px] text-left border-collapse">
+                                <thead>
+                                    <tr className="bg-slate-50 border-b border-slate-200">
+                                        <th className="px-3 sm:px-6 py-2.5 sm:py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Course / Material</th>
+                                        <th className="px-3 sm:px-6 py-2.5 sm:py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Enrolled On</th>
+                                        <th className="px-3 sm:px-6 py-2.5 sm:py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Access Expiry</th>
+                                        <th className="px-3 sm:px-6 py-2.5 sm:py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Progress</th>
+                                        <th className="px-3 sm:px-6 py-2.5 sm:py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-slate-100">
+                                    {enrollments.length > 0 ? (
+                                        enrollments.map(enr => {
+                                            const isExpired = enr.expires_at && new Date(enr.expires_at) < new Date();
+                                            return (
+                                                <tr key={enr.id} className="hover:bg-slate-50 transition-colors">
+                                                    <td className="px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm font-semibold text-slate-900">
+                                                        {enr.courses?.title || `Course #${enr.course_id}`}
+                                                    </td>
+                                                    <td className="px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-slate-500 whitespace-nowrap">
+                                                        {enr.enrolled_at ? new Date(enr.enrolled_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' }) : '-'}
+                                                    </td>
+                                                    <td className="px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm whitespace-nowrap">
+                                                        {!enr.expires_at ? (
+                                                            <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-green-100 text-green-700">Lifetime</span>
+                                                        ) : (
+                                                            <span className={isExpired ? 'text-red-600 font-semibold' : 'text-slate-700'}>
+                                                                {new Date(enr.expires_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
+                                                            </span>
+                                                        )}
+                                                    </td>
+                                                    <td className="px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-slate-700">
+                                                        <div className="flex items-center gap-2">
+                                                            <div className="w-16 bg-slate-200 rounded-full h-1.5 overflow-hidden">
+                                                                <div className="bg-blue-600 h-1.5 rounded-full" style={{ width: `${Math.min(100, enr.progress || 0)}%` }}></div>
+                                                            </div>
+                                                            <span className="text-xs font-semibold">{enr.progress || 0}%</span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="px-3 sm:px-6 py-3 sm:py-4">
+                                                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider ${
+                                                            isExpired
+                                                                ? 'bg-red-100 text-red-700 border border-red-200'
+                                                                : 'bg-emerald-100 text-emerald-800 border border-emerald-200'
+                                                        }`}>
+                                                            {isExpired ? 'Expired' : (enr.status || 'Active')}
+                                                        </span>
+                                                    </td>
+                                                </tr>
+                                            );
+                                        })
+                                    ) : (
+                                        <tr>
+                                            <td colSpan="5" className="px-3 sm:px-6 py-8 text-center text-slate-400 italic text-xs sm:text-sm">
+                                                No active course enrollments
+                                            </td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+
                 {/* Orders Section */}
                 <div className="bg-white rounded-xl shadow-sm border border-slate-200 mt-6 sm:mt-8 max-w-5xl mx-auto">
                     <div className="p-4 sm:p-6 md:p-8">
@@ -980,6 +1067,7 @@ const MemberDetails = ({ params }) => {
                                         <th className="px-3 sm:px-6 py-2.5 sm:py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Order ID</th>
                                         <th className="px-3 sm:px-6 py-2.5 sm:py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Product</th>
                                         <th className="px-3 sm:px-6 py-2.5 sm:py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Date</th>
+                                        <th className="px-3 sm:px-6 py-2.5 sm:py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Method</th>
                                         <th className="px-3 sm:px-6 py-2.5 sm:py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Amount</th>
                                         <th className="px-3 sm:px-6 py-2.5 sm:py-3 text-xs font-bold text-slate-500 uppercase tracking-wider">Status</th>
                                     </tr>
@@ -988,12 +1076,20 @@ const MemberDetails = ({ params }) => {
                                     {orders.length > 0 ? (
                                         orders.map(order => (
                                             <tr key={order.id} className="hover:bg-slate-50 transition-colors">
-                                                <td className="px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm font-medium text-slate-900">#{order.id}</td>
-                                                <td className="px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-slate-900">{order.product?.title || 'Unknown Product'}</td>
+                                                <td className="px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm font-bold font-mono text-blue-600">#{order.id}</td>
+                                                <td className="px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm font-medium text-slate-900">
+                                                    {order.product?.title || 'Unknown Product'}
+                                                </td>
                                                 <td className="px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-slate-500 whitespace-nowrap">
                                                     {new Date(order.created_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}
                                                 </td>
-                                                <td className="px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm font-medium text-slate-900">₹{order.amount}</td>
+                                                <td className="px-3 sm:px-6 py-3 sm:py-4 text-xs text-slate-600">
+                                                    <span className="capitalize font-medium">{order.payment_method || 'Online'}</span>
+                                                    {order.razorpay_payment_id && (
+                                                        <span className="block text-[10px] text-slate-400 font-mono mt-0.5">{order.razorpay_payment_id}</span>
+                                                    )}
+                                                </td>
+                                                <td className="px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm font-bold text-slate-900">₹{order.amount}</td>
                                                 <td className="px-3 sm:px-6 py-3 sm:py-4">
                                                     <span className={`px-2.5 py-1 rounded-full text-xs font-semibold capitalize ${order.status === 'completed' || order.status === 'success' ? 'bg-green-100 text-green-700 border border-green-200' :
                                                         order.status === 'pending' ? 'bg-orange-100 text-orange-700 border border-orange-200' :
@@ -1006,7 +1102,7 @@ const MemberDetails = ({ params }) => {
                                         ))
                                     ) : (
                                         <tr>
-                                            <td colSpan="5" className="px-3 sm:px-6 py-8 sm:py-12 text-center text-slate-500 italic text-xs sm:text-sm">
+                                            <td colSpan="6" className="px-3 sm:px-6 py-8 sm:py-12 text-center text-slate-500 italic text-xs sm:text-sm">
                                                 No orders found
                                             </td>
                                         </tr>

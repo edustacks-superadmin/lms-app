@@ -476,7 +476,9 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                     questionId: reportingQuestionId,
                     reportType: reportType,
                     comment: reportComment,
-                    memberId: user?.member_id || user?.id
+                    memberId: user?.member_id || (typeof user?.id === 'number' ? user.id : undefined),
+                    userId: user?.id,
+                    email: user?.email
                 })
             });
             const data = await res.json();
