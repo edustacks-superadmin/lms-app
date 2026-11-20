@@ -463,18 +463,25 @@ const TakeExam = () => {
         if (!reportComment.trim()) return alert('Please enter a comment.');
         setReporting(true);
         try {
-            await supabase.from('question_reports').insert({
-                user_id: user.id,
-                question_id: questions[currentQuestionIndex].id,
-                report_type: reportType,
-                comment: reportComment
+            const res = await fetch('/api/student/questions/report', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    questionId: questions[currentQuestionIndex].id,
+                    reportType: reportType,
+                    comment: reportComment,
+                    memberId: user?.member_id || user?.id
+                })
             });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Failed to submit report');
+
             setShowReportModal(false);
             setReportComment('');
-            alert('Report submitted.');
+            alert('Report submitted. Our automated system will review and resolve it.');
         } catch (err) {
             console.error(err);
-            alert('Failed to submit report.');
+            alert('Failed to submit report: ' + err.message);
         } finally {
             setReporting(false);
         }

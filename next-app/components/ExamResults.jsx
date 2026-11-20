@@ -469,17 +469,20 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
         }
         setReporting(true);
         try {
-            const { error } = await supabase
-                .from('question_reports')
-                .insert({
-                    user_id: user.id,
-                    question_id: reportingQuestionId,
-                    report_type: reportType,
-                    comment: reportComment
-                });
+            const res = await fetch('/api/student/questions/report', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    questionId: reportingQuestionId,
+                    reportType: reportType,
+                    comment: reportComment,
+                    memberId: user?.member_id || user?.id
+                })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Failed to submit report');
 
-            if (error) throw error;
-            alert('Report submitted successfully.');
+            alert('Report submitted successfully! Our system will review and resolve it.');
             setShowReportModal(false);
             setReportComment('');
             setReportType('flag');

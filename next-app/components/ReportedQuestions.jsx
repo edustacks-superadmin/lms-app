@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Flag, CheckCircle, XCircle, Eye, Trash2, AlertTriangle, Search, Filter, X, MessageSquare, User, Calendar, ExternalLink, ChevronLeft, ChevronRight, Edit } from 'lucide-react';
+import { Flag, CheckCircle, XCircle, Eye, Trash2, AlertTriangle, Search, Filter, X, MessageSquare, User, Calendar, ExternalLink, ChevronLeft, ChevronRight, Edit, Sparkles } from 'lucide-react';
 import MathText from './MathText';
 import { fetchQuestionReports, updateQuestionReportStatus, deleteQuestionReport, bulkResolveReports, bulkDeleteReports } from '../app/actions/questions';
 import Link from 'next/link';
@@ -24,6 +24,7 @@ const ReportedQuestions = () => {
 
     const [selectedReport, setSelectedReport] = useState(null); // For modal
     const [actionLoading, setActionLoading] = useState(false);
+    const [isAutoResolvingAll, setIsAutoResolvingAll] = useState(false);
 
     // Bulk Selection State
     const [selectedIds, setSelectedIds] = useState([]);
@@ -115,6 +116,47 @@ const ReportedQuestions = () => {
         } catch (error) {
             console.error('Error deleting report:', error);
             alert('Failed to delete report: ' + error.message);
+        } finally {
+            setActionLoading(false);
+        }
+    };
+
+    const handleAutoResolveAll = async () => {
+        if (!confirm('Run AI automated audit and resolution across all open reported questions?')) return;
+        setIsAutoResolvingAll(true);
+        try {
+            const res = await fetch('/api/admin/questions/auto-resolve', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ allOpen: true, limit: 30 })
+            });
+            const data = await res.json();
+            alert(`AI Auto-Resolution complete!\nProcessed: ${data.processed || 0}\nResolved: ${data.resolved || 0}`);
+            await loadReports();
+        } catch (e) {
+            alert('Auto-resolve failed: ' + e.message);
+        } finally {
+            setIsAutoResolvingAll(false);
+        }
+    };
+
+    const handleAutoResolveSingle = async (reportId) => {
+        setActionLoading(true);
+        try {
+            const res = await fetch('/api/admin/questions/auto-resolve', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ reportId })
+            });
+            const data = await res.json();
+            if (data.success) {
+                alert(`AI Resolution: ${data.message}`);
+                await loadReports();
+            } else {
+                alert(`AI Notice: ${data.message || 'Could not resolve automatically.'}`);
+            }
+        } catch (e) {
+            alert('Auto-resolve error: ' + e.message);
         } finally {
             setActionLoading(false);
         }
@@ -221,6 +263,16 @@ const ReportedQuestions = () => {
                             <option value="Technical Issue">Technical Issue</option>
                             <option value="Other">Other</option>
                         </select>
+
+                        <button
+                            onClick={handleAutoResolveAll}
+                            disabled={isAutoResolvingAll || actionLoading}
+                            className="flex items-center justify-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white rounded-lg text-xs sm:text-sm font-semibold shadow-sm transition-all disabled:opacity-60 cursor-pointer whitespace-nowrap"
+                            title="Run AI audit and auto-resolve all open issues"
+                        >
+                            <Sparkles size={15} className={isAutoResolvingAll ? 'animate-spin' : ''} />
+                            <span>{isAutoResolvingAll ? 'AI Resolving...' : 'AI Auto-Resolve All'}</span>
+                        </button>
                     </div>
                 </div>
             </div>
@@ -399,6 +451,14 @@ const ReportedQuestions = () => {
                                     {report.status === 'open' && (
                                         <>
                                             <button
+                                                onClick={() => handleAutoResolveSingle(report.id)}
+                                                disabled={actionLoading}
+                                                className="p-1.5 text-purple-600 hover:bg-purple-50 rounded-lg transition-colors border border-purple-200"
+                                                title="AI Auto-Resolve"
+                                            >
+                                                <Sparkles size={16} />
+                                            </button>
+                                            <button
                                                 onClick={() => handleStatusUpdate(report.id, 'resolved')}
                                                 className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors border border-emerald-200"
                                                 title="Mark as Resolved"
@@ -529,6 +589,14 @@ const ReportedQuestions = () => {
                                                     {report.status === 'open' && (
                                                         <>
                                                             <button
+                                                                onClick={() => handleAutoResolveSingle(report.id)}
+                                                                disabled={actionLoading}
+                                                                className="p-1.5 text-purple-600 hover:bg-purple-50 rounded-lg transition-colors border border-transparent hover:border-purple-100 disabled:opacity-50"
+                                                                title="AI Auto-Resolve (Audit & Fix)"
+                                                            >
+                                                                <Sparkles size={16} />
+                                                            </button>
+                                                            <button
                                                                 onClick={() => handleStatusUpdate(report.id, 'resolved')}
                                                                 className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors border border-transparent hover:border-emerald-100"
                                                                 title="Mark as Resolved"
@@ -623,14 +691,25 @@ const ReportedQuestions = () => {
 
                                 <div className="flex items-center gap-2">
                                     {selectedReport.status !== 'resolved' && (
-                                        <button
-                                            onClick={() => handleStatusUpdate(selectedReport.id, 'resolved')}
-                                            disabled={actionLoading}
-                                            className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 text-white text-xs sm:text-sm font-semibold rounded-lg hover:bg-emerald-700 transition-colors shadow-sm disabled:opacity-70"
-                                        >
-                                            <CheckCircle size={16} />
-                                            <span>Resolve</span>
-                                        </button>
+                                        <>
+                                            <button
+                                                onClick={() => handleAutoResolveSingle(selectedReport.id)}
+                                                disabled={actionLoading}
+                                                className="flex items-center gap-1.5 px-3.5 py-2 bg-gradient-to-r from-purple-600 to-indigo-600 text-white text-xs sm:text-sm font-semibold rounded-lg hover:from-purple-700 hover:to-indigo-700 transition-colors shadow-sm disabled:opacity-70 cursor-pointer"
+                                                title="AI Audit & Auto-Resolve"
+                                            >
+                                                <Sparkles size={15} />
+                                                <span>AI Auto-Resolve</span>
+                                            </button>
+                                            <button
+                                                onClick={() => handleStatusUpdate(selectedReport.id, 'resolved')}
+                                                disabled={actionLoading}
+                                                className="flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 text-white text-xs sm:text-sm font-semibold rounded-lg hover:bg-emerald-700 transition-colors shadow-sm disabled:opacity-70"
+                                            >
+                                                <CheckCircle size={16} />
+                                                <span>Resolve</span>
+                                            </button>
+                                        </>
                                     )}
                                     {selectedReport.status !== 'rejected' && (
                                         <button

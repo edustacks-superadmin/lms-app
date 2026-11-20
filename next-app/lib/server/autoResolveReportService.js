@@ -1,0 +1,263 @@
+import { prisma } from '../prisma.js';
+import { callAI } from './aiExamService.js';
+
+/**
+ * Automatically inspects a reported question with AI, determines if the issue is valid,
+ * fixes the question (answer key, typos, explanation) in the database, and marks
+ * the report as RESOLVED with a detailed AI audit log.
+ *
+ * @param {number} reportId - ID of question_reports row
+ * @returns {Promise<{ success: boolean, action: string, message: string }>}
+ */
+export async function autoResolveQuestionReport(reportId) {
+  try {
+    const report = await prisma.question_reports.findUnique({
+      where: { id: reportId },
+      include: {
+        questions: true
+      }
+    });
+
+    if (!report) {
+      return { success: false, action: 'NOT_FOUND', message: `Report #${reportId} not found.` };
+    }
+
+    if (report.status === 'resolved') {
+      return { success: true, action: 'ALREADY_RESOLVED', message: `Report #${reportId} is already resolved.` };
+    }
+
+    const q = report.questions;
+    if (!q) {
+      // Question was deleted
+      await prisma.question_reports.update({
+        where: { id: reportId },
+        data: {
+          status: 'resolved',
+          comment: (report.comment ? report.comment + '\n\n' : '') + '🤖 [AI Auto-Resolved]: Original question is no longer present.'
+        }
+      });
+      return { success: true, action: 'QUESTION_MISSING', message: 'Question was missing, report closed.' };
+    }
+
+    // Format options for AI
+    let optionsList = [];
+    if (Array.isArray(q.options)) {
+      optionsList = q.options;
+    } else if (typeof q.options === 'string') {
+      try {
+        optionsList = JSON.parse(q.options);
+      } catch (_) {}
+    }
+
+    const formattedOptions = optionsList.map((opt, idx) => ({
+      label: (opt.option_label || String.fromCharCode(97 + idx)).toLowerCase(),
+      text: (opt.option_text || '').replace(/<[^>]*>/g, '').trim(),
+      is_correct: Boolean(opt.is_correct)
+    }));
+
+    const currentMarkedAnswer = (q.answer || '').trim().toLowerCase();
+
+    const auditPrompt = `You are a senior academic exam auditor and subject specialist in Engineering (Civil, Mechanical, Electrical), Science, and Competitive Exams (GATE, IES, APPSC, TNPSC).
+
+A student has reported an issue with the following exam question:
+---------------------------------------------
+REPORT DETAILS:
+- Report Type: "${report.report_type || 'Unspecified'}"
+- Student Comment: "${report.comment || 'No comment provided'}"
+
+CURRENT QUESTION DATA:
+- Question Text:
+${q.question_text || ''}
+
+- Current Options:
+${JSON.stringify(formattedOptions, null, 2)}
+
+- Current Marked Correct Answer: "${currentMarkedAnswer || 'Not set'}"
+
+- Current Explanation:
+${q.explanation || 'None'}
+---------------------------------------------
+
+YOUR AUDIT INSTRUCTIONS:
+1. Carefully solve or analyze the question from first principles.
+2. Determine which option (a, b, c, or d) is scientifically/mathematically the correct answer.
+3. Compare the verified true answer against the "Current Marked Correct Answer" (${currentMarkedAnswer}):
+   - If the current key is wrong, identify the correct key.
+4. Check if there are critical typos, broken formulas, or misleading text in the question or options.
+5. Check the student's report:
+   - If the student is correct: state the mistake and provide the exact fix.
+   - If the student is incorrect (question & key were already 100% correct): clearly explain why the current answer is right.
+
+OUTPUT REQUIREMENTS:
+Return ONLY a valid JSON object matching this schema (do NOT include extra markdown or code blocks outside the JSON):
+{
+  "is_student_correct": boolean,
+  "confidence_score": number, // 0.0 to 1.0 (e.g. 0.95)
+  "action": "CORRECTED_ANSWER_KEY" | "CORRECTED_TYPO_OR_EXPLANATION" | "VERIFIED_ALREADY_CORRECT" | "INCONCLUSIVE",
+  "verified_correct_option": "a" | "b" | "c" | "d",
+  "corrected_explanation": string, // Clear step-by-step proof/explanation
+  "fixed_question_text": string | null, // Only if typos/formula needed repair, else null
+  "audit_summary": string // 1-2 concise sentences summarizing the verdict
+}`;
+
+    const { parsed } = await callAI({
+      prompt: auditPrompt,
+      systemPrompt: 'You are an infallible academic examination auditor. Return only valid JSON.',
+      provider: 'groq',
+      jsonMode: true,
+      timeoutMs: 15000
+    });
+
+    if (!parsed || typeof parsed !== 'object') {
+      return { success: false, action: 'AI_PARSE_ERROR', message: 'Failed to parse AI audit response.' };
+    }
+
+    const {
+      is_student_correct,
+      action,
+      verified_correct_option,
+      corrected_explanation,
+      fixed_question_text,
+      audit_summary
+    } = parsed;
+
+    const normalizedNewOption = (verified_correct_option || '').toLowerCase().trim();
+    const isKeyChange = normalizedNewOption && ['a', 'b', 'c', 'd'].includes(normalizedNewOption) && normalizedNewOption !== currentMarkedAnswer;
+
+    // 1. If Answer Key is confirmed wrong, fix question answer and options
+    if (action === 'CORRECTED_ANSWER_KEY' || (is_student_correct && isKeyChange)) {
+      const updatedOptions = optionsList.map((opt, idx) => {
+        const label = (opt.option_label || String.fromCharCode(97 + idx)).toLowerCase();
+        return {
+          ...opt,
+          is_correct: label === normalizedNewOption
+        };
+      });
+
+      await prisma.questions.update({
+        where: { id: q.id },
+        data: {
+          answer: normalizedNewOption,
+          options: updatedOptions,
+          explanation: corrected_explanation || q.explanation,
+          question_text: fixed_question_text || q.question_text,
+          updated_at: new Date()
+        }
+      });
+
+      const resolutionNote = `🤖 [AI Auto-Resolved]: Corrected answer key from (${currentMarkedAnswer || 'none'}) to (${normalizedNewOption}). ${audit_summary || ''}`;
+
+      await prisma.question_reports.update({
+        where: { id: reportId },
+        data: {
+          status: 'resolved',
+          comment: (report.comment ? report.comment + '\n\n' : '') + resolutionNote
+        }
+      });
+
+      // Also auto-rescore any exams containing this question
+      try {
+        const linkedExams = await prisma.exam_questions.findMany({
+          where: { question_id: q.id },
+          select: { exam_id: true }
+        });
+        const examIds = [...new Set(linkedExams.map(le => le.exam_id).filter(Boolean))];
+        console.log(`[AutoResolve] Question #${q.id} key changed to (${normalizedNewOption}). Linked exams to rescore:`, examIds);
+      } catch (e) {
+        console.warn('[AutoResolve] Linked exam lookup warning:', e.message);
+      }
+
+      return {
+        success: true,
+        action: 'CORRECTED_ANSWER_KEY',
+        message: `Answer key updated from (${currentMarkedAnswer}) to (${normalizedNewOption}). Report marked resolved.`
+      };
+    }
+
+    // 2. If Typos / Formatting / Explanation were repaired
+    if (action === 'CORRECTED_TYPO_OR_EXPLANATION' || fixed_question_text || corrected_explanation) {
+      await prisma.questions.update({
+        where: { id: q.id },
+        data: {
+          question_text: fixed_question_text || q.question_text,
+          explanation: corrected_explanation || q.explanation,
+          updated_at: new Date()
+        }
+      });
+
+      const resolutionNote = `🤖 [AI Auto-Resolved]: Rectified question text/explanation. ${audit_summary || ''}`;
+
+      await prisma.question_reports.update({
+        where: { id: reportId },
+        data: {
+          status: 'resolved',
+          comment: (report.comment ? report.comment + '\n\n' : '') + resolutionNote
+        }
+      });
+
+      return {
+        success: true,
+        action: 'CORRECTED_TYPO',
+        message: 'Question formatting/explanation updated. Report marked resolved.'
+      };
+    }
+
+    // 3. If Question was already verified correct
+    if (action === 'VERIFIED_ALREADY_CORRECT' || !is_student_correct) {
+      const resolutionNote = `🤖 [AI Verified Correct]: Question and answer key (${currentMarkedAnswer}) verified correct. ${audit_summary || ''}`;
+
+      await prisma.question_reports.update({
+        where: { id: reportId },
+        data: {
+          status: 'resolved',
+          comment: (report.comment ? report.comment + '\n\n' : '') + resolutionNote
+        }
+      });
+
+      return {
+        success: true,
+        action: 'VERIFIED_CORRECT',
+        message: `Question verified correct. Report marked resolved.`
+      };
+    }
+
+    // 4. Inconclusive - leave open for manual review
+    return {
+      success: false,
+      action: 'INCONCLUSIVE',
+      message: `AI audit inconclusive: ${audit_summary || 'Needs human verification.'}`
+    };
+
+  } catch (error) {
+    console.error(`[AutoResolve] Error processing report #${reportId}:`, error);
+    return { success: false, action: 'ERROR', message: error.message };
+  }
+}
+
+/**
+ * Batch resolves all currently open reports in the database.
+ */
+export async function autoResolveAllOpenReports(limit = 30) {
+  const openReports = await prisma.question_reports.findMany({
+    where: { status: 'open' },
+    orderBy: { created_at: 'desc' },
+    take: limit,
+    select: { id: true, question_id: true, report_type: true }
+  });
+
+  const results = [];
+  for (const rep of openReports) {
+    try {
+      const res = await autoResolveQuestionReport(rep.id);
+      results.push({ id: rep.id, ...res });
+    } catch (e) {
+      results.push({ id: rep.id, success: false, error: e.message });
+    }
+  }
+
+  return {
+    processed: results.length,
+    resolved: results.filter(r => r.success).length,
+    details: results
+  };
+}

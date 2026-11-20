@@ -1,5 +1,8 @@
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
+import { autoResolveQuestionReport } from '@/lib/server/autoResolveReportService';
+
+export const dynamic = 'force-dynamic';
 
 export async function POST(request) {
   try {
@@ -26,7 +29,12 @@ export async function POST(request) {
       }
     });
 
-    return NextResponse.json({ success: true, reportId: report.id });
+    // Launch instant automated AI resolution in background without blocking response
+    autoResolveQuestionReport(report.id).catch(err => {
+      console.warn(`[AutoResolve Background Warning] Report #${report.id}:`, err.message);
+    });
+
+    return NextResponse.json({ success: true, reportId: report.id, autoResolving: true });
   } catch (error) {
     console.error('Error submitting question report:', error);
     return NextResponse.json({ error: error.message || 'Failed to submit report' }, { status: 500 });
