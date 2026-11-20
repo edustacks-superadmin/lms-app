@@ -82,10 +82,13 @@ export default function PYQEbookletViewer({
     let resolvedId = memberId;
     if (!resolvedId && typeof window !== 'undefined') {
       const urlParams = new URLSearchParams(window.location.search);
-      resolvedId = urlParams.get('memberId');
+      resolvedId = urlParams.get('memberId') || urlParams.get('member_id') || localStorage.getItem('ebooklet_active_member_id');
     }
     if (resolvedId) {
       setEffectiveMemberId(resolvedId);
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('ebooklet_active_member_id', String(resolvedId));
+      }
       return;
     }
     (async () => {
@@ -95,10 +98,13 @@ export default function PYQEbookletViewer({
           const { data: m } = await supabase
             .from('members')
             .select('id')
-            .eq('email', user.email)
+            .ilike('email', user.email.trim())
             .maybeSingle();
           if (m?.id) {
             setEffectiveMemberId(m.id);
+            if (typeof window !== 'undefined') {
+              localStorage.setItem('ebooklet_active_member_id', String(m.id));
+            }
           }
         }
       } catch (err) {

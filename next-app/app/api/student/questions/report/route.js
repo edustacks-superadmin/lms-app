@@ -23,24 +23,34 @@ export async function POST(request) {
         const { data: { user } } = await supabase.auth.getUser();
         if (user?.email) {
           const mem = await prisma.members.findFirst({
-            where: { email: user.email },
+            where: { email: { equals: user.email, mode: 'insensitive' } },
             select: { id: true }
           });
           if (mem?.id) mId = mem.id;
         }
       } catch (_) {}
 
-      // 2. Fallback: match most recent active student in member_live_activity (within 20 minutes)
+      // 2. Specific matching: Check which member is actively viewing this question's specific exam or content
       if (!mId || mId === 0) {
         try {
           const twentyMinsAgo = new Date(Date.now() - 20 * 60 * 1000);
-          const recentActive = await prisma.member_live_activity.findFirst({
-            where: { last_seen_at: { gte: twentyMinsAgo } },
-            orderBy: { last_seen_at: 'desc' },
-            select: { member_id: true }
+          const linkedExam = await prisma.exam_questions.findFirst({
+            where: { question_id: qId },
+            select: { exam_id: true }
           });
-          if (recentActive?.member_id) {
-            mId = recentActive.member_id;
+
+          if (linkedExam?.exam_id) {
+            const activeOnExam = await prisma.member_live_activity.findFirst({
+              where: {
+                exam_id: linkedExam.exam_id,
+                last_seen_at: { gte: twentyMinsAgo }
+              },
+              orderBy: { last_seen_at: 'desc' },
+              select: { member_id: true }
+            });
+            if (activeOnExam?.member_id) {
+              mId = activeOnExam.member_id;
+            }
           }
         } catch (_) {}
       }

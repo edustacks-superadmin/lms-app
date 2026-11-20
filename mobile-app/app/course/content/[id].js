@@ -1,6 +1,7 @@
 
 import React, { useEffect, useState, useRef } from 'react';
 import { View, Text, ActivityIndicator, TouchableOpacity, StatusBar, ScrollView } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { supabase } from '../../../lib/supabase';
 import CustomVideoPlayer from '../../../components/CustomVideoPlayer';
@@ -93,16 +94,26 @@ export default function ContentPlayer() {
 
             // Resolve logged-in member ID for all content types (ebooklet, enotes, video, pdf, etc.)
             let currentMemberId = null;
+            try {
+                const cachedMid = await AsyncStorage.getItem('app_logged_in_member_id');
+                if (cachedMid) currentMemberId = parseInt(cachedMid, 10);
+            } catch (_) {}
+
             if (user) {
-                let { data: memberData } = await supabase.from('members').select('id').eq('auth_user_id', user.id).single();
-                if (!memberData) {
-                    const { data: emailMember } = await supabase.from('members').select('id').eq('email', user.email).single();
+                let { data: memberData } = await supabase.from('members').select('id').eq('auth_user_id', user.id).maybeSingle();
+                if (!memberData && user.email) {
+                    const { data: emailMember } = await supabase.from('members').select('id').ilike('email', user.email.trim()).maybeSingle();
                     memberData = emailMember;
                 }
 
                 if (memberData) {
                     currentMemberId = memberData.id;
                     setMemberId(memberData.id);
+                    AsyncStorage.setItem('app_logged_in_member_id', String(memberData.id)).catch(() => {});
+                }
+            } else if (currentMemberId) {
+                setMemberId(currentMemberId);
+            }
 
                     // Track content access for videos and PDFs (for Resume section)
                     if (data.type === 'video' || data.type === 'pdf') {

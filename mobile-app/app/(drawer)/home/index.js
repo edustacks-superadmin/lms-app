@@ -125,6 +125,7 @@ export default function Dashboard() {
 
             if (member) {
                 memberId = member.id;
+                AsyncStorage.setItem('app_logged_in_member_id', String(member.id)).catch(() => {});
                 const fullName = member.display_name || [member.first_name, member.last_name].filter(Boolean).join(' ') || 'Student';
                 setUserName(fullName);
             }
