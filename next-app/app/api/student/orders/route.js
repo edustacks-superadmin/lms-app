@@ -123,7 +123,7 @@ export async function GET(request) {
                 id: order.id,
                 order_number: `MAHESH${order.id}`,
                 product_id: order.product_id,
-                product_title: order.products?.title || 'Unknown Product',
+                product_title: order.products?.title || (order.product_id ? `Product #${order.product_id}` : 'Course / Test Series'),
                 product_image: order.products?.image || null,
                 product_slug: order.products?.slug || null,
                 validity: order.products?.validity || null,
@@ -137,7 +137,18 @@ export async function GET(request) {
                 razorpay_payment_id: order.razorpay_payment_id || null,
                 created_at: order.created_at,
                 payment_verified_at: order.payment_verified_at,
-                courses: coursesWithEnrollment
+                courses: coursesWithEnrollment,
+                products: order.products ? {
+                    id: order.products.id,
+                    title: order.products.title,
+                    image: order.products.image,
+                    slug: order.products.slug,
+                    validity: order.products.validity,
+                    validity_type: order.products.validity_type,
+                    price: order.products.price,
+                    strikethrough_price: order.products.strikethrough_price,
+                    linked_courses: coursesWithEnrollment
+                } : null
             };
         });
 

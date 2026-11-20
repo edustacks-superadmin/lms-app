@@ -306,10 +306,11 @@ export default function StudentOrdersPage() {
                                                 </Link>
                                             ) : isPending ? (
                                                 <Link
-                                                    href="/student/cart"
-                                                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors"
+                                                    href={order.product_id ? `/store/product/${order.product_id}` : '/student/cart'}
+                                                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors"
                                                 >
                                                     <span>Complete Payment</span>
+                                                    <ArrowUpRight size={14} />
                                                 </Link>
                                             ) : null}
                                         </div>
