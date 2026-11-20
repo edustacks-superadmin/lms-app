@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, Alert, ScrollView, RefreshControl, NativeModules, Image } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter, useNavigation } from 'expo-router';
 import { DrawerActions } from '@react-navigation/native';
 import { supabase } from '../../../lib/supabase';
@@ -299,7 +300,16 @@ export default function Dashboard() {
     };
 
     const handleLogout = async () => {
+        try {
+            await AsyncStorage.multiRemove([
+                'app_active_session_id',
+                '@dashboard_cache_v2',
+                'app_logged_in_member_id',
+                'ebooklet_active_member_id'
+            ]);
+        } catch (_) {}
         await supabase.auth.signOut();
+        try { router.dismissAll(); } catch (_) {}
         router.replace('/');
     };
 

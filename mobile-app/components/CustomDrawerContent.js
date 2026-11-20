@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TouchableOpacity, Image, StyleSheet, Share, Platform, Linking } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DrawerContentScrollView, DrawerItem, useDrawerStatus } from '@react-navigation/drawer';
 import { CommonActions } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -75,20 +76,19 @@ export default function CustomDrawerContent(props) {
 
     const handleLogout = async () => {
         try {
-            console.log('Logging out...');
+            console.log('Logging out from drawer...');
             props.navigation.closeDrawer();
-            const { error } = await supabase.auth.signOut();
-            if (error) {
-                console.error('Logout error:', error);
-            }
-            setTimeout(() => {
-                props.navigation.dispatch(
-                    CommonActions.reset({
-                        index: 0,
-                        routes: [{ name: 'index' }],
-                    })
-                );
-            }, 100);
+            try {
+                await AsyncStorage.multiRemove([
+                    'app_active_session_id',
+                    '@dashboard_cache_v2',
+                    'app_logged_in_member_id',
+                    'ebooklet_active_member_id'
+                ]);
+            } catch (_) {}
+            await supabase.auth.signOut();
+            try { router.dismissAll(); } catch (_) {}
+            router.replace('/');
         } catch (err) {
             console.error('Unexpected logout error:', err);
         }

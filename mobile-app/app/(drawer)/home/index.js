@@ -91,7 +91,18 @@ export default function Dashboard() {
             const isSessionValid = await checkSessionValidity();
             if (!isSessionValid) {
                 console.log('Session invalid on another device, logging out.');
-                await supabase.auth.signOut();
+                setUserName('');
+                setResumeCourse(null);
+                setResumeContent([]);
+                try {
+                    await AsyncStorage.multiRemove([
+                        'app_active_session_id',
+                        DASHBOARD_CACHE_KEY,
+                        'app_logged_in_member_id',
+                        'ebooklet_active_member_id'
+                    ]);
+                    await supabase.auth.signOut();
+                } catch (_) {}
                 try { router.dismissAll(); } catch (_) {}
                 router.replace('/');
                 return;
@@ -362,7 +373,19 @@ export default function Dashboard() {
     };
 
     const handleLogout = async () => {
+        setUserName('');
+        setResumeCourse(null);
+        setResumeContent([]);
+        try {
+            await AsyncStorage.multiRemove([
+                'app_active_session_id',
+                DASHBOARD_CACHE_KEY,
+                'app_logged_in_member_id',
+                'ebooklet_active_member_id'
+            ]);
+        } catch (_) {}
         await supabase.auth.signOut();
+        try { router.dismissAll(); } catch (_) {}
         router.replace('/');
     };
 

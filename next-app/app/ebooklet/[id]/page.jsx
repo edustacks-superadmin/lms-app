@@ -8,7 +8,7 @@ function EbookletView() {
   const params = useParams();
   const searchParams = useSearchParams();
   const contentId = params?.id;
-  const memberId = searchParams.get('memberId');
+  const memberId = searchParams.get('memberId') || searchParams.get('member_id');
 
   if (!contentId) return null;
 

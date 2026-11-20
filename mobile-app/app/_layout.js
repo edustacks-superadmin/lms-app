@@ -177,8 +177,12 @@ export default function RootLayout() {
                     isHandlingLogout = true;
                     console.log('Device session invalidated. Logging out and redirecting to login screen.');
                     try {
-                        await AsyncStorage.removeItem('app_active_session_id');
-                        await AsyncStorage.removeItem('@dashboard_cache_v2');
+                        await AsyncStorage.multiRemove([
+                            'app_active_session_id',
+                            '@dashboard_cache_v2',
+                            'app_logged_in_member_id',
+                            'ebooklet_active_member_id'
+                        ]);
                         await supabase.auth.signOut();
                     } catch (signOutErr) {
                         console.error('Sign out error:', signOutErr);

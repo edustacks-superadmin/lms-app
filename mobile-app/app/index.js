@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, Alert, ActivityIndicator, KeyboardAvoidingView, ScrollView, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter } from 'expo-router';
 import { supabase } from '../lib/supabase';
 import { StatusBar } from 'expo-status-bar';
-import { recordSession } from '../lib/sessionService';
+import { recordSession, checkSessionValidity } from '../lib/sessionService';
 import { ORG_CONFIG } from '../config/organization';
 import { Image } from 'expo-image';
 import { Ionicons } from '@expo/vector-icons';
@@ -16,20 +17,33 @@ export default function LoginScreen() {
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
-        // Check for existing session
-        supabase.auth.getSession().then(({ data: { session } }) => {
+        // Check for existing session and verify single-device validity
+        supabase.auth.getSession().then(async ({ data: { session } }) => {
             if (session) {
-                router.replace('/home');
+                const isValid = await checkSessionValidity();
+                if (isValid) {
+                    router.replace('/home');
+                } else {
+                    console.log('[LoginScreen] Session invalidated on another device. Staying on login.');
+                    await AsyncStorage.multiRemove([
+                        'app_active_session_id',
+                        '@dashboard_cache_v2',
+                        'app_logged_in_member_id',
+                        'ebooklet_active_member_id'
+                    ]);
+                    await supabase.auth.signOut();
+                }
             }
         });
 
-        // Listen for auth changes
-        const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-            if (session) {
-                // User logged in, navigate to main app
-                router.replace('/home');
+        // Listen for explicit sign-in events
+        const { data: { subscription } } = supabase.auth.onAuthStateChange(async (event, session) => {
+            if (session && event === 'SIGNED_IN') {
+                const isValid = await checkSessionValidity();
+                if (isValid) {
+                    router.replace('/home');
+                }
             }
-            // Don't navigate on logout - we're already on login screen
         });
 
         return () => subscription.unsubscribe();

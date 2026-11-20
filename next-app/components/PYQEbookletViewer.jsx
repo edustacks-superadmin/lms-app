@@ -296,6 +296,14 @@ export default function PYQEbookletViewer({
     setIsSubmittingReport(true);
     setReportFeedback(null);
     try {
+      let resolvedMId = effectiveMemberId;
+      if (!resolvedMId && typeof window !== 'undefined') {
+        const urlParams = new URLSearchParams(window.location.search);
+        resolvedMId = urlParams.get('memberId') || urlParams.get('member_id') || localStorage.getItem('ebooklet_active_member_id') || localStorage.getItem('app_logged_in_member_id');
+      }
+
+      const effectiveCId = contentId || content?.id || (typeof window !== 'undefined' ? (window.location.pathname.match(/\/ebooklet\/(\d+)/)?.[1]) : null);
+
       const res = await fetch('/api/student/questions/report', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -303,7 +311,8 @@ export default function PYQEbookletViewer({
           questionId: reportingQuestion.id,
           reportType,
           comment: reportComment,
-          memberId: effectiveMemberId
+          memberId: resolvedMId || undefined,
+          contentId: effectiveCId || undefined
         })
       });
       const data = await res.json();

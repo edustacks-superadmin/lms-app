@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, Image, ScrollView, ActivityIndicator, Alert, KeyboardAvoidingView, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../../../lib/supabase';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
@@ -225,10 +226,16 @@ export default function Profile() {
     const handleLogout = async () => {
         try {
             console.log('Logging out from profile...');
+            try {
+                await AsyncStorage.multiRemove([
+                    'app_active_session_id',
+                    '@dashboard_cache_v2',
+                    'app_logged_in_member_id',
+                    'ebooklet_active_member_id'
+                ]);
+            } catch (_) {}
 
-            // Sign out from Supabase
             const { error } = await supabase.auth.signOut();
-
             if (error) {
                 console.error('Logout error:', error);
                 Alert.alert('Error', 'Failed to sign out. Please try again.');
@@ -236,16 +243,8 @@ export default function Profile() {
             }
 
             console.log('Sign out successful, navigating to login...');
-
-            // Reset navigation stack to login screen
-            setTimeout(() => {
-                navigation.dispatch(
-                    CommonActions.reset({
-                        index: 0,
-                        routes: [{ name: 'index' }],
-                    })
-                );
-            }, 100);
+            try { router.dismissAll(); } catch (_) {}
+            router.replace('/');
         } catch (err) {
             console.error('Unexpected logout error:', err);
             Alert.alert('Error', 'An unexpected error occurred.');

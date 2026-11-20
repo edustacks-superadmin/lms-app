@@ -922,7 +922,7 @@ export default function ContentPlayer() {
                     <View className="flex-1 bg-white">
                         <WebView
                             key={`ebooklet-${content.id}-${memberId || content.member_id || 'guest'}`}
-                            source={{ uri: `${getApiUrl(`/ebooklet/${content.id}?mobile=true${(memberId || content.member_id) ? `&memberId=${memberId || content.member_id}` : ''}`)}` }}
+                            source={{ uri: `${getApiUrl(`/ebooklet/${content.id}?mobile=true${(memberId || content.member_id) ? `&memberId=${memberId || content.member_id}&member_id=${memberId || content.member_id}` : ''}`)}` }}
                             startInLoadingState={true}
                             renderLoading={() => (
                                 <View className="flex-1 bg-slate-900 justify-center items-center">
@@ -930,6 +930,16 @@ export default function ContentPlayer() {
                                     <Text className="text-slate-400 text-xs mt-3 font-medium">Loading E-Booklet...</Text>
                                 </View>
                             )}
+                            injectedJavaScript={`
+                                try {
+                                    var mid = '${memberId || content.member_id || ''}';
+                                    if (mid) {
+                                        localStorage.setItem('ebooklet_active_member_id', mid);
+                                        localStorage.setItem('app_logged_in_member_id', mid);
+                                    }
+                                } catch (e) {}
+                                true;
+                            `}
                             javaScriptEnabled={true}
                             domStorageEnabled={true}
                             allowsInlineMediaPlayback={true}
@@ -941,7 +951,7 @@ export default function ContentPlayer() {
                     <View className="flex-1 bg-white">
                         <WebView
                             key={`enotes-${content.id}-${memberId || content.member_id || 'guest'}`}
-                            source={{ uri: `${getApiUrl(`/enotes/${content.id}?mobile=true${(memberId || content.member_id) ? `&memberId=${memberId || content.member_id}` : ''}`)}` }}
+                            source={{ uri: `${getApiUrl(`/enotes/${content.id}?mobile=true${(memberId || content.member_id) ? `&memberId=${memberId || content.member_id}&member_id=${memberId || content.member_id}` : ''}`)}` }}
                             startInLoadingState={true}
                             renderLoading={() => (
                                 <View className="flex-1 bg-slate-900 justify-center items-center">
@@ -949,6 +959,16 @@ export default function ContentPlayer() {
                                     <Text className="text-slate-400 text-xs mt-3 font-medium">Loading eNotes...</Text>
                                 </View>
                             )}
+                            injectedJavaScript={`
+                                try {
+                                    var mid = '${memberId || content.member_id || ''}';
+                                    if (mid) {
+                                        localStorage.setItem('ebooklet_active_member_id', mid);
+                                        localStorage.setItem('app_logged_in_member_id', mid);
+                                    }
+                                } catch (e) {}
+                                true;
+                            `}
                             javaScriptEnabled={true}
                             domStorageEnabled={true}
                             allowsInlineMediaPlayback={true}
