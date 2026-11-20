@@ -110,10 +110,6 @@ export default function ContentPlayer() {
                     currentMemberId = memberData.id;
                     setMemberId(memberData.id);
                     AsyncStorage.setItem('app_logged_in_member_id', String(memberData.id)).catch(() => {});
-                }
-            } else if (currentMemberId) {
-                setMemberId(currentMemberId);
-            }
 
                     // Track content access for videos and PDFs (for Resume section)
                     if (data.type === 'video' || data.type === 'pdf') {
@@ -149,6 +145,8 @@ export default function ContentPlayer() {
                             });
                     }
                 }
+            } else if (currentMemberId) {
+                setMemberId(currentMemberId);
             }
 
             // Flatten the course_id and attach member_id
