@@ -34,6 +34,27 @@ function getCurrentHourIST() {
     return parseInt(formatter.format(new Date()), 10);
 }
 
+function isQuestionValidForTelegramPoll(q) {
+    if (!q || !q.question_text) return false;
+    const cleanQ = cleanText(q.question_text);
+    // Telegram total poll question limit is 300 characters.
+    // We allow up to 250 characters for the question text to leave room for emoji & category tags.
+    if (cleanQ.length < 15 || cleanQ.length > 250) return false;
+
+    const opts = q.question_options || [];
+    if (opts.length < 2 || opts.length > 10) return false;
+
+    // Telegram poll option limit is 100 characters per option.
+    const allOptionsFit = opts.every(o => {
+        const optText = cleanText(o.option_text);
+        return optText.length >= 1 && optText.length <= 95;
+    });
+    if (!allOptionsFit) return false;
+
+    // Must have at least one valid correct option
+    return opts.some(o => o.is_correct === true);
+}
+
 // Fetch a high-quality MCQ for a specific channel and topic
 async function fetchQuizQuestion(channelType, topic, sentIds = [], instituteId = 10) {
     let question = null;
@@ -47,13 +68,11 @@ async function fetchQuizQuestion(channelType, topic, sentIds = [], instituteId =
                 .eq('institute_id', instituteId)
                 .in('subject_id', [14, 24, 307, 518, 550])
                 .order('id', { ascending: false })
-                .limit(40);
+                .limit(60);
 
             const filtered = (candidates || []).filter(q => 
                 !sentIds.includes(q.id) &&
-                q.question_options && 
-                q.question_options.length >= 2 &&
-                q.question_options.some(o => o.is_correct === true)
+                isQuestionValidForTelegramPoll(q)
             );
             if (filtered.length > 0) {
                 question = filtered[Math.floor(Math.random() * Math.min(filtered.length, 5))];
@@ -69,14 +88,15 @@ async function fetchQuizQuestion(channelType, topic, sentIds = [], instituteId =
 
             const qIds = (folderItems || []).map(f => f.question_id).filter(id => !sentIds.includes(id));
             if (qIds.length > 0) {
-                const targetId = qIds[Math.floor(Math.random() * Math.min(qIds.length, 15))];
-                const { data: qData } = await supabaseAdmin
+                const targetIds = qIds.slice(0, 30);
+                const { data: qDataList } = await supabaseAdmin
                     .from('questions')
                     .select('id, question_text, explanation, subject_id, question_options(id, option_label, option_text, is_correct, option_order)')
-                    .eq('id', targetId)
-                    .maybeSingle();
-                if (qData && qData.question_options?.length >= 2 && qData.question_options.some(o => o.is_correct)) {
-                    question = qData;
+                    .in('id', targetIds);
+
+                const validList = (qDataList || []).filter(q => isQuestionValidForTelegramPoll(q));
+                if (validList.length > 0) {
+                    question = validList[Math.floor(Math.random() * validList.length)];
                 }
             }
         }
@@ -89,13 +109,11 @@ async function fetchQuizQuestion(channelType, topic, sentIds = [], instituteId =
             .eq('institute_id', instituteId)
             .in('subject_id', aptSubjectIds)
             .order('id', { ascending: false })
-            .limit(50);
+            .limit(60);
 
         const filtered = (candidates || []).filter(q => 
             !sentIds.includes(q.id) &&
-            q.question_options && 
-            q.question_options.length >= 2 &&
-            q.question_options.some(o => o.is_correct === true)
+            isQuestionValidForTelegramPoll(q)
         );
         if (filtered.length > 0) {
             question = filtered[Math.floor(Math.random() * Math.min(filtered.length, 5))];
@@ -107,18 +125,19 @@ async function fetchQuizQuestion(channelType, topic, sentIds = [], instituteId =
             .from('question_folder_items')
             .select('question_id')
             .eq('folder_id', folderId)
-            .limit(100);
+            .limit(150);
 
         const qIds = (folderItems || []).map(f => f.question_id).filter(id => !sentIds.includes(id));
         if (qIds.length > 0) {
-            const targetId = qIds[Math.floor(Math.random() * Math.min(qIds.length, 15))];
-            const { data: qData } = await supabaseAdmin
+            const targetIds = qIds.slice(0, 30);
+            const { data: qDataList } = await supabaseAdmin
                 .from('questions')
                 .select('id, question_text, explanation, subject_id, question_options(id, option_label, option_text, is_correct, option_order)')
-                .eq('id', targetId)
-                .maybeSingle();
-            if (qData && qData.question_options?.length >= 2 && qData.question_options.some(o => o.is_correct)) {
-                question = qData;
+                .in('id', targetIds);
+
+            const validList = (qDataList || []).filter(q => isQuestionValidForTelegramPoll(q));
+            if (validList.length > 0) {
+                question = validList[Math.floor(Math.random() * validList.length)];
             }
         }
     }
@@ -130,14 +149,15 @@ async function fetchQuizQuestion(channelType, topic, sentIds = [], instituteId =
             .select('id, question_text, explanation, subject_id, question_options(id, option_label, option_text, is_correct, option_order)')
             .eq('institute_id', instituteId)
             .order('id', { ascending: false })
-            .limit(50);
+            .limit(100);
 
-        question = (fallbackCandidates || []).find(q => 
+        const validFallback = (fallbackCandidates || []).filter(q => 
             !sentIds.includes(q.id) &&
-            q.question_options && 
-            q.question_options.length >= 2 &&
-            q.question_options.some(o => o.is_correct === true)
+            isQuestionValidForTelegramPoll(q)
         );
+        if (validFallback.length > 0) {
+            question = validFallback[Math.floor(Math.random() * Math.min(validFallback.length, 5))];
+        }
     }
 
     return question;
@@ -257,7 +277,13 @@ async function handleTelegramQuiz(req) {
                 }
 
                 // Prepare Poll
-                const cleanQuestionText = cleanText(question.question_text).slice(0, 275);
+                const tag = `🎯 [${topicLabels[topic]}] `;
+                const maxQuestionLen = 290 - tag.length; // Guarantees poll title is always <= 290 characters (well under Telegram's 300 limit)
+                const cleanQuestionText = cleanText(question.question_text);
+                const finalQuestionPrompt = cleanQuestionText.length > maxQuestionLen
+                    ? cleanQuestionText.slice(0, maxQuestionLen - 3) + '...'
+                    : cleanQuestionText;
+
                 const sortedOpts = (question.question_options || [])
                     .sort((a, b) => (a.option_order || 0) - (b.option_order || 0))
                     .slice(0, 10);
@@ -274,7 +300,7 @@ async function handleTelegramQuiz(req) {
                     : `@${ch.chat_id.trim()}`;
 
                 const explanationText = cleanText(question.explanation || 'Refer to course solution for in-depth analysis.').slice(0, 195);
-                const pollTitle = `🎯 [${topicLabels[topic]}] ${cleanQuestionText}`;
+                const pollTitle = `${tag}${finalQuestionPrompt}`;
 
                 let sendSuccess = false;
                 let sendError = null;
