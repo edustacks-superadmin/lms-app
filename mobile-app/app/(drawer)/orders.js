@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
     View,
     Text,
@@ -25,9 +25,10 @@ export default function OrdersScreen() {
     const [orders, setOrders] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
-    const [selectedFilter, setSelectedFilter] = useState('all'); // all, completed, pending
+    const [selectedFilter, setSelectedFilter] = useState('completed'); // Default to 'completed'
     const [member, setMember] = useState(null);
     const [selectedReceipt, setSelectedReceipt] = useState(null);
+    const [dismissingId, setDismissingId] = useState(null);
 
     const fetchOrders = useCallback(async () => {
         try {
@@ -72,7 +73,16 @@ export default function OrdersScreen() {
             }
 
             const data = await response.json();
-            setOrders(data.orders || []);
+            const orderList = data.orders || [];
+            setOrders(orderList);
+
+            // Smart tab default: if user has completed orders, default to 'completed', else 'all'
+            const hasCompleted = orderList.some(o => {
+                const st = (o.status || '').toLowerCase();
+                return st === 'completed' || st === 'success';
+            });
+            setSelectedFilter(hasCompleted ? 'completed' : 'all');
+
         } catch (err) {
             console.error('Error fetching student orders:', err);
         } finally {
@@ -90,28 +100,50 @@ export default function OrdersScreen() {
         fetchOrders();
     };
 
-    const completedCount = orders.filter(o => {
-        const st = (o.status || '').toLowerCase();
-        return st === 'completed' || st === 'success';
-    }).length;
+    // Set of product IDs the user already owns (active/completed)
+    const activeProductIds = useMemo(() => {
+        const set = new Set();
+        orders.forEach(o => {
+            const st = (o.status || '').toLowerCase();
+            if ((st === 'completed' || st === 'success') && o.product_id) {
+                set.add(o.product_id);
+            }
+        });
+        return set;
+    }, [orders]);
 
-    const pendingCount = orders.length - completedCount;
-
-    const filteredOrders = orders.filter(order => {
-        const st = (order.status || '').toLowerCase();
-        const isComp = st === 'completed' || st === 'success';
-        if (selectedFilter === 'all') return true;
-        if (selectedFilter === 'completed') return isComp;
-        if (selectedFilter === 'pending') return !isComp;
-        return true;
-    });
-
-    const totalSpent = orders
-        .filter(o => {
+    const completedOrders = useMemo(() => {
+        return orders.filter(o => {
             const st = (o.status || '').toLowerCase();
             return st === 'completed' || st === 'success';
-        })
-        .reduce((sum, o) => sum + (Number(o.amount) || 0), 0);
+        });
+    }, [orders]);
+
+    const pendingOrders = useMemo(() => {
+        return orders.filter(o => {
+            const st = (o.status || '').toLowerCase();
+            return st !== 'completed' && st !== 'success';
+        });
+    }, [orders]);
+
+    const completedCount = completedOrders.length;
+    const pendingCount = pendingOrders.length;
+
+    // Filtered orders according to active tab
+    const filteredOrders = useMemo(() => {
+        if (selectedFilter === 'completed') return completedOrders;
+        if (selectedFilter === 'pending') return pendingOrders;
+        return orders;
+    }, [orders, selectedFilter, completedOrders, pendingOrders]);
+
+    // Total course value (handles ₹0 wallet/promo enrollments by falling back to original price)
+    const totalWorth = useMemo(() => {
+        return completedOrders.reduce((sum, o) => {
+            const amt = Number(o.amount) || 0;
+            const orig = Number(o.original_price || o.products?.price || o.products?.strikethrough_price) || 0;
+            return sum + (amt > 0 ? amt : orig);
+        }, 0);
+    }, [completedOrders]);
 
     const formatDate = (dateStr) => {
         if (!dateStr) return '—';
@@ -135,6 +167,55 @@ export default function OrdersScreen() {
         } catch (_) {
             return String(dateStr);
         }
+    };
+
+    // Calculate exact expiration info
+    const getExpiryDetails = (order, product) => {
+        const days = parseInt(product?.validity || '365', 10);
+        const purchaseTime = new Date(order.payment_verified_at || order.created_at).getTime();
+        const expiryTime = purchaseTime + days * 24 * 60 * 60 * 1000;
+        const daysRemaining = Math.max(0, Math.ceil((expiryTime - Date.now()) / (1000 * 60 * 60 * 24)));
+        const expiryDateStr = new Date(expiryTime).toLocaleDateString('en-IN', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric'
+        });
+        return { expiryDateStr, daysRemaining };
+    };
+
+    const handleDismissOrder = async (orderId) => {
+        Alert.alert(
+            'Dismiss Order',
+            'Remove this incomplete order from your list?',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Dismiss',
+                    style: 'destructive',
+                    onPress: async () => {
+                        setDismissingId(orderId);
+                        try {
+                            const queryParams = new URLSearchParams();
+                            queryParams.append('orderId', String(orderId));
+                            if (member?.id) queryParams.append('memberId', String(member.id));
+
+                            const res = await fetch(getApiUrl(`/api/student/orders?${queryParams.toString()}`), {
+                                method: 'DELETE'
+                            });
+                            if (res.ok) {
+                                setOrders(prev => prev.filter(o => o.id !== orderId));
+                            } else {
+                                Alert.alert('Error', 'Unable to dismiss order. Please try again.');
+                            }
+                        } catch (err) {
+                            console.error('Error dismissing order:', err);
+                        } finally {
+                            setDismissingId(null);
+                        }
+                    }
+                }
+            ]
+        );
     };
 
     const handleShareReceipt = async (order) => {
@@ -203,12 +284,12 @@ export default function OrdersScreen() {
                         <View style={[styles.kpiCard, { borderColor: '#d1fae5', backgroundColor: '#f0fdf4' }]}>
                             <Ionicons name="bag-check-outline" size={22} color="#059669" />
                             <Text style={styles.kpiValue}>{completedCount}</Text>
-                            <Text style={styles.kpiLabel}>Purchased</Text>
+                            <Text style={styles.kpiLabel}>Enrolled</Text>
                         </View>
                         <View style={[styles.kpiCard, { borderColor: '#e0e7ff', backgroundColor: '#eef2ff' }]}>
-                            <Ionicons name="wallet-outline" size={22} color="#4f46e5" />
-                            <Text style={styles.kpiValue}>₹{totalSpent.toLocaleString('en-IN')}</Text>
-                            <Text style={styles.kpiLabel}>Invested</Text>
+                            <Ionicons name="sparkles-outline" size={22} color="#4f46e5" />
+                            <Text style={styles.kpiValue}>₹{totalWorth.toLocaleString('en-IN')}</Text>
+                            <Text style={styles.kpiLabel}>Course Value</Text>
                         </View>
                         <View style={[styles.kpiCard, { borderColor: '#e2e8f0', backgroundColor: '#f8fafc' }]}>
                             <Ionicons name="receipt-outline" size={22} color="#475569" />
@@ -220,9 +301,9 @@ export default function OrdersScreen() {
                     {/* Filter Tabs */}
                     <View style={styles.filterBar}>
                         {[
-                            { key: 'all', label: `All (${orders.length})` },
                             { key: 'completed', label: `Completed (${completedCount})` },
-                            { key: 'pending', label: `Pending (${pendingCount})` }
+                            { key: 'pending', label: `Pending (${pendingCount})` },
+                            { key: 'all', label: `All (${orders.length})` }
                         ].map(tab => (
                             <TouchableOpacity
                                 key={tab.key}
@@ -250,11 +331,19 @@ export default function OrdersScreen() {
                             <View style={styles.emptyIconCircle}>
                                 <Ionicons name="receipt-outline" size={42} color="#94a3b8" />
                             </View>
-                            <Text style={styles.emptyTitle}>No Orders Found</Text>
+                            <Text style={styles.emptyTitle}>
+                                {selectedFilter === 'completed'
+                                    ? 'No Active Purchases Yet'
+                                    : selectedFilter === 'pending'
+                                        ? 'No Pending Checkouts'
+                                        : 'No Orders Found'}
+                            </Text>
                             <Text style={styles.emptySubtitle}>
-                                {selectedFilter === 'all'
-                                    ? "You haven't made any purchases yet. Explore our test series and courses to get started!"
-                                    : `No ${selectedFilter} orders found.`}
+                                {selectedFilter === 'completed'
+                                    ? "Explore our top-rated test series, e-booklets, and preparation combos to start learning!"
+                                    : selectedFilter === 'pending'
+                                        ? "All your orders have been completed or dismissed."
+                                        : "You have not initiated any orders yet."}
                             </Text>
                             <TouchableOpacity
                                 style={styles.exploreButton}
@@ -278,9 +367,18 @@ export default function OrdersScreen() {
                                 const productImage = order.product_image || product.image || null;
                                 const linkedCourses = order.courses || product.linked_courses || [];
                                 const firstCourse = linkedCourses[0];
+                                const isAlreadyEnrolled = !isCompleted && order.product_id && activeProductIds.has(order.product_id);
+
+                                const expiryInfo = isCompleted ? getExpiryDetails(order, product) : null;
 
                                 return (
-                                    <View key={order.id} style={styles.orderCard}>
+                                    <View
+                                        key={order.id}
+                                        style={[
+                                            styles.orderCard,
+                                            isAlreadyEnrolled && { opacity: 0.78, backgroundColor: '#fcfcfc' }
+                                        ]}
+                                    >
                                         {/* Order Card Header */}
                                         <View style={styles.orderHeader}>
                                             <View>
@@ -291,20 +389,39 @@ export default function OrdersScreen() {
                                                     {formatDate(order.created_at)}
                                                 </Text>
                                             </View>
-                                            <View
-                                                style={[
-                                                    styles.statusBadge,
-                                                    isCompleted ? styles.statusCompleted : styles.statusPending
-                                                ]}
-                                            >
-                                                <Text
+                                            <View style={styles.headerRightRow}>
+                                                <View
                                                     style={[
-                                                        styles.statusText,
-                                                        isCompleted ? styles.statusTextCompleted : styles.statusTextPending
+                                                        styles.statusBadge,
+                                                        isCompleted ? styles.statusCompleted : isAlreadyEnrolled ? styles.statusSuperseded : styles.statusPending
                                                     ]}
                                                 >
-                                                    {isCompleted ? '✓ ACTIVE' : '⏳ PENDING'}
-                                                </Text>
+                                                    <Text
+                                                        style={[
+                                                            styles.statusText,
+                                                            isCompleted ? styles.statusTextCompleted : isAlreadyEnrolled ? styles.statusTextSuperseded : styles.statusTextPending
+                                                        ]}
+                                                    >
+                                                        {isCompleted ? '✓ ACTIVE' : isAlreadyEnrolled ? '✓ ENROLLED' : '⏳ PENDING'}
+                                                    </Text>
+                                                </View>
+
+                                                {/* Quick dismiss for abandoned attempts */}
+                                                {!isCompleted && (
+                                                    <TouchableOpacity
+                                                        onPress={() => handleDismissOrder(order.id)}
+                                                        disabled={dismissingId === order.id}
+                                                        hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                                        style={styles.dismissBtn}
+                                                        title="Dismiss Order"
+                                                    >
+                                                        {dismissingId === order.id ? (
+                                                            <ActivityIndicator size="small" color="#94a3b8" />
+                                                        ) : (
+                                                            <Ionicons name="close" size={16} color="#94a3b8" />
+                                                        )}
+                                                    </TouchableOpacity>
+                                                )}
                                             </View>
                                         </View>
 
@@ -326,34 +443,86 @@ export default function OrdersScreen() {
                                                 <Text style={styles.productTitle} numberOfLines={2}>
                                                     {productTitle}
                                                 </Text>
-                                                <View style={styles.metaRow}>
-                                                    <Text style={styles.metaText}>
-                                                        {product.validity_type === 'days' || product.validity_type === 'Relative (in days)'
-                                                            ? `${product.validity || '365'} Days Access`
-                                                            : 'Full Validity'}
-                                                    </Text>
-                                                    {order.payment_method && (
-                                                        <>
-                                                            <Text style={styles.metaDot}>•</Text>
-                                                            <Text style={styles.metaText}>
-                                                                {order.payment_method.toUpperCase()}
-                                                            </Text>
-                                                        </>
-                                                    )}
-                                                </View>
+
+                                                {/* Validity & Expiry Timeline */}
+                                                {isCompleted && expiryInfo ? (
+                                                    <View style={styles.expiryRow}>
+                                                        <Ionicons name="calendar-outline" size={12} color="#059669" style={{ marginRight: 3 }} />
+                                                        <Text style={styles.expiryText}>
+                                                            Valid till {expiryInfo.expiryDateStr} ({expiryInfo.daysRemaining}d left)
+                                                        </Text>
+                                                    </View>
+                                                ) : (
+                                                    <View style={styles.metaRow}>
+                                                        <Text style={styles.metaText}>
+                                                            {product.validity_type === 'days' || product.validity_type === 'Relative (in days)'
+                                                                ? `${product.validity || '365'} Days Access`
+                                                                : 'Full Validity'}
+                                                        </Text>
+                                                        {order.payment_method && (
+                                                            <>
+                                                                <Text style={styles.metaDot}>•</Text>
+                                                                <Text style={styles.metaText}>
+                                                                    {order.payment_method.toUpperCase()}
+                                                                </Text>
+                                                            </>
+                                                        )}
+                                                    </View>
+                                                )}
                                             </View>
 
                                             <View style={styles.priceContainer}>
                                                 <Text style={styles.priceAmount}>
-                                                    ₹{Number(order.amount || 0).toLocaleString('en-IN')}
+                                                    {isCompleted && Number(order.amount) === 0 ? 'PAID' : `₹${Number(order.amount || 0).toLocaleString('en-IN')}`}
                                                 </Text>
+                                                {isCompleted && Number(order.amount) === 0 && order.payment_method && (
+                                                    <Text style={styles.priceSubtext}>{order.payment_method.toUpperCase()}</Text>
+                                                )}
                                             </View>
                                         </View>
 
-                                        {/* Actions / Access Info */}
+                                        {/* Multi-Course Combo Breakdown Chips (Only for Completed Combo Packages) */}
+                                        {isCompleted && linkedCourses.length > 1 && (
+                                            <View style={styles.comboBreakdown}>
+                                                <Text style={styles.comboHeader}>
+                                                    Includes {linkedCourses.length} Items:
+                                                </Text>
+                                                <View style={styles.comboChipsRow}>
+                                                    {linkedCourses.map((c) => {
+                                                        const t = c.title || '';
+                                                        const isTest = /test/i.test(t);
+                                                        const isEbook = /pyq|booklet/i.test(t);
+                                                        const isNote = /note/i.test(t);
+                                                        const chipIcon = isTest ? 'clipboard-outline' : isEbook ? 'book-outline' : isNote ? 'document-text-outline' : 'flash-outline';
+                                                        const shortTitle = t
+                                                            .replace(/^APPSC.*?-\s*/i, '')
+                                                            .replace(/^TNPSC.*?-\s*/i, '');
+
+                                                        return (
+                                                            <TouchableOpacity
+                                                                key={c.id}
+                                                                style={styles.comboChip}
+                                                                onPress={() => router.push(`/course/${c.id}`)}
+                                                                activeOpacity={0.8}
+                                                            >
+                                                                <Ionicons name={chipIcon} size={13} color="#059669" style={{ marginRight: 4 }} />
+                                                                <Text style={styles.comboChipText} numberOfLines={1}>{shortTitle}</Text>
+                                                                <Ionicons name="chevron-forward" size={11} color="#059669" style={{ marginLeft: 2 }} />
+                                                            </TouchableOpacity>
+                                                        );
+                                                    })}
+                                                </View>
+                                            </View>
+                                        )}
+
+                                        {/* Actions / Access Info Footer */}
                                         <View style={styles.orderFooter}>
                                             <View style={{ flex: 1, marginRight: 8 }}>
-                                                {order.razorpay_payment_id ? (
+                                                {isAlreadyEnrolled ? (
+                                                    <Text style={[styles.refText, { color: '#059669', fontWeight: '600' }]}>
+                                                        ✓ Active in your account
+                                                    </Text>
+                                                ) : order.razorpay_payment_id ? (
                                                     <Text style={styles.refText} numberOfLines={1}>
                                                         Ref: {order.razorpay_payment_id}
                                                     </Text>
@@ -389,7 +558,7 @@ export default function OrdersScreen() {
                                                     )}
                                                 </View>
                                             ) : (
-                                                order.product_id && (
+                                                !isAlreadyEnrolled && order.product_id && (
                                                     <TouchableOpacity
                                                         style={styles.payNowButton}
                                                         onPress={() => {
@@ -430,10 +599,10 @@ export default function OrdersScreen() {
                                 <View style={styles.modalIconCircle}>
                                     <Ionicons name="receipt" size={20} color="#059669" />
                                 </View>
-                                <div>
+                                <View>
                                     <Text style={styles.modalBrand}>MAHESH IES ACADEMY</Text>
                                     <Text style={styles.modalSubBrand}>Payment & Enrollment Receipt</Text>
-                                </div>
+                                </View>
                             </View>
                             <TouchableOpacity
                                 onPress={() => setSelectedReceipt(null)}
@@ -450,7 +619,7 @@ export default function OrdersScreen() {
                                 <View style={styles.receiptAmountRow}>
                                     <Text style={styles.receiptAmountLabel}>Amount Paid</Text>
                                     <Text style={styles.receiptAmountValue}>
-                                        ₹{Number(selectedReceipt.amount || 0).toLocaleString('en-IN')}
+                                        {Number(selectedReceipt.amount) === 0 ? 'PAID (WALLET)' : `₹${Number(selectedReceipt.amount || 0).toLocaleString('en-IN')}`}
                                     </Text>
                                 </View>
 
@@ -718,6 +887,19 @@ const styles = StyleSheet.create({
         paddingBottom: 10,
         marginBottom: 12
     },
+    headerRightRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8
+    },
+    dismissBtn: {
+        width: 22,
+        height: 22,
+        borderRadius: 11,
+        backgroundColor: '#f1f5f9',
+        alignItems: 'center',
+        justifyContent: 'center'
+    },
     orderNumber: {
         fontSize: 13,
         fontWeight: '700',
@@ -739,6 +921,9 @@ const styles = StyleSheet.create({
     statusPending: {
         backgroundColor: '#fef3c7'
     },
+    statusSuperseded: {
+        backgroundColor: '#e0f2fe'
+    },
     statusText: {
         fontSize: 10,
         fontWeight: '800'
@@ -748,6 +933,9 @@ const styles = StyleSheet.create({
     },
     statusTextPending: {
         color: '#b45309'
+    },
+    statusTextSuperseded: {
+        color: '#0284c7'
     },
     productRow: {
         flexDirection: 'row',
@@ -779,6 +967,16 @@ const styles = StyleSheet.create({
         color: '#1e293b',
         lineHeight: 18
     },
+    expiryRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginTop: 4
+    },
+    expiryText: {
+        fontSize: 11,
+        fontWeight: '600',
+        color: '#059669'
+    },
     metaRow: {
         flexDirection: 'row',
         alignItems: 'center',
@@ -800,6 +998,49 @@ const styles = StyleSheet.create({
         fontSize: 15,
         fontWeight: '800',
         color: '#059669'
+    },
+    priceSubtext: {
+        fontSize: 9,
+        fontWeight: '700',
+        color: '#64748b',
+        marginTop: 1
+    },
+    comboBreakdown: {
+        backgroundColor: '#f0fdf4',
+        borderWidth: 1,
+        borderColor: '#bbf7d0',
+        borderRadius: 10,
+        padding: 10,
+        marginBottom: 12
+    },
+    comboHeader: {
+        fontSize: 11,
+        fontWeight: '700',
+        color: '#166534',
+        marginBottom: 6,
+        textTransform: 'uppercase',
+        letterSpacing: 0.3
+    },
+    comboChipsRow: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        gap: 6
+    },
+    comboChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: '#ffffff',
+        borderWidth: 1,
+        borderColor: '#86efac',
+        paddingHorizontal: 8,
+        paddingVertical: 4,
+        borderRadius: 6
+    },
+    comboChipText: {
+        fontSize: 11,
+        fontWeight: '600',
+        color: '#15803d',
+        maxWidth: 160
     },
     orderFooter: {
         flexDirection: 'row',

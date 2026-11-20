@@ -37,7 +37,13 @@ export default function StudentOrdersPage() {
             const res = await fetch(`/api/student/orders?email=${encodeURIComponent(user.email || '')}&userId=${user.id || ''}`);
             const data = await res.json();
             if (data.success) {
-                setOrders(data.orders || []);
+                const list = data.orders || [];
+                setOrders(list);
+                // Smart tab default: if student has active purchases, default to 'completed'
+                const hasCompleted = list.some(o => o.status === 'completed' || o.status === 'success');
+                if (hasCompleted) {
+                    setStatusFilter('completed');
+                }
             } else {
                 showToast(data.error || 'Failed to load orders', 'error');
             }
@@ -49,9 +55,35 @@ export default function StudentOrdersPage() {
         }
     };
 
+    const handleDismissOrder = async (orderId) => {
+        if (!confirm('Remove this incomplete checkout attempt?')) return;
+        try {
+            const res = await fetch(`/api/student/orders?orderId=${orderId}`, { method: 'DELETE' });
+            if (res.ok) {
+                setOrders(prev => prev.filter(o => o.id !== orderId));
+                showToast('Order dismissed', 'success');
+            } else {
+                showToast('Failed to dismiss order', 'error');
+            }
+        } catch (_) {
+            showToast('Failed to dismiss order', 'error');
+        }
+    };
+
     useEffect(() => {
         fetchOrders();
     }, [user?.email, user?.id]);
+
+    // Track active products the student already owns
+    const activeProductIds = useMemo(() => {
+        const set = new Set();
+        orders.forEach(o => {
+            if ((o.status === 'completed' || o.status === 'success') && o.product_id) {
+                set.add(o.product_id);
+            }
+        });
+        return set;
+    }, [orders]);
 
     const filteredOrders = useMemo(() => {
         return orders.filter(o => {
@@ -73,6 +105,7 @@ export default function StudentOrdersPage() {
     // KPI Metrics
     const completedOrders = useMemo(() => orders.filter(o => o.status === 'completed' || o.status === 'success'), [orders]);
     const totalSpent = useMemo(() => completedOrders.reduce((sum, o) => sum + (o.amount || 0), 0), [completedOrders]);
+    const totalWorth = useMemo(() => completedOrders.reduce((sum, o) => sum + (o.amount > 0 ? o.amount : (Number(o.original_price || o.products?.price) || 0)), 0), [completedOrders]);
 
     const formatDate = (dateString) => {
         if (!dateString) return '-';
@@ -146,8 +179,8 @@ export default function StudentOrdersPage() {
 
                     <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between">
                         <div>
-                            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Total Invested</p>
-                            <p className="text-2xl sm:text-3xl font-black text-slate-900 mt-1">₹ {totalSpent.toFixed(2)}</p>
+                            <p className="text-xs font-bold text-slate-400 uppercase tracking-wider">Course Value</p>
+                            <p className="text-2xl sm:text-3xl font-black text-slate-900 mt-1">₹ {totalWorth.toFixed(2)}</p>
                         </div>
                         <div className="w-12 h-12 rounded-xl bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-600">
                             <Sparkles size={22} />
@@ -305,13 +338,37 @@ export default function StudentOrdersPage() {
                                                     <ArrowUpRight size={14} />
                                                 </Link>
                                             ) : isPending ? (
-                                                <Link
-                                                    href={order.product_id ? `/store/product/${order.product_id}` : '/student/cart'}
-                                                    className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors"
-                                                >
-                                                    <span>Complete Payment</span>
-                                                    <ArrowUpRight size={14} />
-                                                </Link>
+                                                activeProductIds.has(order.product_id) ? (
+                                                    <div className="flex items-center gap-2">
+                                                        <span className="px-3 py-1.5 bg-sky-50 text-sky-700 border border-sky-200 rounded-xl text-xs font-bold">
+                                                            ✓ Already Enrolled
+                                                        </span>
+                                                        <button
+                                                            onClick={() => handleDismissOrder(order.id)}
+                                                            className="px-2.5 py-1.5 text-xs text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                                                            title="Dismiss duplicate order"
+                                                        >
+                                                            Dismiss
+                                                        </button>
+                                                    </div>
+                                                ) : (
+                                                    <div className="flex items-center gap-2">
+                                                        <Link
+                                                            href={order.product_id ? `/store/product/${order.product_id}` : '/student/cart'}
+                                                            className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl shadow-xs transition-colors"
+                                                        >
+                                                            <span>Complete Payment</span>
+                                                            <ArrowUpRight size={14} />
+                                                        </Link>
+                                                        <button
+                                                            onClick={() => handleDismissOrder(order.id)}
+                                                            className="px-2.5 py-1.5 text-xs text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+                                                            title="Dismiss order"
+                                                        >
+                                                            ✕
+                                                        </button>
+                                                    </div>
+                                                )
                                             ) : null}
                                         </div>
                                     </div>

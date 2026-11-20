@@ -61,6 +61,7 @@ export async function GET(request) {
 
         const orders = await prisma.orders.findMany({
             where: {
+                status: { not: 'cancelled' },
                 OR: [
                     { member_id: member.id },
                     { user_id: member.id },
@@ -164,5 +165,46 @@ export async function GET(request) {
     } catch (error) {
         console.error('Error fetching student orders:', error);
         return NextResponse.json({ error: error.message || 'Failed to fetch orders' }, { status: 500 });
+    }
+}
+
+export async function DELETE(request) {
+    try {
+        const member = await resolveMember(request);
+        if (!member) {
+            return NextResponse.json({ error: 'Valid member identifier required' }, { status: 400 });
+        }
+        const { searchParams } = new URL(request.url);
+        const orderId = parseInt(searchParams.get('orderId'), 10);
+        if (isNaN(orderId) || orderId <= 0) {
+            return NextResponse.json({ error: 'Valid orderId is required' }, { status: 400 });
+        }
+
+        // Only allow dismissing pending orders owned by the student
+        const order = await prisma.orders.findFirst({
+            where: {
+                id: orderId,
+                status: 'pending',
+                OR: [
+                    { member_id: member.id },
+                    { user_id: member.id },
+                    ...(member.email ? [{ user_email: { equals: member.email, mode: 'insensitive' } }] : [])
+                ]
+            }
+        });
+
+        if (!order) {
+            return NextResponse.json({ error: 'Pending order not found or already processed' }, { status: 404 });
+        }
+
+        await prisma.orders.update({
+            where: { id: orderId },
+            data: { status: 'cancelled' }
+        });
+
+        return NextResponse.json({ success: true, message: 'Order dismissed' });
+    } catch (error) {
+        console.error('Error dismissing order:', error);
+        return NextResponse.json({ error: error.message || 'Failed to dismiss order' }, { status: 500 });
     }
 }
