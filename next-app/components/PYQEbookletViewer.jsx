@@ -79,8 +79,13 @@ export default function PYQEbookletViewer({
 
   // Auto-resolve logged in member if not supplied via prop or query
   useEffect(() => {
-    if (memberId) {
-      setEffectiveMemberId(memberId);
+    let resolvedId = memberId;
+    if (!resolvedId && typeof window !== 'undefined') {
+      const urlParams = new URLSearchParams(window.location.search);
+      resolvedId = urlParams.get('memberId');
+    }
+    if (resolvedId) {
+      setEffectiveMemberId(resolvedId);
       return;
     }
     (async () => {

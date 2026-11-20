@@ -97,9 +97,8 @@ export default function ContentPlayer() {
                 course_id: data.chapters?.course_id
             };
 
-            setContent(contentWithCourseId);
-
             // Resolve logged-in member ID for all content types (ebooklet, video, pdf, etc.)
+            let currentMemberId = null;
             if (user) {
                 let { data: memberData } = await supabase.from('members').select('id').eq('auth_user_id', user.id).single();
                 if (!memberData) {
@@ -108,6 +107,7 @@ export default function ContentPlayer() {
                 }
 
                 if (memberData) {
+                    currentMemberId = memberData.id;
                     setMemberId(memberData.id);
 
                     // Track content access for videos and PDFs (for Resume section)
@@ -145,6 +145,8 @@ export default function ContentPlayer() {
                     }
                 }
             }
+
+            setContent(contentWithCourseId);
 
             if (data.type === 'exam' && user) {
                 // 1. Fetch Past Attempts
@@ -909,6 +911,7 @@ export default function ContentPlayer() {
                 ) : content.type === 'ebooklet' ? (
                     <View className="flex-1 bg-white">
                         <WebView
+                            key={`ebooklet-${content.id}-${memberId || 'guest'}`}
                             source={{ uri: `${getApiUrl(`/ebooklet/${content.id}?mobile=true${memberId ? `&memberId=${memberId}` : ''}`)}` }}
                             startInLoadingState={true}
                             renderLoading={() => (
