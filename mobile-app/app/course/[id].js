@@ -12,12 +12,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming, measure, runOnUI, useDerivedValue, useAnimatedRef } from 'react-native-reanimated';
 
 // Helper component for Accordion Section
-const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress, currentContentId }) => {
+const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress, currentContentId, progressMap = {} }) => {
     const listRef = useAnimatedRef();
     const heightValue = useSharedValue(0);
     const opacityValue = useSharedValue(0);
 
     const open = isExpanded;
+
+    const completedCount = chapter.contents?.filter(c => progressMap[c.id]?.completed).length || 0;
+    const isChapterCompleted = (chapter.contents?.length || 0) > 0 && completedCount === chapter.contents.length;
 
     // Derived value ensuring UI updates happen on UI thread 
     const progress = useDerivedValue(() =>
@@ -45,29 +48,42 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
             <TouchableOpacity
                 activeOpacity={0.7}
                 onPress={onToggle}
-                className={`p-4 flex-row items-center justify-between ${isExpanded ? 'bg-blue-50/40' : 'bg-white'}`}
+                className={`p-4 flex-row items-center justify-between ${isChapterCompleted ? 'bg-emerald-50/20' : isExpanded ? 'bg-blue-50/40' : 'bg-white'}`}
             >
                 <View className="flex-row items-center flex-1 pr-4">
-                    <View className={`w-10 h-10 rounded-lg items-center justify-center mr-3 border ${isExpanded ? 'bg-blue-100 border-blue-200' : 'bg-blue-50 border-blue-100'}`}>
+                    <View className={`w-10 h-10 rounded-lg items-center justify-center mr-3 border ${
+                        isChapterCompleted
+                            ? 'bg-emerald-50 border-emerald-200'
+                            : isExpanded
+                            ? 'bg-blue-100 border-blue-200'
+                            : 'bg-blue-50 border-blue-100'
+                    }`}>
                         <Ionicons
-                            name={isExpanded ? "folder-open" : "folder"}
+                            name={isChapterCompleted ? "checkmark-circle" : isExpanded ? "folder-open" : "folder"}
                             size={22}
-                            color="#2563EB"
+                            color={isChapterCompleted ? "#059669" : "#2563EB"}
                         />
                     </View>
                     <View className="flex-1">
-                        <Text className={`font-semibold text-[15px] ${isExpanded ? 'text-blue-800' : 'text-slate-800'}`}>
+                        <Text className={`font-semibold text-[15px] ${isChapterCompleted ? 'text-emerald-950 font-bold' : isExpanded ? 'text-blue-800' : 'text-slate-800'}`}>
                             {chapter.name}
                         </Text>
-                        <Text className="text-xs text-slate-500 mt-0.5">
-                            {chapter.contents?.length || 0} Contents
-                        </Text>
+                        <View className="flex-row items-center mt-0.5">
+                            <Text className="text-xs text-slate-500">
+                                {chapter.contents?.length || 0} Contents
+                            </Text>
+                            {completedCount > 0 && (
+                                <Text className="text-xs text-emerald-600 font-semibold ml-1">
+                                    • {completedCount}/{chapter.contents?.length} Completed
+                                </Text>
+                            )}
+                        </View>
                     </View>
                 </View>
                 <Ionicons
                     name={isExpanded ? "chevron-up" : "chevron-down"}
                     size={20}
-                    color={isExpanded ? "#2563EB" : "#94a3b8"}
+                    color={isChapterCompleted ? "#059669" : isExpanded ? "#2563EB" : "#94a3b8"}
                 />
             </TouchableOpacity>
 
@@ -76,6 +92,10 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                     {chapter.contents?.length > 0 ? (
                         chapter.contents.map((content, idx) => {
                             const isSelected = currentContentId === content.id;
+                            const progress = progressMap[content.id];
+                            const isCompleted = Boolean(progress?.completed);
+                            const isInProgress = !isCompleted && ((progress?.viewCount || 0) > 0);
+
                             let iconName = 'document-text-outline';
                             let iconColor = '#64748b';
 
@@ -100,11 +120,23 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                                 <TouchableOpacity
                                     key={content.id}
                                     onPress={() => onContentPress(content)}
-                                    className={`flex-row items-center py-3.5 px-4 pl-6 border-b border-slate-100 ${isSelected ? 'bg-blue-50/60' : 'bg-white'}`}
+                                    className={`flex-row items-center py-3.5 px-4 pl-5 border-b border-slate-100 ${isSelected ? 'bg-blue-50/60' : 'bg-white'}`}
                                 >
-                                    <View className="w-1.5 h-6 rounded-full bg-slate-200 mr-3" />
-                                    <Ionicons name={iconName} size={18} color={iconColor} style={{ marginRight: 12 }} />
-                                    <Text className={`text-sm flex-1 ${isSelected ? 'text-blue-700 font-semibold' : 'text-slate-700'}`}>
+                                    {/* Completion Indicator */}
+                                    {isCompleted ? (
+                                        <View className="w-5 h-5 rounded-full bg-emerald-100 items-center justify-center mr-2.5 border border-emerald-300">
+                                            <Ionicons name="checkmark" size={12} color="#059669" />
+                                        </View>
+                                    ) : isInProgress ? (
+                                        <View className="w-5 h-5 rounded-full bg-blue-50 items-center justify-center mr-2.5 border border-blue-300">
+                                            <View className="w-2 h-2 rounded-full bg-blue-600" />
+                                        </View>
+                                    ) : (
+                                        <View className="w-5 h-5 rounded-full border border-slate-200 mr-2.5 items-center justify-center" />
+                                    )}
+
+                                    <Ionicons name={iconName} size={18} color={iconColor} style={{ marginRight: 10 }} />
+                                    <Text className={`text-sm flex-1 ${isSelected ? 'text-blue-700 font-semibold' : isCompleted ? 'text-slate-800' : 'text-slate-700'}`}>
                                         {content.title}
                                     </Text>
                                     {content.type === 'video' && (
@@ -121,6 +153,12 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                                         <Text className="text-[10px] text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded font-medium">
                                             eNotes
                                         </Text>
+                                    )}
+                                    {isCompleted && (
+                                        <View className="ml-1.5 flex-row items-center bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
+                                            <Ionicons name="checkmark" size={10} color="#059669" style={{ marginRight: 2 }} />
+                                            <Text className="text-[10px] text-emerald-700 font-bold">Done</Text>
+                                        </View>
                                     )}
                                 </TouchableOpacity>
                             );
@@ -157,10 +195,12 @@ export default function CoursePlayer() {
     const [examSearch, setExamSearch] = useState('');
     const [examFilter, setExamFilter] = useState('all'); // 'all' | 'available' | 'completed'
 
-    // Exams data
+    // Exams & Study Progress data
     const [allExams, setAllExams] = useState([]);
     const [leaderboard, setLeaderboard] = useState([]);
     const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+    const [contentProgressMap, setContentProgressMap] = useState({});
+    const [myStudyStats, setMyStudyStats] = useState(null);
 
     useFocusEffect(
         useCallback(() => {
@@ -270,6 +310,63 @@ export default function CoursePlayer() {
                         });
                     }
 
+                    // Fetch student content progress for this course (ebooklets, enotes, videos, pdfs)
+                    let progressMap = {};
+                    let completedContentsCount = 0;
+                    let viewedContentsCount = 0;
+                    let latestProgressTime = null;
+
+                    if (memberId) {
+                        try {
+                            const { data: userProgress } = await supabase
+                                .from('content_progress')
+                                .select('content_id, completed, view_count, updated_at')
+                                .eq('member_id', memberId)
+                                .eq('course_id', id);
+
+                            (userProgress || []).forEach(p => {
+                                const isComp = Boolean(p.completed);
+                                const vCount = p.view_count || 0;
+                                progressMap[p.content_id] = {
+                                    completed: isComp,
+                                    viewCount: vCount,
+                                    updatedAt: p.updated_at
+                                };
+                                if (isComp) completedContentsCount++;
+                                if (vCount > 0 || isComp) viewedContentsCount++;
+                                if (p.updated_at && (!latestProgressTime || new Date(p.updated_at) > new Date(latestProgressTime))) {
+                                    latestProgressTime = p.updated_at;
+                                }
+                            });
+                        } catch (err) {
+                            console.error('Error fetching content progress:', err);
+                        }
+                    }
+                    setContentProgressMap(progressMap);
+
+                    // Fetch bookmarks count for this member
+                    let bookmarksCount = 0;
+                    if (memberId) {
+                        try {
+                            const { count: bCount } = await supabase
+                                .from('bookmarks')
+                                .select('id', { count: 'exact', head: true })
+                                .eq('member_id', memberId);
+                            bookmarksCount = bCount || 0;
+                        } catch (_) {}
+                    }
+
+                    const totalCourseContents = contentsData?.length || 0;
+                    const compPct = totalCourseContents > 0 ? Math.round((completedContentsCount / totalCourseContents) * 100) : 0;
+                    setMyStudyStats({
+                        totalContents: totalCourseContents,
+                        completedContents: completedContentsCount,
+                        viewedContents: viewedContentsCount,
+                        completionPercentage: compPct,
+                        bookmarksCount,
+                        lastStudiedAt: latestProgressTime
+                    });
+
                     // Extract exams from contents with attempt status
                     const exams = contentsData
                         .filter(c => c.type === 'exam' && c.exams)
@@ -338,7 +435,76 @@ export default function CoursePlayer() {
             // Get exam IDs for this course
             const examIds = allExams.map(e => e.id);
             if (examIds.length === 0) {
-                setLeaderboard([]);
+                // Non-exam course (PYQ / E-Notes / Quick Revision): Rank by study activity!
+                let progressRows = [];
+                try {
+                    const { data: joinData, error: joinErr } = await supabase
+                        .from('content_progress')
+                        .select('member_id, completed, view_count, updated_at, members(id, display_name, first_name, last_name, photo_url)')
+                        .eq('course_id', id);
+
+                    if (!joinErr && joinData && joinData.length > 0) {
+                        progressRows = joinData;
+                    } else {
+                        const { data: rawProgress } = await supabase
+                            .from('content_progress')
+                            .select('member_id, completed, view_count, updated_at')
+                            .eq('course_id', id);
+
+                        if (rawProgress && rawProgress.length > 0) {
+                            const uIds = Array.from(new Set(rawProgress.map(r => r.member_id).filter(Boolean)));
+                            const { data: mData } = await supabase
+                                .from('members')
+                                .select('id, display_name, first_name, last_name, photo_url')
+                                .in('id', uIds);
+
+                            const mMap = {};
+                            (mData || []).forEach(m => { mMap[m.id] = m; });
+                            progressRows = rawProgress.map(r => ({
+                                ...r,
+                                members: mMap[r.member_id] || null
+                            }));
+                        }
+                    }
+                } catch (e) {
+                    console.error('Error fetching activity progress:', e);
+                }
+
+                // Aggregate by member
+                const memberMap = {};
+                progressRows.forEach(row => {
+                    const mId = row.member_id;
+                    if (!mId) return;
+                    if (!memberMap[mId]) {
+                        const name = row.members?.display_name || `${row.members?.first_name || ''} ${row.members?.last_name || ''}`.trim() || 'Anonymous Student';
+                        memberMap[mId] = {
+                            member_id: mId,
+                            name,
+                            photo_url: row.members?.photo_url,
+                            completedCount: 0,
+                            viewedCount: 0,
+                            total: 0
+                        };
+                    }
+                    if (row.completed) {
+                        memberMap[mId].completedCount += 1;
+                    }
+                    if (row.view_count > 0 || row.completed) {
+                        memberMap[mId].viewedCount += 1;
+                    }
+                });
+
+                Object.values(memberMap).forEach(m => {
+                    // Points formula: 10 pts per completed unit + 1 pt per opened unit
+                    m.total = (m.completedCount * 10) + m.viewedCount;
+                });
+
+                const ranked = Object.values(memberMap)
+                    .filter(m => m.total > 0)
+                    .sort((a, b) => b.total - a.total || b.completedCount - a.completedCount)
+                    .map((m, idx) => ({ ...m, rank: idx + 1, isActivity: true }));
+
+                setLeaderboard(ranked);
                 return;
             }
 
@@ -607,17 +773,23 @@ export default function CoursePlayer() {
                         <Text className="font-bold text-slate-800 text-sm" numberOfLines={1}>
                             {item.name || 'Anonymous Student'}
                         </Text>
-                        {isTop3 && (
+                        {item.isActivity ? (
+                            <Text className="text-[11px] text-slate-500 font-medium">
+                                {item.completedCount} {item.completedCount === 1 ? 'unit' : 'units'} completed
+                            </Text>
+                        ) : isTop3 ? (
                             <Text className="text-[10px] text-amber-600 font-bold">Top Performer</Text>
-                        )}
+                        ) : null}
                     </View>
                 </View>
 
                 <View className="bg-blue-50 px-2.5 py-1 rounded-lg items-end border border-blue-100">
                     <Text className="font-black text-blue-700 text-xs">
-                        {parseFloat(Number(item.total || 0).toFixed(1))}
+                        {item.isActivity ? item.completedCount : parseFloat(Number(item.total || 0).toFixed(1))}
                     </Text>
-                    <Text className="text-[9px] text-blue-500 font-medium">pts</Text>
+                    <Text className="text-[9px] text-blue-500 font-medium">
+                        {item.isActivity ? (item.completedCount === 1 ? 'unit' : 'units') : 'pts'}
+                    </Text>
                 </View>
             </View>
         );
@@ -649,39 +821,61 @@ export default function CoursePlayer() {
             </View>
 
             {/* Tabs */}
-            <View className="flex-row border-b border-gray-200 bg-white">
-                <TouchableOpacity
-                    onPress={() => setActiveTab('learn')}
-                    className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'learn' ? 'border-blue-600' : 'border-transparent'}`}
-                >
-                    <Text className={`font-semibold text-sm ${activeTab === 'learn' ? 'text-blue-600' : 'text-slate-500'}`}>Learn</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                    onPress={() => setActiveTab('running')}
-                    className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'running' ? 'border-blue-600' : 'border-transparent'}`}
-                >
-                    <Text className={`font-semibold text-sm ${activeTab === 'running' ? 'text-blue-600' : 'text-slate-500'}`}>
-                        Running ({runningExams.length})
-                    </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                    onPress={() => setActiveTab('upcoming')}
-                    className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'upcoming' ? 'border-blue-600' : 'border-transparent'}`}
-                >
-                    <Text className={`font-semibold text-sm ${activeTab === 'upcoming' ? 'text-blue-600' : 'text-slate-500'}`}>
-                        Upcoming ({upcomingExams.length})
-                    </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                    onPress={() => {
-                        setActiveTab('leaderboard');
-                        fetchLeaderboard();
-                    }}
-                    className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'leaderboard' ? 'border-blue-600' : 'border-transparent'}`}
-                >
-                    <Text className={`font-semibold text-sm ${activeTab === 'leaderboard' ? 'text-blue-600' : 'text-slate-500'}`}>Leaderboard</Text>
-                </TouchableOpacity>
-            </View>
+            {allExams.length > 0 ? (
+                <View className="flex-row border-b border-gray-200 bg-white">
+                    <TouchableOpacity
+                        onPress={() => setActiveTab('learn')}
+                        className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'learn' ? 'border-blue-600' : 'border-transparent'}`}
+                    >
+                        <Text className={`font-semibold text-sm ${activeTab === 'learn' ? 'text-blue-600' : 'text-slate-500'}`}>Learn</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        onPress={() => setActiveTab('running')}
+                        className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'running' ? 'border-blue-600' : 'border-transparent'}`}
+                    >
+                        <Text className={`font-semibold text-sm ${activeTab === 'running' ? 'text-blue-600' : 'text-slate-500'}`}>
+                            Running ({runningExams.length})
+                        </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        onPress={() => setActiveTab('upcoming')}
+                        className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'upcoming' ? 'border-blue-600' : 'border-transparent'}`}
+                    >
+                        <Text className={`font-semibold text-sm ${activeTab === 'upcoming' ? 'text-blue-600' : 'text-slate-500'}`}>
+                            Upcoming ({upcomingExams.length})
+                        </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        onPress={() => {
+                            setActiveTab('leaderboard');
+                            fetchLeaderboard();
+                        }}
+                        className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'leaderboard' ? 'border-blue-600' : 'border-transparent'}`}
+                    >
+                        <Text className={`font-semibold text-sm ${activeTab === 'leaderboard' ? 'text-blue-600' : 'text-slate-500'}`}>Leaderboard</Text>
+                    </TouchableOpacity>
+                </View>
+            ) : (
+                <View className="flex-row border-b border-gray-200 bg-white">
+                    <TouchableOpacity
+                        onPress={() => setActiveTab('learn')}
+                        className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'learn' ? 'border-blue-600' : 'border-transparent'}`}
+                    >
+                        <Text className={`font-semibold text-sm ${activeTab === 'learn' ? 'text-blue-600' : 'text-slate-500'}`}>Learn</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                        onPress={() => {
+                            setActiveTab('leaderboard');
+                            fetchLeaderboard();
+                        }}
+                        className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'leaderboard' ? 'border-blue-600' : 'border-transparent'}`}
+                    >
+                        <Text className={`font-semibold text-sm ${activeTab === 'leaderboard' ? 'text-blue-600' : 'text-slate-500'}`}>
+                            Progress & Ranks
+                        </Text>
+                    </TouchableOpacity>
+                </View>
+            )}
 
             {/* Tab Content */}
             <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: 40 }}>
@@ -721,6 +915,7 @@ export default function CoursePlayer() {
                                     onToggle={() => setActiveChapterId(activeChapterId === currentParentChapter.id ? null : currentParentChapter.id)}
                                     onContentPress={handleContentPress}
                                     currentContentId={null}
+                                    progressMap={contentProgressMap}
                                 />
                             )}
 
@@ -784,6 +979,7 @@ export default function CoursePlayer() {
                                             onToggle={() => setActiveChapterId(activeChapterId === chapter.id ? null : chapter.id)}
                                             onContentPress={handleContentPress}
                                             currentContentId={null}
+                                            progressMap={contentProgressMap}
                                         />
                                     );
                                 });
@@ -921,6 +1117,79 @@ export default function CoursePlayer() {
 
                 {activeTab === 'leaderboard' && (
                     <View className="pt-2">
+                        {/* 1. Personal Study Progress Dashboard Card */}
+                        {myStudyStats && (
+                            <View className="mx-3.5 mb-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+                                <View className="flex-row items-center justify-between mb-3">
+                                    <View className="flex-row items-center">
+                                        <View className="w-8 h-8 rounded-lg bg-blue-50 items-center justify-center mr-2.5 border border-blue-100">
+                                            <Ionicons name="bar-chart" size={17} color="#2563EB" />
+                                        </View>
+                                        <View>
+                                            <Text className="text-xs font-bold text-slate-500 uppercase tracking-wider">Your Progress</Text>
+                                            <Text className="text-sm font-black text-slate-900">
+                                                {myStudyStats.completionPercentage}% Completed
+                                            </Text>
+                                        </View>
+                                    </View>
+                                    <View className="px-2.5 py-1 rounded-full bg-blue-50 border border-blue-200">
+                                        <Text className="text-[11px] font-bold text-blue-700">
+                                            {myStudyStats.completedContents}/{myStudyStats.totalContents} Done
+                                        </Text>
+                                    </View>
+                                </View>
+
+                                {/* Progress Bar */}
+                                <View className="h-2.5 bg-slate-100 rounded-full overflow-hidden mb-3.5">
+                                    <View
+                                        style={{ width: `${Math.min(100, Math.max(0, myStudyStats.completionPercentage))}%` }}
+                                        className="h-full bg-blue-600 rounded-full"
+                                    />
+                                </View>
+
+                                {/* 3 Mini Stats Columns */}
+                                <View className="flex-row justify-between pt-3 border-t border-slate-100">
+                                    <View className="flex-1 items-center border-r border-slate-100">
+                                        <Text className="text-slate-800 font-black text-sm">
+                                            {myStudyStats.completedContents}
+                                        </Text>
+                                        <Text className="text-slate-400 text-[10px] uppercase font-semibold mt-0.5">
+                                            Units Done
+                                        </Text>
+                                    </View>
+                                    <View className="flex-1 items-center border-r border-slate-100">
+                                        <Text className="text-purple-600 font-black text-sm">
+                                            {myStudyStats.bookmarksCount}
+                                        </Text>
+                                        <Text className="text-slate-400 text-[10px] uppercase font-semibold mt-0.5">
+                                            Bookmarks
+                                        </Text>
+                                    </View>
+                                    <View className="flex-1 items-center">
+                                        <Text className="text-emerald-600 font-black text-sm">
+                                            {myStudyStats.viewedContents}
+                                        </Text>
+                                        <Text className="text-slate-400 text-[10px] uppercase font-semibold mt-0.5">
+                                            Opened
+                                        </Text>
+                                    </View>
+                                </View>
+                            </View>
+                        )}
+
+                        {/* 2. Leaderboard List Section */}
+                        <View className="px-4 pt-2 pb-1.5 flex-row items-center justify-between">
+                            <View className="flex-row items-center">
+                                <Ionicons name="trophy" size={16} color="#f59e0b" style={{ marginRight: 6 }} />
+                                <Text className="font-bold text-slate-800 text-sm">
+                                    {allExams.length > 0 ? 'Exam Leaderboard' : 'Course Study Board'}
+                                </Text>
+                            </View>
+                            <Text className="text-[11px] text-slate-400 font-medium">
+                                {allExams.length > 0 ? 'Ranked by scores' : 'Ranked by units completed'}
+                            </Text>
+                        </View>
+
                         {leaderboardLoading ? (
                             <ActivityIndicator size="large" color="#2563EB" style={{ marginTop: 24 }} />
                         ) : leaderboard.length > 0 ? (
@@ -928,10 +1197,16 @@ export default function CoursePlayer() {
                                 {leaderboard.slice(0, 50).map((item, index) => renderLeaderboardItem(item, index))}
                             </View>
                         ) : (
-                            <View className="items-center py-16 bg-white mx-3.5 mt-2 rounded-2xl border border-slate-100">
-                                <Ionicons name="trophy-outline" size={42} color="#cbd5e1" />
-                                <Text className="text-slate-500 font-semibold mt-3 text-sm">No rankings yet</Text>
-                                <Text className="text-xs text-slate-400 mt-1">Complete exams in this course to earn rank</Text>
+                            <View className="items-center py-12 bg-white mx-3.5 mt-1 rounded-2xl border border-slate-100 p-6">
+                                <View className="w-16 h-16 rounded-full bg-blue-50 items-center justify-center mb-3 border border-blue-100">
+                                    <Ionicons name="sparkles" size={28} color="#2563EB" />
+                                </View>
+                                <Text className="text-slate-800 font-bold text-base text-center">Be the First on the Board! 🚀</Text>
+                                <Text className="text-xs text-slate-400 text-center mt-1.5 leading-relaxed">
+                                    {allExams.length > 0
+                                        ? 'Take tests in this course to earn your ranking on the board.'
+                                        : 'Read chapters and mark them as done in the Learn tab to appear here.'}
+                                </Text>
                             </View>
                         )}
                     </View>

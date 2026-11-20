@@ -111,17 +111,21 @@ export default function ContentPlayer() {
                     setMemberId(memberData.id);
                     AsyncStorage.setItem('app_logged_in_member_id', String(memberData.id)).catch(() => {});
 
-                    // Track content access for videos and PDFs (for Resume section)
-                    if (data.type === 'video' || data.type === 'pdf') {
-                        // Fetch existing progress first to get last position
+                    // Track content access for all content types (video, pdf, ebooklet, enotes)
+                    if (data.type === 'video' || data.type === 'pdf' || data.type === 'ebooklet' || data.type === 'enotes') {
+                        // Fetch existing progress first
                         const { data: existingProgress, error: fetchError } = await supabase
                             .from('content_progress')
-                            .select('last_position_seconds')
+                            .select('last_position_seconds, view_count, completed')
                             .eq('member_id', memberData.id)
                             .eq('content_id', parseInt(id))
                             .maybeSingle();
 
                         console.log('[ContentPlayer] Existing Progress Fetch:', { existingProgress, fetchError, memberId: memberData.id, contentId: parseInt(id) });
+
+                        if (existingProgress?.completed) {
+                            setIsCompleted(true);
+                        }
 
                         if (existingProgress?.last_position_seconds) {
                             console.log('Resuming video from:', existingProgress.last_position_seconds);
@@ -129,7 +133,9 @@ export default function ContentPlayer() {
                             setLastWatchUpdate(existingProgress.last_position_seconds); // Prevent double counting
                         }
 
-                        // Upsert content access history (New Table)
+                        const nextViewCount = (existingProgress?.view_count || 0) + 1;
+
+                        // Upsert content access history
                         await supabase
                             .from('content_progress')
                             .upsert({
@@ -139,6 +145,7 @@ export default function ContentPlayer() {
                                 chapter_id: data.chapter_id,
                                 content_type: data.type,
                                 content_title: data.title,
+                                view_count: nextViewCount,
                                 updated_at: new Date().toISOString()
                             }, {
                                 onConflict: 'member_id, content_id'
@@ -628,9 +635,37 @@ export default function ContentPlayer() {
                 <TouchableOpacity onPress={() => router.back()} className="mr-3 p-1">
                     <Ionicons name="arrow-back" size={24} color="white" />
                 </TouchableOpacity>
-                <Text className="text-white font-semibold text-lg flex-1" numberOfLines={1}>
+                <Text className="text-white font-semibold text-lg flex-1 mr-2" numberOfLines={1}>
                     {content.title}
                 </Text>
+                {(content.type === 'ebooklet' || content.type === 'enotes' || content.type === 'pdf') && (
+                    <TouchableOpacity
+                        onPress={markAsComplete}
+                        disabled={isMarkingComplete || isCompleted}
+                        activeOpacity={0.8}
+                        className={`flex-row items-center px-3 py-1.5 rounded-full border ${
+                            isCompleted
+                                ? 'bg-emerald-500/20 border-emerald-500/50'
+                                : 'bg-blue-600/30 border-blue-500/50 active:bg-blue-600/50'
+                        }`}
+                    >
+                        {isMarkingComplete ? (
+                            <ActivityIndicator size="small" color="#ffffff" />
+                        ) : (
+                            <>
+                                <Ionicons
+                                    name={isCompleted ? "checkmark-circle" : "checkmark"}
+                                    size={15}
+                                    color={isCompleted ? "#10b981" : "#60a5fa"}
+                                    style={{ marginRight: 4 }}
+                                />
+                                <Text className={`text-xs font-bold ${isCompleted ? 'text-emerald-400' : 'text-blue-300'}`}>
+                                    {isCompleted ? 'Completed' : 'Mark Done'}
+                                </Text>
+                            </>
+                        )}
+                    </TouchableOpacity>
+                )}
             </View>
 
             <View className="flex-1 bg-slate-950 px-0">
