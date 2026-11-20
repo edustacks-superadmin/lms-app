@@ -13,7 +13,10 @@ function EbookletView() {
   if (!contentId) return null;
 
   return (
-    <div className="min-h-screen w-full bg-slate-50">
+    <div className="min-h-screen w-full bg-slate-50 text-slate-900" style={{ colorScheme: 'light' }}>
+      <head>
+        <meta name="color-scheme" content="light" />
+      </head>
       <PYQEbookletViewer contentId={contentId} memberId={memberId} />
     </div>
   );

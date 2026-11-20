@@ -1031,6 +1031,7 @@ export default function ContentPlayer() {
                                 } catch (e) {}
                                 true;
                             `}
+                            forceDarkOn={false}
                             javaScriptEnabled={true}
                             domStorageEnabled={true}
                             allowsInlineMediaPlayback={true}
@@ -1050,6 +1051,7 @@ export default function ContentPlayer() {
                                     <Text className="text-slate-400 text-xs mt-3 font-medium">Loading eNotes...</Text>
                                 </View>
                             )}
+                            forceDarkOn={false}
                             injectedJavaScript={`
                                 try {
                                     var mid = '${memberId || content.member_id || ''}';

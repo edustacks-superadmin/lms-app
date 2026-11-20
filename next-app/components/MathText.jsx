@@ -39,7 +39,7 @@ function normalizeQuestionText(str) {
         .replace(/\r?\n/g, ' ');
 }
 
-const MathText = ({ children, formatQuestion = false }) => {
+const MathText = ({ children, formatQuestion = false, highlightQuery = "" }) => {
     const rawText = normalizeQuestionText(String(children || ""));
     const formattedText = formatQuestion ? formatQuestionHtml(rawText) : rawText;
     const text = stripTrailingEmptyHTML(formattedText);
@@ -52,9 +52,9 @@ const MathText = ({ children, formatQuestion = false }) => {
     React.useEffect(() => {
         setIsClient(true);
         if (hasHTML) {
-            setContent(processHTMLWithLatex(text));
+            setContent(processHTMLWithLatex(text, highlightQuery));
         }
-    }, [text, hasHTML]);
+    }, [text, hasHTML, highlightQuery]);
 
     if (!children) return null;
 
@@ -66,7 +66,7 @@ const MathText = ({ children, formatQuestion = false }) => {
         return <div dangerouslySetInnerHTML={{ __html: content }} className={cls} />;
     }
 
-    return <PlainMathContent text={text} />;
+    return <PlainMathContent text={text} highlightQuery={highlightQuery} />;
 };
 
 function decodeMathEntities(str) {
@@ -167,7 +167,7 @@ function sanitizeLatexInHTML(html) {
     return text;
 }
 
-function processHTMLWithLatex(html) {
+function processHTMLWithLatex(html, highlightQuery = '') {
         const sanitized = sanitizeLatexInHTML(html);
     const temp = document.createElement('div');
     temp.innerHTML = sanitized;
@@ -272,6 +272,53 @@ function processHTMLWithLatex(html) {
         }
     });
 
+    // 3. Highlight Search Matches in Non-Math Text Nodes
+    if (highlightQuery && typeof highlightQuery === 'string' && highlightQuery.trim().length >= 2) {
+        try {
+            const queryTerm = highlightQuery.trim();
+            const escaped = queryTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const highlightRegex = new RegExp(`(${escaped})`, 'gi');
+
+            const highlightWalker = document.createTreeWalker(temp, NodeFilter.SHOW_TEXT, null, false);
+            const nonMathTextNodes = [];
+            let tNode;
+            while ((tNode = highlightWalker.nextNode())) {
+                if (tNode.parentElement && !tNode.parentElement.closest('.katex, .katex-container, .katex-display-container, script, style, mark')) {
+                    if (highlightRegex.test(tNode.nodeValue)) {
+                        nonMathTextNodes.push(tNode);
+                    }
+                }
+            }
+
+            nonMathTextNodes.forEach((tNode) => {
+                const val = tNode.nodeValue;
+                if (!val) return;
+                const pieces = val.split(highlightRegex);
+                const frag = document.createDocumentFragment();
+                pieces.forEach((piece) => {
+                    if (piece.toLowerCase() === queryTerm.toLowerCase()) {
+                        const mark = document.createElement('mark');
+                        mark.className = 'search-match-highlight bg-amber-200 text-amber-950 font-bold px-0.5 rounded shadow-2xs';
+                        mark.style.backgroundColor = '#fef08a';
+                        mark.style.color = '#713f12';
+                        mark.style.borderRadius = '3px';
+                        mark.style.padding = '1px 3px';
+                        mark.style.fontWeight = '700';
+                        mark.textContent = piece;
+                        frag.appendChild(mark);
+                    } else if (piece) {
+                        frag.appendChild(document.createTextNode(piece));
+                    }
+                });
+                if (tNode.parentNode) {
+                    tNode.parentNode.replaceChild(frag, tNode);
+                }
+            });
+        } catch (e) {
+            console.warn('Highlight match error in MathText:', e);
+        }
+    }
+
     return temp.innerHTML;
 }
 
@@ -303,9 +350,12 @@ function renderLatexInElement(el, latex) {
 }
 
 
-const PlainMathContent = ({ text }) => {
+const PlainMathContent = ({ text, highlightQuery = '' }) => {
     // Split by the regex
     const parts = text.split(MATH_REGEX);
+    const queryTerm = highlightQuery && typeof highlightQuery === 'string' && highlightQuery.trim().length >= 2 ? highlightQuery.trim() : null;
+    const escaped = queryTerm ? queryTerm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : null;
+    const highlightRegex = escaped ? new RegExp(`(${escaped})`, 'gi') : null;
 
     return (
         <>
@@ -324,6 +374,27 @@ const PlainMathContent = ({ text }) => {
                 }
                 if (part.startsWith('\\text{')) {
                     return <InlineMath key={index} math={preprocessLatex(cleanLatexString(part))} errorColor={'#cc0000'} />;
+                }
+
+                if (highlightRegex && highlightRegex.test(part)) {
+                    const subParts = part.split(highlightRegex);
+                    return (
+                        <span key={index}>
+                            {subParts.map((sub, sIdx) => 
+                                sub.toLowerCase() === queryTerm.toLowerCase() ? (
+                                    <mark
+                                        key={sIdx}
+                                        className="search-match-highlight bg-amber-200 text-amber-950 font-bold px-0.5 rounded shadow-2xs"
+                                        style={{ backgroundColor: '#fef08a', color: '#713f12', borderRadius: '3px', padding: '1px 3px', fontWeight: '700' }}
+                                    >
+                                        {sub}
+                                    </mark>
+                                ) : (
+                                    <React.Fragment key={sIdx}>{sub}</React.Fragment>
+                                )
+                            )}
+                        </span>
+                    );
                 }
 
                 return <span key={index}>{part}</span>;

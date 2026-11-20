@@ -623,6 +623,7 @@ export default function PYQEbookletViewer({
                   onChange={e => setJumpInput(e.target.value)}
                   onKeyDown={e => { if (e.key === 'Enter') handleJumpTo(jumpInput); }}
                   className="w-14 text-xs bg-white border border-slate-200 rounded px-1.5 py-0.5 text-center font-bold text-indigo-700 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                  style={{ color: '#4338ca', backgroundColor: '#ffffff', colorScheme: 'light' }}
                 />
                 <button
                   onClick={() => handleJumpTo(jumpInput)}
@@ -644,19 +645,33 @@ export default function PYQEbookletViewer({
             {/* Row 1: Search + Count + Bookmark Toggle + Clear Filters */}
             <div className="flex items-center gap-1.5">
               <div className="relative flex-1">
-                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
                 <input
                   type="text"
                   placeholder="Search questions, formulas..."
                   value={searchQuery}
                   onChange={e => setSearchQuery(e.target.value)}
-                  className="w-full pl-7 pr-2 py-1 text-xs bg-slate-100/90 border border-slate-200 rounded-md placeholder-slate-400 focus:outline-none focus:bg-white focus:ring-1 focus:ring-indigo-500"
+                  className="w-full pl-7 pr-7 py-1 text-xs font-medium text-slate-900 bg-white border border-slate-300 rounded-md placeholder-slate-400 focus:outline-none focus:ring-1 focus:ring-indigo-500 shadow-2xs"
+                  style={{ color: '#0f172a', backgroundColor: '#ffffff', colorScheme: 'light' }}
                 />
+                {searchQuery ? (
+                  <button
+                    onClick={() => setSearchQuery('')}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 rounded-full"
+                    title="Clear search"
+                  >
+                    <X size={12} />
+                  </button>
+                ) : null}
               </div>
 
               {/* Counter Badge */}
-              <span className="text-[11px] font-bold px-2 py-1 bg-indigo-50 text-indigo-700 rounded-md border border-indigo-100 shrink-0">
-                {filteredQuestions.length} Qs
+              <span className={`text-[11px] font-bold px-2 py-1 rounded-md border shrink-0 ${
+                searchQuery.trim()
+                  ? 'bg-amber-50 text-amber-800 border-amber-200'
+                  : 'bg-indigo-50 text-indigo-700 border-indigo-100'
+              }`}>
+                {searchQuery.trim() ? `${filteredQuestions.length} Matches` : `${filteredQuestions.length} Qs`}
               </span>
 
               {/* Bookmark Toggle Icon */}
@@ -699,7 +714,8 @@ export default function PYQEbookletViewer({
                   onChange={e => {
                     setSelectedFolder(e.target.value);
                   }}
-                  className="w-full min-w-0 py-1 px-1.5 text-[11px] font-medium bg-slate-100/90 border border-slate-200 rounded-md text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500 truncate"
+                  className="w-full min-w-0 py-1 px-1.5 text-[11px] font-medium bg-white border border-slate-200 rounded-md text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 truncate"
+                  style={{ color: '#1e293b', backgroundColor: '#ffffff', colorScheme: 'light' }}
                 >
                   {sourceFoldersWithCounts.map(f => (
                     <option key={f.name} value={f.name}>
@@ -717,7 +733,8 @@ export default function PYQEbookletViewer({
                     setSelectedParentSubject(e.target.value);
                     setSelectedChildSubject('All');
                   }}
-                  className="w-full min-w-0 py-1 px-1.5 text-[11px] font-semibold bg-slate-100/90 border border-slate-200 rounded-md text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 truncate"
+                  className="w-full min-w-0 py-1 px-1.5 text-[11px] font-semibold bg-white border border-slate-200 rounded-md text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 truncate"
+                  style={{ color: '#1e293b', backgroundColor: '#ffffff', colorScheme: 'light' }}
                 >
                   {parentSubjects.map(p => (
                     <option key={p.name} value={p.name}>
@@ -858,37 +875,49 @@ export default function PYQEbookletViewer({
                 <div className="px-3 pt-3 pb-2.5 sm:px-4 sm:pt-3.5 sm:pb-3">
                   {/* Question Prompt */}
                   <div className="text-slate-900 text-[13.5px] sm:text-sm md:text-[14.5px] font-medium leading-relaxed mb-2.5 whitespace-normal [&_p]:m-0 [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_table]:whitespace-normal">
-                    <MathText formatQuestion>{q.question_text}</MathText>
+                    <MathText formatQuestion highlightQuery={searchQuery}>{q.question_text}</MathText>
                   </div>
 
                   {/* Compact Options Grid */}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    {cleanedOptions.map((opt) => (
-                      <div
-                        key={opt.id || opt.label}
-                        className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs sm:text-[13px] min-h-[34px] transition-all ${
-                          opt.is_correct
-                            ? 'bg-emerald-50 border-emerald-400 text-emerald-950 font-medium ring-1 ring-emerald-300/50'
-                            : 'bg-slate-50/70 border-slate-200/90 text-slate-700'
-                        }`}
-                      >
-                        <span
-                          className={`w-5 h-5 shrink-0 rounded flex items-center justify-center text-[10.5px] font-bold uppercase ${
+                    {cleanedOptions.map((opt) => {
+                      const isMatchedOpt = Boolean(
+                        searchQuery &&
+                        searchQuery.trim().length >= 2 &&
+                        (opt.text || '').toLowerCase().includes(searchQuery.toLowerCase().trim())
+                      );
+
+                      return (
+                        <div
+                          key={opt.id || opt.label}
+                          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs sm:text-[13px] min-h-[34px] transition-all ${
                             opt.is_correct
-                              ? 'bg-emerald-600 text-white'
-                              : 'bg-slate-200 text-slate-600'
+                              ? 'bg-emerald-50 border-emerald-400 text-emerald-950 font-medium ring-1 ring-emerald-300/50'
+                              : isMatchedOpt
+                                ? 'bg-amber-50/70 border-amber-300 text-slate-900 font-medium ring-1 ring-amber-300/50'
+                                : 'bg-slate-50/70 border-slate-200/90 text-slate-700'
                           }`}
                         >
-                          {opt.label}
-                        </span>
-                        <div className="flex-1 text-xs sm:text-[13px] leading-snug [&_p]:m-0 [&_p]:inline">
-                          <MathText>{opt.text}</MathText>
+                          <span
+                            className={`w-5 h-5 shrink-0 rounded flex items-center justify-center text-[10.5px] font-bold uppercase ${
+                              opt.is_correct
+                                ? 'bg-emerald-600 text-white'
+                                : isMatchedOpt
+                                  ? 'bg-amber-500 text-white'
+                                  : 'bg-slate-200 text-slate-600'
+                            }`}
+                          >
+                            {opt.label}
+                          </span>
+                          <div className="flex-1 text-xs sm:text-[13px] leading-snug [&_p]:m-0 [&_p]:inline">
+                            <MathText highlightQuery={searchQuery}>{opt.text}</MathText>
+                          </div>
+                          {opt.is_correct && (
+                            <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                          )}
                         </div>
-                        {opt.is_correct && (
-                          <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -908,7 +937,7 @@ export default function PYQEbookletViewer({
 
                   {q.explanation && q.explanation.trim() ? (
                     <div className="text-xs sm:text-[12.5px] text-slate-700 leading-relaxed font-normal whitespace-normal [&_p]:m-0 [&_p]:mb-1 [&_p:last-child]:mb-0 [&_table]:whitespace-normal">
-                      <MathText>{q.explanation}</MathText>
+                      <MathText highlightQuery={searchQuery}>{q.explanation}</MathText>
                     </div>
                   ) : (
                     <div className="text-xs text-slate-600 leading-normal">
@@ -917,7 +946,7 @@ export default function PYQEbookletViewer({
                       </span>
                       {cleanedOptions.find(o => o.is_correct)?.text && (
                         <span className="text-slate-600 ml-1">
-                          — <MathText inline>{cleanedOptions.find(o => o.is_correct)?.text}</MathText>
+                          — <MathText inline highlightQuery={searchQuery}>{cleanedOptions.find(o => o.is_correct)?.text}</MathText>
                         </span>
                       )}
                     </div>
@@ -1005,7 +1034,8 @@ export default function PYQEbookletViewer({
                     onChange={e => setJumpInput(e.target.value)}
                     onKeyDown={e => { if (e.key === 'Enter') handleJumpTo(jumpInput); }}
                     autoFocus
-                    className="w-full pl-7 pr-3 py-2 text-sm bg-slate-50 border border-slate-300 rounded-lg font-bold text-indigo-700 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500"
+                    className="w-full pl-7 pr-3 py-2 text-sm bg-white border border-slate-300 rounded-lg font-bold text-indigo-700 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500"
+                    style={{ color: '#4338ca', backgroundColor: '#ffffff', colorScheme: 'light' }}
                   />
                 </div>
                 <button
