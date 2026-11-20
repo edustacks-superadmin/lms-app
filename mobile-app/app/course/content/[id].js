@@ -905,7 +905,7 @@ export default function ContentPlayer() {
                 ) : content.type === 'ebooklet' ? (
                     <View className="flex-1 bg-white">
                         <WebView
-                            source={{ uri: `${getApiUrl(`/ebooklet/${content.id}?mobile=true`)}` }}
+                            source={{ uri: `${getApiUrl(`/ebooklet/${content.id}?mobile=true${memberId ? `&memberId=${memberId}` : ''}`)}` }}
                             startInLoadingState={true}
                             renderLoading={() => (
                                 <View className="flex-1 bg-slate-900 justify-center items-center">

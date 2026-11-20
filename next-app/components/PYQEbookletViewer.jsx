@@ -14,7 +14,8 @@ import {
   ArrowUp,
   Hash,
   X,
-  ChevronRight
+  ChevronRight,
+  Flag
 } from 'lucide-react';
 import MathText from './MathText';
 
@@ -64,6 +65,13 @@ export default function PYQEbookletViewer({
   const [jumpInput, setJumpInput] = useState('');
   const [isJumpModalOpen, setIsJumpModalOpen] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
+
+  // Reporting Question Modal State
+  const [reportingQuestion, setReportingQuestion] = useState(null);
+  const [reportType, setReportType] = useState('Wrong Answer Key');
+  const [reportComment, setReportComment] = useState('');
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
+  const [reportFeedback, setReportFeedback] = useState(null);
 
   const containerRef = useRef(null);
 
@@ -203,6 +211,49 @@ export default function PYQEbookletViewer({
       }));
     } catch (e) {
       console.error('Bookmark error:', e);
+    }
+  };
+
+  const openReportModal = (q) => {
+    setReportingQuestion(q);
+    setReportType('Wrong Answer Key');
+    setReportComment('');
+    setReportFeedback(null);
+  };
+
+  const submitReport = async () => {
+    if (!reportingQuestion) return;
+    setIsSubmittingReport(true);
+    setReportFeedback(null);
+    try {
+      const res = await fetch('/api/student/questions/report', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          questionId: reportingQuestion.id,
+          reportType,
+          comment: reportComment,
+          memberId
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Failed to submit report');
+
+      setReportFeedback({
+        type: 'success',
+        message: 'Report submitted successfully! Our team will review and update it.'
+      });
+      setTimeout(() => {
+        setReportingQuestion(null);
+        setReportFeedback(null);
+      }, 1400);
+    } catch (err) {
+      setReportFeedback({
+        type: 'error',
+        message: err.message || 'Failed to submit report. Please try again.'
+      });
+    } finally {
+      setIsSubmittingReport(false);
     }
   };
 
@@ -681,17 +732,27 @@ export default function PYQEbookletViewer({
                     )}
                   </div>
 
-                  <button
-                    onClick={() => toggleBookmark(q.id)}
-                    className={`p-1 rounded transition-colors cursor-pointer ${
-                      q.is_bookmarked
-                        ? 'text-amber-500 hover:text-amber-600'
-                        : 'text-slate-300 hover:text-slate-600'
-                    }`}
-                    title={q.is_bookmarked ? 'Remove Bookmark' : 'Bookmark Question'}
-                  >
-                    <Bookmark size={15} fill={q.is_bookmarked ? 'currentColor' : 'none'} />
-                  </button>
+                  <div className="flex items-center gap-0.5">
+                    <button
+                      onClick={() => openReportModal(q)}
+                      className="p-1 rounded text-slate-300 hover:text-red-500 hover:bg-red-50 transition-colors cursor-pointer"
+                      title="Report issue in this question"
+                    >
+                      <Flag size={14} />
+                    </button>
+
+                    <button
+                      onClick={() => toggleBookmark(q.id)}
+                      className={`p-1 rounded transition-colors cursor-pointer ${
+                        q.is_bookmarked
+                          ? 'text-amber-500 hover:text-amber-600'
+                          : 'text-slate-300 hover:text-slate-600'
+                      }`}
+                      title={q.is_bookmarked ? 'Remove Bookmark' : 'Bookmark Question'}
+                    >
+                      <Bookmark size={15} fill={q.is_bookmarked ? 'currentColor' : 'none'} />
+                    </button>
+                  </div>
                 </div>
 
                 {/* Unified Question Content */}
@@ -876,6 +937,105 @@ export default function PYQEbookletViewer({
                   ))}
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Report Question Issue Modal */}
+      {reportingQuestion && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs print:hidden">
+          <div className="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md p-5 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <span className="p-1.5 bg-red-50 text-red-600 rounded-lg">
+                  <Flag size={18} />
+                </span>
+                <div>
+                  <h3 className="text-sm font-bold text-slate-900">Report Question Issue</h3>
+                  <p className="text-[11px] text-slate-500">
+                    Question #{reportingQuestion.position} (ID: #{reportingQuestion.id})
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setReportingQuestion(null)}
+                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg transition-colors cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {reportFeedback ? (
+              <div className={`mt-4 p-3 rounded-xl text-xs font-semibold flex items-center gap-2 ${
+                reportFeedback.type === 'success'
+                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  : 'bg-red-50 text-red-700 border border-red-200'
+              }`}>
+                {reportFeedback.type === 'success' ? <CheckCircle2 size={16} /> : <AlertCircle size={16} />}
+                <span>{reportFeedback.message}</span>
+              </div>
+            ) : (
+              <div className="mt-4 space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Select Issue Type:
+                  </label>
+                  <select
+                    value={reportType}
+                    onChange={(e) => setReportType(e.target.value)}
+                    className="w-full text-xs font-medium bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500 cursor-pointer"
+                  >
+                    <option value="Wrong Answer Key">Wrong Answer Key</option>
+                    <option value="Question Incomplete or Typo">Question Incomplete or Typo</option>
+                    <option value="Formula / Formatting Error">Formula / Formatting Error</option>
+                    <option value="Incorrect Solution / Explanation">Incorrect Solution / Explanation</option>
+                    <option value="Translation or Language Error">Translation or Language Error</option>
+                    <option value="Other Issue">Other Issue</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Explain the Fault / Details:
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={reportComment}
+                    onChange={(e) => setReportComment(e.target.value)}
+                    placeholder="Describe what is wrong with this question or answer key..."
+                    className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg p-2.5 text-slate-800 focus:outline-none focus:bg-white focus:ring-2 focus:ring-indigo-500 placeholder:text-slate-400"
+                  />
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setReportingQuestion(null)}
+                    className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSubmittingReport}
+                    onClick={submitReport}
+                    className="px-4 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-bold transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5 shadow-sm"
+                  >
+                    {isSubmittingReport ? (
+                      <>
+                        <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                        <span>Submitting...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Flag size={12} />
+                        <span>Submit Report</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
