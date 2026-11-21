@@ -1,5 +1,6 @@
 import { prisma } from '../prisma.js';
 import { callAI } from './aiExamService.js';
+import { normalizeStructuredExplanationHtml } from '../explanationFormatter.js';
 
 /**
  * Automatically inspects a reported question with AI, determines if the issue is valid,
@@ -87,6 +88,22 @@ YOUR AUDIT INSTRUCTIONS:
 5. Check the student's report:
    - If the student is correct: state the mistake and provide the exact fix.
    - If the student is incorrect (question & key were already 100% correct): clearly explain why the current answer is right.
+6. EXPLANATION STRUCTURE MANDATE (CRITICAL):
+   - NEVER collapse the explanation into a single paragraph or run-on sentence.
+   - For numerical / calculation questions, follow this exact multi-line structure:
+     <p><strong>Formula:</strong></p>
+     <p>$$\\Delta E = \\frac{(y_{2}-y_{1})^{3}}{4\\,y_{1}\\,y_{2}}$$</p>
+     <p><strong>Given Data:</strong></p>
+     <p>\\(y_{1}=0.25\\text{ m}\\), \\(y_{2}=1.25\\text{ m}\\)</p>
+     <p><strong>Calculation Steps:</strong></p>
+     <p>\\(\\Delta y = y_{2}-y_{1}=1.25-0.25=1.00\\text{ m}\\)</p>
+     <p>Numerator: \\((\\Delta y)^{3}= (1.00)^{3}=1.00\\)</p>
+     <p>Denominator: \\(4\\,y_{1}\\,y_{2}=4\\times0.25\\times1.25=1.25\\)</p>
+     <p>$$\\Delta E = \\frac{1.00}{1.25}=0.80\\text{ m}$$</p>
+     <p><strong>Result:</strong></p>
+     <p>The specific energy loss across the hydraulic jump is \\(0.80\\text{ m}\\).</p>
+   - For conceptual questions, structure into <p><strong>Governing Formula / Principle:</strong></p>, <p><strong>Key Principles:</strong></p> (distinct numbered points in separate <p> tags), and <p><strong>Conclusion:</strong></p>.
+   - Never reference option letters (e.g. do not say "Hence (b) is correct"). Explain physics and math directly.
 
 OUTPUT REQUIREMENTS:
 Return ONLY a valid JSON object matching this schema (do NOT include extra markdown or code blocks outside the JSON):
@@ -95,7 +112,7 @@ Return ONLY a valid JSON object matching this schema (do NOT include extra markd
   "confidence_score": number, // 0.0 to 1.0 (e.g. 0.95)
   "action": "CORRECTED_ANSWER_KEY" | "CORRECTED_TYPO_OR_EXPLANATION" | "VERIFIED_ALREADY_CORRECT" | "INCONCLUSIVE",
   "verified_correct_option": "a" | "b" | "c" | "d",
-  "corrected_explanation": string, // Clear step-by-step proof/explanation
+  "corrected_explanation": string, // Multi-line HTML with KaTeX formulas
   "fixed_question_text": string | null, // Only if typos/formula needed repair, else null
   "audit_summary": string // 1-2 concise sentences summarizing the verdict
 }`;
@@ -123,6 +140,9 @@ Return ONLY a valid JSON object matching this schema (do NOT include extra markd
 
     const normalizedNewOption = (verified_correct_option || '').toLowerCase().trim();
     const isKeyChange = normalizedNewOption && ['a', 'b', 'c', 'd'].includes(normalizedNewOption) && normalizedNewOption !== currentMarkedAnswer;
+    const finalExplanation = corrected_explanation
+      ? normalizeStructuredExplanationHtml(corrected_explanation)
+      : q.explanation;
 
     // 1. If Answer Key is confirmed wrong, fix question answer and options
     if (action === 'CORRECTED_ANSWER_KEY' || (is_student_correct && isKeyChange)) {
@@ -139,7 +159,7 @@ Return ONLY a valid JSON object matching this schema (do NOT include extra markd
         data: {
           answer: normalizedNewOption,
           options: updatedOptions,
-          explanation: corrected_explanation || q.explanation,
+          explanation: finalExplanation,
           question_text: fixed_question_text || q.question_text,
           updated_at: new Date()
         }
@@ -180,7 +200,7 @@ Return ONLY a valid JSON object matching this schema (do NOT include extra markd
         where: { id: q.id },
         data: {
           question_text: fixed_question_text || q.question_text,
-          explanation: corrected_explanation || q.explanation,
+          explanation: finalExplanation,
           updated_at: new Date()
         }
       });

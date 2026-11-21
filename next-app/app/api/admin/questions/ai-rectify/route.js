@@ -5,6 +5,7 @@ import {
     looksLikeMissingImageRefusal
 } from '@/lib/server/aiExamService';
 import { formatQuestionHtml } from '@/lib/formatQuestionHtml';
+import { normalizeStructuredExplanationHtml } from '@/lib/explanationFormatter';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -157,20 +158,23 @@ AUDIT & RECTIFICATION RULES:
      * \\(...\\) for inline math variables, expressions, and units (e.g. \\(A_1 = 12\\text{ m}^2\\), \\(L = 300\\text{ m}\\)).
    - NEVER strip LaTeX formulas into flat, unreadable plain text!
    - NEVER collapse multi-step calculations into a single continuous sentence or run-on paragraph!
+   - Every section header, display formula, and calculation step MUST be in its own separate <p> block.
 
 2. EXPLANATION STRUCTURE FOR NUMERICAL / CALCULATION PROBLEMS:
-   - Explanations for problem-solving or numerical questions MUST be clearly broken down into distinct, multi-line structured sections using HTML tags:
-     <p><strong>Formula:</strong><br/>
-     $$[Display LaTeX Formula]$$</p>
-     <p><strong>Given Data:</strong><br/>
-     \\(variable_1 = value_1\\), \\(variable_2 = value_2\\)...</p>
-     <p><strong>Calculation Steps:</strong><br/>
-     Step-by-step substitution and arithmetic leading directly to the result.<br/>
-     $$[Step calculation]$$</p>
-     <p><strong>Result:</strong><br/>
-     Final answer with units.</p>
+   - Explanations for problem-solving or numerical questions MUST strictly follow this multi-line structured format:
+     <p><strong>Formula:</strong></p>
+     <p>$$\\Delta E = \\frac{(y_{2}-y_{1})^{3}}{4\\,y_{1}\\,y_{2}}$$</p>
+     <p><strong>Given Data:</strong></p>
+     <p>\\(y_{1}=0.25\\text{ m}\\), \\(y_{2}=1.25\\text{ m}\\)</p>
+     <p><strong>Calculation Steps:</strong></p>
+     <p>\\(\\Delta y = y_{2}-y_{1}=1.25-0.25=1.00\\text{ m}\\)</p>
+     <p>Numerator: \\((\\Delta y)^{3}= (1.00)^{3}=1.00\\)</p>
+     <p>Denominator: \\(4\\,y_{1}\\,y_{2}=4\\times0.25\\times1.25=1.25\\)</p>
+     <p>$$\\Delta E = \\frac{1.00}{1.25}=0.80\\text{ m}$$</p>
+     <p><strong>Result:</strong></p>
+     <p>The specific energy loss across the hydraulic jump is \\(0.80\\text{ m}\\).</p>
    - If the existing explanation already has good, accurate LaTeX and clear formatting, PRESERVE IT and only correct genuine errors. Do not degrade beautiful multi-line math into plain-text sentences.
-   - For conceptual / theory questions: Provide a structured explanation detailing the governing engineering principle, why the correct answer is true, and clarifying common misconceptions.
+   - For conceptual / theory questions: Provide a multi-line structured explanation with <p><strong>Governing Formula:</strong></p>, <p><strong>Key Principles:</strong></p> (1., 2., 3. on separate <p> lines), and <p><strong>Conclusion:</strong></p>. NEVER lump theory into one huge run-on paragraph.
    - NEVER mention option letters (do NOT say "Option A is correct", "Hence (b) is right", etc.). Explain the principles, formulas, and calculations directly.
 
 3. QUESTION TEXT & STRUCTURAL FORMATTING:
@@ -264,7 +268,7 @@ Return valid JSON ONLY matching this exact structure:
                 rectified.question_text = imgRegistry.restore(rectified.question_text);
             }
             if (rectified.explanation) {
-                rectified.explanation = imgRegistry.restore(rectified.explanation);
+                rectified.explanation = normalizeStructuredExplanationHtml(imgRegistry.restore(rectified.explanation));
             }
             if (Array.isArray(rectified.options)) {
                 rectified.options = await ensureBilingualOptionsPreserved({
