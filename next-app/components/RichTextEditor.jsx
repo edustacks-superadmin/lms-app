@@ -180,10 +180,15 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px', format
                 body: JSON.stringify({ html: currentHtml })
             });
             const data = await res.json();
-            if (!res.ok) throw new Error(data.error || 'Failed to convert image');
+            if (!res.ok || !data.success) throw new Error(data.error || 'Failed to convert image');
 
             if (data.html) {
                 setPreviousValue(currentHtml);
+                const visualHtml = toVisualEditorHtml(data.html);
+                const quill = quillRef.current?.getEditor();
+                if (quill) {
+                    quill.clipboard.dangerouslyPasteHTML(visualHtml);
+                }
                 onChange(data.html);
                 setBannerMessage(data.message || 'Converted image to LaTeX math!');
                 setShowUndoBanner(true);
@@ -219,7 +224,13 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px', format
                     const latexStr = data.inline_latex || `\\(${data.latex}\\)`;
                     const currentHtml = value || '';
                     setPreviousValue(currentHtml);
-                    onChange(currentHtml ? `${currentHtml} ${latexStr}` : latexStr);
+                    const newContent = currentHtml ? `${currentHtml} ${latexStr}` : latexStr;
+                    const visualHtml = toVisualEditorHtml(newContent);
+                    const quill = quillRef.current?.getEditor();
+                    if (quill) {
+                        quill.clipboard.dangerouslyPasteHTML(visualHtml);
+                    }
+                    onChange(newContent);
                     setBannerMessage('Transcribed image to LaTeX math!');
                     setShowUndoBanner(true);
                 }
@@ -255,7 +266,13 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px', format
                 const latexStr = data.inline_latex || `\\(${data.latex}\\)`;
                 const currentHtml = value || '';
                 setPreviousValue(currentHtml);
-                onChange(currentHtml ? `${currentHtml} ${latexStr}` : latexStr);
+                const newContent = currentHtml ? `${currentHtml} ${latexStr}` : latexStr;
+                const visualHtml = toVisualEditorHtml(newContent);
+                const quill = quillRef.current?.getEditor();
+                if (quill) {
+                    quill.clipboard.dangerouslyPasteHTML(visualHtml);
+                }
+                onChange(newContent);
                 setBannerMessage('Transcribed image to LaTeX math!');
                 setShowUndoBanner(true);
             }
@@ -369,6 +386,23 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px', format
         lastEmittedRef.current = { canonical, visual: visualHtml };
         onChange(canonical);
     }, [onChange]);
+
+    // Synchronize external value changes (e.g. batch OCR conversion or reset) into Quill visual editor
+    useEffect(() => {
+        const raw = value || '';
+        if (lastEmittedRef.current && lastEmittedRef.current.canonical === raw) {
+            return;
+        }
+        const quill = quillRef.current?.getEditor();
+        if (quill) {
+            const currentEditorHtml = fromVisualEditorHtml(quill.root.innerHTML);
+            if (raw !== currentEditorHtml) {
+                const visualHtml = toVisualEditorHtml(raw);
+                lastEmittedRef.current = { canonical: raw, visual: visualHtml };
+                quill.clipboard.dangerouslyPasteHTML(visualHtml);
+            }
+        }
+    }, [value]);
 
     const saveFormula = (latex) => {
         const quill = quillRef.current?.getEditor();

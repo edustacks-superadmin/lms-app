@@ -41,7 +41,8 @@ Transcription Rules:
         provider: 'gemini',
         jsonMode: true,
         imageUrls,
-        timeoutMs: 30000
+        requireVision: true,
+        timeoutMs: 45000
     });
 
     return parsed?.conversions || [];
@@ -96,6 +97,7 @@ export async function POST(req) {
             // Transcribe all images in batch
             const conversions = await transcribeImages(itemsWithImages);
 
+            let totalReplaced = 0;
             const updatedOptions = options.map((opt, optIdx) => {
                 let updatedText = opt.option_text || '';
                 const optImages = itemsWithImages.filter(item => item.optionIndex === optIdx);
@@ -103,9 +105,20 @@ export async function POST(req) {
                 optImages.forEach(img => {
                     const globalIdx = itemsWithImages.indexOf(img) + 1;
                     const conv = conversions.find(c => c.index === globalIdx) || conversions[globalIdx - 1];
-                    if (conv?.inline_latex || conv?.latex) {
-                        const replacement = conv.inline_latex || `\\(${conv.latex}\\)`;
-                        updatedText = updatedText.replace(img.tag, replacement);
+                    const rawFormula = conv?.inline_latex || (conv?.latex ? `\\(${conv.latex}\\)` : '');
+                    const cleanFormula = rawFormula.trim();
+                    if (cleanFormula && cleanFormula !== '\\(\\)') {
+                        const prev = updatedText;
+                        updatedText = updatedText.replace(img.tag, () => cleanFormula);
+                        // Fallback matching by src URL in case tag whitespace or attributes varied
+                        if (updatedText.includes(img.url)) {
+                            const escapedUrl = img.url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                            const urlRegex = new RegExp(`<img\\b[^>]*?\\bsrc=["']${escapedUrl}["'][^>]*>`, 'gi');
+                            updatedText = updatedText.replace(urlRegex, () => cleanFormula);
+                        }
+                        if (updatedText !== prev) {
+                            totalReplaced++;
+                        }
                     }
                 });
 
@@ -115,11 +128,19 @@ export async function POST(req) {
                 };
             });
 
+            if (totalReplaced === 0) {
+                return NextResponse.json({
+                    success: false,
+                    error: 'Could not extract LaTeX formulas from the option images. Please check the images or try again.',
+                    options
+                }, { status: 422 });
+            }
+
             return NextResponse.json({
                 success: true,
                 options: updatedOptions,
-                convertedCount: itemsWithImages.length,
-                message: `Successfully converted ${itemsWithImages.length} option ${itemsWithImages.length === 1 ? 'image' : 'images'} to LaTeX!`
+                convertedCount: totalReplaced,
+                message: `Successfully converted ${totalReplaced} option formula ${totalReplaced === 1 ? 'image' : 'images'} to LaTeX!`
             });
         }
 
@@ -144,22 +165,42 @@ export async function POST(req) {
             const conversions = await transcribeImages(imagesToTranscribe);
 
             let newHtml = html;
+            let actualReplacedCount = 0;
             imagesToTranscribe.forEach(img => {
                 const conv = conversions.find(c => c.index === img.index) || conversions[img.index - 1];
-                if (conv?.inline_latex || conv?.latex) {
-                    const replacement = conv.inline_latex || `\\(${conv.latex}\\)`;
-                    newHtml = newHtml.replace(img.tag, replacement);
+                const rawFormula = conv?.inline_latex || (conv?.latex ? `\\(${conv.latex}\\)` : '');
+                const cleanFormula = rawFormula.trim();
+                if (cleanFormula && cleanFormula !== '\\(\\)') {
+                    const prev = newHtml;
+                    newHtml = newHtml.replace(img.tag, () => cleanFormula);
+                    // Fallback matching by src URL in case tag whitespace or attributes varied
+                    if (newHtml.includes(img.url)) {
+                        const escapedUrl = img.url.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+                        const urlRegex = new RegExp(`<img\\b[^>]*?\\bsrc=["']${escapedUrl}["'][^>]*>`, 'gi');
+                        newHtml = newHtml.replace(urlRegex, () => cleanFormula);
+                    }
+                    if (newHtml !== prev) {
+                        actualReplacedCount++;
+                    }
                 }
             });
+
+            if (actualReplacedCount === 0) {
+                return NextResponse.json({
+                    success: false,
+                    error: 'Could not extract LaTeX math from the image. Please verify the image or try again.',
+                    html
+                }, { status: 422 });
+            }
 
             newHtml = cleanLatexHtml(newHtml);
 
             return NextResponse.json({
                 success: true,
                 html: newHtml,
-                convertedCount: imagesToTranscribe.length,
+                convertedCount: actualReplacedCount,
                 conversions,
-                message: `Converted ${imagesToTranscribe.length} ${imagesToTranscribe.length === 1 ? 'image' : 'images'} to LaTeX!`
+                message: `Converted ${actualReplacedCount} ${actualReplacedCount === 1 ? 'image' : 'images'} to LaTeX!`
             });
         }
 
