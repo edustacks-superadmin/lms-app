@@ -586,6 +586,47 @@ function formatSingleBlock(rawHtml, { prevIsMatchIntro = false } = {}) {
     return rawHtml;
 }
 
+function fixLigatures(text) {
+    if (!text || typeof text !== 'string') return text;
+    return text
+        .replace(/\bef\s+fective\b/gi, 'effective')
+        .replace(/\bef\s+fects\b/gi, 'effects')
+        .replace(/\bef\s+fect\b/gi, 'effect')
+        .replace(/\bef\s+ficiency\b/gi, 'efficiency')
+        .replace(/\bef\s+ficient\b/gi, 'efficient')
+        .replace(/\bef\s+fluents?\b/gi, (m) => m.toLowerCase().endsWith('s') ? 'effluents' : 'effluent')
+        .replace(/\bco-ef\s+ficient\b/gi, 'coefficient')
+        .replace(/\bco-ef\s+ficients\b/gi, 'coefficients')
+        .replace(/\brunof\s+f\b/gi, 'runoff')
+        .replace(/\bdif\s+ferent\b/gi, 'different')
+        .replace(/\bdif\s+ference\b/gi, 'difference')
+        .replace(/\bstif\s+fness\b/gi, 'stiffness')
+        .replace(/\bsuf\s+ficient\b/gi, 'sufficient')
+        .replace(/\baf\s+fected\b/gi, 'affected')
+        .replace(/\baf\s+fecting\b/gi, 'affecting')
+        .replace(/\baf\s+fect\b/gi, 'affect');
+}
+
+function shouldMergeParagraphs(p1Raw, p2Raw) {
+    if (!p1Raw || !p2Raw) return false;
+    const p1Inner = p1Raw.replace(/^<p\b[^>]*>|<\/p>$/gi, '').trim();
+    const p2Inner = p2Raw.replace(/^<p\b[^>]*>|<\/p>$/gi, '').trim();
+
+    if (!p1Inner || !p2Inner) return false;
+    if (/^@@QS_\d+@@$/.test(p1Inner) || /^@@QS_\d+@@$/.test(p2Inner)) return false;
+    if (/^<img\b/i.test(p1Inner) || /^<img\b/i.test(p2Inner)) return false;
+
+    // Is p2 definitely the start of a new section / list / assertion / statement?
+    const isNewBlockStart = /^(?:Assertion|Reason|Statement[s]?|S[1-9])\s*[\(\[]?[A-Za-z0-9]?[\)\]]?\s*[:\.]|^(?:\(?\d+[\.\)]|\(?[ivxIVX]+[\.\)]|\([a-z]\))\s+|^[PQRSTL]\s*[-–—:]\s+|^(?:List|Group|Table|Column|Set)\s*[-–—]?(?:I|II|III|IV|1|2|A|B)\s*[:\.]?|^(?:Select the correct|Which of the|Choose the correct|Identify the|Validate the|Use codes for|Match the following)/i.test(p2Inner);
+    if (isNewBlockStart) return false;
+
+    // If p1 ended with question mark '?' or colon ':', it's an intro / question ending
+    if (/[:\?]$/.test(p1Inner)) return false;
+
+    // Otherwise, it was an accidental line break from PDF wrapping
+    return true;
+}
+
 /**
  * Format a sequence of top-level blocks/tokens inside a single language section or HTML string.
  */
@@ -671,8 +712,24 @@ function formatBlockSequence(html) {
         mergedBlocks.push(cur);
     }
 
+    // Pass 1b: Merge accidental mid-sentence line-wrapped <p> tags
+    const unwrapBlocks = [];
+    for (let i = 0; i < mergedBlocks.length; i++) {
+        const cur = mergedBlocks[i];
+        if (cur.type === 'p' && unwrapBlocks.length > 0) {
+            const last = unwrapBlocks[unwrapBlocks.length - 1];
+            if (last.type === 'p' && shouldMergeParagraphs(last.raw, cur.raw)) {
+                const p1Text = last.raw.replace(/^<p\b[^>]*>|<\/p>$/gi, '').trim();
+                const p2Text = cur.raw.replace(/^<p\b[^>]*>|<\/p>$/gi, '').trim();
+                last.raw = `<p>${p1Text} ${p2Text}</p>`;
+                continue;
+            }
+        }
+        unwrapBlocks.push(cur);
+    }
+
     // Pass 2: Format individual blocks & tag pre-split Assertion/Reason paragraphs
-    const outParts = mergedBlocks.map((blk, idx) => {
+    const outParts = unwrapBlocks.map((blk, idx) => {
         if (blk.type === 'formatted') return blk.raw;
         if (blk.type === 'other') return blk.raw;
 
@@ -726,7 +783,7 @@ function formatBlockSequence(html) {
  */
 export function formatQuestionHtml(html) {
     if (!html || typeof html !== 'string') return html || '';
-    const cleaned = html
+    const cleaned = fixLigatures(html)
         .replace(/<span class="ql-cursor"[^>]*>[\s\S]*?<\/span>/gi, '')
         .replace(/&nbsp;|\u00A0/g, ' ')
         .replace(/\uFEFF/g, '')
