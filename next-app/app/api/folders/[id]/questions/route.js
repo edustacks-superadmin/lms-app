@@ -18,6 +18,8 @@ export async function GET(request, { params }) {
         const page = parseInt(searchParams.get('page')) || 1;
         const limit = parseInt(searchParams.get('limit')) || 200;
         const search = searchParams.get('search') || '';
+        const subjectParam = searchParams.get('subject_id') || searchParams.get('subjectId') || '';
+        const subjectIds = subjectParam ? subjectParam.split(',').map(s => s.trim()).filter(Boolean) : [];
 
         if (!folderId) {
             return NextResponse.json({ error: 'Folder ID is required' }, { status: 400 });
@@ -36,11 +38,22 @@ export async function GET(request, { params }) {
         }
 
         // Build query for folder items
+        const hasSubjectFilter = subjectIds.length > 0;
+        const selectStr = hasSubjectFilter
+            ? 'question_id, position, questions!inner(*)'
+            : 'question_id, position, questions(*)';
+
         let query = supabaseAdmin
             .from('question_folder_items')
-            .select('question_id, position, questions(*)', { count: 'exact' })
+            .select(selectStr, { count: 'exact' })
             .eq('folder_id', folderId)
             .order('position', { ascending: true });
+
+        if (subjectIds.length === 1) {
+            query = query.eq('questions.subject_id', subjectIds[0]);
+        } else if (subjectIds.length > 1) {
+            query = query.in('questions.subject_id', subjectIds);
+        }
 
         if (search) {
             query = query.filter('questions.question_text', 'ilike', `%${search}%`);
@@ -106,11 +119,36 @@ export async function GET(request, { params }) {
             });
         }
 
+        // Fetch available subjects with counts for this folder to power the subject filter
+        let availableSubjects = [];
+        try {
+            const { data: allFolderItems } = await supabaseAdmin
+                .from('question_folder_items')
+                .select('questions(subject_id, subjects(id, name))')
+                .eq('folder_id', folderId);
+
+            const subjectCounts = {};
+            (allFolderItems || []).forEach(item => {
+                const sId = item.questions?.subject_id;
+                const sName = item.questions?.subjects?.name;
+                if (sId && sName) {
+                    if (!subjectCounts[sId]) {
+                        subjectCounts[sId] = { id: String(sId), name: sName, count: 0 };
+                    }
+                    subjectCounts[sId].count += 1;
+                }
+            });
+            availableSubjects = Object.values(subjectCounts).sort((a, b) => b.count - a.count);
+        } catch (subErr) {
+            console.error('Error computing folder available subjects:', subErr);
+        }
+
         return NextResponse.json({
             success: true,
             data: validItems,
             count: count || 0,
             folder: folder,
+            availableSubjects,
             pagination: {
                 page,
                 limit,

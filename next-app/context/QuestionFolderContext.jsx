@@ -351,13 +351,16 @@ export const QuestionFolderProvider = ({ children }) => {
         }
     };
 
-    const getFolderQuestions = async (folderId, { page = 1, limit = 2000, search = '' } = {}) => {
+    const getFolderQuestions = async (folderId, { page = 1, limit = 2000, search = '', subjectId = '', difficulty = '', type = '' } = {}) => {
         try {
             const params = new URLSearchParams({
                 page: page.toString(),
                 limit: limit.toString()
             });
             if (search) params.append('search', search);
+            if (subjectId) params.append('subjectId', subjectId);
+            if (difficulty) params.append('difficulty', difficulty);
+            if (type) params.append('type', type);
 
             const response = await fetch(`/api/folders/${folderId}/questions?${params.toString()}`);
 
@@ -372,7 +375,13 @@ export const QuestionFolderProvider = ({ children }) => {
                 throw new Error(result.error || 'Failed to fetch folder questions');
             }
 
-            return { success: true, data: result.data, count: result.count };
+            return {
+                success: true,
+                data: result.data,
+                count: result.count,
+                availableSubjects: result.availableSubjects || [],
+                folder: result.folder
+            };
         } catch (err) {
             console.error('Error fetching folder questions:', err);
             return { success: false, error: err.message };

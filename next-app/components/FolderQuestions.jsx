@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Search, Trash2, Plus, X, Edit2, Upload, CheckCircle, FileQuestion, Filter, Sparkles, Zap, FileText, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Search, Trash2, Plus, X, Edit2, Upload, CheckCircle, FileQuestion, Filter, Sparkles, Zap, FileText, ExternalLink, BookOpen, ChevronDown } from 'lucide-react';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
 import { useQuestions } from '../context/QuestionContext';
 import MathText from './MathText';
@@ -45,12 +45,15 @@ const FolderQuestions = () => {
     const urlPage = Math.max(1, parseInt(searchParams.get('page') || '1', 10) || 1);
     const urlPerPage = Math.max(1, parseInt(searchParams.get('perPage') || '50', 10) || 50);
     const urlSearch = searchParams.get('search') || '';
+    const urlSubjectId = searchParams.get('subjectId') || searchParams.get('subject_id') || '';
     const { folders, getFolderDetails, getFolderQuestions, removeQuestionFromFolder, addQuestionToFolder, reorderFolderQuestions, bulkRemoveQuestionsFromFolder, getQuestionsUsage } = useQuestionFolders();
     const { questions: allQuestions, fetchQuestions } = useQuestions();
 
     // Optimistically initialize from context if available
     const [folder, setFolder] = useState(() => folders.find(f => f.id === id) || null);
     const [folderQuestions, setFolderQuestions] = useState([]);
+    const [folderSubjects, setFolderSubjects] = useState([]);
+    const [selectedSubjectId, setSelectedSubjectId] = useState(urlSubjectId);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState(urlSearch);
     const [showAddModal, setShowAddModal] = useState(false);
@@ -69,7 +72,12 @@ const FolderQuestions = () => {
     const [perPage, setPerPage] = useState(urlPerPage);
     const [totalQuestions, setTotalQuestions] = useState(0);
 
-    const updateFolderUrl = ({ page: nextPage = currentPage, perPage: nextPerPage = perPage, search: nextSearch = searchTerm }, { replace = false } = {}) => {
+    const updateFolderUrl = ({
+        page: nextPage = currentPage,
+        perPage: nextPerPage = perPage,
+        search: nextSearch = searchTerm,
+        subjectId: nextSubjectId = selectedSubjectId
+    }, { replace = false } = {}) => {
         const params = new URLSearchParams(searchParams?.toString() || '');
         params.set('page', String(nextPage));
         if (nextPerPage !== 50) {
@@ -81,6 +89,12 @@ const FolderQuestions = () => {
             params.set('search', nextSearch);
         } else {
             params.delete('search');
+        }
+        if (nextSubjectId) {
+            params.set('subjectId', nextSubjectId);
+        } else {
+            params.delete('subjectId');
+            params.delete('subject_id');
         }
         const qs = params.toString();
         const target = qs ? `${pathname}?${qs}` : pathname;
@@ -95,7 +109,8 @@ const FolderQuestions = () => {
         setCurrentPage((prev) => (prev === urlPage ? prev : urlPage));
         setPerPage((prev) => (prev === urlPerPage ? prev : urlPerPage));
         setSearchTerm((prev) => (prev === urlSearch ? prev : urlSearch));
-    }, [urlPage, urlPerPage, urlSearch]);
+        setSelectedSubjectId((prev) => (prev === urlSubjectId ? prev : urlSubjectId));
+    }, [urlPage, urlPerPage, urlSearch, urlSubjectId]);
 
     // Fetch specific folder details on mount to ensure fresh data
     useEffect(() => {
@@ -110,18 +125,22 @@ const FolderQuestions = () => {
 
     useEffect(() => {
         loadFolderQuestions();
-    }, [id, currentPage, perPage, searchTerm]);
+    }, [id, currentPage, perPage, searchTerm, selectedSubjectId]);
 
     const loadFolderQuestions = async () => {
         setLoading(true);
         const result = await getFolderQuestions(id, {
             page: currentPage,
             limit: perPage,
-            search: searchTerm
+            search: searchTerm,
+            subjectId: selectedSubjectId
         });
         if (result.success) {
             setFolderQuestions(result.data);
             setTotalQuestions(result.count || 0);
+            if (result.availableSubjects) {
+                setFolderSubjects(result.availableSubjects);
+            }
             setSelectedQuestionIds(new Set());
 
             if (result.data && result.data.length > 0) {
@@ -362,24 +381,74 @@ const FolderQuestions = () => {
 
             {/* Search and Filters */}
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 p-3 sm:p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4 w-full">
-                <div className="relative flex-1 w-full max-w-md">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
-                    <input
-                        type="text"
-                        placeholder="Search questions in this folder..."
-                        value={searchTerm}
-                        onChange={(e) => {
-                            const val = e.target.value;
-                            setSearchTerm(val);
-                            setCurrentPage(1);
-                            updateFolderUrl({ page: 1, perPage, search: val }, { replace: true });
-                        }}
-                        className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-xs sm:text-sm text-slate-600 placeholder:text-slate-400 transition-all"
-                    />
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 flex-1 w-full min-w-0">
+                    <div className="relative flex-1 min-w-[220px]">
+                        <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={17} />
+                        <input
+                            type="text"
+                            placeholder="Search questions in this folder..."
+                            value={searchTerm}
+                            onChange={(e) => {
+                                const val = e.target.value;
+                                setSearchTerm(val);
+                                setCurrentPage(1);
+                                updateFolderUrl({ page: 1, perPage, search: val, subjectId: selectedSubjectId }, { replace: true });
+                            }}
+                            className="w-full pl-9 pr-4 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 outline-none text-xs sm:text-sm text-slate-600 placeholder:text-slate-400 transition-all"
+                        />
+                    </div>
+
+                    {/* Subject Filter Dropdown */}
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        <div className="relative min-w-[200px] max-w-xs w-full sm:w-auto">
+                            <BookOpen className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={14} />
+                            <select
+                                value={selectedSubjectId}
+                                onChange={(e) => {
+                                    const val = e.target.value;
+                                    setSelectedSubjectId(val);
+                                    setCurrentPage(1);
+                                    updateFolderUrl({ page: 1, perPage, search: searchTerm, subjectId: val }, { replace: true });
+                                }}
+                                className={`w-full pl-8 pr-8 py-2 border rounded-lg text-xs sm:text-sm font-semibold outline-none cursor-pointer appearance-none transition-all truncate ${
+                                    selectedSubjectId
+                                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
+                                        : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
+                                }`}
+                                title="Filter questions in this folder by subject"
+                            >
+                                <option value="">
+                                    All Subjects {folderSubjects.length > 0 ? `(${folderSubjects.reduce((acc, s) => acc + s.count, 0)})` : ''}
+                                </option>
+                                {folderSubjects.map((s) => (
+                                    <option key={s.id} value={s.id}>
+                                        {s.name} ({s.count})
+                                    </option>
+                                ))}
+                            </select>
+                            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={14} />
+                        </div>
+
+                        {selectedSubjectId && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setSelectedSubjectId('');
+                                    setCurrentPage(1);
+                                    updateFolderUrl({ page: 1, perPage, search: searchTerm, subjectId: '' }, { replace: true });
+                                }}
+                                className="px-2.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 shrink-0"
+                                title="Clear subject filter"
+                            >
+                                <X size={13} />
+                                <span className="hidden sm:inline">Clear</span>
+                            </button>
+                        )}
+                    </div>
                 </div>
 
                 {folderQuestions.length > 0 && (
-                    <div className="flex items-center gap-2 px-3 py-1.5 sm:py-2 bg-slate-50 rounded-lg border border-slate-200 self-start md:self-auto">
+                    <div className="flex items-center gap-2 px-3 py-1.5 sm:py-2 bg-slate-50 rounded-lg border border-slate-200 self-start md:self-auto shrink-0">
                         <input
                             type="checkbox"
                             checked={selectedQuestionIds.size === folderQuestions.length && folderQuestions.length > 0}
@@ -393,6 +462,34 @@ const FolderQuestions = () => {
                     </div>
                 )}
             </div>
+
+            {/* Active Subject Filter Banner */}
+            {selectedSubjectId && (
+                <div className="bg-emerald-50/90 border border-emerald-200 rounded-xl px-4 py-2.5 flex items-center justify-between gap-3 text-xs text-emerald-900 animate-in fade-in slide-in-from-top-1 duration-150">
+                    <div className="flex items-center gap-2 min-w-0">
+                        <BookOpen size={15} className="text-emerald-700 shrink-0" />
+                        <span className="font-medium text-emerald-800">Filtered by:</span>
+                        <span className="font-bold text-emerald-950 truncate">
+                            {folderSubjects.find(s => String(s.id) === String(selectedSubjectId))?.name || `Subject #${selectedSubjectId}`}
+                        </span>
+                        <span className="bg-emerald-200/80 text-emerald-900 font-bold px-2 py-0.5 rounded-full text-[11px] shrink-0">
+                            {totalQuestions} Qns
+                        </span>
+                    </div>
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setSelectedSubjectId('');
+                            setCurrentPage(1);
+                            updateFolderUrl({ page: 1, perPage, search: searchTerm, subjectId: '' }, { replace: true });
+                        }}
+                        className="text-emerald-700 hover:text-emerald-900 font-bold flex items-center gap-1 hover:underline cursor-pointer shrink-0"
+                    >
+                        <X size={13} />
+                        <span>Show All Subjects</span>
+                    </button>
+                </div>
+            )}
 
             {/* Questions List */}
             {loading ? (
@@ -455,14 +552,33 @@ const FolderQuestions = () => {
                                         <span className="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100 uppercase tracking-wide shrink-0">
                                             {question?.question_type?.split(',')[0] || 'MCQ'}
                                         </span>
-                                        {(question?.subjects || question?.subject) && (
-                                            <span
-                                                className="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100 max-w-full sm:max-w-md truncate shrink-0"
-                                                title={question.subjects?.name || question.subject}
-                                            >
-                                                {question.subjects?.name || question.subject}
-                                            </span>
-                                        )}
+                                        {(question?.subjects || question?.subject) && (() => {
+                                            const subId = String(question.subjects?.id || question.subject_id || '');
+                                            const subName = question.subjects?.name || question.subject;
+                                            const isCurrentFilter = subId && String(selectedSubjectId) === subId;
+
+                                            return (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => {
+                                                        const nextId = isCurrentFilter ? '' : subId;
+                                                        setSelectedSubjectId(nextId);
+                                                        setCurrentPage(1);
+                                                        updateFolderUrl({ page: 1, perPage, search: searchTerm, subjectId: nextId }, { replace: true });
+                                                    }}
+                                                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold max-w-full sm:max-w-md truncate shrink-0 transition-all cursor-pointer ${
+                                                        isCurrentFilter
+                                                            ? 'bg-emerald-600 text-white ring-2 ring-emerald-500/30 shadow-sm'
+                                                            : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 hover:text-emerald-900 border border-emerald-200'
+                                                    }`}
+                                                    title={isCurrentFilter ? 'Click to show all subjects' : `Click to filter by: ${subName}`}
+                                                >
+                                                    <BookOpen size={11} className="shrink-0" />
+                                                    <span className="truncate">{subName}</span>
+                                                    {isCurrentFilter && <X size={11} className="shrink-0 ml-0.5" />}
+                                                </button>
+                                            );
+                                        })()}
                                     </div>
 
                                     {/* Question Text */}

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { Search, Filter, X } from 'lucide-react';
 import MultiSelect from './MultiSelect';
 import { useInstitute } from '../context/InstituteContext';
@@ -10,11 +10,14 @@ import { useQuestionFolders } from '../context/QuestionFolderContext';
 
 const QuestionFilters = () => {
     const router = useRouter();
+    const pathname = usePathname();
     const searchParams = useSearchParams();
     const { institute } = useInstitute();
     const { subjects } = useSubjects();
     const { folders } = useQuestionFolders();
     const [tags, setTags] = useState([]);
+
+    const isInsideFolder = pathname?.startsWith('/questions/folders/');
 
     // State for filters (all arrays now)
     const [selectedSubject, setSelectedSubject] = useState(searchParams.get('subjectId') ? searchParams.get('subjectId').split(',') : []);
@@ -22,6 +25,15 @@ const QuestionFilters = () => {
     const [selectedType, setSelectedType] = useState(searchParams.get('type') ? searchParams.get('type').split(',') : []);
     const [selectedFolder, setSelectedFolder] = useState(searchParams.get('folderId') ? searchParams.get('folderId').split(',') : []);
     const [selectedTag, setSelectedTag] = useState(searchParams.get('tags') ? searchParams.get('tags').split(',') : []);
+
+    // Sync state with searchParams when URL changes
+    useEffect(() => {
+        setSelectedSubject(searchParams.get('subjectId') ? searchParams.get('subjectId').split(',') : []);
+        setSelectedDifficulty(searchParams.get('difficulty') ? searchParams.get('difficulty').split(',') : []);
+        setSelectedType(searchParams.get('type') ? searchParams.get('type').split(',') : []);
+        setSelectedFolder(searchParams.get('folderId') ? searchParams.get('folderId').split(',') : []);
+        setSelectedTag(searchParams.get('tags') ? searchParams.get('tags').split(',') : []);
+    }, [searchParams]);
 
     // Fetch Tags for Dropdown (using admin API to get all available question tags)
     useEffect(() => {
@@ -53,8 +65,8 @@ const QuestionFilters = () => {
         // Reset page to 1 on filter change
         current.set('page', '1');
 
-        // Use router.push directly
-        router.push(`/questions?${current.toString()}`);
+        const basePath = isInsideFolder ? pathname : '/questions';
+        router.push(`${basePath}?${current.toString()}`);
     };
 
     const clearFilters = () => {
@@ -63,7 +75,8 @@ const QuestionFilters = () => {
         setSelectedType([]);
         setSelectedFolder([]);
         setSelectedTag([]);
-        router.push('/questions');
+        const basePath = isInsideFolder ? pathname : '/questions';
+        router.push(basePath);
     };
 
     const hasActiveFilters = selectedSubject.length > 0 || selectedDifficulty.length > 0 || selectedType.length > 0 || selectedFolder.length > 0 || selectedTag.length > 0;
@@ -120,13 +133,15 @@ const QuestionFilters = () => {
                     searchable={false}
                 />
 
-                <MultiSelect
-                    label="Folders"
-                    placeholder="All Folders"
-                    options={folders.map(f => ({ value: String(f.id), label: f.name }))}
-                    value={selectedFolder}
-                    onChange={(vals) => { setSelectedFolder(vals); updateFilter('folderId', vals); }}
-                />
+                {!isInsideFolder && (
+                    <MultiSelect
+                        label="Folders"
+                        placeholder="All Folders"
+                        options={folders.map(f => ({ value: String(f.id), label: f.name }))}
+                        value={selectedFolder}
+                        onChange={(vals) => { setSelectedFolder(vals); updateFilter('folderId', vals); }}
+                    />
+                )}
 
                 <MultiSelect
                     label="Tags"
