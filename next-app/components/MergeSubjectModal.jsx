@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { GitMerge, X, Search, ChevronDown, Loader2, AlertTriangle, CheckCircle2 } from 'lucide-react';
 import { useInstitute } from '../context/InstituteContext';
+import { buildSubjectTreeOptions } from '../lib/subjectHierarchy';
 
 export default function MergeSubjectModal({ sourceSubject, onClose, onSuccess }) {
     const { institute } = useInstitute();
@@ -32,12 +33,10 @@ export default function MergeSubjectModal({ sourceSubject, onClose, onSuccess })
     }, [institute?.id]);
 
     const availableTargets = useMemo(() => {
-        let list = allSubjects.filter(s => s.id !== sourceSubject?.id);
-        if (targetFilter.trim()) {
-            const q = targetFilter.trim().toLowerCase();
-            list = list.filter(s => s.name?.toLowerCase().includes(q));
-        }
-        return list;
+        return buildSubjectTreeOptions(allSubjects, {
+            excludeId: sourceSubject?.id,
+            search: targetFilter
+        });
     }, [allSubjects, sourceSubject?.id, targetFilter]);
 
     const selectedTarget = useMemo(() => {
@@ -179,7 +178,7 @@ export default function MergeSubjectModal({ sourceSubject, onClose, onSuccess })
                                     <option value="">-- Choose destination subject --</option>
                                     {availableTargets.map(sub => (
                                         <option key={sub.id} value={sub.id}>
-                                            {sub.parent_id ? `↳ ${sub.name}` : `📁 ${sub.name}`}
+                                            {sub.displayLabel}
                                         </option>
                                     ))}
                                 </select>

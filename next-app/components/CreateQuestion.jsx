@@ -13,6 +13,7 @@ import RichTextEditor from './RichTextEditor';
 import TagSelector from './TagSelector';
 import { useTags } from '../context/TagContext';
 import AiRectifyModal from './AiRectifyModal';
+import { buildSubjectTreeOptions } from '../lib/subjectHierarchy';
 
 const CreateQuestion = ({ questionId }) => {
     const params = useParams();
@@ -47,6 +48,10 @@ const CreateQuestion = ({ questionId }) => {
     const [selectedFolders, setSelectedFolders] = useState([]);
     const [currentFolderUsage, setCurrentFolderUsage] = useState([]);
     const [linkedExams, setLinkedExams] = useState([]);
+
+    const subjectOptions = useMemo(() => {
+        return buildSubjectTreeOptions(subjects);
+    }, [subjects]);
     const [allAvailableFolders, setAllAvailableFolders] = useState([]);
     const [folderSearchTerm, setFolderSearchTerm] = useState('');
     const [loadingFolders, setLoadingFolders] = useState(false);
@@ -646,9 +651,9 @@ const CreateQuestion = ({ questionId }) => {
                                 onChange={(e) => setFormData(prev => ({ ...prev, subject_id: e.target.value }))}
                             >
                                 <option value="">Select a subject</option>
-                                {subjects.map(subject => (
+                                {subjectOptions.map(subject => (
                                     <option key={subject.id} value={subject.id}>
-                                        {subject.name}
+                                        {subject.displayLabel}
                                     </option>
                                 ))}
                             </select>

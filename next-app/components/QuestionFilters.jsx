@@ -1,12 +1,13 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { Search, Filter, X } from 'lucide-react';
 import MultiSelect from './MultiSelect';
 import { useInstitute } from '../context/InstituteContext';
 import { useSubjects } from '../context/SubjectContext';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
+import { buildSubjectTreeOptions } from '../lib/subjectHierarchy';
 
 const QuestionFilters = () => {
     const router = useRouter();
@@ -18,6 +19,13 @@ const QuestionFilters = () => {
     const [tags, setTags] = useState([]);
 
     const isInsideFolder = pathname?.startsWith('/questions/folders/');
+
+    const subjectOptions = useMemo(() => {
+        return buildSubjectTreeOptions(subjects).map(s => ({
+            value: String(s.id),
+            label: s.displayLabel
+        }));
+    }, [subjects]);
 
     // State for filters (all arrays now)
     const [selectedSubject, setSelectedSubject] = useState(searchParams.get('subjectId') ? searchParams.get('subjectId').split(',') : []);
@@ -101,7 +109,7 @@ const QuestionFilters = () => {
                 <MultiSelect
                     label="Subjects"
                     placeholder="All Subjects"
-                    options={subjects.map(s => ({ value: String(s.id), label: s.name }))}
+                    options={subjectOptions}
                     value={selectedSubject}
                     onChange={(vals) => { setSelectedSubject(vals); updateFilter('subjectId', vals); }}
                 />

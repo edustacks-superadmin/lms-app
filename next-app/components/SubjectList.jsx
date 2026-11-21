@@ -6,6 +6,7 @@ import { Plus, MoreVertical, Search, BookOpen, ChevronRight, ChevronDown, Folder
 import { useSubjects } from '../context/SubjectContext';
 import { useInstitute } from '../context/InstituteContext';
 import MergeSubjectModal from './MergeSubjectModal';
+import { buildSubjectTreeOptions } from '../lib/subjectHierarchy';
 
 // Debounce hook
 function useDebounce(value, delay) {
@@ -600,12 +601,10 @@ const CreateSubjectModal = ({ subject, defaultParentId, subjects: fallbackSubjec
 
     const availableParents = useMemo(() => {
         const source = allInstituteSubjects.length > 0 ? allInstituteSubjects : (fallbackSubjects || []);
-        let filtered = source.filter(s => s.id !== subject?.id);
-        if (parentFilter.trim()) {
-            const q = parentFilter.trim().toLowerCase();
-            filtered = filtered.filter(s => s.name?.toLowerCase().includes(q));
-        }
-        return filtered;
+        return buildSubjectTreeOptions(source, {
+            excludeId: subject?.id,
+            search: parentFilter
+        });
     }, [allInstituteSubjects, fallbackSubjects, subject?.id, parentFilter]);
 
     const handleSubmit = async (e) => {
@@ -707,7 +706,7 @@ const CreateSubjectModal = ({ subject, defaultParentId, subjects: fallbackSubjec
                                     <option value="">None (Top Level Subject)</option>
                                     {availableParents.map(sub => (
                                         <option key={sub.id} value={sub.id}>
-                                            {sub.parent_id ? `↳ ${sub.name}` : `📁 ${sub.name}`}
+                                            {sub.displayLabel}
                                         </option>
                                     ))}
                                 </select>
