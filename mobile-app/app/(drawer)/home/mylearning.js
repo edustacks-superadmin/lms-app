@@ -485,7 +485,7 @@ export default function MyLearning() {
                             '🔒 Access Expired',
                             'Your access to this course has expired. Please repurchase the product from the store to renew access and start fresh attempts.',
                             [
-                                { text: 'View Store', onPress: () => router.push('/store') },
+                                { text: 'View Store', onPress: () => navigation.navigate('Store') },
                                 { text: 'Cancel', style: 'cancel' }
                             ]
                         );
@@ -701,12 +701,19 @@ export default function MyLearning() {
                 }
                 ListEmptyComponent={
                     courses.length === 0 ? (
-                        <View className="flex-1 justify-center items-center mt-20 px-8 opacity-60">
+                        <View className="flex-1 justify-center items-center mt-20 px-8">
                             <Ionicons name="library-outline" size={64} color="#94a3b8" />
-                            <Text className="text-slate-500 text-center mt-4 font-medium">No courses found.</Text>
-                            <Text className="text-slate-400 text-center text-xs mt-1">
-                                Your enrolled courses will appear here.
+                            <Text className="text-slate-700 text-center mt-4 font-semibold text-base">No courses enrolled yet</Text>
+                            <Text className="text-slate-400 text-center text-xs mt-1 mb-5">
+                                Your enrolled courses will appear here. Explore our store to start learning!
                             </Text>
+                            <TouchableOpacity
+                                onPress={() => navigation.navigate('Store')}
+                                className="bg-emerald-600 px-6 py-2.5 rounded-full flex-row items-center shadow-sm"
+                            >
+                                <Ionicons name="sparkles-outline" size={16} color="#fff" style={{ marginRight: 6 }} />
+                                <Text className="text-white font-bold text-sm">Explore Store & Courses</Text>
+                            </TouchableOpacity>
                         </View>
                     ) : (
                         <View className="flex-1 justify-center items-center mt-16 px-8">

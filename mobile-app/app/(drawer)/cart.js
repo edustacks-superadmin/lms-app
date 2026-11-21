@@ -29,6 +29,28 @@ export default function CartScreen() {
         }
     };
 
+    const navigateToStore = () => {
+        try {
+            navigation.navigate('home', { screen: 'Store' });
+        } catch (e1) {
+            try {
+                navigation.navigate('(drawer)', {
+                    screen: 'home',
+                    params: { screen: 'Store' }
+                });
+            } catch (e2) {
+                try {
+                    router.push({
+                        pathname: '/(drawer)/home',
+                        params: { screen: 'Store' }
+                    });
+                } catch (e3) {
+                    router.replace('/(drawer)/home');
+                }
+            }
+        }
+    };
+
     const [cart, setCart] = useState({ items: [], count: 0, total: 0 });
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -306,7 +328,7 @@ export default function CartScreen() {
                                 Looks like you haven't added any courses to your cart yet.
                             </Text>
                             <TouchableOpacity
-                                onPress={() => router.push('/home/explore')}
+                                onPress={navigateToStore}
                                 className="mt-7 bg-blue-600 px-7 py-3 rounded-full shadow-sm"
                             >
                                 <Text className="text-white font-bold text-sm">Explore Courses</Text>

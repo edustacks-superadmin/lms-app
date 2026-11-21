@@ -23,7 +23,16 @@ const DASHBOARD_CACHE_KEY = '@dashboard_cache_v2';
 export default function Dashboard() {
     const router = useRouter();
     const navigation = useNavigation();
-    const { dailyTab } = useLocalSearchParams();
+    const { dailyTab, screen, tab } = useLocalSearchParams();
+
+    useEffect(() => {
+        const target = screen || tab;
+        if (target === 'Store' || target === 'Explore') {
+            navigation.navigate('Store');
+        } else if (target === 'My Courses' || target === 'Learn') {
+            navigation.navigate('My Courses');
+        }
+    }, [screen, tab]);
 
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);

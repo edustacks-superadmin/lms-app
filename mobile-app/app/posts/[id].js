@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { View, Text, ScrollView, ActivityIndicator, Image, TouchableOpacity, Share, useWindowDimensions, Linking } from 'react-native';
 import RenderHtml from 'react-native-render-html';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -20,6 +20,7 @@ const hasComplexHtml = (html) => {
 const PostDetail = () => {
     const { id } = useLocalSearchParams();
     const router = useRouter();
+    const navigation = useNavigation();
     const [post, setPost] = useState(null);
     const [relatedPosts, setRelatedPosts] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -339,7 +340,14 @@ const PostDetail = () => {
                                 content={post.content}
                                 onLinkPress={(url) => {
                                     if (url && url.includes('/store')) {
-                                        router.push('/(drawer)/store');
+                                        try {
+                                            navigation.navigate('home', { screen: 'Store' });
+                                        } catch (_) {
+                                            router.push({
+                                                pathname: '/(drawer)/home',
+                                                params: { screen: 'Store' }
+                                            });
+                                        }
                                     } else if (url) {
                                         Linking.openURL(url).catch(() => {});
                                     }

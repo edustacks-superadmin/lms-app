@@ -15,13 +15,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useNavigation } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../../lib/supabase';
 import { getApiUrl } from '../../config/organization';
 
 export default function OrdersScreen() {
     const router = useRouter();
+    const navigation = useNavigation();
     const [orders, setOrders] = useState([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -211,6 +212,28 @@ export default function OrdersScreen() {
             year: 'numeric'
         });
         return { expiryDateStr, daysRemaining };
+    };
+
+    const handleExploreStore = () => {
+        try {
+            navigation.navigate('home', { screen: 'Store' });
+        } catch (e1) {
+            try {
+                navigation.navigate('(drawer)', {
+                    screen: 'home',
+                    params: { screen: 'Store' }
+                });
+            } catch (e2) {
+                try {
+                    router.push({
+                        pathname: '/(drawer)/home',
+                        params: { screen: 'Store' }
+                    });
+                } catch (e3) {
+                    router.push('/(drawer)/home');
+                }
+            }
+        }
     };
 
     const handleDismissOrder = async (orderId) => {
@@ -409,11 +432,7 @@ export default function OrdersScreen() {
                             </Text>
                             <TouchableOpacity
                                 style={styles.exploreButton}
-                                onPress={() => {
-                                    try {
-                                        router.push('/(drawer)/home');
-                                    } catch (_) {}
-                                }}
+                                onPress={handleExploreStore}
                             >
                                 <Ionicons name="sparkles-outline" size={16} color="#fff" style={{ marginRight: 6 }} />
                                 <Text style={styles.exploreButtonText}>Explore Store & Courses</Text>

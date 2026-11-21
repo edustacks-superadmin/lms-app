@@ -2,7 +2,7 @@ import React, { useEffect } from 'react';
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { TouchableOpacity, Platform, View, Text } from 'react-native';
-import { useNavigation } from 'expo-router';
+import { useNavigation, useLocalSearchParams } from 'expo-router';
 import { DrawerActions } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -19,14 +19,23 @@ let currentTab = 'Dashboard';
 
 export default function TabsLayout({ route }) {
     const navigation = useNavigation();
+    const localParams = useLocalSearchParams();
     const insets = useSafeAreaInsets();
 
+    const targetTab = localParams?.screen || localParams?.tab || route?.params?.screen;
+
     useEffect(() => {
-        if (route?.params?.screen) {
-            currentTab = route.params.screen;
-            navigation.navigate(route.params.screen);
+        if (targetTab) {
+            currentTab = targetTab;
+            try {
+                navigation.navigate('home', { screen: targetTab });
+            } catch (_) {
+                try {
+                    navigation.navigate(targetTab);
+                } catch (__) {}
+            }
         }
-    }, [route?.params?.screen]);
+    }, [targetTab]);
 
     // Dynamic bottom inset to prevent overlapping Android 3-button navigation (≡ □ ◁) & iOS Home Bar
     const bottomInset = insets.bottom || 0;
@@ -35,7 +44,7 @@ export default function TabsLayout({ route }) {
 
     return (
         <Tab.Navigator
-            initialRouteName={route?.params?.screen || currentTab || "Dashboard"}
+            initialRouteName={targetTab || currentTab || "Dashboard"}
             screenListeners={{
                 state: (e) => {
                     const routes = e.data?.state?.routes;
