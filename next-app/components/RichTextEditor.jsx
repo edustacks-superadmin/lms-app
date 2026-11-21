@@ -3,7 +3,7 @@ import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react'
 import 'react-quill-new/dist/quill.snow.css';
 import 'katex/dist/katex.min.css';
 import katex from 'katex';
-import { FileText, Code, Eye, Sparkles, ChevronDown, Check, X, Wand2, Calculator, BookOpen, Undo2 } from 'lucide-react';
+import { FileText, Code, Eye, Sparkles, ChevronDown, Check, X, Wand2, Calculator, BookOpen, Undo2, ScanText, Upload, Image as ImageIcon } from 'lucide-react';
 import MathText from './MathText';
 import { toVisualEditorHtml, fromVisualEditorHtml } from '../lib/editorQuestionHtml';
 
@@ -151,8 +151,121 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px', format
     const [aiSummary, setAiSummary] = useState('');
     const [previousValue, setPreviousValue] = useState(null);
     const [showUndoBanner, setShowUndoBanner] = useState(false);
+    const [bannerMessage, setBannerMessage] = useState('Formatted with AI Magic!');
     const [showDropdown, setShowDropdown] = useState(false);
     const dropdownRef = useRef(null);
+
+    // Image to LaTeX OCR States
+    const [ocrLoading, setOcrLoading] = useState(false);
+    const [ocrModalOpen, setOcrModalOpen] = useState(false);
+    const [customImageUrl, setCustomImageUrl] = useState('');
+    const fileInputRef = useRef(null);
+
+    const handleImageToLatex = async () => {
+        const currentHtml = (value || '').trim();
+        const hasImage = /<img\b/i.test(currentHtml);
+
+        if (!hasImage) {
+            setCustomImageUrl('');
+            setOcrModalOpen(true);
+            return;
+        }
+
+        setOcrLoading(true);
+        setShowDropdown(false);
+        try {
+            const res = await fetch('/api/admin/questions/image-to-latex', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ html: currentHtml })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Failed to convert image');
+
+            if (data.html) {
+                setPreviousValue(currentHtml);
+                onChange(data.html);
+                setBannerMessage(data.message || 'Converted image to LaTeX math!');
+                setShowUndoBanner(true);
+            }
+        } catch (err) {
+            console.error('Image to LaTeX error:', err);
+            alert(err.message || 'Image to LaTeX transcription failed.');
+        } finally {
+            setOcrLoading(false);
+        }
+    };
+
+    const handleUploadImageForLatex = async (e) => {
+        const file = e.target.files?.[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = async () => {
+            const base64Data = reader.result;
+            setOcrLoading(true);
+            setOcrModalOpen(false);
+
+            try {
+                const res = await fetch('/api/admin/questions/image-to-latex', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ imageBase64: base64Data })
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'Failed to transcribe uploaded image');
+
+                if (data.inline_latex || data.latex) {
+                    const latexStr = data.inline_latex || `\\(${data.latex}\\)`;
+                    const currentHtml = value || '';
+                    setPreviousValue(currentHtml);
+                    onChange(currentHtml ? `${currentHtml} ${latexStr}` : latexStr);
+                    setBannerMessage('Transcribed image to LaTeX math!');
+                    setShowUndoBanner(true);
+                }
+            } catch (err) {
+                console.error('Upload OCR error:', err);
+                alert(err.message || 'Failed to transcribe image.');
+            } finally {
+                setOcrLoading(false);
+                if (fileInputRef.current) fileInputRef.current.value = '';
+            }
+        };
+        reader.readAsDataURL(file);
+    };
+
+    const handleCustomUrlTranscribe = async () => {
+        if (!customImageUrl.trim()) {
+            alert('Please enter an image URL');
+            return;
+        }
+
+        setOcrLoading(true);
+        setOcrModalOpen(false);
+        try {
+            const res = await fetch('/api/admin/questions/image-to-latex', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ imageUrl: customImageUrl.trim() })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.error || 'Failed to transcribe image URL');
+
+            if (data.inline_latex || data.latex) {
+                const latexStr = data.inline_latex || `\\(${data.latex}\\)`;
+                const currentHtml = value || '';
+                setPreviousValue(currentHtml);
+                onChange(currentHtml ? `${currentHtml} ${latexStr}` : latexStr);
+                setBannerMessage('Transcribed image to LaTeX math!');
+                setShowUndoBanner(true);
+            }
+        } catch (err) {
+            console.error('URL OCR error:', err);
+            alert(err.message || 'Failed to transcribe image URL.');
+        } finally {
+            setOcrLoading(false);
+        }
+    };
 
     // Close AI Dropdown on outside click
     useEffect(() => {
@@ -212,6 +325,7 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px', format
     const applyAiFormat = () => {
         if (!aiFormattedResult) return;
         setPreviousValue(value || '');
+        setBannerMessage('Formatted with AI Magic!');
         setShowUndoBanner(true);
 
         const visualHtml = toVisualEditorHtml(aiFormattedResult);
@@ -370,9 +484,31 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px', format
                     ))}
                 </div>
 
-                {/* AI Magic Format Tool */}
-                {enableAiMagic && (
-                    <div className="relative flex items-center" ref={dropdownRef}>
+                <div className="flex items-center gap-1.5">
+                    {/* Image to LaTeX Button */}
+                    <button
+                        type="button"
+                        disabled={ocrLoading || aiLoading}
+                        onClick={handleImageToLatex}
+                        className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-lg shadow-sm border border-emerald-300 bg-gradient-to-r from-emerald-50 to-teal-50 hover:from-emerald-100 hover:to-teal-100 text-emerald-800 transition-all cursor-pointer active:scale-95 disabled:opacity-60"
+                        title="Convert formula, equation, or text images in this editor to LaTeX format"
+                    >
+                        {ocrLoading ? (
+                            <>
+                                <div className="w-3.5 h-3.5 border-2 border-emerald-600 border-t-transparent rounded-full animate-spin" />
+                                <span className="text-[11px] font-semibold text-emerald-700">Converting Image...</span>
+                            </>
+                        ) : (
+                            <>
+                                <ScanText size={13} className="text-emerald-700" />
+                                <span className="text-[11px] font-bold text-emerald-800">Img ➔ LaTeX</span>
+                            </>
+                        )}
+                    </button>
+
+                    {/* AI Magic Format Tool */}
+                    {enableAiMagic && (
+                        <div className="relative flex items-center" ref={dropdownRef}>
                         <div className="inline-flex items-center rounded-lg shadow-sm border border-purple-200/90 bg-gradient-to-r from-purple-50 via-indigo-50 to-purple-50 hover:from-purple-100/80 hover:to-indigo-100/80 transition-all overflow-hidden">
                             <button
                                 type="button"
@@ -455,10 +591,26 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px', format
                                         </div>
                                     </div>
                                 </button>
+                                <button
+                                    type="button"
+                                    onClick={handleImageToLatex}
+                                    className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-emerald-50 transition-colors flex items-start gap-2.5 group cursor-pointer border-t border-gray-100"
+                                >
+                                    <div className="p-1 rounded-md bg-teal-100 text-teal-700 group-hover:bg-teal-600 group-hover:text-white transition-colors mt-0.5">
+                                        <ScanText size={13} />
+                                    </div>
+                                    <div>
+                                        <div className="text-xs font-bold text-slate-800 group-hover:text-teal-700">Convert Image to LaTeX</div>
+                                        <div className="text-[10px] text-slate-500 leading-tight mt-0.5">
+                                            Transcribe formulas & diagrams to clean math
+                                        </div>
+                                    </div>
+                                </button>
                             </div>
                         )}
                     </div>
                 )}
+                </div>
             </div>
 
             {/* Undo Revert Banner */}
@@ -466,7 +618,7 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px', format
                 <div className="bg-purple-50 border-b border-purple-100 px-3 py-1.5 flex items-center justify-between text-xs animate-in slide-in-from-top-1">
                     <div className="flex items-center gap-1.5 text-purple-800 font-medium">
                         <Sparkles size={13} className="text-purple-600" />
-                        <span>Formatted with AI Magic!</span>
+                        <span>{bannerMessage}</span>
                     </div>
                     <div className="flex items-center gap-2">
                         <button
@@ -619,6 +771,96 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px', format
                                     Apply to Editor
                                 </button>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Image to LaTeX Modal (when editor doesn't have an inline image) */}
+            {ocrModalOpen && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs animate-in fade-in duration-200">
+                    <div className="bg-white rounded-2xl shadow-2xl border border-gray-200 max-w-md w-full overflow-hidden animate-in zoom-in-95 duration-150">
+                        <div className="p-4 border-b border-gray-100 flex justify-between items-center bg-gradient-to-r from-emerald-50 to-teal-50">
+                            <div className="flex items-center gap-2">
+                                <div className="p-1.5 rounded-lg bg-emerald-100 text-emerald-700">
+                                    <ScanText size={16} />
+                                </div>
+                                <h3 className="text-sm font-bold text-slate-800 m-0">Convert Image to LaTeX</h3>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setOcrModalOpen(false)}
+                                className="p-1 text-slate-400 hover:text-slate-600 rounded-lg cursor-pointer"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        <div className="p-5 space-y-4">
+                            <p className="text-xs text-slate-600 m-0 leading-relaxed">
+                                No image tag was detected in the editor. You can upload an image from your device or paste a formula image URL to transcribe it into LaTeX math.
+                            </p>
+
+                            {/* Option 1: File Upload */}
+                            <div>
+                                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                                    Upload Image from Device
+                                </label>
+                                <input
+                                    type="file"
+                                    ref={fileInputRef}
+                                    accept="image/*"
+                                    onChange={handleUploadImageForLatex}
+                                    className="hidden"
+                                />
+                                <button
+                                    type="button"
+                                    onClick={() => fileInputRef.current?.click()}
+                                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl border-2 border-dashed border-emerald-300 hover:border-emerald-500 bg-emerald-50/50 hover:bg-emerald-50 text-emerald-800 text-xs font-bold transition-all cursor-pointer"
+                                >
+                                    <Upload size={14} className="text-emerald-600" />
+                                    <span>Choose Image File (PNG, JPG, WebP)</span>
+                                </button>
+                            </div>
+
+                            <div className="relative flex items-center justify-center">
+                                <div className="border-t border-gray-200 w-full" />
+                                <span className="bg-white px-2 text-[10px] uppercase font-bold text-slate-400 absolute">OR</span>
+                            </div>
+
+                            {/* Option 2: Image URL */}
+                            <div>
+                                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                                    Paste Image URL
+                                </label>
+                                <div className="flex gap-2">
+                                    <input
+                                        type="url"
+                                        placeholder="https://example.com/formula.png"
+                                        value={customImageUrl}
+                                        onChange={(e) => setCustomImageUrl(e.target.value)}
+                                        className="flex-1 px-3 py-1.5 text-xs rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500"
+                                    />
+                                    <button
+                                        type="button"
+                                        disabled={!customImageUrl.trim()}
+                                        onClick={handleCustomUrlTranscribe}
+                                        className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg transition-all cursor-pointer disabled:opacity-50"
+                                    >
+                                        Convert
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="p-3 bg-gray-50 border-t border-gray-100 flex justify-end">
+                            <button
+                                type="button"
+                                onClick={() => setOcrModalOpen(false)}
+                                className="px-3 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-800 rounded-lg cursor-pointer"
+                            >
+                                Cancel
+                            </button>
                         </div>
                     </div>
                 </div>

@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Plus, X, Save, CheckCircle, Eye, Code, Tag, Trash2, Sparkles, Loader2, Folder, FolderOpen, FileText, Search, ExternalLink } from 'lucide-react';
+import { ArrowLeft, Plus, X, Save, CheckCircle, Eye, Code, Tag, Trash2, Sparkles, Loader2, Folder, FolderOpen, FileText, Search, ExternalLink, ScanText } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { useQuestions } from '../context/QuestionContext';
 import { useSubjects } from '../context/SubjectContext';
@@ -59,6 +59,10 @@ const CreateQuestion = ({ questionId }) => {
     const [aiModalOpen, setAiModalOpen] = useState(false);
     const [aiResult, setAiResult] = useState(null);
     const [aiSuccessMessage, setAiSuccessMessage] = useState(null);
+
+    // Batch Option Images to LaTeX state
+    const [convertingOptionImages, setConvertingOptionImages] = useState(false);
+    const [ocrBatchMsg, setOcrBatchMsg] = useState(null);
 
     useEffect(() => {
         fetchSubjects();
@@ -223,6 +227,39 @@ const CreateQuestion = ({ questionId }) => {
                 option_label: String.fromCharCode(97 + idx)
             }));
         });
+    };
+
+    const optionsWithImageCount = useMemo(() => {
+        return (options || []).filter(opt => /<img\b/i.test(opt.option_text || '')).length;
+    }, [options]);
+
+    const handleConvertAllOptionImages = async () => {
+        if (convertingOptionImages || optionsWithImageCount === 0) return;
+        setConvertingOptionImages(true);
+        setOcrBatchMsg(null);
+        setError(null);
+        try {
+            const res = await fetch('/api/admin/questions/image-to-latex', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ options })
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                throw new Error(data.error || 'Failed to convert option images');
+            }
+            if (data.options && Array.isArray(data.options)) {
+                setOptions(data.options);
+                const count = data.convertedCount ?? optionsWithImageCount;
+                setOcrBatchMsg(`Successfully transcribed and converted ${count} formula image${count > 1 ? 's' : ''} to LaTeX math!`);
+                setTimeout(() => setOcrBatchMsg(null), 8000);
+            }
+        } catch (err) {
+            console.error('Batch image to LaTeX error:', err);
+            setError(err.message || 'Failed to convert option images to LaTeX');
+        } finally {
+            setConvertingOptionImages(false);
+        }
     };
 
     const addTag = () => {
@@ -603,15 +640,45 @@ const CreateQuestion = ({ questionId }) => {
                                         Click circle to mark correct
                                     </span>
                                 </label>
-                                <button
-                                    type="button"
-                                    onClick={addOption}
-                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold rounded-lg text-xs transition-all border border-blue-200 hover:border-blue-300 cursor-pointer shadow-sm active:scale-[0.98]"
-                                >
-                                    <Plus size={15} />
-                                    Add Option ({String.fromCharCode(65 + options.length)})
-                                </button>
+                                <div className="flex items-center gap-2">
+                                    {optionsWithImageCount > 0 && (
+                                        <button
+                                            type="button"
+                                            disabled={convertingOptionImages}
+                                            onClick={handleConvertAllOptionImages}
+                                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 hover:from-emerald-100 hover:to-teal-100 text-emerald-800 font-bold rounded-lg text-xs transition-all border border-emerald-300 shadow-sm cursor-pointer active:scale-95 disabled:opacity-60"
+                                            title="Automatically transcribe and convert formula/diagram images in all options to LaTeX math"
+                                        >
+                                            {convertingOptionImages ? (
+                                                <>
+                                                    <Loader2 size={14} className="animate-spin text-emerald-600" />
+                                                    <span>Converting ({optionsWithImageCount}) to LaTeX...</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <ScanText size={14} className="text-emerald-700" />
+                                                    <span>Convert Option Images to LaTeX ({optionsWithImageCount})</span>
+                                                </>
+                                            )}
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={addOption}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold rounded-lg text-xs transition-all border border-blue-200 hover:border-blue-300 cursor-pointer shadow-sm active:scale-[0.98]"
+                                    >
+                                        <Plus size={15} />
+                                        Add Option ({String.fromCharCode(65 + options.length)})
+                                    </button>
+                                </div>
                             </div>
+
+                            {ocrBatchMsg && (
+                                <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg text-xs font-medium flex items-center gap-2">
+                                    <CheckCircle size={15} className="text-emerald-600 shrink-0" />
+                                    <span>{ocrBatchMsg}</span>
+                                </div>
+                            )}
 
                             <div className="space-y-3">
                                 {options.map((option, index) => (
