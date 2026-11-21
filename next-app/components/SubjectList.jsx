@@ -2,9 +2,10 @@
 
 import React, { useEffect, useState, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, MoreVertical, Search, BookOpen, ChevronRight, ChevronDown, Folder, ChevronLeft, Loader2, Edit, Trash2, X, XCircle, ArrowRight } from 'lucide-react';
+import { Plus, MoreVertical, Search, BookOpen, ChevronRight, ChevronDown, Folder, ChevronLeft, Loader2, Edit, Trash2, X, XCircle, ArrowRight, GitMerge } from 'lucide-react';
 import { useSubjects } from '../context/SubjectContext';
 import { useInstitute } from '../context/InstituteContext';
+import MergeSubjectModal from './MergeSubjectModal';
 
 // Debounce hook
 function useDebounce(value, delay) {
@@ -26,6 +27,7 @@ const SubjectList = () => {
     const { institute } = useInstitute();
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [editingSubject, setEditingSubject] = useState(null);
+    const [mergingSubject, setMergingSubject] = useState(null);
     const [defaultParentId, setDefaultParentId] = useState(null);
     const [openMenuId, setOpenMenuId] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
@@ -430,6 +432,17 @@ const SubjectList = () => {
                                                             </button>
                                                             <button
                                                                 type="button"
+                                                                onClick={() => {
+                                                                    setMergingSubject(subject);
+                                                                    setOpenMenuId(null);
+                                                                }}
+                                                                className="w-full text-left px-4 py-2.5 text-sm text-indigo-700 hover:bg-indigo-50 flex items-center gap-2 transition-colors border-l-2 border-transparent hover:border-indigo-500 cursor-pointer"
+                                                            >
+                                                                <GitMerge size={16} className="text-indigo-600" />
+                                                                <span>Merge into Another...</span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
                                                                 onClick={() => handleDelete(subject.id)}
                                                                 className="w-full text-left px-4 py-2.5 text-sm text-red-600 hover:bg-red-50 flex items-center gap-2 transition-colors border-l-2 border-transparent hover:border-red-500 cursor-pointer"
                                                             >
@@ -521,6 +534,18 @@ const SubjectList = () => {
                         setShowCreateModal(false);
                         setEditingSubject(null);
                         setDefaultParentId(null);
+                        fetchSubjects(pagination.currentPage, debouncedSearchTerm);
+                    }}
+                />
+            )}
+
+            {/* Merge Subject Modal */}
+            {mergingSubject && (
+                <MergeSubjectModal
+                    sourceSubject={mergingSubject}
+                    onClose={() => setMergingSubject(null)}
+                    onSuccess={() => {
+                        setMergingSubject(null);
                         fetchSubjects(pagination.currentPage, debouncedSearchTerm);
                     }}
                 />
