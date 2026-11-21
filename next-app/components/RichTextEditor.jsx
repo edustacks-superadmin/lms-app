@@ -3,7 +3,7 @@ import React, { useMemo, useState, useRef, useEffect, useCallback } from 'react'
 import 'react-quill-new/dist/quill.snow.css';
 import 'katex/dist/katex.min.css';
 import katex from 'katex';
-import { FileText, Code, Eye } from 'lucide-react';
+import { FileText, Code, Eye, Sparkles, ChevronDown, Check, X, Wand2, Calculator, BookOpen, Undo2 } from 'lucide-react';
 import MathText from './MathText';
 import { toVisualEditorHtml, fromVisualEditorHtml } from '../lib/editorQuestionHtml';
 
@@ -136,13 +136,110 @@ const TOOLBAR_CONFIG = [
     ['clean']
 ];
 
-const RichTextEditor = ({ value, onChange, placeholder, height = '120px', formatQuestion = false }) => {
+const RichTextEditor = ({ value, onChange, placeholder, height = '120px', formatQuestion = false, enableAiMagic = true }) => {
     const [viewMode, setViewMode] = useState('visual');
     const quillRef = useRef(null);
     const lastEmittedRef = useRef(null);
     const [modalOpen, setModalOpen] = useState(false);
     const [currentLatex, setCurrentLatex] = useState('');
     const [editRange, setEditRange] = useState(null);
+
+    // AI Magic Formatting States
+    const [aiLoading, setAiLoading] = useState(false);
+    const [previewModalOpen, setPreviewModalOpen] = useState(false);
+    const [aiFormattedResult, setAiFormattedResult] = useState('');
+    const [aiSummary, setAiSummary] = useState('');
+    const [previousValue, setPreviousValue] = useState(null);
+    const [showUndoBanner, setShowUndoBanner] = useState(false);
+    const [showDropdown, setShowDropdown] = useState(false);
+    const dropdownRef = useRef(null);
+
+    // Close AI Dropdown on outside click
+    useEffect(() => {
+        const handleOutsideClick = (e) => {
+            if (dropdownRef.current && !dropdownRef.current.contains(e.target)) {
+                setShowDropdown(false);
+            }
+        };
+        if (showDropdown) {
+            document.addEventListener('mousedown', handleOutsideClick);
+        }
+        return () => {
+            document.removeEventListener('mousedown', handleOutsideClick);
+        };
+    }, [showDropdown]);
+
+    const handleAiFormat = async (mode = 'auto') => {
+        const currentText = (value || '').trim();
+        const stripped = currentText.replace(/<[^>]*>/g, '').trim();
+        if (!stripped) {
+            alert('Please enter or paste some text/formulas in the editor first before using AI Magic.');
+            return;
+        }
+
+        setAiLoading(true);
+        setShowDropdown(false);
+
+        try {
+            const res = await fetch('/api/admin/ai/format-editor-text', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    text: currentText,
+                    mode,
+                    context: formatQuestion ? 'question' : 'explanation'
+                })
+            });
+
+            const data = await res.json();
+            if (!res.ok) {
+                throw new Error(data.error || 'Failed to format with AI');
+            }
+
+            if (data.formattedHtml) {
+                setAiFormattedResult(data.formattedHtml);
+                setAiSummary(data.summary || 'Formatted with KaTeX LaTeX');
+                setPreviewModalOpen(true);
+            }
+        } catch (err) {
+            console.error('AI Magic Format error:', err);
+            alert(err.message || 'AI formatting failed. Please try again.');
+        } finally {
+            setAiLoading(false);
+        }
+    };
+
+    const applyAiFormat = () => {
+        if (!aiFormattedResult) return;
+        setPreviousValue(value || '');
+        setShowUndoBanner(true);
+
+        const visualHtml = toVisualEditorHtml(aiFormattedResult);
+        const quill = quillRef.current?.getEditor();
+        if (quill) {
+            quill.clipboard.dangerouslyPasteHTML(visualHtml);
+        }
+        if (onChange) {
+            onChange(aiFormattedResult);
+        }
+        setPreviewModalOpen(false);
+        setTimeout(() => setShowUndoBanner(false), 15000);
+    };
+
+    const handleUndo = () => {
+        if (previousValue !== null) {
+            const revertHtml = toVisualEditorHtml(previousValue);
+            const quill = quillRef.current?.getEditor();
+            if (quill) {
+                quill.clipboard.dangerouslyPasteHTML(revertHtml);
+            }
+            if (onChange) {
+                onChange(previousValue);
+            }
+            setShowUndoBanner(false);
+            setPreviousValue(null);
+        }
+    };
 
     const visualValue = useMemo(() => {
         const raw = value || '';
@@ -251,8 +348,8 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px', format
             className="h-auto flex flex-col rich-text-editor-wrapper border border-gray-200 rounded-lg overflow-hidden bg-white shadow-sm"
             style={{ '--editor-min-height': height }}
         >
-            {/* Mode Toggle Header */}
-            <div className="bg-slate-50 border-b border-gray-200 px-2.5 py-1 flex justify-between items-center gap-2">
+            {/* Mode Toggle & AI Magic Header */}
+            <div className="bg-slate-50 border-b border-gray-200 px-2.5 py-1.5 flex justify-between items-center gap-2">
                 <div className="flex bg-slate-200/50 p-0.5 rounded-lg gap-1">
                     {[
                         { id: 'visual', label: 'Visual', icon: <Eye size={12} /> },
@@ -263,7 +360,7 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px', format
                             key={mode.id}
                             type="button"
                             onClick={() => setViewMode(mode.id)}
-                            className={`flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider transition-all
+                            className={`flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider transition-all cursor-pointer
                                 ${viewMode === mode.id ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/80'}
                             `}
                         >
@@ -272,7 +369,123 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px', format
                         </button>
                     ))}
                 </div>
+
+                {/* AI Magic Format Tool */}
+                {enableAiMagic && (
+                    <div className="relative flex items-center" ref={dropdownRef}>
+                        <div className="inline-flex items-center rounded-lg shadow-sm border border-purple-200/90 bg-gradient-to-r from-purple-50 via-indigo-50 to-purple-50 hover:from-purple-100/80 hover:to-indigo-100/80 transition-all overflow-hidden">
+                            <button
+                                type="button"
+                                disabled={aiLoading}
+                                onClick={() => handleAiFormat('auto')}
+                                className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold text-purple-700 active:scale-95 transition-all disabled:opacity-60 cursor-pointer"
+                                title="Click to format raw text and equations with AI"
+                            >
+                                {aiLoading ? (
+                                    <>
+                                        <div className="w-3.5 h-3.5 border-2 border-purple-600 border-t-transparent rounded-full animate-spin" />
+                                        <span className="text-[11px] font-semibold text-purple-600">Formatting...</span>
+                                    </>
+                                ) : (
+                                    <>
+                                        <Sparkles size={13} className="text-purple-600 fill-purple-100" />
+                                        <span className="text-[11px] bg-gradient-to-r from-purple-700 to-indigo-700 bg-clip-text text-transparent">AI Magic</span>
+                                    </>
+                                )}
+                            </button>
+                            <button
+                                type="button"
+                                disabled={aiLoading}
+                                onClick={() => setShowDropdown(prev => !prev)}
+                                className="px-1.5 py-1 text-purple-700 border-l border-purple-200 hover:bg-purple-200/50 transition-colors disabled:opacity-60 cursor-pointer"
+                                title="Choose AI Formatting Style"
+                            >
+                                <ChevronDown size={12} />
+                            </button>
+                        </div>
+
+                        {/* Dropdown Menu */}
+                        {showDropdown && (
+                            <div className="absolute right-0 top-full mt-1.5 w-64 bg-white rounded-xl shadow-xl border border-gray-100 p-1.5 z-50 animate-in fade-in zoom-in-95 duration-150">
+                                <div className="px-2.5 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+                                    AI Formatting Style
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => handleAiFormat('auto')}
+                                    className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-purple-50 transition-colors flex items-start gap-2.5 group cursor-pointer"
+                                >
+                                    <div className="p-1 rounded-md bg-purple-100 text-purple-700 group-hover:bg-purple-600 group-hover:text-white transition-colors mt-0.5">
+                                        <Sparkles size={13} />
+                                    </div>
+                                    <div>
+                                        <div className="text-xs font-bold text-slate-800">Smart Auto-Format</div>
+                                        <div className="text-[10px] text-slate-500 leading-tight mt-0.5">
+                                            LaTeX formulas & clean layout
+                                        </div>
+                                    </div>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleAiFormat('step_by_step')}
+                                    className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-blue-50 transition-colors flex items-start gap-2.5 group cursor-pointer"
+                                >
+                                    <div className="p-1 rounded-md bg-blue-100 text-blue-700 group-hover:bg-blue-600 group-hover:text-white transition-colors mt-0.5">
+                                        <Calculator size={13} />
+                                    </div>
+                                    <div>
+                                        <div className="text-xs font-bold text-slate-800">Step-by-Step Solution</div>
+                                        <div className="text-[10px] text-slate-500 leading-tight mt-0.5">
+                                            Formula, Given Data, Steps, Result
+                                        </div>
+                                    </div>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleAiFormat('structured_concept')}
+                                    className="w-full text-left px-2.5 py-2 rounded-lg hover:bg-emerald-50 transition-colors flex items-start gap-2.5 group cursor-pointer"
+                                >
+                                    <div className="p-1 rounded-md bg-emerald-100 text-emerald-700 group-hover:bg-emerald-600 group-hover:text-white transition-colors mt-0.5">
+                                        <BookOpen size={13} />
+                                    </div>
+                                    <div>
+                                        <div className="text-xs font-bold text-slate-800">Structured Concept</div>
+                                        <div className="text-[10px] text-slate-500 leading-tight mt-0.5">
+                                            Clear bullet points & theory principles
+                                        </div>
+                                    </div>
+                                </button>
+                            </div>
+                        )}
+                    </div>
+                )}
             </div>
+
+            {/* Undo Revert Banner */}
+            {showUndoBanner && (
+                <div className="bg-purple-50 border-b border-purple-100 px-3 py-1.5 flex items-center justify-between text-xs animate-in slide-in-from-top-1">
+                    <div className="flex items-center gap-1.5 text-purple-800 font-medium">
+                        <Sparkles size={13} className="text-purple-600" />
+                        <span>Formatted with AI Magic!</span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={handleUndo}
+                            className="text-purple-700 hover:text-purple-900 font-bold underline cursor-pointer flex items-center gap-1"
+                        >
+                            <Undo2 size={11} /> Undo
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setShowUndoBanner(false)}
+                            className="text-slate-400 hover:text-slate-600 text-xs px-1 cursor-pointer"
+                        >
+                            ✕
+                        </button>
+                    </div>
+                </div>
+            )}
 
             <div
                 className="editor-content-area flex-1 flex flex-col bg-white"
@@ -328,6 +541,88 @@ const RichTextEditor = ({ value, onChange, placeholder, height = '120px', format
                     </div>
                 )}
             </div>
+
+            {/* AI Magic Preview & Compare Modal */}
+            {previewModalOpen && (
+                <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+                    <div className="bg-white rounded-2xl w-[900px] max-w-full max-h-[90vh] shadow-2xl flex flex-col overflow-hidden border border-purple-100">
+                        {/* Modal Header */}
+                        <div className="px-5 py-3.5 bg-gradient-to-r from-purple-50 via-indigo-50 to-blue-50 border-b border-purple-100 flex items-center justify-between">
+                            <div className="flex items-center gap-2.5">
+                                <div className="w-8 h-8 rounded-lg bg-purple-600 text-white flex items-center justify-center shadow-md shadow-purple-600/30">
+                                    <Sparkles size={16} />
+                                </div>
+                                <div>
+                                    <h3 className="text-sm font-bold text-slate-800 m-0">AI Magic Formatting Preview</h3>
+                                    <p className="text-[11px] text-purple-700 m-0 font-medium">
+                                        {aiSummary || 'KaTeX LaTeX formulas & clean layout applied'}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setPreviewModalOpen(false)}
+                                className="p-1 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-200/50 transition-colors cursor-pointer"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        {/* Modal Body: Comparison */}
+                        <div className="flex-1 overflow-y-auto p-5">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                {/* Before / Original */}
+                                <div className="flex flex-col">
+                                    <div className="text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                                        <span className="w-2 h-2 rounded-full bg-slate-400" />
+                                        Original Content
+                                    </div>
+                                    <div className="flex-1 p-3.5 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-700 font-mono overflow-auto max-h-[380px] whitespace-pre-wrap leading-relaxed">
+                                        {value || '(Empty)'}
+                                    </div>
+                                </div>
+
+                                {/* After / Formatted */}
+                                <div className="flex flex-col">
+                                    <div className="text-[11px] font-bold text-purple-700 uppercase tracking-wider mb-1.5 flex items-center gap-1.5">
+                                        <span className="w-2 h-2 rounded-full bg-purple-600 animate-pulse" />
+                                        Formatted Preview (Live KaTeX)
+                                    </div>
+                                    <div className="flex-1 p-4 bg-purple-50/20 border-2 border-purple-200 rounded-xl overflow-auto max-h-[380px] text-slate-800 leading-relaxed shadow-xs">
+                                        <div className="prose prose-sm max-w-none prose-headings:text-slate-900 text-xs">
+                                            <MathText formatQuestion={formatQuestion}>{aiFormattedResult}</MathText>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Modal Footer */}
+                        <div className="px-5 py-3 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+                            <p className="text-[11px] text-slate-500 m-0">
+                                Review the live rendered KaTeX output before applying. You can undo anytime.
+                            </p>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setPreviewModalOpen(false)}
+                                    className="px-4 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors cursor-pointer"
+                                >
+                                    Discard
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={applyAiFormat}
+                                    className="px-4 py-2 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-700 hover:to-indigo-700 text-white text-xs font-bold shadow-md shadow-purple-600/25 flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer"
+                                >
+                                    <Check size={14} />
+                                    Apply to Editor
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             <MathModal
                 isOpen={modalOpen}
