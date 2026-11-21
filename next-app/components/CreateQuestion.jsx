@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Plus, X, Save, CheckCircle, Eye, Code, Tag, Trash2, Sparkles, Loader2 } from 'lucide-react';
+import { ArrowLeft, Plus, X, Save, CheckCircle, Eye, Code, Tag, Trash2, Sparkles, Loader2, Folder, FolderOpen, FileText, Search, ExternalLink } from 'lucide-react';
+import { supabase } from '../supabaseClient';
 import { useQuestions } from '../context/QuestionContext';
 import { useSubjects } from '../context/SubjectContext';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
@@ -43,6 +45,11 @@ const CreateQuestion = ({ questionId }) => {
     const [tags, setTags] = useState([]);
     const [tagInput, setTagInput] = useState('');
     const [selectedFolders, setSelectedFolders] = useState([]);
+    const [currentFolderUsage, setCurrentFolderUsage] = useState([]);
+    const [linkedExams, setLinkedExams] = useState([]);
+    const [allAvailableFolders, setAllAvailableFolders] = useState([]);
+    const [folderSearchTerm, setFolderSearchTerm] = useState('');
+    const [loadingFolders, setLoadingFolders] = useState(false);
     const [error, setError] = useState(null);
     const [submitting, setSubmitting] = useState(false);
     const [loading, setLoading] = useState(() => Boolean(questionId || params?.id));
@@ -57,13 +64,33 @@ const CreateQuestion = ({ questionId }) => {
         fetchSubjects();
         fetchFolders();
         fetchSystemTags();
+
+        // Fetch full searchable list of question folders for the picker
+        const loadAllFolders = async () => {
+            setLoadingFolders(true);
+            try {
+                const { data, error } = await supabase
+                    .from('question_folders')
+                    .select('id, name')
+                    .order('name', { ascending: true });
+                if (!error && data) {
+                    setAllAvailableFolders(data);
+                }
+            } catch (e) {
+                console.error('Error fetching question folders:', e);
+            } finally {
+                setLoadingFolders(false);
+            }
+        };
+        loadAllFolders();
     }, []);
 
     useEffect(() => {
-        if (folderId && folders.length > 0) {
-            setSelectedFolders([folderId]);
+        if (folderId) {
+            const numId = Number(folderId);
+            setSelectedFolders(prev => [...new Set([...prev.map(Number), numId])]);
         }
-    }, [folderId, folders]);
+    }, [folderId]);
 
     useEffect(() => {
         const loadQuestionData = async () => {
@@ -93,9 +120,42 @@ const CreateQuestion = ({ questionId }) => {
                         setTags(question.tags.map(t => t.tag_name));
                     }
 
+                    // 1. Fetch folder usage for this question
                     const usageResult = await getQuestionUsage(id);
                     if (usageResult.success && usageResult.data) {
-                        setSelectedFolders(usageResult.data.map(item => item.folder_id));
+                        const folderIds = usageResult.data.map(item => Number(item.folder_id));
+                        setSelectedFolders(folderIds);
+                        setCurrentFolderUsage(usageResult.data);
+
+                        // Ensure any assigned folder is included in available folders list
+                        setAllAvailableFolders(prev => {
+                            const existingIds = new Set(prev.map(f => Number(f.id)));
+                            const missing = usageResult.data
+                                .filter(item => !existingIds.has(Number(item.folder_id)))
+                                .map(item => ({
+                                    id: Number(item.folder_id),
+                                    name: item.question_folders?.name || `Folder #${item.folder_id}`
+                                }));
+                            return missing.length > 0 ? [...missing, ...prev] : prev;
+                        });
+                    }
+
+                    // 2. Fetch linked exams for this question
+                    try {
+                        const { data: eqData } = await supabase
+                            .from('exam_questions')
+                            .select('exam_id')
+                            .eq('question_id', id);
+                        if (eqData && eqData.length > 0) {
+                            const examIds = [...new Set(eqData.map(e => e.exam_id).filter(Boolean))];
+                            const { data: examData } = await supabase
+                                .from('exams')
+                                .select('id, title')
+                                .in('id', examIds);
+                            setLinkedExams(examData || []);
+                        }
+                    } catch (e) {
+                        console.error('Error fetching linked exams:', e);
                     }
                 }
                 setLoading(false);
@@ -103,6 +163,24 @@ const CreateQuestion = ({ questionId }) => {
         };
         loadQuestionData();
     }, [id]);
+
+    // Computed folders list: floats selected folders to the top and filters by search term
+    const displayedFolders = useMemo(() => {
+        let list = allAvailableFolders.length > 0 ? allAvailableFolders : folders;
+
+        if (folderSearchTerm.trim()) {
+            const term = folderSearchTerm.trim().toLowerCase();
+            list = list.filter(f => (f.name || '').toLowerCase().includes(term));
+        }
+
+        return [...list].sort((a, b) => {
+            const aSelected = selectedFolders.some(fId => Number(fId) === Number(a.id));
+            const bSelected = selectedFolders.some(fId => Number(fId) === Number(b.id));
+            if (aSelected && !bSelected) return -1;
+            if (!aSelected && bSelected) return 1;
+            return (a.name || '').localeCompare(b.name || '');
+        });
+    }, [allAvailableFolders, folders, folderSearchTerm, selectedFolders]);
 
     const handleOptionChange = (index, field, value) => {
         setOptions(prevOptions => {
@@ -260,16 +338,17 @@ const CreateQuestion = ({ questionId }) => {
             const questionId = id || result.data.id;
 
             const currentUsage = await getQuestionUsage(questionId);
-            const currentFolders = currentUsage.success ? currentUsage.data.map(item => item.folder_id) : [];
+            const currentFolderIds = currentUsage.success ? currentUsage.data.map(item => Number(item.folder_id)) : [];
+            const selectedFolderIds = selectedFolders.map(Number);
 
-            for (const fId of selectedFolders) {
-                if (!currentFolders.includes(fId)) {
+            for (const fId of selectedFolderIds) {
+                if (!currentFolderIds.includes(fId)) {
                     await addQuestionToFolder(questionId, fId);
                 }
             }
 
-            for (const fId of currentFolders) {
-                if (!selectedFolders.includes(fId)) {
+            for (const fId of currentFolderIds) {
+                if (!selectedFolderIds.includes(fId)) {
                     await removeQuestionFromFolder(questionId, fId);
                 }
             }
@@ -351,6 +430,68 @@ const CreateQuestion = ({ questionId }) => {
 
             <div className="bg-white rounded-2xl border border-gray-100 shadow-sm overflow-hidden">
                 <div className="p-6 sm:p-8">
+                    {/* Question Associations Banner (Folders & Linked Exams) */}
+                    {id && (
+                        <div className="mb-6 p-4 sm:p-5 bg-gradient-to-r from-blue-50/80 via-indigo-50/50 to-slate-50 rounded-2xl border border-blue-100/90 shadow-2xs flex flex-col gap-3">
+                            <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                                {/* Folders */}
+                                <div className="flex-1 min-w-0">
+                                    <div className="flex items-center gap-1.5 text-[11px] font-bold text-blue-900 uppercase tracking-wider mb-2">
+                                        <Folder size={14} className="text-blue-600" />
+                                        <span>Belongs to Question Folder(s) ({currentFolderUsage.length})</span>
+                                    </div>
+                                    {currentFolderUsage.length > 0 ? (
+                                        <div className="flex flex-wrap gap-2">
+                                            {currentFolderUsage.map(fu => (
+                                                <Link
+                                                    key={fu.folder_id}
+                                                    href={`/questions/folders/${fu.folder_id}`}
+                                                    target="_blank"
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-blue-700 border border-blue-200 shadow-2xs hover:bg-blue-600 hover:text-white hover:border-blue-600 transition-all group"
+                                                    title="Click to open this folder in a new tab"
+                                                >
+                                                    <FolderOpen size={13} className="text-blue-500 group-hover:text-white" />
+                                                    <span className="truncate max-w-[280px] sm:max-w-[360px]">
+                                                        {fu.question_folders?.name || `Folder #${fu.folder_id}`}
+                                                    </span>
+                                                    <ExternalLink size={11} className="opacity-60 group-hover:opacity-100 shrink-0" />
+                                                </Link>
+                                            ))}
+                                        </div>
+                                    ) : (
+                                        <p className="text-xs text-slate-400 italic m-0">
+                                            Not assigned to any question folder yet. Select a folder on the right to link it.
+                                        </p>
+                                    )}
+                                </div>
+
+                                {/* Linked Exams */}
+                                {linkedExams.length > 0 && (
+                                    <div className="md:border-l md:border-blue-200/60 md:pl-5 md:max-w-[45%]">
+                                        <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-900 uppercase tracking-wider mb-2">
+                                            <FileText size={14} className="text-indigo-600" />
+                                            <span>Used in Exam(s) ({linkedExams.length})</span>
+                                        </div>
+                                        <div className="flex flex-wrap gap-2">
+                                            {linkedExams.map(ex => (
+                                                <Link
+                                                    key={ex.id}
+                                                    href={`/exams/${ex.id}/questions`}
+                                                    target="_blank"
+                                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-white text-indigo-700 border border-indigo-200 shadow-2xs hover:bg-indigo-600 hover:text-white hover:border-indigo-600 transition-all group"
+                                                    title="Click to view exam questions"
+                                                >
+                                                    <FileText size={13} className="text-indigo-500 group-hover:text-white" />
+                                                    <span className="truncate max-w-[240px]">{ex.title}</span>
+                                                    <ExternalLink size={11} className="opacity-60 group-hover:opacity-100 shrink-0" />
+                                                </Link>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        </div>
+                    )}
                     {aiSuccessMessage && (
                         <div className="p-4 mb-6 bg-emerald-50 text-emerald-800 rounded-lg border border-emerald-200 text-sm flex items-center justify-between shadow-sm">
                             <div className="flex items-center gap-2">
@@ -597,35 +738,84 @@ const CreateQuestion = ({ questionId }) => {
 
                             {/* Folders */}
                             <div>
-                                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                                    Add to Folders
-                                </label>
-                                <div className="border border-gray-200 rounded-lg max-h-48 overflow-y-auto bg-gray-50/50 p-2">
-                                    {folders.length === 0 ? (
-                                        <div className="text-sm text-gray-400 text-center py-4">
-                                            No folders available.
+                                <div className="flex items-center justify-between mb-2">
+                                    <label className="text-sm font-semibold text-gray-700 m-0 flex items-center gap-1.5">
+                                        <Folder size={15} className="text-blue-600" />
+                                        <span>Add / Assign to Folders</span>
+                                    </label>
+                                    {selectedFolders.length > 0 && (
+                                        <span className="text-xs font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full border border-blue-200">
+                                            {selectedFolders.length} selected
+                                        </span>
+                                    )}
+                                </div>
+
+                                {/* Folder Quick Search */}
+                                <div className="relative mb-2">
+                                    <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 pointer-events-none" />
+                                    <input
+                                        type="text"
+                                        placeholder="Search 1,400+ folders..."
+                                        value={folderSearchTerm}
+                                        onChange={(e) => setFolderSearchTerm(e.target.value)}
+                                        className="w-full pl-8 pr-7 py-1.5 text-xs border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all placeholder:text-gray-400"
+                                    />
+                                    {folderSearchTerm && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setFolderSearchTerm('')}
+                                            className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-0.5 rounded cursor-pointer"
+                                        >
+                                            <X size={12} />
+                                        </button>
+                                    )}
+                                </div>
+
+                                {/* Folder List (Selected Floated to Top) */}
+                                <div className="border border-gray-200 rounded-lg max-h-56 overflow-y-auto bg-gray-50/50 p-2">
+                                    {loadingFolders ? (
+                                        <div className="flex items-center justify-center gap-2 py-6 text-xs text-gray-400">
+                                            <Loader2 size={14} className="animate-spin text-blue-500" />
+                                            <span>Loading folders...</span>
+                                        </div>
+                                    ) : displayedFolders.length === 0 ? (
+                                        <div className="text-xs text-gray-400 text-center py-4">
+                                            {folderSearchTerm ? `No folders matching "${folderSearchTerm}"` : 'No folders available.'}
                                         </div>
                                     ) : (
-                                        folders.map(folder => (
-                                            <label
-                                                key={folder.id}
-                                                className="flex items-center gap-3 p-2 rounded-md hover:bg-white hover:shadow-sm cursor-pointer transition-all mb-1 last:mb-0"
-                                            >
-                                                <input
-                                                    type="checkbox"
-                                                    checked={selectedFolders.includes(folder.id)}
-                                                    onChange={(e) => {
-                                                        if (e.target.checked) {
-                                                            setSelectedFolders([...selectedFolders, folder.id]);
-                                                        } else {
-                                                            setSelectedFolders(selectedFolders.filter(id => id !== folder.id));
-                                                        }
-                                                    }}
-                                                    className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
-                                                />
-                                                <span className="text-sm text-gray-700">{folder.name}</span>
-                                            </label>
-                                        ))
+                                        displayedFolders.map(folder => {
+                                            const isChecked = selectedFolders.some(fId => Number(fId) === Number(folder.id));
+                                            return (
+                                                <label
+                                                    key={folder.id}
+                                                    className={`flex items-center gap-2.5 p-2 rounded-md cursor-pointer transition-all mb-1 last:mb-0 border ${
+                                                        isChecked
+                                                            ? 'bg-blue-50/90 text-blue-900 border-blue-200 font-medium shadow-2xs'
+                                                            : 'bg-white hover:bg-gray-50 text-gray-700 border-gray-100 hover:border-gray-200'
+                                                    }`}
+                                                >
+                                                    <input
+                                                        type="checkbox"
+                                                        checked={isChecked}
+                                                        onChange={(e) => {
+                                                            const fId = Number(folder.id);
+                                                            if (e.target.checked) {
+                                                                setSelectedFolders(prev => [...new Set([...prev.map(Number), fId])]);
+                                                            } else {
+                                                                setSelectedFolders(prev => prev.filter(id => Number(id) !== fId));
+                                                            }
+                                                        }}
+                                                        className="w-4 h-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 shrink-0"
+                                                    />
+                                                    <span className="text-xs leading-snug flex-1 break-words">{folder.name}</span>
+                                                    {isChecked && (
+                                                        <span className="text-[10px] uppercase tracking-wider font-bold text-blue-700 bg-white px-1.5 py-0.5 rounded border border-blue-200 shrink-0">
+                                                            Assigned
+                                                        </span>
+                                                    )}
+                                                </label>
+                                            );
+                                        })
                                     )}
                                 </div>
                             </div>
