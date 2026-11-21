@@ -104,7 +104,7 @@ export async function POST(request, { params }) {
             // Fetch candidate subjects
             const subjects = await prisma.subjects.findMany({
                 where: { id: { in: subjectIds.map(Number) } },
-                select: { id: true, name: true }
+                select: { id: true, name: true, description: true }
             });
 
             if (!subjects || subjects.length === 0) {
@@ -127,15 +127,21 @@ export async function POST(request, { params }) {
             }));
 
             // Call DeepSeek to classify
-            const candidateList = subjects.map(s => ({ id: s.id, name: s.name }));
+            // Build candidate list with syllabus descriptions for better accuracy
+            const candidateList = subjects.map(s => ({
+                id: s.id,
+                name: s.name,
+                ...(s.description ? { syllabus: s.description.slice(0, 2000) } : {})
+            }));
 
             const systemPrompt = `You are an expert engineering academic syllabus classifier.
-You are given a list of candidate subjects and a list of examination questions.
+You are given a list of candidate subjects (each may include a syllabus description) and a list of examination questions.
 For each question, classify it into the SINGLE most appropriate subject from the candidate list ONLY.
+When a subject has a "syllabus" field, use it to match topics precisely — prefer the subject whose syllabus covers the topic in the question.
 Return strictly a valid JSON object matching this schema:
 {"classifications": [{"question_id": number, "subject_id": number}]}`;
 
-            const userPrompt = `Candidate Subjects:\n${JSON.stringify(candidateList, null, 2)}\n\nQuestions to Classify:\n${JSON.stringify(promptQuestions, null, 2)}\n\nClassify each question. Return JSON strictly.`;
+            const userPrompt = `Candidate Subjects:\n${JSON.stringify(candidateList, null, 2)}\n\nQuestions to Classify:\n${JSON.stringify(promptQuestions, null, 2)}\n\nClassify each question into the most relevant subject based on its syllabus content. Return JSON strictly.`;
 
             let classifiedResults = [];
             try {

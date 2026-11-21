@@ -26,6 +26,7 @@ const SubjectList = () => {
     const { institute } = useInstitute();
     const [showCreateModal, setShowCreateModal] = useState(false);
     const [editingSubject, setEditingSubject] = useState(null);
+    const [defaultParentId, setDefaultParentId] = useState(null);
     const [openMenuId, setOpenMenuId] = useState(null);
     const [searchTerm, setSearchTerm] = useState('');
     const [expandedIds, setExpandedIds] = useState([]);
@@ -194,9 +195,27 @@ const SubjectList = () => {
                             className="w-full pl-10 pr-4 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/10 focus:border-blue-500 transition-all shadow-sm"
                         />
                     </div>
+                    {allChildren.length > 0 && !searchTerm && (
+                        <button
+                            type="button"
+                            onClick={() => {
+                                if (expandedIds.length > 0) {
+                                    setExpandedIds([]);
+                                } else {
+                                    const parentIdsWithChildren = [...new Set(allChildren.map(c => c.parent_id).filter(Boolean))];
+                                    setExpandedIds(parentIdsWithChildren);
+                                }
+                            }}
+                            className="w-full sm:w-auto px-3.5 py-2 bg-white border border-slate-200 text-slate-700 rounded-lg text-sm font-medium hover:bg-slate-50 transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer"
+                        >
+                            <Folder size={16} className="text-slate-500" />
+                            <span>{expandedIds.length > 0 ? 'Collapse All' : 'Expand All'}</span>
+                        </button>
+                    )}
                     <button
                         onClick={() => {
                             setEditingSubject(null);
+                            setDefaultParentId(null);
                             setShowCreateModal(true);
                         }}
                         className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-all shadow-sm active:scale-95"
@@ -231,43 +250,127 @@ const SubjectList = () => {
                         ) : (
                             <div className="divide-y divide-slate-100">
                                 {subjectsToRender.map((subject) => {
-                                    const hasChildren = allChildren.some(s => s.parent_id === subject.id);
+                                    const childrenOfThis = allChildren.filter(s => s.parent_id === subject.id);
+                                    const hasChildren = childrenOfThis.length > 0;
                                     const isExpanded = expandedIds.includes(subject.id);
+                                    const isChild = subject.level > 0;
 
                                     return (
                                         <div
                                             key={subject.id}
-                                            className="group flex items-center justify-between p-4 hover:bg-slate-50/80 transition-colors"
+                                            className={`group flex items-center justify-between p-3.5 transition-colors ${
+                                                isChild ? 'bg-slate-50/50 hover:bg-slate-100/60' : 'hover:bg-slate-50/90'
+                                            }`}
                                         >
-                                            <div className="flex items-center gap-3 flex-1 min-w-0" style={{ paddingLeft: `${subject.level * 24}px` }}>
+                                            <div
+                                                className="flex items-center gap-2.5 flex-1 min-w-0"
+                                                style={{ paddingLeft: `${subject.level * 28}px` }}
+                                            >
+                                                {/* Tree branch connector for children */}
+                                                {isChild && (
+                                                    <span className="text-slate-300 font-mono text-sm select-none shrink-0" aria-hidden="true">
+                                                        └─
+                                                    </span>
+                                                )}
+
                                                 {/* Expand/Collapse Toggle */}
                                                 <div className="w-6 flex justify-center shrink-0">
-                                                    {hasChildren && !searchTerm && (
+                                                    {hasChildren && !searchTerm ? (
                                                         <button
+                                                            type="button"
                                                             onClick={() => toggleExpand(subject.id)}
-                                                            className="text-slate-400 hover:text-blue-600 transition-colors p-0.5 rounded hover:bg-blue-50"
+                                                            className="text-slate-400 hover:text-blue-600 transition-colors p-1 rounded-md hover:bg-blue-50 cursor-pointer"
+                                                            title={isExpanded ? 'Collapse sub-topics' : 'Expand sub-topics'}
                                                         >
                                                             {isExpanded ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
                                                         </button>
+                                                    ) : (
+                                                        !isChild && <div className="w-4" />
                                                     )}
                                                 </div>
 
                                                 <div className={`
                                                     w-9 h-9 rounded-lg flex items-center justify-center shrink-0
-                                                    ${subject.level === 0 ? 'bg-blue-50 text-blue-600' : 'bg-slate-100 text-slate-500'}
+                                                    ${isChild
+                                                        ? 'bg-indigo-50 text-indigo-600 border border-indigo-100'
+                                                        : hasChildren
+                                                            ? 'bg-blue-100 text-blue-700 border border-blue-200'
+                                                            : 'bg-slate-100 text-slate-600 border border-slate-200'}
                                                 `}>
-                                                    {subject.level === 0 ? <BookOpen size={18} /> : <Folder size={18} />}
+                                                    {isChild ? (
+                                                        <Folder size={17} />
+                                                    ) : hasChildren ? (
+                                                        <BookOpen size={18} />
+                                                    ) : (
+                                                        <BookOpen size={18} />
+                                                    )}
                                                 </div>
 
-                                                <div className="flex flex-col truncate">
-                                                    <span className={`text-sm truncate ${subject.level === 0 ? 'font-semibold text-slate-800' : 'font-medium text-slate-700'}`}>
-                                                        {subject.name}
-                                                    </span>
+                                                <div className="flex flex-col min-w-0 pr-3">
+                                                    <div className="flex items-center gap-2 flex-wrap">
+                                                        <span className={`text-sm truncate ${
+                                                            isChild ? 'font-medium text-slate-800' : 'font-semibold text-slate-900'
+                                                        }`}>
+                                                            {subject.name}
+                                                        </span>
+
+                                                        {/* Badge if child subject */}
+                                                        {isChild && (
+                                                            <span className="text-[10px] font-medium bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded border border-slate-200">
+                                                                Unit
+                                                            </span>
+                                                        )}
+
+                                                        {/* Units count badge on parent */}
+                                                        {hasChildren && (
+                                                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/60 whitespace-nowrap">
+                                                                {childrenOfThis.length} units
+                                                            </span>
+                                                        )}
+
+                                                        {/* Syllabus badge */}
+                                                        {subject.description && (
+                                                            <span
+                                                                className="inline-flex items-center gap-1 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/70 px-1.5 py-0.5 rounded"
+                                                                title={subject.description}
+                                                            >
+                                                                Syllabus
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Syllabus preview snippet */}
+                                                    {subject.description && (
+                                                        <p
+                                                            className="text-xs text-slate-500 line-clamp-1 mt-0.5 max-w-2xl leading-normal"
+                                                            title={subject.description}
+                                                        >
+                                                            {subject.description}
+                                                        </p>
+                                                    )}
                                                 </div>
                                             </div>
 
-                                            <div className="flex items-center gap-4 sm:gap-6 shrink-0 ml-4">
-                                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">
+                                            <div className="flex items-center gap-2 sm:gap-3 shrink-0 ml-4">
+                                                {/* Quick "+ Unit" button on parent subjects */}
+                                                {!isChild && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={(e) => {
+                                                            e.stopPropagation();
+                                                            setEditingSubject(null);
+                                                            setDefaultParentId(subject.id);
+                                                            setShowCreateModal(true);
+                                                        }}
+                                                        className="hidden sm:inline-flex items-center gap-1 text-xs font-medium text-blue-600 hover:text-blue-700 bg-blue-50/80 hover:bg-blue-100 px-2.5 py-1.5 rounded-lg transition-colors cursor-pointer"
+                                                        title={`Add a unit / sub-topic under ${subject.name}`}
+                                                    >
+                                                        <Plus size={13} />
+                                                        <span>Add Unit</span>
+                                                    </button>
+                                                )}
+
+                                                <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600 border border-slate-200 whitespace-nowrap">
                                                     {subject.questionCount || 0} questions
                                                 </span>
 
@@ -279,7 +382,7 @@ const SubjectList = () => {
                                                         handleEdit(subject);
                                                     }}
                                                     className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors cursor-pointer"
-                                                    title="Edit / Rename Subject"
+                                                    title="Edit / Rename / Add Syllabus"
                                                 >
                                                     <Edit size={17} />
                                                 </button>
@@ -302,13 +405,28 @@ const SubjectList = () => {
                                                             className="absolute right-0 top-full mt-1 w-48 bg-white border border-slate-200 rounded-xl shadow-2xl z-50 animate-in zoom-in-95 duration-100 py-1"
                                                             onClick={(e) => e.stopPropagation()}
                                                         >
+                                                            {!isChild && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => {
+                                                                        setEditingSubject(null);
+                                                                        setDefaultParentId(subject.id);
+                                                                        setShowCreateModal(true);
+                                                                        setOpenMenuId(null);
+                                                                    }}
+                                                                    className="w-full text-left px-4 py-2.5 text-sm text-blue-600 hover:bg-blue-50 flex items-center gap-2 transition-colors cursor-pointer"
+                                                                >
+                                                                    <Plus size={16} />
+                                                                    <span>Add Sub-Unit</span>
+                                                                </button>
+                                                            )}
                                                             <button
                                                                 type="button"
                                                                 onClick={() => handleEdit(subject)}
                                                                 className="w-full text-left px-4 py-2.5 text-sm text-slate-700 hover:bg-slate-50 flex items-center gap-2 transition-colors border-l-2 border-transparent hover:border-blue-500 cursor-pointer"
                                                             >
                                                                 <Edit size={16} className="text-blue-600" />
-                                                                <span>Edit Details</span>
+                                                                <span>Edit Details & Syllabus</span>
                                                             </button>
                                                             <button
                                                                 type="button"
@@ -392,14 +510,17 @@ const SubjectList = () => {
             {showCreateModal && (
                 <CreateSubjectModal
                     subject={editingSubject}
+                    defaultParentId={defaultParentId}
                     subjects={[...subjects, ...allChildren]}
                     onClose={() => {
                         setShowCreateModal(false);
                         setEditingSubject(null);
+                        setDefaultParentId(null);
                     }}
                     onSuccess={() => {
                         setShowCreateModal(false);
                         setEditingSubject(null);
+                        setDefaultParentId(null);
                         fetchSubjects(pagination.currentPage, debouncedSearchTerm);
                     }}
                 />
@@ -408,13 +529,30 @@ const SubjectList = () => {
     );
 };
 
-const CreateSubjectModal = ({ subject, subjects: fallbackSubjects, onClose, onSuccess }) => {
+const CreateSubjectModal = ({ subject, defaultParentId, subjects: fallbackSubjects, onClose, onSuccess }) => {
     const { addSubject, updateSubject } = useSubjects();
     const { institute } = useInstitute();
     const [formData, setFormData] = useState({
         name: subject?.name || '',
-        parent_id: subject?.parent_id || null
+        parent_id: subject?.parent_id !== undefined && subject?.parent_id !== null ? subject.parent_id : (defaultParentId || null),
+        description: subject?.description || ''
     });
+
+    useEffect(() => {
+        if (subject) {
+            setFormData({
+                name: subject.name || '',
+                parent_id: subject.parent_id || null,
+                description: subject.description || ''
+            });
+        } else {
+            setFormData({
+                name: '',
+                parent_id: defaultParentId || null,
+                description: ''
+            });
+        }
+    }, [subject, defaultParentId]);
     const [allInstituteSubjects, setAllInstituteSubjects] = useState([]);
     const [loadingParents, setLoadingParents] = useState(false);
     const [parentFilter, setParentFilter] = useState('');
@@ -452,7 +590,8 @@ const CreateSubjectModal = ({ subject, subjects: fallbackSubjects, onClose, onSu
 
         const payload = {
             name: formData.name.trim(),
-            parent_id: formData.parent_id ? Number(formData.parent_id) : null
+            parent_id: formData.parent_id ? Number(formData.parent_id) : null,
+            description: formData.description.trim() || null
         };
 
         const result = subject
@@ -566,6 +705,25 @@ const CreateSubjectModal = ({ subject, subjects: fallbackSubjects, onClose, onSu
                                 required
                                 placeholder="e.g., Mathematics"
                             />
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <div className="flex justify-between items-center">
+                                <label className="block text-sm font-semibold text-slate-700">
+                                    Description / Syllabus
+                                </label>
+                                <span className="text-[11px] text-emerald-600 font-medium bg-emerald-50 px-2 py-0.5 rounded-full border border-emerald-100">Used by AI Classifier</span>
+                            </div>
+                            <textarea
+                                className="w-full px-4 py-2.5 border border-slate-300 rounded-xl text-sm focus:outline-none focus:ring-4 focus:ring-blue-500/10 focus:border-blue-500 transition-all placeholder:text-slate-400 resize-y min-h-[100px]"
+                                value={formData.description}
+                                onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                                placeholder="Paste the unit syllabus here (e.g., Direct Stresses and strains, Deformation of elastic bar, Composite Sections...). The AI classifier will use this to accurately assign MCQs to this subject."
+                                rows={4}
+                            />
+                            <p className="text-[11px] text-slate-500 leading-normal pt-0.5">
+                                The <strong>AI Auto-Classify</strong> will read this syllabus to match MCQs to the right unit with higher accuracy.
+                            </p>
                         </div>
 
                         <div className="flex gap-3 justify-end pt-4 border-t border-slate-100 mt-2">

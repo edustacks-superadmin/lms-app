@@ -57,6 +57,7 @@ export async function GET(request) {
                     id: true,
                     name: true,
                     parent_id: true,
+                    description: true,
                     testpress_id: true,
                     created_at: true
                 },
@@ -126,6 +127,7 @@ export async function GET(request) {
                     id: true,
                     name: true,
                     parent_id: true,
+                    description: true,
                     testpress_id: true,
                     created_at: true
                 }
@@ -143,6 +145,7 @@ export async function GET(request) {
                 id: true,
                 name: true,
                 parent_id: true,
+                description: true,
                 testpress_id: true,
                 created_at: true
             }
