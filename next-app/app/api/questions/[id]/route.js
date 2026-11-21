@@ -82,6 +82,8 @@ export async function PUT(request, { params }) {
             const correctOpt = options.find(o => o.is_correct);
             if (correctOpt) {
                 updatePayload.answer = (correctOpt.option_label || '').toUpperCase();
+            } else {
+                updatePayload.answer = null;
             }
             updatePayload.options = options.map((opt, idx) => ({
                 label: (opt.option_label || String.fromCharCode(65 + idx)).toUpperCase(),

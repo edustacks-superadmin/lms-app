@@ -63,6 +63,7 @@ const CreateQuestion = ({ questionId }) => {
     // Batch Option Images to LaTeX state
     const [convertingOptionImages, setConvertingOptionImages] = useState(false);
     const [ocrBatchMsg, setOcrBatchMsg] = useState(null);
+    const [allowNoAnswer, setAllowNoAnswer] = useState(false);
 
     useEffect(() => {
         fetchSubjects();
@@ -112,6 +113,10 @@ const CreateQuestion = ({ questionId }) => {
                     });
 
                     if (question.options && question.options.length > 0) {
+                        const hasCorrect = question.options.some(opt => Boolean(opt.is_correct));
+                        if (!hasCorrect) {
+                            setAllowNoAnswer(true);
+                        }
                         setOptions(question.options.map((opt, idx) => ({
                             option_label: opt.option_label || String.fromCharCode(97 + idx),
                             option_text: opt.option_text || '',
@@ -187,6 +192,9 @@ const CreateQuestion = ({ questionId }) => {
     }, [allAvailableFolders, folders, folderSearchTerm, selectedFolders]);
 
     const handleOptionChange = (index, field, value) => {
+        if (field === 'is_correct' && value) {
+            setAllowNoAnswer(false);
+        }
         setOptions(prevOptions => {
             if (prevOptions[index] && prevOptions[index][field] === value) {
                 return prevOptions;
@@ -361,8 +369,8 @@ const CreateQuestion = ({ questionId }) => {
         setSubmitting(true);
 
         const hasCorrectAnswer = options.some(opt => opt.is_correct);
-        if (!hasCorrectAnswer) {
-            setError('Please mark at least one correct answer.');
+        if (!hasCorrectAnswer && !allowNoAnswer) {
+            setError('Please mark at least one correct answer, or check "No Answer Key" for cancelled/discrepancy questions.');
             setSubmitting(false);
             return;
         }
@@ -556,8 +564,23 @@ const CreateQuestion = ({ questionId }) => {
                     )}
 
                     {error && (
-                        <div className="p-4 mb-6 bg-red-50 text-red-700 rounded-lg border border-red-100 text-sm flex items-center gap-2">
-                            <X size={16} /> {error}
+                        <div className="p-4 mb-6 bg-red-50 text-red-700 rounded-lg border border-red-200 text-sm flex flex-wrap items-center justify-between gap-3 shadow-sm">
+                            <div className="flex items-center gap-2">
+                                <X size={16} className="shrink-0 text-red-500" />
+                                <span>{error}</span>
+                            </div>
+                            {!options.some(opt => opt.is_correct) && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setAllowNoAnswer(true);
+                                        setError(null);
+                                    }}
+                                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-amber-600 hover:bg-amber-700 active:scale-95 text-white rounded-lg text-xs font-bold shrink-0 transition-all cursor-pointer shadow-sm"
+                                >
+                                    <span>Submit without answer key</span>
+                                </button>
+                            )}
                         </div>
                     )}
 
@@ -634,12 +657,37 @@ const CreateQuestion = ({ questionId }) => {
                         {/* Options */}
                         <div className="mb-8 bg-gray-50/50 p-5 sm:p-6 rounded-2xl border border-gray-100">
                             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
-                                <label className="text-base font-bold text-gray-800 flex items-center gap-2 m-0">
-                                    Answer Options
-                                    <span className="text-xs font-normal text-gray-500 bg-white px-2 py-0.5 rounded border border-gray-200">
-                                        Click circle to mark correct
-                                    </span>
-                                </label>
+                                <div className="flex flex-wrap items-center gap-2.5">
+                                    <label className="text-base font-bold text-gray-800 flex items-center gap-2 m-0">
+                                        Answer Options
+                                        <span className="text-xs font-normal text-gray-500 bg-white px-2 py-0.5 rounded border border-gray-200">
+                                            Click circle to mark correct
+                                        </span>
+                                    </label>
+                                    <label
+                                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold border cursor-pointer transition-all select-none shadow-sm ${
+                                            allowNoAnswer
+                                                ? 'bg-amber-100 text-amber-900 border-amber-300 ring-2 ring-amber-400/30'
+                                                : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-100'
+                                        }`}
+                                        title="Enable to submit question without any correct answer key (e.g. for cancelled, discrepancy, or bonus questions)"
+                                    >
+                                        <input
+                                            type="checkbox"
+                                            checked={allowNoAnswer}
+                                            onChange={(e) => {
+                                                const checked = e.target.checked;
+                                                setAllowNoAnswer(checked);
+                                                if (checked) {
+                                                    setOptions(prev => prev.map(o => ({ ...o, is_correct: false })));
+                                                    setError(null);
+                                                }
+                                            }}
+                                            className="w-3.5 h-3.5 rounded text-amber-600 focus:ring-amber-500 border-gray-300 cursor-pointer"
+                                        />
+                                        <span>No Answer Key (Cancelled / Discrepancy)</span>
+                                    </label>
+                                </div>
                                 <div className="flex items-center gap-2">
                                     {optionsWithImageCount > 0 && (
                                         <button
