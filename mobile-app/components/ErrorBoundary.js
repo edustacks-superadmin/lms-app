@@ -70,11 +70,11 @@ class ErrorBoundary extends React.Component {
                                 We encountered an unexpected error. Don't worry, your data is safe. Try refreshing or go back to the home screen.
                             </Text>
 
-                            {/* Error Details (Development) */}
-                            {__DEV__ && this.state.error && (
+                            {/* Error Details */}
+                            {this.state.error && (
                                 <View className="bg-red-50 p-4 rounded-xl mb-6 w-full border border-red-200">
-                                    <Text className="text-red-800 font-bold text-xs mb-2">Error Details (Dev Only):</Text>
-                                    <Text className="text-red-700 text-xs font-mono">
+                                    <Text className="text-red-800 font-bold text-xs mb-1">Diagnostic Info:</Text>
+                                    <Text className="text-red-700 text-xs font-mono select-text">
                                         {this.state.error.toString()}
                                     </Text>
                                     {this.state.errorInfo?.componentStack && (

@@ -14,6 +14,7 @@ import Ranking from './ranking';
 import Exams from './exams';
 
 const Tab = createMaterialTopTabNavigator();
+const VALID_TABS = ['Dashboard', 'My Courses', 'Store', 'Ranking', 'Exams'];
 
 let currentTab = 'Dashboard';
 
@@ -22,18 +23,16 @@ export default function TabsLayout({ route }) {
     const localParams = useLocalSearchParams();
     const insets = useSafeAreaInsets();
 
-    const targetTab = localParams?.screen || localParams?.tab || route?.params?.screen;
+    const rawTarget = localParams?.screen || localParams?.tab || route?.params?.screen;
+    const targetTab = rawTarget === 'Explore' ? 'Store' : (rawTarget === 'Learn' ? 'My Courses' : rawTarget);
+    const validInitial = VALID_TABS.includes(targetTab) ? targetTab : (VALID_TABS.includes(currentTab) ? currentTab : 'Dashboard');
 
     useEffect(() => {
-        if (targetTab) {
+        if (targetTab && VALID_TABS.includes(targetTab) && targetTab !== currentTab) {
             currentTab = targetTab;
             try {
-                navigation.navigate('home', { screen: targetTab });
-            } catch (_) {
-                try {
-                    navigation.navigate(targetTab);
-                } catch (__) {}
-            }
+                navigation.navigate(targetTab);
+            } catch (_) {}
         }
     }, [targetTab]);
 
@@ -44,7 +43,7 @@ export default function TabsLayout({ route }) {
 
     return (
         <Tab.Navigator
-            initialRouteName={targetTab || currentTab || "Dashboard"}
+            initialRouteName={validInitial}
             screenListeners={{
                 state: (e) => {
                     const routes = e.data?.state?.routes;

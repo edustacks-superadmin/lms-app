@@ -11,7 +11,6 @@ import UpdateRequiredScreen from '../components/UpdateRequiredScreen';
 import { supabase } from '../lib/supabase';
 import { fetchAppConfig, isMaintenanceMode, needsForceUpdate } from '../lib/configService';
 import { checkSessionValidity } from '../lib/sessionService';
-import { MobilePresenceMonitor } from '../lib/presenceService';
 import * as SplashScreen from 'expo-splash-screen';
 import {
     requestNotificationPermissions,
@@ -260,7 +259,6 @@ export default function RootLayout() {
     return (
         <ErrorBoundary>
             <Stack screenOptions={{ headerShown: false }} />
-            <MobilePresenceMonitor />
         </ErrorBoundary>
     );
 }
