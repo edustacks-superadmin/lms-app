@@ -3,9 +3,10 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, Search, BarChart3, Download, Eye, ArrowUpDown, ArrowUp, ArrowDown, Trash2, RotateCw, Radio, Clock, CheckCircle2, PauseCircle, Activity } from 'lucide-react';
+import { ArrowLeft, Search, BarChart3, Download, Eye, ArrowUpDown, ArrowUp, ArrowDown, Trash2, RotateCw, Radio, Clock, CheckCircle2, PauseCircle, Activity, Award } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import DeleteConfirmationModal from './DeleteConfirmationModal';
+import RecordOfflineAttemptModal from './RecordOfflineAttemptModal';
 
 const ExamStatistics = ({ examId }) => {
     const params = useParams();
@@ -19,6 +20,7 @@ const ExamStatistics = ({ examId }) => {
     const [searchQuery, setSearchQuery] = useState('');
     const [sortConfig, setSortConfig] = useState({ key: null, direction: 'asc' });
     const [isTerminatingAll, setIsTerminatingAll] = useState(false);
+    const [offlineModalOpen, setOfflineModalOpen] = useState(false);
     const [stats, setStats] = useState({
         totalAttempts: 0,
         averageScore: 0,
@@ -588,21 +590,44 @@ const ExamStatistics = ({ examId }) => {
     return (
         <div style={{ flex: 1, padding: '0', marginTop: '20px' }}>
             {/* Header */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '20px', borderBottom: '1px solid #eee', paddingBottom: '10px' }}>
-                <button
-                    onClick={() => router.back()}
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                >
-                    <ArrowLeft size={24} color="#333" />
-                </button>
-                <div style={{ flex: 1 }}>
-                    <h1 style={{ fontSize: '24px', fontWeight: '400', margin: 0, color: '#1a1a1a' }}>
-                        {exam.title} - Statistics
-                    </h1>
-                    <p style={{ fontSize: '14px', color: '#666', margin: '4px 0 0 0' }}>
-                        View all student attempts and results
-                    </p>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', marginBottom: '20px', borderBottom: '1px solid #eee', paddingBottom: '14px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '16px', flex: 1, minWidth: '280px' }}>
+                    <button
+                        onClick={() => router.back()}
+                        style={{ background: 'none', border: 'none', cursor: 'pointer', padding: '4px', borderRadius: '50%', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                    >
+                        <ArrowLeft size={24} color="#333" />
+                    </button>
+                    <div>
+                        <h1 style={{ fontSize: '24px', fontWeight: '400', margin: 0, color: '#1a1a1a' }}>
+                            {exam.title} - Statistics
+                        </h1>
+                        <p style={{ fontSize: '14px', color: '#666', margin: '4px 0 0 0' }}>
+                            View all student attempts and results
+                        </p>
+                    </div>
                 </div>
+                <button
+                    className="btn"
+                    style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '8px',
+                        background: '#059669',
+                        borderColor: '#059669',
+                        color: 'white',
+                        fontWeight: '600',
+                        padding: '9px 16px',
+                        borderRadius: '8px',
+                        fontSize: '13px',
+                        cursor: 'pointer',
+                        boxShadow: '0 1px 2px rgba(0,0,0,0.05)'
+                    }}
+                    onClick={() => setOfflineModalOpen(true)}
+                    title="Record an offline test score for a student"
+                >
+                    <Award size={16} /> Record Offline Score
+                </button>
             </div>
 
             {/* Summary Statistics */}
@@ -733,6 +758,23 @@ const ExamStatistics = ({ examId }) => {
                     <button><Search size={18} /></button>
                 </div>
                 <div style={{ display: 'flex', gap: '10px' }}>
+                    <button
+                        className="btn"
+                        style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            background: '#059669',
+                            borderColor: '#059669',
+                            color: 'white',
+                            fontWeight: '600',
+                            fontSize: '13px'
+                        }}
+                        onClick={() => setOfflineModalOpen(true)}
+                        title="Record an offline test score for a student"
+                    >
+                        <Award size={16} /> Record Offline Score
+                    </button>
                     <button
                         className="btn btn-outline"
                         style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
@@ -1175,6 +1217,16 @@ const ExamStatistics = ({ examId }) => {
                 itemName={attemptToDelete?.members?.full_name ? `${attemptToDelete.members.full_name}'s Attempt` : 'Selected Attempt'}
                 confirmText="Delete Attempt"
                 cancelText="Keep Attempt"
+            />
+
+            {/* Record Offline Attempt Modal */}
+            <RecordOfflineAttemptModal
+                isOpen={offlineModalOpen}
+                initialExam={exam}
+                onClose={() => setOfflineModalOpen(false)}
+                onSuccess={() => {
+                    fetchExamStatistics();
+                }}
             />
         </div >
     );
