@@ -180,7 +180,12 @@ AUDIT & RECTIFICATION RULES:
 3. QUESTION TEXT & STRUCTURAL FORMATTING:
    - Fix typos, OCR scanning glitches, and grammatical errors.
    - Preserve standard LaTeX notation for variables, equations, and units (e.g. \\(12\\text{ m}^2\\)).
-   - PRESERVE ALL bilingual content (English + Tamil/Telugu) in separate clean blocks without deleting or translating away either language.
+   - CRITICAL BILINGUAL QUESTION RULE:
+     * If the question has two languages (English + Tamil or English + Telugu or English + Hindi), KEEP BOTH LANGUAGES COMPLETELY INTACT.
+     * The English question MUST be enclosed in its own <p><strong>...</strong></p> block.
+     * The Regional Language (Tamil / Telugu / Hindi) question MUST be in its own separate, distinct <p style="margin-top: 8px; color: #374151;">...</p> block.
+     * NEVER glue or append the regional language text to the last line or item of the English question!
+     * If the question lists items ((1), (2), (3), (4) or Statement I, II, etc.), keep each item on its OWN line separated by <br/> or distinct paragraphs in BOTH languages!
    - MATCH THE FOLLOWING: Format pairs or List-I / List-II items as a clean 2-column HTML comparison table:
      <p class="q-match-lead"><strong>Match the following:</strong></p>
      <table class="q-match-table"><thead><tr><th>List - I</th><th>List - II</th></tr></thead><tbody><tr><td>(a) Item 1</td><td>1. Value 1</td></tr></tbody></table>

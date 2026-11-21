@@ -10,6 +10,41 @@ const ROMAN_UPPER = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'
 const ALPHA_LOWER = ['a', 'b', 'c', 'd', 'e', 'f'];
 const ALPHA_UPPER = ['A', 'B', 'C', 'D', 'E', 'F'];
 
+const REGIONAL_SCRIPT_RE = /[\u0B80-\u0BFF\u0C00-\u0C7F\u0900-\u097F\u0D00-\u0D7F\u0C80-\u0CFF]/;
+
+function hasRegionalScript(text) {
+    return REGIONAL_SCRIPT_RE.test(text || '');
+}
+
+function splitGluedBilingual(text) {
+    if (!text || typeof text !== 'string') return null;
+    if (/<hr\b[^>]*>/i.test(text)) return null;
+
+    // If it already has multiple top-level <p> or <div> blocks separating the content, don't split here
+    if (/(?:<\/p>\s*<p\b|<\/div>\s*<div\b)/i.test(text)) {
+        return null;
+    }
+
+    const textOnly = text.replace(/<[^>]*>/g, ' ');
+    if (!/[a-zA-Z]{3,}/.test(textOnly) || !REGIONAL_SCRIPT_RE.test(textOnly)) {
+        return null;
+    }
+
+    // Look for transition from English sentence/paragraph/list ending to Regional text
+    const m = text.match(/^([\s\S]*?[a-zA-Z0-9\.\?!;:\)\]](?:<\/strong>|<\/p>|<\/div>|<br\s*\/?>|\s)*)\s+((?:சரியான|பின்வரும்|கீழ்க்கண்ட|பொருத்துக|கூற்று|காரணம்|கீழே|மேற்கண்ட|கீழ்க்காணும்|விடை|இணை|பட்டியல்|கண்டறி|தேர்வு|வகை|விளக்கம்|விதிகள்|வரைபடம்|மதிப்பு|ஆண்டு|கணக்கிடு|நிகழ்வு|பயன்|பிரிவு|அளவு|எவை|எது|குறிப்பு|முக்கிய|விபரம்|முடிவு|தொடர்பு|அமைப்பு|பொருண்மை|நிலை|திட்டம்|முறை|பணி|மண்டலம்|செயல்|பொருள்|குறியீடு|இயக்கம்|வடிவம்|பாதை|பொது|பாகம்|கருவி|பண்பு|காரணி|விளைவு|அம்சம்|பகுதி|வரலாறு|நாட்கள்|ஆசிரியர்|புத்தகம்|கட்டுரை|விதிமுறை|விதி|சட்டம்|உறுப்பு|தகவல்|அறிக்கை|விவரம்|உரையாடல்|வரிசை|அட்டவணை|குழு|எண்ணிக்கை|விதிவிலக்கு|அடிப்படையில்|ஒப்பீடு|பொறுத்தவரை|சார்ந்த|காரணமாக|சார்ந்து|நேரம்|காலம்|பயிற்சி|களம்|மாதம்|இடம்|மாநிலம்|ஆறு|தலைவர்|நூல்|முதன்|முதல்|கடைசி|உயர்ந்த|குறைந்த|அதிக|அனைத்தும்|இரண்டும்|ஒன்று|இரண்டு|மூன்று|நான்கு|ஐந்து|ஆறு|ஏழு|எட்டு|ஒன்பது|பத்து|க్రింది|సరైన|జతపరచ|ప్రకటన|కారణం|జాబితా|వరుస|[\u0B80-\u0BFF\u0C00-\u0C7F\u0900-\u097F]{4,})[\s\S]*)$/);
+
+    if (m) {
+        const eng = m[1].trim();
+        const reg = m[2].trim();
+        const engText = eng.replace(/<[^>]*>/g, ' ');
+        const regText = reg.replace(/<[^>]*>/g, ' ');
+        if (/[a-zA-Z]{3,}/.test(engText) && REGIONAL_SCRIPT_RE.test(regText) && engText.length > 15 && regText.length > 15) {
+            return { english: eng, regional: reg };
+        }
+    }
+    return null;
+}
+
 const MATCH_KEYWORD_RE = /\bmatch(?:es|ed|ing)?\b|\bpairs?\b|\blist\s*[-–]?\s*i\b|\bcolumn\s*[-–]?\s*[a1i]\b|பொருத்துக|பொருத்த|பொருந்து|இணைகள்|இணை|பட்டியல்|జతపరచ|జతపరుచు|జాబితా|వరుస/i;
 const STMT_INTRO_RE = /\b(statement|statements|consider|following|which of|select|choose|true|false|correct)\b|கூற்று|பின்வரும்|கருதுக|எவை|எது|சரியான|ప్రకటన|క్రింది|సరైన/i;
 const TRAILING_PROMPT_RE = /(?<=[.?!])\s+((?:In the light of the above|Which of the (?:statements? )?(?:given )?above|Which of these|How many of the above|Select the correct|Choose the correct|Codes?\s*:|Code\s*:|மேற்கண்ட(?:\s+கூற்றுகளில்)?|மேற்கூறிய|கீழே கொடுக்கப்பட்டுள்ளவைகளில்|கீழ்க்காணும்\s+(?:சரியான|விடை)|கூற்றுகளில்\s+எது|క్రింది వాటిలో|పై ప్రకటనలలో)[\s\S]*)$/i;
@@ -616,6 +651,14 @@ function shouldMergeParagraphs(p1Raw, p2Raw) {
     if (/^@@QS_\d+@@$/.test(p1Inner) || /^@@QS_\d+@@$/.test(p2Inner)) return false;
     if (/^<img\b/i.test(p1Inner) || /^<img\b/i.test(p2Inner)) return false;
 
+    // NEVER merge paragraphs across script/language boundaries (e.g. English vs Tamil/Telugu/Hindi)
+    if (hasRegionalScript(p1Inner) !== hasRegionalScript(p2Inner)) return false;
+
+    // Check regional intro prompts in p2
+    if (/^(?:சரியான|பின்வரும்|கீழ்க்கண்ட|பொருத்துக|கூற்று|காரணம்|கீழே|மேற்கண்ட|கீழ்க்காணும்|விடை|இணை|பட்டியல்|క్రింది|సరైన|జతపరచ|ప్రకటన|కారణం|జాబితా)/i.test(p2Inner)) {
+        return false;
+    }
+
     // Is p2 definitely the start of a new section / list / assertion / statement?
     const isNewBlockStart = /^(?:Assertion|Reason|Statement[s]?|S[1-9])\s*[\(\[]?[A-Za-z0-9]?[\)\]]?\s*[:\.]|^(?:\(?\d+[\.\)]|\(?[ivxIVX]+[\.\)]|\([a-z]\))\s+|^[PQRSTL]\s*[-–—:]\s+|^(?:List|Group|Table|Column|Set)\s*[-–—]?(?:I|II|III|IV|1|2|A|B)\s*[:\.]?|^(?:Select the correct|Which of the|Choose the correct|Identify the|Validate the|Use codes for|Match the following)/i.test(p2Inner);
     if (isNewBlockStart) return false;
@@ -634,6 +677,14 @@ function formatBlockSequence(html) {
     if (!html || typeof html !== 'string') return html;
     const trimmed = html.trim();
     if (!trimmed) return html;
+
+    // Check if text is bilingual glued together (e.g. English followed by Tamil/Telugu plain text)
+    const gluedBilingual = splitGluedBilingual(trimmed);
+    if (gluedBilingual) {
+        const engFormatted = formatBlockSequence(gluedBilingual.english);
+        const regFormatted = formatBlockSequence(gluedBilingual.regional);
+        return `${engFormatted}<div class="q-bilingual-trans" style="margin-top: 10px; color: #374151;">${regFormatted}</div>`;
+    }
 
     // Split on bilingual <hr> separators first and format each side cleanly
     if (/<hr\b[^>]*>/i.test(trimmed)) {
@@ -688,6 +739,13 @@ function formatBlockSequence(html) {
         if (cur.type === 'p' && next && next.type === 'p') {
             const p1Inner = cur.raw.replace(/^<p\b[^>]*>|<\/p>$/gi, '');
             const p2Inner = next.raw.replace(/^<p\b[^>]*>|<\/p>$/gi, '');
+
+            // Do NOT merge if one is English and the other is regional language (bilingual question)!
+            if (hasRegionalScript(p1Inner) !== hasRegionalScript(p2Inner)) {
+                mergedBlocks.push(cur);
+                continue;
+            }
+
             const l1 = parseListParagraph(p1Inner);
             const l2 = parseListParagraph(p2Inner);
             if (l1 && l2 && l1.isFirst && !l2.isFirst) {
