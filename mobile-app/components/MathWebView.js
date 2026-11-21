@@ -39,19 +39,23 @@ const requiresWebView = (str) => {
 const stripSimpleHtml = (html) => {
     if (!html || typeof html !== 'string') return '';
     return html
-        .replace(/<br\s*\/?>/gi, '\n')
-        .replace(/<\/p>\s*<p[^>]*>/gi, '\n')
-        .replace(/<\/div>\s*<div[^>]*>/gi, '\n')
-        .replace(/<\/(?:p|div)>\s*/gi, '\n')
-        .replace(/<[^>]+>/g, '')
+        // Preserve intentional breaks and paragraph separations with a placeholder
+        .replace(/<br\s*\/?>/gi, '___LINEBREAK___')
+        .replace(/<\/(?:p|div|li)>\s*<(?:p|div|li)[^>]*>/gi, '___LINEBREAK___')
         .replace(/&nbsp;/g, ' ')
         .replace(/&amp;/g, '&')
         .replace(/&lt;/g, '<')
         .replace(/&gt;/g, '>')
         .replace(/&quot;/g, '"')
         .replace(/&#39;/g, "'")
-        .replace(/\r\n/g, '\n')
-        .replace(/[ \t]{2,}/g, ' ')
+        // Strip remaining HTML tags
+        .replace(/<[^>]+>/g, ' ')
+        // Any raw newline (\r\n or \n) inside HTML was source-code wrapping (e.g. from Word margin wraps, PDF copies, or indentation)
+        // In standard HTML, whitespace & newlines inside text are collapsed into a single space
+        .replace(/[\r\n\t]+/g, ' ')
+        .replace(/[ ]{2,}/g, ' ')
+        // Restore intentional linebreaks
+        .replace(/___LINEBREAK___/g, '\n')
         .replace(/[ \t]+\n/g, '\n')
         .replace(/\n[ \t]+/g, '\n')
         .replace(/\n{3,}/g, '\n\n')
@@ -115,8 +119,13 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
         let safeContent = processedContent || '';
 
         // If content has plain newlines without HTML block tags, convert them to <br/>
+        // In options, loose \r\n or \n are accidental line wraps, so collapse to single space
         if (!/<(p|br|div|table|ul|ol|li)/i.test(safeContent)) {
-            safeContent = safeContent.replace(/\r\n|\r|\n/g, '<br/>');
+            if (isOption) {
+                safeContent = safeContent.replace(/[\r\n]+/g, ' ');
+            } else {
+                safeContent = safeContent.replace(/\r\n|\r|\n/g, '<br/>');
+            }
         }
 
         // Always enable KaTeX when WebView is rendered for rich math equations

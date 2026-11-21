@@ -330,9 +330,19 @@ const CreateQuestion = ({ questionId }) => {
             return;
         }
 
+        const cleanedOptions = options.map(opt => ({
+            ...opt,
+            option_text: (opt.option_text || '')
+                .replace(/class=["']MsoNormal["']/gi, '')
+                .replace(/style=["']\s*["']/gi, '')
+                .replace(/[\r\n]+/g, ' ')
+                .replace(/[ ]{2,}/g, ' ')
+                .trim()
+        }));
+
         const result = id
-            ? await updateQuestion(id, formData, options, tags)
-            : await addQuestion(formData, options, tags);
+            ? await updateQuestion(id, formData, cleanedOptions, tags)
+            : await addQuestion(formData, cleanedOptions, tags);
 
         if (result.success) {
             const questionId = id || result.data.id;

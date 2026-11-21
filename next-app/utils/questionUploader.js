@@ -154,12 +154,24 @@ export const uploadQuestions = async (questions, folderId, onProgress) => {
             }
 
             // 3. Insert Options
+            const cleanOptionText = (text) => {
+                if (text == null) return '';
+                let str = String(text).trim();
+                str = str.replace(/class=["']MsoNormal["']/gi, '').replace(/style=["']\s*["']/gi, '');
+                if (!/<(?:p|div|br|ul|ol|li)\b/i.test(str)) {
+                    str = str.replace(/[\r\n\t]+/g, ' ').replace(/[ ]{2,}/g, ' ').trim();
+                } else {
+                    str = str.replace(/[\r\n]+/g, ' ').replace(/[ ]{2,}/g, ' ');
+                }
+                return str;
+            };
+
             const options = ['A', 'B', 'C', 'D']
                 .map((letter, index) => {
                     const optionText = row[`Option ${letter}`];
                     if (optionText == null) return null; // Check for null/undefined
 
-                    const optionStr = String(optionText).trim();
+                    const optionStr = cleanOptionText(optionText);
                     if (!optionStr) return null;
 
                     return {
