@@ -420,7 +420,7 @@ const SettingsSubscription = () => {
                     </button>
                     <div>
                         <h2 className="text-2xl font-bold text-slate-800 tracking-tight">Create Subscription</h2>
-                        <p className="text-slate-500 text-sm mt-1">Assign batches to a user with optional expiry date (or Lifetime)</p>
+                        <p className="text-slate-500 text-sm mt-1">Assign batches to a user with optional expiry date (or Limited Validity)</p>
                     </div>
                 </div>
 
@@ -558,7 +558,7 @@ const SettingsSubscription = () => {
                         <div className="space-y-1.5">
                             <div className="flex items-center justify-between">
                                 <label className="text-sm font-semibold text-slate-700">Expires on</label>
-                                <span className="text-xs text-slate-400 font-medium">Leave blank for Lifetime Access</span>
+                                <span className="text-xs text-slate-400 font-medium">Leave blank for Limited Validity</span>
                             </div>
                             <div className="relative">
                                 <Calendar size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
@@ -702,8 +702,8 @@ const SettingsSubscription = () => {
                                         </td>
                                         <td className="px-6 py-4 text-sm text-slate-600">
                                             {!sub.expires_on ? (
-                                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
-                                                    Lifetime
+                                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                                    Limited Validity
                                                 </span>
                                             ) : (
                                                 <div className="flex items-center gap-2">

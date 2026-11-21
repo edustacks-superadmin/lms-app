@@ -229,7 +229,7 @@ const AdminProductDetail = ({ productId }) => {
                             </span>
                             <div className="text-base font-bold text-slate-800 flex items-center gap-1.5">
                                 <Clock size={16} className="text-blue-600" />
-                                <span>{product.validity ? `${product.validity} Days` : 'Lifetime Access'}</span>
+                                <span>{product.validity ? `${product.validity} Days` : 'Limited Validity'}</span>
                             </div>
                             <span className="text-[11px] text-slate-400">
                                 {product.validity_type || 'From purchase date'}

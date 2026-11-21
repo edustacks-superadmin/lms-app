@@ -879,8 +879,8 @@ const MemberDetails = ({ params }) => {
                                                 <td className="px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-slate-900 font-medium">{sub.batch?.name || 'Unknown Batch'}</td>
                                                 <td className="px-4 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm text-slate-900">
                                                     {!sub.expires_on ? (
-                                                        <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-green-100 text-green-700 border border-green-200">
-                                                            Lifetime
+                                                        <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                                                            Limited Validity
                                                         </span>
                                                     ) : (
                                                         new Date(sub.expires_on).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
@@ -1013,7 +1013,7 @@ const MemberDetails = ({ params }) => {
                                                     </td>
                                                     <td className="px-3 sm:px-6 py-3 sm:py-4 text-xs sm:text-sm whitespace-nowrap">
                                                         {!enr.expires_at ? (
-                                                            <span className="px-2 py-0.5 rounded text-[11px] font-bold bg-green-100 text-green-700">Lifetime</span>
+                                                            <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">Limited Validity</span>
                                                         ) : (
                                                             <span className={isExpired ? 'text-red-600 font-semibold' : 'text-slate-700'}>
                                                                 {new Date(enr.expires_at).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}

@@ -305,7 +305,7 @@ const MembersManagement = () => {
                 }
                 subscriptionsByMember[sub.member_id].push({
                     batch: sub.batch?.name || 'Unknown Batch',
-                    expires: sub.expires_on || 'Lifetime',
+                    expires: sub.expires_on || 'Limited Validity',
                     status: sub.status
                 });
             });
@@ -320,7 +320,7 @@ const MembersManagement = () => {
                 const subscriptionInfo = {};
                 userSubs.forEach(sub => {
                     // Skip lifetime/batch-only subscriptions (NULL expiry)
-                    if (sub.expires !== 'Lifetime') {
+                    if (sub.expires !== 'Lifetime' && sub.expires !== 'Limited Validity') {
                         // Use YYYY-MM-DD format
                         subscriptionInfo[sub.batch] = new Date(sub.expires).toISOString().split('T')[0];
                     }

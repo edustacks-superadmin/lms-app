@@ -225,7 +225,15 @@ const MemberDetails = () => {
                                                 subscriptions.map(sub => (
                                                     <tr key={sub.id}>
                                                         <td>{sub.batch?.name || 'Unknown Batch'}</td>
-                                                        <td>{new Date(sub.expires_on).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })}</td>
+                                                        <td>
+                                                            {!sub.expires_on ? (
+                                                                <span className="badge badge-warning" style={{ backgroundColor: '#fffbeb', color: '#b45309', padding: '4px 8px', borderRadius: '12px', fontSize: '12px', fontWeight: '600' }}>
+                                                                    Limited Validity
+                                                                </span>
+                                                            ) : (
+                                                                new Date(sub.expires_on).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+                                                            )}
+                                                        </td>
                                                         <td>
                                                             <button className="btn-icon" style={{ color: '#666' }}>
                                                                 <Edit size={16} />
