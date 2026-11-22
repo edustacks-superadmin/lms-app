@@ -69,6 +69,8 @@ export async function GET(req) {
         if (foundCode443 && !knownLinks.includes(foundCode443.url)) {
             console.log('[TNPSC Monitor] NEW Code 443 detected:', foundCode443);
 
+            const activeBotToken = currentConfig.telegram_config?.bot_token || process.env.TELEGRAM_BOT_TOKEN;
+
             const alertMessage = 
                 `🚨 <b>TNPSC Notification Alert: Code 443 Released!</b>\n\n` +
                 `📋 <b>Subject:</b> ${foundCode443.title}\n` +
@@ -76,22 +78,33 @@ export async function GET(req) {
                 `🎯 <b>Target Folder:</b> <a href="https://maheshiesacademy.edustacks.co.in/questions/folders/3902">Folder 3902 (JDO CE 2026 PYQs)</a>\n\n` +
                 `⚙️ <i>Automatic processing for your app question bank has been triggered.</i>`;
 
-            // A. Send to Admin Telegram Chat (@mi_lms_admin_bot)
+            // Helper to dispatch Telegram message using active token
+            const dispatchTg = async (targetChatId) => {
+                if (!activeBotToken) return;
+                try {
+                    await fetch(`https://api.telegram.org/bot${activeBotToken}/sendMessage`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            chat_id: targetChatId,
+                            text: alertMessage,
+                            parse_mode: 'HTML',
+                            disable_web_page_preview: false
+                        })
+                    });
+                } catch (e) {
+                    console.error('[TNPSC Monitor] Failed to send Telegram message:', e.message);
+                }
+            };
+
+            // A. Send to Admin Telegram Chat
             const adminChatIds = await getAdminNotificationChatIds(INSTITUTE_ID);
             for (const chatId of adminChatIds) {
-                try {
-                    await sendMessage(chatId, alertMessage, { disable_web_page_preview: false });
-                } catch (err) {
-                    console.error(`[TNPSC Monitor] Failed to alert admin chat ${chatId}:`, err.message);
-                }
+                await dispatchTg(chatId);
             }
 
-            // B. Also broadcast to public channel @thapovaninstitute
-            try {
-                await sendMessage(TELEGRAM_PUBLIC_CHANNEL, alertMessage, { disable_web_page_preview: false });
-            } catch (err) {
-                console.warn('[TNPSC Monitor] Could not send to public channel:', err.message);
-            }
+            // B. Also send to @thapovaninstitute
+            await dispatchTg(TELEGRAM_PUBLIC_CHANNEL);
 
             // C. Update known links in DB
             const updatedKnown = [...knownLinks, foundCode443.url];
