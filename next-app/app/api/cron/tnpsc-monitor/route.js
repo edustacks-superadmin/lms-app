@@ -2,7 +2,6 @@ import { NextResponse } from 'next/server';
 import * as cheerio from 'cheerio';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { getAdminNotificationChatIds } from '@/lib/telegram-admin/orderNotifier';
-import { sendMessage } from '@/lib/telegram-admin/client';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -10,6 +9,34 @@ export const maxDuration = 60;
 const INSTITUTE_ID = 10;
 const TNPSC_PAGE_URL = 'https://tnpsc.gov.in/English/question_paper_withoutkey.html';
 const TELEGRAM_PUBLIC_CHANNEL = '@thapovaninstitute';
+
+// Target Subjects Configuration
+const TARGET_SUBJECTS = {
+    '443': {
+        code: '443',
+        title: 'Civil Engineering (Code: 443)',
+        folderId: 3902,
+        folderName: 'JDO CE 2026 PYQs',
+        folderUrl: 'https://maheshiesacademy.edustacks.co.in/questions/folders/3902',
+        parentSubjectId: 670
+    },
+    '508': {
+        code: '508',
+        title: 'Town and Country Planning (Code: 508)',
+        folderId: 3904,
+        folderName: 'Town and Country Planning (Code-508) 2026 PYQs',
+        folderUrl: 'https://maheshiesacademy.edustacks.co.in/questions/folders/3904',
+        parentSubjectId: 704
+    },
+    '388': {
+        code: '388',
+        title: 'Draughtsman (Code: 388)',
+        folderId: 3903,
+        folderName: 'Draughtsman (Code-388) 2026 PYQs',
+        folderUrl: 'https://maheshiesacademy.edustacks.co.in/questions/folders/3903',
+        parentSubjectId: 634
+    }
+};
 
 export async function GET(req) {
     try {
@@ -33,22 +60,34 @@ export async function GET(req) {
         const html = await response.text();
         const $ = cheerio.load(html);
 
-        // 2. Scan for Code 443 (Civil Engineering)
-        let foundCode443 = null;
+        // 2. Scan for our target subjects (443, 508, 388)
+        const newlyDiscovered = [];
 
+        // Check each row (especially 06/2026 or latest notification)
         $('tr').each((_, tr) => {
             const trText = $(tr).text();
-            // Look for 06/2026 or 2026 combined technical services
             if (trText.includes('06/2026') || trText.includes('Combined Technical Services')) {
                 $(tr).find('a').each((_, a) => {
-                    const title = $(a).text().trim();
+                    const linkText = $(a).text().trim();
                     const href = $(a).attr('href') || '';
-                    if (title.includes('443') || href.includes('443')) {
-                        foundCode443 = {
-                            title,
-                            url: href.startsWith('http') ? href : href.replace('../', 'https://tnpsc.gov.in/'),
-                            detected_at: new Date().toISOString()
-                        };
+                    const fullUrl = href.startsWith('http') ? href : href.replace('../', 'https://tnpsc.gov.in/');
+
+                    for (const [code, config] of Object.entries(TARGET_SUBJECTS)) {
+                        const matchesCode = linkText.includes(code) || href.includes(code);
+                        const matchesName = 
+                            (code === '443' && linkText.toLowerCase().includes('civil engineering')) ||
+                            (code === '508' && linkText.toLowerCase().includes('town')) ||
+                            (code === '388' && linkText.toLowerCase().includes('draughtsman'));
+
+                        if (matchesCode || matchesName) {
+                            newlyDiscovered.push({
+                                code,
+                                config,
+                                title: linkText || config.title,
+                                url: fullUrl,
+                                detected_at: new Date().toISOString()
+                            });
+                        }
                     }
                 });
             }
@@ -62,79 +101,77 @@ export async function GET(req) {
             .single();
 
         const currentConfig = settingsData?.admin_dashboard_config || {};
-        const monitorConfig = currentConfig.tnpsc_monitor || { known_443_links: [] };
-        const knownLinks = monitorConfig.known_443_links || [];
+        const monitorConfig = currentConfig.tnpsc_monitor || { known_links: [] };
+        const knownLinks = monitorConfig.known_links || [];
+        const activeBotToken = currentConfig.telegram_config?.bot_token || process.env.TELEGRAM_BOT_TOKEN;
 
-        // 4. If a new Code 443 link is discovered that hasn't been alerted yet
-        if (foundCode443 && !knownLinks.includes(foundCode443.url)) {
-            console.log('[TNPSC Monitor] NEW Code 443 detected:', foundCode443);
+        const results = [];
 
-            const activeBotToken = currentConfig.telegram_config?.bot_token || process.env.TELEGRAM_BOT_TOKEN;
+        // 4. Process each detected link
+        for (const item of newlyDiscovered) {
+            if (!knownLinks.includes(item.url)) {
+                console.log(`[TNPSC Monitor] NEW Code ${item.code} detected:`, item.title);
 
-            const alertMessage = 
-                `🚨 <b>TNPSC Notification Alert: Code 443 Released!</b>\n\n` +
-                `📋 <b>Subject:</b> ${foundCode443.title}\n` +
-                `📥 <a href="${foundCode443.url}"><b>Click Here to Download Official PDF</b></a>\n\n` +
-                `🎯 <b>Target Folder:</b> <a href="https://maheshiesacademy.edustacks.co.in/questions/folders/3902">Folder 3902 (JDO CE 2026 PYQs)</a>\n\n` +
-                `⚙️ <i>Automatic processing for your app question bank has been triggered.</i>`;
+                const alertMessage = 
+                    `🚨 <b>TNPSC Notification Alert: Code ${item.code} Released!</b>\n\n` +
+                    `📋 <b>Subject:</b> ${item.title}\n` +
+                    `📥 <a href="${item.url}"><b>Click Here to Download Official PDF</b></a>\n\n` +
+                    `🎯 <b>Target Folder:</b> <a href="${item.config.folderUrl}">${item.config.folderName} (ID: ${item.config.folderId})</a>\n\n` +
+                    `⚙️ <i>Automatic Question Ingestion into App has been triggered with AI Verified Solutions & Unit Mapping.</i>`;
 
-            // Helper to dispatch Telegram message using active token
-            const dispatchTg = async (targetChatId) => {
-                if (!activeBotToken) return;
-                try {
-                    await fetch(`https://api.telegram.org/bot${activeBotToken}/sendMessage`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                            chat_id: targetChatId,
-                            text: alertMessage,
-                            parse_mode: 'HTML',
-                            disable_web_page_preview: false
-                        })
-                    });
-                } catch (e) {
-                    console.error('[TNPSC Monitor] Failed to send Telegram message:', e.message);
-                }
-            };
-
-            // A. Send to Admin Telegram Chat
-            const adminChatIds = await getAdminNotificationChatIds(INSTITUTE_ID);
-            for (const chatId of adminChatIds) {
-                await dispatchTg(chatId);
-            }
-
-            // B. Also send to @thapovaninstitute
-            await dispatchTg(TELEGRAM_PUBLIC_CHANNEL);
-
-            // C. Update known links in DB
-            const updatedKnown = [...knownLinks, foundCode443.url];
-            await supabaseAdmin
-                .from('institute_settings')
-                .update({
-                    admin_dashboard_config: {
-                        ...currentConfig,
-                        tnpsc_monitor: {
-                            ...monitorConfig,
-                            known_443_links: updatedKnown,
-                            last_detected: foundCode443,
-                            last_checked_at: new Date().toISOString()
-                        }
+                // Helper to send telegram
+                const dispatchTg = async (targetChatId) => {
+                    if (!activeBotToken) return;
+                    try {
+                        await fetch(`https://api.telegram.org/bot${activeBotToken}/sendMessage`, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                                chat_id: targetChatId,
+                                text: alertMessage,
+                                parse_mode: 'HTML',
+                                disable_web_page_preview: false
+                            })
+                        });
+                    } catch (e) {
+                        console.error(`[TNPSC Monitor] Failed to alert chat ${targetChatId}:`, e.message);
                     }
-                })
-                .eq('institute_id', INSTITUTE_ID);
+                };
 
-            return NextResponse.json({
-                success: true,
-                new_release: true,
-                subject: foundCode443
-            });
+                // A. Send to Admin Telegram Chats (928848583 / @thapovaninstitute)
+                const adminChatIds = await getAdminNotificationChatIds(INSTITUTE_ID);
+                for (const chatId of adminChatIds) {
+                    await dispatchTg(chatId);
+                }
+
+                // B. Broadcast to public channel @thapovaninstitute
+                await dispatchTg(TELEGRAM_PUBLIC_CHANNEL);
+
+                knownLinks.push(item.url);
+                results.push({ code: item.code, title: item.title, url: item.url, alerted: true });
+            }
         }
 
-        // If not found yet, simply update last_checked_at
+        // 5. Update state in DB
+        await supabaseAdmin
+            .from('institute_settings')
+            .update({
+                admin_dashboard_config: {
+                    ...currentConfig,
+                    tnpsc_monitor: {
+                        ...monitorConfig,
+                        known_links: knownLinks,
+                        last_checked_at: new Date().toISOString()
+                    }
+                }
+            })
+            .eq('institute_id', INSTITUTE_ID);
+
         return NextResponse.json({
             success: true,
-            new_release: false,
-            message: 'Code 443 not released yet on TNPSC portal.',
+            checked_targets: ['443', '508', '388'],
+            new_releases_found: results.length,
+            results,
             checked_at: new Date().toISOString()
         });
 
