@@ -114,7 +114,9 @@ function preprocessLatex(latex) {
 // 3. \(...\) (Inline)
 // 4. $...$ (Inline)
 // 5. \text{...} (Explicit command - typically inline)
-const MATH_REGEX = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$[^$]+?\$|\\text\{[\s\S]+?\})/;
+// 6. Bare matrix environments (\begin{pmatrix}...\end{pmatrix})
+// 7. Bare fraction and sqrt commands
+const MATH_REGEX = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$[^$]+?\$|\\text\{[\s\S]+?\}|\\begin\{(?:p|b|v|V|small)?matrix\}[\s\S]+?\\end\{(?:p|b|v|V|small)?matrix\}|\\frac\{[^{}]*\}\{[^{}]*\}|\\sqrt\{[^{}]*\})/;
 
 function sanitizeLatexInHTML(html) {
     if (!html) return html;
@@ -212,7 +214,7 @@ function processHTMLWithLatex(html, highlightQuery = '') {
     let node;
     while ((node = walker.nextNode())) {
         if (node.parentElement && !node.parentElement.closest('.katex, .katex-container, script, style')) {
-            if (/(\\\[|\\\(|\$\$|(?<!\\)\$[^$\n]+\$|\\text\{)/.test(node.nodeValue)) {
+            if (/(\\\[|\\\(|\$\$|(?<!\\)\$[^$\n]+\$|\\text\{|\\begin\{(?:p|b|v|V|small)?matrix\}|\\frac\{|\\sqrt\{)/.test(node.nodeValue)) {
                 textNodes.push(node);
             }
         }
@@ -243,8 +245,8 @@ function processHTMLWithLatex(html, highlightQuery = '') {
                     math = part.slice(2, -2);
                 } else if (part.startsWith('$')) {
                     math = part.slice(1, -1);
-                } else if (part.startsWith('\\text{')) {
-                    // It's a raw command, pass as is
+                } else if (part.startsWith('\\text{') || part.startsWith('\\begin{') || part.startsWith('\\frac{') || part.startsWith('\\sqrt{')) {
+                    // It's a raw command/environment, pass as is
                     math = part;
                 }
 
@@ -372,7 +374,7 @@ const PlainMathContent = ({ text, highlightQuery = '' }) => {
                 if (part.startsWith('$') && part.endsWith('$') && part.length > 1) {
                     return <InlineMath key={index} math={preprocessLatex(cleanLatexString(part.slice(1, -1)))} errorColor={'#cc0000'} />;
                 }
-                if (part.startsWith('\\text{')) {
+                if (part.startsWith('\\text{') || part.startsWith('\\begin{') || part.startsWith('\\frac{') || part.startsWith('\\sqrt{')) {
                     return <InlineMath key={index} math={preprocessLatex(cleanLatexString(part))} errorColor={'#cc0000'} />;
                 }
 
