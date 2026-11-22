@@ -44,6 +44,68 @@ function formatExamBadge(rawName) {
   return str;
 }
 
+/**
+ * Cleans raw subject titles from database into human-readable Title Case
+ * E.g.: "540 UNIT I: UNITS, FRACTION..." -> "Unit I: Units, Fraction..."
+ */
+function cleanSubjectTitle(subject) {
+  if (!subject) return '';
+  let str = subject.trim();
+  
+  // Clean code prefix if followed by Unit or Section (e.g. "540 UNIT I:" -> "Unit I:")
+  str = str.replace(/^\d{3,4}\s*[-:]?\s*(Unit\b|Section\b)/i, '$1');
+  // Also clean if starts with bare code prefix like "540 "
+  str = str.replace(/^\d{3,4}\s+[-:]?\s*/i, '');
+
+  // If the string is mostly ALL CAPS, convert to clean Title Case
+  const letters = str.replace(/[^a-zA-Z]/g, '');
+  const uppercaseLetters = str.replace(/[^A-Z]/g, '');
+  if (letters.length > 5 && uppercaseLetters.length / letters.length > 0.70) {
+    const romanNumerals = new Set(['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']);
+    const acronyms = new Set(['RCC', 'SOM', 'IRC', 'CPM', 'PERT', 'ODE', 'PDE', 'ITI', 'SI', 'GNSS', 'GPS', 'CAD', 'WSD', 'LSM', 'AQI', 'WQI', 'BMD', 'SFD', 'GATE', 'CE', 'WCS']);
+    const minorWords = new Set(['and', 'or', 'of', 'in', 'for', 'on', 'with', 'to', 'at', 'by', 'the', 'a', 'an']);
+
+    str = str.split(' ').map((word, index) => {
+      const cleanWord = word.replace(/[^a-zA-Z0-9]/g, '');
+      const upper = cleanWord.toUpperCase();
+      if (romanNumerals.has(upper)) return word.replace(cleanWord, upper);
+      if (acronyms.has(upper)) return word.replace(cleanWord, upper);
+      if (index > 0 && minorWords.has(upper.toLowerCase())) return word.replace(cleanWord, upper.toLowerCase());
+      return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
+    }).join(' ');
+  }
+
+  return str.trim();
+}
+
+/**
+ * Formats subject and optional parent subject breadcrumb cleanly
+ */
+function formatSubjectDisplay(subject, parentSubject, folderName) {
+  if (!subject) return null;
+  const cleanSub = cleanSubjectTitle(subject);
+  if (!cleanSub) return null;
+
+  if (!parentSubject || parentSubject === 'Civil' || parentSubject === subject) {
+    return { title: cleanSub, breadcrumb: null };
+  }
+
+  // Check if parentSubject is just a verbose folder/trade repetition
+  const lowerParent = parentSubject.toLowerCase();
+  const lowerFolder = (folderName || '').toLowerCase();
+  if (
+    lowerParent.includes('code:') ||
+    lowerParent.includes('iti standard') ||
+    lowerParent.length > 40 ||
+    (lowerFolder && lowerFolder.includes('workshop calculation') && lowerParent.includes('workshop calculation'))
+  ) {
+    return { title: cleanSub, breadcrumb: null };
+  }
+
+  const cleanParent = cleanSubjectTitle(parentSubject);
+  return { title: cleanSub, breadcrumb: cleanParent };
+}
+
 export default function PYQEbookletViewer({
   content,
   contentId,
@@ -769,7 +831,7 @@ export default function PYQEbookletViewer({
                 >
                   {parentSubjects.map(p => (
                     <option key={p.name} value={p.name}>
-                      {p.name === 'All' ? `All Subjects (${p.count})` : `${p.name} (${p.count})`}
+                      {p.name === 'All' ? `All Subjects (${p.count})` : `${cleanSubjectTitle(p.name)} (${p.count})`}
                     </option>
                   ))}
                 </select>
@@ -787,11 +849,11 @@ export default function PYQEbookletViewer({
                     className="w-full min-w-0 py-1 px-2 text-[11px] font-semibold bg-indigo-50 border border-indigo-200 rounded-md text-indigo-900 focus:outline-none focus:ring-1 focus:ring-indigo-500 truncate shadow-2xs"
                   >
                     <option value="All">
-                      All in {selectedParentSubject.replace(/Unit [IVXLCDM]+:\s*/i, '')} ({parentSubjects.find(p => p.name === selectedParentSubject)?.count || 0})
+                      All in {cleanSubjectTitle(selectedParentSubject).replace(/Unit [IVXLCDM]+:\s*/i, '')} ({parentSubjects.find(p => p.name === selectedParentSubject)?.count || 0})
                     </option>
                     {availableChildSubjects.map(c => (
                       <option key={c.name} value={c.name}>
-                        {c.name} ({c.count})
+                        {cleanSubjectTitle(c.name)} ({c.count})
                       </option>
                     ))}
                   </select>
@@ -849,57 +911,70 @@ export default function PYQEbookletViewer({
                 id={`q-card-${q.position}`}
                 className="bg-white rounded-none sm:rounded-xl border-y sm:border border-slate-200 shadow-2xs overflow-hidden transition-all duration-200 print:border-slate-300 print:shadow-none print:break-inside-avoid"
               >
-                {/* Clean Question Header Bar */}
-                <div className="px-3.5 py-1.5 bg-slate-50/80 border-b border-slate-100 flex items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {/* Continuous Question Number Pill */}
-                    <span className="inline-flex items-center justify-center px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-600 text-white tracking-wide shadow-2xs">
-                      Q{q.position}
-                    </span>
-
-                    {/* Clean Formatted Exam Source Badge */}
-                    {q.folder_name && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 px-2 py-0.5 rounded shadow-2xs">
-                        <span className="text-slate-400">📅</span>
-                        <span>{formatExamBadge(q.folder_name)}</span>
-                        {q.original_position > 0 && (
-                          <span className="text-slate-400 font-mono text-[10px]">#{q.original_position}</span>
-                        )}
+                {/* Structured Question Header */}
+                <div className="px-3 sm:px-3.5 py-2 bg-slate-50/90 border-b border-slate-100 flex flex-col gap-1.5">
+                  {/* Row 1: Question Number + Exam Badge (Left) & Action Icons (Right) */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
+                      {/* Continuous Question Number Pill */}
+                      <span className="inline-flex items-center justify-center px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-600 text-white tracking-wide shadow-2xs shrink-0">
+                        Q{q.position}
                       </span>
-                    )}
 
-                    {/* Subject / Chapter Pill */}
-                    {q.subject && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-700 bg-indigo-50/80 border border-indigo-200/70 px-2 py-0.5 rounded-full uppercase tracking-wider">
-                        <span>{q.subject}</span>
-                        {q.parent_subject && q.parent_subject !== 'Civil' && q.parent_subject !== q.subject && (
-                          <span className="text-[9.5px] font-normal text-indigo-500 lowercase">({q.parent_subject})</span>
-                        )}
-                      </span>
-                    )}
+                      {/* Clean Formatted Exam Source Badge */}
+                      {q.folder_name && (
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 px-2 py-0.5 rounded shadow-2xs truncate max-w-[210px] sm:max-w-none">
+                          <span className="text-slate-400">📅</span>
+                          <span className="truncate">{formatExamBadge(q.folder_name)}</span>
+                          {q.original_position > 0 && (
+                            <span className="text-slate-400 font-mono text-[10px] shrink-0">#{q.original_position}</span>
+                          )}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Bookmark & Report Action Icons */}
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        onClick={() => openReportModal(q)}
+                        className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                        title="Report issue in this question"
+                      >
+                        <Flag size={14} />
+                      </button>
+
+                      <button
+                        onClick={() => toggleBookmark(q.id)}
+                        className={`p-1 rounded transition-colors cursor-pointer ${
+                          q.is_bookmarked
+                            ? 'text-amber-500 hover:text-amber-600'
+                            : 'text-slate-400 hover:text-slate-700'
+                        }`}
+                        title={q.is_bookmarked ? 'Remove Bookmark' : 'Bookmark Question'}
+                      >
+                        <Bookmark size={15} fill={q.is_bookmarked ? 'currentColor' : 'none'} />
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-0.5">
-                    <button
-                      onClick={() => openReportModal(q)}
-                      className="p-1 rounded text-slate-300 hover:text-red-500 hover:bg-red-50 transition-colors cursor-pointer"
-                      title="Report issue in this question"
-                    >
-                      <Flag size={14} />
-                    </button>
-
-                    <button
-                      onClick={() => toggleBookmark(q.id)}
-                      className={`p-1 rounded transition-colors cursor-pointer ${
-                        q.is_bookmarked
-                          ? 'text-amber-500 hover:text-amber-600'
-                          : 'text-slate-300 hover:text-slate-600'
-                      }`}
-                      title={q.is_bookmarked ? 'Remove Bookmark' : 'Bookmark Question'}
-                    >
-                      <Bookmark size={15} fill={q.is_bookmarked ? 'currentColor' : 'none'} />
-                    </button>
-                  </div>
+                  {/* Row 2: Clean Subject / Topic Tag (Rectangular rounded-md with soft tint, natural wrapping) */}
+                  {q.subject && (() => {
+                    const subInfo = formatSubjectDisplay(q.subject, q.parent_subject, q.folder_name);
+                    if (!subInfo?.title) return null;
+                    return (
+                      <div className="flex items-start gap-1.5 text-[11px] sm:text-[11.5px] font-medium text-indigo-900 bg-indigo-50/70 border border-indigo-100/90 px-2.5 py-1 rounded-md leading-snug w-full">
+                        <BookOpen size={12} className="text-indigo-500 shrink-0 mt-0.5" />
+                        <div className="flex-1 min-w-0">
+                          {subInfo.breadcrumb && (
+                            <span className="text-slate-500 text-[10.5px] font-normal mr-1.5">
+                              {subInfo.breadcrumb} ›
+                            </span>
+                          )}
+                          <span className="font-semibold text-indigo-950">{subInfo.title}</span>
+                        </div>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Unified Question Content */}
