@@ -357,8 +357,8 @@ export default function PYQEbookletViewer({
   };
 
   // Group questions into distinct Parent Subjects and Child Chapters (scoped by selectedFolder)
-  const { parentSubjects, childSubjectsByParent } = useMemo(() => {
-    if (!data?.questions) return { parentSubjects: [], childSubjectsByParent: {} };
+  const { parentSubjects, childSubjectsByParent, isSingleParentCourse } = useMemo(() => {
+    if (!data?.questions) return { parentSubjects: [], childSubjectsByParent: {}, isSingleParentCourse: false };
 
     // Scope questions to selectedFolder so counts and available options are ALWAYS accurate!
     const scopedQuestions = selectedFolder === 'All'
@@ -366,37 +366,59 @@ export default function PYQEbookletViewer({
       : data.questions.filter(q => q.folder_name === selectedFolder);
 
     const parentMap = {};
+    const directSubjectsMap = {};
 
     scopedQuestions.forEach(q => {
-      const pName = (q.parent_subject && q.parent_subject !== 'Civil')
-        ? q.parent_subject
-        : (q.subject || 'General');
+      const pName = q.parent_subject || null;
+      const sName = q.subject || 'General';
 
-      const cName = q.subject || 'General';
+      directSubjectsMap[sName] = (directSubjectsMap[sName] || 0) + 1;
 
-      if (!parentMap[pName]) {
-        parentMap[pName] = { name: pName, count: 0, children: {} };
+      if (pName) {
+        if (!parentMap[pName]) {
+          parentMap[pName] = { name: pName, count: 0, children: {} };
+        }
+        parentMap[pName].count++;
+        parentMap[pName].children[sName] = (parentMap[pName].children[sName] || 0) + 1;
       }
-      parentMap[pName].count++;
-      parentMap[pName].children[cName] = (parentMap[pName].children[cName] || 0) + 1;
     });
 
-    const parents = Object.values(parentMap)
-      .sort((a, b) => b.count - a.count)
-      .map(p => ({ name: p.name, count: p.count }));
+    const distinctParents = Object.keys(parentMap);
+    // If all questions in this scope share a single overarching parent course subject
+    // (e.g. "Agriculture (Code-431)" or "Civil Engineering (Code-443)"),
+    // or if questions have no parent subject,
+    // then the selectable subjects are directly the syllabus units/subjects!
+    const isSingleParent = distinctParents.length <= 1;
 
-    const childrenMap = {};
-    Object.entries(parentMap).forEach(([pName, pData]) => {
-      const childList = Object.entries(pData.children)
-        .sort((a, b) => b[1] - a[1])
-        .map(([cName, cCount]) => ({ name: cName, count: cCount }));
-      childrenMap[pName] = childList;
-    });
+    if (isSingleParent) {
+      const units = Object.entries(directSubjectsMap)
+        .map(([name, count]) => ({ name, count }))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
 
-    return {
-      parentSubjects: [{ name: 'All', count: scopedQuestions.length }, ...parents],
-      childSubjectsByParent: childrenMap
-    };
+      return {
+        parentSubjects: [{ name: 'All', count: scopedQuestions.length }, ...units],
+        childSubjectsByParent: {},
+        isSingleParentCourse: true
+      };
+    } else {
+      // Multiple parent subjects (e.g. Content 5923 with 10 units as parents and 121 chapters as children)
+      const parents = Object.values(parentMap)
+        .map(p => ({ name: p.name, count: p.count }))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+
+      const childrenMap = {};
+      Object.entries(parentMap).forEach(([pName, pData]) => {
+        childrenMap[pName] = Object.entries(pData.children)
+          .map(([cName, cCount]) => ({ name: cName, count: cCount }))
+          .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+      });
+
+      return {
+        parentSubjects: [{ name: 'All', count: scopedQuestions.length }, ...parents],
+        childSubjectsByParent: childrenMap,
+        isSingleParentCourse: false
+      };
+    }
   }, [data, selectedFolder]);
 
   // Child chapters available under the currently selected parent subject
@@ -450,16 +472,25 @@ export default function PYQEbookletViewer({
 
       const matchesSearch = !search || qText.includes(search) || expText.includes(search) || optText.includes(search);
 
-      const qParent = (q.parent_subject && q.parent_subject !== 'Civil') ? q.parent_subject : (q.subject || 'General');
-      const matchesParent = selectedParentSubject === 'All' || qParent === selectedParentSubject;
-      const matchesChild = selectedChildSubject === 'All' || q.subject === selectedChildSubject;
+      let matchesParent = true;
+      let matchesChild = true;
+
+      if (isSingleParentCourse) {
+        // In single-parent course mode, selectedParentSubject directly filters by syllabus unit/subject
+        matchesParent = selectedParentSubject === 'All' || q.subject === selectedParentSubject;
+      } else {
+        // In multi-parent mode, selectedParentSubject filters by parent unit name
+        const qParent = q.parent_subject || q.subject || 'General';
+        matchesParent = selectedParentSubject === 'All' || qParent === selectedParentSubject;
+        matchesChild = selectedChildSubject === 'All' || q.subject === selectedChildSubject;
+      }
 
       const matchesFolder = selectedFolder === 'All' || q.folder_name === selectedFolder;
       const matchesBookmark = !showBookmarkedOnly || q.is_bookmarked;
 
       return matchesSearch && matchesParent && matchesChild && matchesFolder && matchesBookmark;
     });
-  }, [data, searchQuery, selectedParentSubject, selectedChildSubject, selectedFolder, showBookmarkedOnly]);
+  }, [data, searchQuery, selectedParentSubject, selectedChildSubject, selectedFolder, showBookmarkedOnly, isSingleParentCourse]);
 
   // Handle direct jump to question number
   const handleJumpTo = (targetNum) => {
