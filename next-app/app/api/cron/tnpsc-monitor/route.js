@@ -10,7 +10,7 @@ const INSTITUTE_ID = 10;
 const TNPSC_PAGE_URL = 'https://tnpsc.gov.in/English/question_paper_withoutkey.html';
 const TELEGRAM_PUBLIC_CHANNEL = '@thapovaninstitute';
 
-// Target Subjects Configuration
+// Target Subjects Configuration (Strictly matched by Subject Code)
 const TARGET_SUBJECTS = {
     '443': {
         code: '443',
@@ -38,6 +38,31 @@ const TARGET_SUBJECTS = {
     }
 };
 
+/**
+ * Strict Subject Code Extractor
+ * Extracts the explicit numeric subject code from link text or URL filename.
+ * Examples handled:
+ * - "CIVIL ENGINEERING AND ARCHITECTURE (Sub.Code:509)" -> "509"
+ * - "SURVEYOR AND DRAUGHTSMAN (Sub.Code:490)" -> "490"
+ * - "Trade Engineering Drawing and DraughtsmanSub.Code:551)" -> "551"
+ * - "443-Civil Engineering 06_2026.pdf" -> "443"
+ */
+function extractSubjectCode(text = '', href = '') {
+    // 1. Check for explicit "Sub.Code: XYZ", "Code: XYZ", or "Sub.Code XYZ"
+    const textMatch = text.match(/(?:sub\.?\s*code\s*[:\-]?\s*|code\s*[:\-]?\s*)(\d+)/i);
+    if (textMatch && textMatch[1]) {
+        return textMatch[1].trim();
+    }
+
+    // 2. Check for filename starting with code (e.g. "/443-", "/508-", "/388-")
+    const hrefMatch = href.match(/(?:^|\/|\b)(\d{3})(?:-|\s|_)/);
+    if (hrefMatch && hrefMatch[1]) {
+        return hrefMatch[1].trim();
+    }
+
+    return null;
+}
+
 export async function GET(req) {
     try {
         // Optional secret verification
@@ -60,10 +85,9 @@ export async function GET(req) {
         const html = await response.text();
         const $ = cheerio.load(html);
 
-        // 2. Scan for our target subjects (443, 508, 388)
+        // 2. Scan for our target subjects (443, 508, 388) with STRICT code matching
         const newlyDiscovered = [];
 
-        // Check each row (especially 06/2026 or latest notification)
         $('tr').each((_, tr) => {
             const trText = $(tr).text();
             if (trText.includes('06/2026') || trText.includes('Combined Technical Services')) {
@@ -72,22 +96,18 @@ export async function GET(req) {
                     const href = $(a).attr('href') || '';
                     const fullUrl = href.startsWith('http') ? href : href.replace('../', 'https://tnpsc.gov.in/');
 
-                    for (const [code, config] of Object.entries(TARGET_SUBJECTS)) {
-                        const matchesCode = linkText.includes(code) || href.includes(code);
-                        const matchesName = 
-                            (code === '443' && linkText.toLowerCase().includes('civil engineering')) ||
-                            (code === '508' && linkText.toLowerCase().includes('town')) ||
-                            (code === '388' && linkText.toLowerCase().includes('draughtsman'));
+                    const detectedCode = extractSubjectCode(linkText, href);
 
-                        if (matchesCode || matchesName) {
-                            newlyDiscovered.push({
-                                code,
-                                config,
-                                title: linkText || config.title,
-                                url: fullUrl,
-                                detected_at: new Date().toISOString()
-                            });
-                        }
+                    // STRICT MATCH: Only trigger if the detected code is in our TARGET_SUBJECTS list!
+                    if (detectedCode && TARGET_SUBJECTS[detectedCode]) {
+                        const config = TARGET_SUBJECTS[detectedCode];
+                        newlyDiscovered.push({
+                            code: detectedCode,
+                            config,
+                            title: linkText || config.title,
+                            url: fullUrl,
+                            detected_at: new Date().toISOString()
+                        });
                     }
                 });
             }
@@ -110,7 +130,7 @@ export async function GET(req) {
         // 4. Process each detected link
         for (const item of newlyDiscovered) {
             if (!knownLinks.includes(item.url)) {
-                console.log(`[TNPSC Monitor] NEW Code ${item.code} detected:`, item.title);
+                console.log(`[TNPSC Monitor] NEW Code ${item.code} verified and detected:`, item.title);
 
                 const alertMessage = 
                     `🚨 <b>TNPSC Notification Alert: Code ${item.code} Released!</b>\n\n` +
@@ -169,7 +189,7 @@ export async function GET(req) {
 
         return NextResponse.json({
             success: true,
-            checked_targets: ['443', '508', '388'],
+            checked_targets: Object.keys(TARGET_SUBJECTS),
             new_releases_found: results.length,
             results,
             checked_at: new Date().toISOString()
