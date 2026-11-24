@@ -1121,14 +1121,23 @@ br + .katex-container:has(.katex-display) {
   list-style-type: disc !important;
   margin-top: 0.45rem !important;
   margin-bottom: 0.55rem !important;
-  padding-left: 1.4rem !important;
+  padding-left: 1.15rem !important;
 }
 
 .enotes-prose ol {
   list-style-type: decimal !important;
   margin-top: 0.45rem !important;
   margin-bottom: 0.55rem !important;
-  padding-left: 1.45rem !important;
+  padding-left: 1.25rem !important;
+}
+
+.enotes-prose ul ul,
+.enotes-prose ol ul,
+.enotes-prose ul ol,
+.enotes-prose ol ol {
+  margin-top: 0.25rem !important;
+  margin-bottom: 0.25rem !important;
+  padding-left: 1.05rem !important;
 }
 
 .enotes-prose li {
@@ -1291,9 +1300,21 @@ br + .katex-container:has(.katex-display) {
   .enotes-prose td {
     padding: 0.4rem 0.55rem;
   }
-  .enotes-prose ul,
+  .enotes-prose ul {
+    padding-left: 0.85rem !important;
+  }
   .enotes-prose ol {
-    padding-left: 1.1rem !important;
+    padding-left: 0.95rem !important;
+  }
+  .enotes-prose ul ul,
+  .enotes-prose ol ul,
+  .enotes-prose ul ol,
+  .enotes-prose ol ol {
+    padding-left: 0.85rem !important;
+  }
+  .enotes-formula-box,
+  .enotes-prose .katex-display-container {
+    padding: 0.65rem 0.6rem !important;
   }
 }
 
