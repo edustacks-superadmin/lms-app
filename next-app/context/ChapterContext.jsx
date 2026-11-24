@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useCallback } from 'react';
 import { supabase } from '../supabaseClient';
 import { useInstitute } from './InstituteContext';
+import { uploadImage, deleteImage } from '../app/actions/images';
 
 const ChapterContext = createContext();
 
@@ -237,8 +238,6 @@ export const ChapterProvider = ({ children }) => {
             const filePath = `chapter-content/${fileName}`;
 
             // Upload to R2 via server action
-            const { uploadImage } = await import('../app/actions/images');
-
             const formData = new FormData();
             formData.append('file', file);
             formData.append('folder', 'chapter-content');
@@ -450,7 +449,6 @@ export const ChapterProvider = ({ children }) => {
                 // 🗑️ Delete old file (R2 first, then Supabase fallback)
                 if (currentContent?.url && currentContent.type !== 'exam' && currentContent.type !== 'ebooklet') {
                     try {
-                        const { deleteImage } = await import('../app/actions/images');
                         const result = await deleteImage(currentContent.url);
 
                         if (!result.success && result.error === 'Not an R2 URL, cannot delete') {
@@ -541,7 +539,6 @@ export const ChapterProvider = ({ children }) => {
             // 🗑️ Delete file (R2 first, then Supabase fallback)
             if (contentData.url && contentData.type !== 'exam') {
                 try {
-                    const { deleteImage } = await import('../app/actions/images');
                     const result = await deleteImage(contentData.url);
 
                     if (!result.success && result.error === 'Not an R2 URL, cannot delete') {

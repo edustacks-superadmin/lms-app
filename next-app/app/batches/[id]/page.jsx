@@ -7,7 +7,8 @@ import { useUsers } from '../../../context/UserContext';
 import {
     getBatchByIdAction,
     getBatchCoursesAction,
-    removeCourseFromBatchAction
+    removeCourseFromBatchAction,
+    updateBatchMemberExpiryAction
 } from '../../../app/actions/batch';
 import AddExistingUsersModal from '../../../components/AddExistingUsersModal';
 import BulkRemoveUsersModal from '../../../components/BulkRemoveUsersModal';
@@ -22,7 +23,10 @@ import {
     Calendar,
     Users,
     BookOpen,
-    ExternalLink
+    ExternalLink,
+    Edit2,
+    Loader2,
+    Check
 } from 'lucide-react';
 
 const BatchDetailsPage = () => {
@@ -53,6 +57,14 @@ const BatchDetailsPage = () => {
     const [openAddModal, setOpenAddModal] = useState(false);
     const [openBulkRemoveModal, setOpenBulkRemoveModal] = useState(false);
     const [openAssignCourseModal, setOpenAssignCourseModal] = useState(false);
+
+    // Expiry Date Management States
+    const [editingExpiryMember, setEditingExpiryMember] = useState(null);
+    const [editingExpiryDate, setEditingExpiryDate] = useState('');
+    const [savingExpiry, setSavingExpiry] = useState(false);
+    const [openBulkExpiryModal, setOpenBulkExpiryModal] = useState(false);
+    const [bulkExpiryDate, setBulkExpiryDate] = useState('');
+    const [savingBulkExpiry, setSavingBulkExpiry] = useState(false);
 
     useEffect(() => {
         if (!id) return;
@@ -149,6 +161,46 @@ const BatchDetailsPage = () => {
             setSelectedMemberIds([]);
         } else {
             setSelectedMemberIds(filteredMembers.map(m => m.id));
+        }
+    };
+
+    const handleSaveMemberExpiry = async (e) => {
+        if (e) e.preventDefault();
+        if (!editingExpiryMember) return;
+        try {
+            setSavingExpiry(true);
+            const res = await updateBatchMemberExpiryAction(id, [editingExpiryMember.id], editingExpiryDate || null);
+            if (res?.success) {
+                await fetchMembers(id);
+                setEditingExpiryMember(null);
+            } else {
+                alert('Failed to update expiry: ' + (res?.error || 'Unknown error'));
+            }
+        } catch (error) {
+            alert('Failed to update expiry: ' + error.message);
+        } finally {
+            setSavingExpiry(false);
+        }
+    };
+
+    const handleBulkUpdateExpiry = async (e) => {
+        if (e) e.preventDefault();
+        if (selectedMemberIds.length === 0) return;
+        try {
+            setSavingBulkExpiry(true);
+            const res = await updateBatchMemberExpiryAction(id, selectedMemberIds, bulkExpiryDate || null);
+            if (res?.success) {
+                await fetchMembers(id);
+                setOpenBulkExpiryModal(false);
+                setSelectedMemberIds([]);
+                alert(`Successfully updated expiry for ${selectedMemberIds.length} user(s).`);
+            } else {
+                alert('Failed to update bulk expiry: ' + (res?.error || 'Unknown error'));
+            }
+        } catch (error) {
+            alert('Failed to update bulk expiry: ' + error.message);
+        } finally {
+            setSavingBulkExpiry(false);
         }
     };
 
@@ -338,14 +390,26 @@ const BatchDetailsPage = () => {
                                         Clear Selection
                                     </button>
                                 </div>
-                                <button
-                                    onClick={handleBulkRemoveSelected}
-                                    disabled={removingBulk}
-                                    className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium text-sm transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
-                                >
-                                    <Trash2 size={16} />
-                                    {removingBulk ? 'Removing...' : `Remove Selected (${selectedMemberIds.length})`}
-                                </button>
+                                <div className="flex items-center gap-2">
+                                    <button
+                                        onClick={() => {
+                                            setBulkExpiryDate('');
+                                            setOpenBulkExpiryModal(true);
+                                        }}
+                                        className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 font-medium text-sm transition-colors shadow-sm cursor-pointer"
+                                    >
+                                        <Calendar size={16} />
+                                        Update Expiry ({selectedMemberIds.length})
+                                    </button>
+                                    <button
+                                        onClick={handleBulkRemoveSelected}
+                                        disabled={removingBulk}
+                                        className="flex items-center gap-2 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 font-medium text-sm transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+                                    >
+                                        <Trash2 size={16} />
+                                        {removingBulk ? 'Removing...' : `Remove Selected (${selectedMemberIds.length})`}
+                                    </button>
+                                </div>
                             </div>
                         )}
 
@@ -366,6 +430,7 @@ const BatchDetailsPage = () => {
                                         <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Email</th>
                                         <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Contact</th>
                                         <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Enrolled At</th>
+                                        <th className="px-5 py-3 text-left text-xs font-semibold text-slate-500 uppercase tracking-wider">Expiry Date</th>
                                         <th className="px-5 py-3 text-right text-xs font-semibold text-slate-500 uppercase tracking-wider">Actions</th>
                                     </tr>
                                 </thead>
@@ -409,6 +474,37 @@ const BatchDetailsPage = () => {
                                                         minute: '2-digit'
                                                     }) : '--'}
                                                 </td>
+                                                <td className="px-5 py-4 whitespace-nowrap">
+                                                    <div className="flex items-center gap-2">
+                                                        {member.expires_at ? (
+                                                            new Date(member.expires_at) < new Date() ? (
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-red-100 text-red-700">
+                                                                    <Calendar size={13} />
+                                                                    Expired ({new Date(member.expires_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })})
+                                                                </span>
+                                                            ) : (
+                                                                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                                                    <Calendar size={13} />
+                                                                    {new Date(member.expires_at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+                                                                </span>
+                                                            )
+                                                        ) : (
+                                                            <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-slate-100 text-slate-600">
+                                                                Lifetime / No Expiry
+                                                            </span>
+                                                        )}
+                                                        <button
+                                                            onClick={() => {
+                                                                setEditingExpiryMember(member);
+                                                                setEditingExpiryDate(member.expires_at ? new Date(member.expires_at).toISOString().split('T')[0] : '');
+                                                            }}
+                                                            className="p-1 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded transition-colors cursor-pointer"
+                                                            title="Edit Expiry Date"
+                                                        >
+                                                            <Edit2 size={14} />
+                                                        </button>
+                                                    </div>
+                                                </td>
                                                 <td className="px-5 py-4 text-right">
                                                     <button
                                                         onClick={() => handleRemoveMember(member.id)}
@@ -422,7 +518,7 @@ const BatchDetailsPage = () => {
                                         ))
                                     ) : (
                                         <tr>
-                                            <td colSpan="6" className="px-10 py-16 text-center text-slate-500 text-sm">
+                                            <td colSpan="7" className="px-10 py-16 text-center text-slate-500 text-sm">
                                                 {members.length === 0 ? 'No users in this batch yet.' : 'No users match your search.'}
                                             </td>
                                         </tr>
@@ -594,6 +690,120 @@ const BatchDetailsPage = () => {
                 onClose={() => setOpenAssignCourseModal(false)}
                 onSuccess={() => fetchCourses(id)}
             />
+
+            {/* Single Member Expiry Edit Modal */}
+            {editingExpiryMember && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in duration-150">
+                    <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 animate-in zoom-in-95 duration-150">
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div>
+                                <h3 className="text-lg font-bold text-slate-900 m-0">Edit Expiry Date</h3>
+                                <p className="text-xs text-slate-500 mt-1 m-0">
+                                    {editingExpiryMember.display_name || editingExpiryMember.email}
+                                </p>
+                            </div>
+                            <button
+                                onClick={() => setEditingExpiryMember(null)}
+                                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleSaveMemberExpiry} className="mt-4 space-y-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
+                                    Valid Till / Expiry Date
+                                </label>
+                                <input
+                                    type="date"
+                                    value={editingExpiryDate}
+                                    onChange={(e) => setEditingExpiryDate(e.target.value)}
+                                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                />
+                                <p className="text-xs text-slate-400 mt-1.5 m-0">
+                                    Leave blank for lifetime / unlimited access.
+                                </p>
+                            </div>
+
+                            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                                <button
+                                    type="button"
+                                    onClick={() => setEditingExpiryMember(null)}
+                                    className="px-4 py-2 border border-slate-200 text-slate-600 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors cursor-pointer"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={savingExpiry}
+                                    className="flex items-center gap-2 px-5 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+                                >
+                                    {savingExpiry ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+                                    {savingExpiry ? 'Saving...' : 'Save Expiry'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* Bulk Expiry Update Modal */}
+            {openBulkExpiryModal && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 animate-in fade-in duration-150">
+                    <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-100 animate-in zoom-in-95 duration-150">
+                        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+                            <div>
+                                <h3 className="text-lg font-bold text-slate-900 m-0">Update Expiry for Selected Users</h3>
+                                <p className="text-xs text-slate-500 mt-1 m-0">
+                                    Updating {selectedMemberIds.length} user(s) in this batch
+                                </p>
+                            </div>
+                            <button
+                                onClick={() => setOpenBulkExpiryModal(false)}
+                                className="p-1.5 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full transition-colors cursor-pointer"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <form onSubmit={handleBulkUpdateExpiry} className="mt-4 space-y-4">
+                            <div>
+                                <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-2">
+                                    New Expiry Date
+                                </label>
+                                <input
+                                    type="date"
+                                    value={bulkExpiryDate}
+                                    onChange={(e) => setBulkExpiryDate(e.target.value)}
+                                    className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                />
+                                <p className="text-xs text-slate-400 mt-1.5 m-0">
+                                    Leave blank to grant lifetime / unlimited access to all selected users.
+                                </p>
+                            </div>
+
+                            <div className="flex items-center justify-end gap-3 pt-4 border-t border-slate-100">
+                                <button
+                                    type="button"
+                                    onClick={() => setOpenBulkExpiryModal(false)}
+                                    className="px-4 py-2 border border-slate-200 text-slate-600 rounded-lg text-sm font-medium hover:bg-slate-50 transition-colors cursor-pointer"
+                                >
+                                    Cancel
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={savingBulkExpiry}
+                                    className="flex items-center gap-2 px-5 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700 transition-colors shadow-sm disabled:opacity-50 cursor-pointer"
+                                >
+                                    {savingBulkExpiry ? <Loader2 size={16} className="animate-spin" /> : <Check size={16} />}
+                                    {savingBulkExpiry ? 'Updating...' : 'Update Expiry'}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

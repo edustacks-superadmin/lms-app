@@ -376,26 +376,127 @@ export async function getBatchMembersAction(batchId) {
                         phone_number: true,
                         status: true,
                         photo_url: true,
-                        created_at: true
+                        created_at: true,
+                        expires: true,
+                        expiry_date: true
                     }
                 }
             }
         });
 
+        // Fetch subscriptions for this batch to get accurate expires_on
+        const subscriptions = await prisma.subscriptions.findMany({
+            where: { batch_id: parsedBatchId },
+            select: {
+                id: true,
+                member_id: true,
+                expires_on: true,
+                status: true
+            }
+        });
+
+        const subMap = new Map();
+        for (const sub of subscriptions) {
+            if (sub.member_id) {
+                const existing = subMap.get(sub.member_id);
+                if (!existing || (sub.expires_on && (!existing.expires_on || new Date(sub.expires_on) > new Date(existing.expires_on)))) {
+                    subMap.set(sub.member_id, sub);
+                }
+            }
+        }
+
         // Map to the expected format
-        const members = batchMembers.map(bm => ({
-            id: bm.members.id,
-            display_name: bm.members.display_name,
-            email: bm.members.email,
-            phone_number: bm.members.phone_number,
-            status: bm.members.status,
-            photo_url: bm.members.photo_url,
-            joined_at: bm.created_at ? new Date(bm.created_at).toISOString() : null
-        }));
+        const members = batchMembers.map(bm => {
+            const m = bm.members;
+            const sub = m ? subMap.get(m.id) : null;
+            const expiry = sub?.expires_on
+                ? new Date(sub.expires_on).toISOString()
+                : (m?.expiry_date ? new Date(m.expiry_date).toISOString() : (m?.expires ? new Date(m.expires).toISOString() : null));
+
+            return {
+                id: m?.id,
+                display_name: m?.display_name,
+                email: m?.email,
+                phone_number: m?.phone_number,
+                status: sub?.status || m?.status,
+                photo_url: m?.photo_url,
+                joined_at: bm.created_at ? new Date(bm.created_at).toISOString() : null,
+                expires_at: expiry,
+                subscription_id: sub ? Number(sub.id) : null
+            };
+        });
 
         return { success: true, data: members };
     } catch (error) {
         console.error('Error fetching batch members:', error);
+        return { success: false, error: error.message };
+    }
+}
+
+/**
+ * Update expiry date for batch members
+ */
+export async function updateBatchMemberExpiryAction(batchId, memberIds, newExpiryDate) {
+    try {
+        const parsedBatchId = parseInt(batchId);
+        const parsedMemberIds = (Array.isArray(memberIds) ? memberIds : [memberIds])
+            .map(id => parseInt(id))
+            .filter(id => !isNaN(id));
+
+        if (isNaN(parsedBatchId) || parsedMemberIds.length === 0) {
+            return { success: false, error: 'Invalid batch ID or member IDs provided' };
+        }
+
+        const expiry = newExpiryDate ? new Date(newExpiryDate) : null;
+
+        // 1. Update subscriptions for existing records
+        await prisma.subscriptions.updateMany({
+            where: {
+                batch_id: parsedBatchId,
+                member_id: { in: parsedMemberIds }
+            },
+            data: {
+                expires_on: expiry
+            }
+        });
+
+        // 2. Find any members who don't have a subscription row yet and create it
+        const existingSubs = await prisma.subscriptions.findMany({
+            where: {
+                batch_id: parsedBatchId,
+                member_id: { in: parsedMemberIds }
+            },
+            select: { member_id: true }
+        });
+        const existingMemberIds = new Set(existingSubs.map(s => s.member_id));
+        const missingMemberIds = parsedMemberIds.filter(id => !existingMemberIds.has(id));
+
+        if (missingMemberIds.length > 0) {
+            const membersInfo = await prisma.members.findMany({
+                where: { id: { in: missingMemberIds } },
+                select: { id: true, auth_user_id: true, institute_id: true }
+            });
+            const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+            const newSubs = membersInfo.map(m => ({
+                member_id: m.id,
+                user_id: (m.auth_user_id && uuidRegex.test(m.auth_user_id)) ? m.auth_user_id : null,
+                batch_id: parsedBatchId,
+                expires_on: expiry,
+                status: 'Active',
+                created_at: new Date(),
+                institute_id: m.institute_id || 10
+            }));
+            await prisma.subscriptions.createMany({
+                data: newSubs,
+                skipDuplicates: true
+            });
+        }
+
+        revalidatePath(`/batches/${parsedBatchId}`);
+        revalidatePath('/batches');
+        return { success: true };
+    } catch (error) {
+        console.error('Error updating batch member expiry:', error);
         return { success: false, error: error.message };
     }
 }
