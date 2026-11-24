@@ -42,21 +42,54 @@ export async function autoResolveQuestionReport(reportId) {
 
     // Format options for AI
     let optionsList = [];
-    if (Array.isArray(q.options)) {
+    if (Array.isArray(q.options) && q.options.length > 0) {
       optionsList = q.options;
     } else if (typeof q.options === 'string') {
       try {
-        optionsList = JSON.parse(q.options);
+        const parsed = JSON.parse(q.options);
+        if (Array.isArray(parsed) && parsed.length > 0) optionsList = parsed;
       } catch (_) {}
     }
 
-    const formattedOptions = optionsList.map((opt, idx) => ({
-      label: (opt.option_label || String.fromCharCode(97 + idx)).toLowerCase(),
-      text: (opt.option_text || '').replace(/<[^>]*>/g, '').trim(),
-      is_correct: Boolean(opt.is_correct)
-    }));
+    // Fallback: If q.options is empty, query relational question_options table
+    if (!optionsList || optionsList.length === 0) {
+      const qos = await prisma.question_options.findMany({
+        where: { question_id: q.id },
+        orderBy: { option_order: 'asc' }
+      });
+      if (qos && qos.length > 0) {
+        optionsList = qos.map(o => ({
+          id: o.id,
+          option_label: o.option_label,
+          option_text: o.option_text,
+          is_correct: o.is_correct
+        }));
+      }
+    }
 
-    const currentMarkedAnswer = (q.answer || '').trim().toLowerCase();
+    // Determine current marked answer (check both q.answer and question_options)
+    let currentMarkedAnswer = (q.answer || '').trim().toLowerCase();
+    if (!currentMarkedAnswer && optionsList.length > 0) {
+      const correctFromList = optionsList.find(o => Boolean(o.is_correct));
+      if (correctFromList) {
+        currentMarkedAnswer = (correctFromList.option_label || correctFromList.label || '').trim().toLowerCase();
+      }
+    }
+
+    const formattedOptions = optionsList.map((opt, idx) => {
+      const label = (opt.option_label || opt.label || String.fromCharCode(97 + idx)).toLowerCase().trim();
+      const rawText = opt.option_text !== undefined ? opt.option_text : (opt.text !== undefined ? opt.text : '');
+      const text = String(rawText).replace(/<[^>]*>/g, '').trim();
+      const isCorrect = opt.is_correct !== undefined
+        ? Boolean(opt.is_correct)
+        : (currentMarkedAnswer ? label === currentMarkedAnswer : false);
+
+      return {
+        label,
+        text,
+        is_correct: isCorrect
+      };
+    });
 
     const auditPrompt = `You are a senior academic exam auditor and subject specialist in Engineering (Civil, Mechanical, Electrical), Science, and Competitive Exams (GATE, IES, APPSC, TNPSC).
 
@@ -88,7 +121,12 @@ YOUR AUDIT INSTRUCTIONS:
 5. Check the student's report:
    - If the student is correct: state the mistake and provide the exact fix.
    - If the student is incorrect (question & key were already 100% correct): clearly explain why the current answer is right.
-6. EXPLANATION STRUCTURE MANDATE (CRITICAL):
+6. RIGOROUS VERIFICATION MANDATE (DO NOT GUESS):
+   - Do NOT blindly agree with the student. Students often miscalculate or misremember formulas.
+   - First verify if the "Current Marked Correct Answer" (${currentMarkedAnswer}) is already valid.
+   - Only change the answer key ("action": "CORRECTED_ANSWER_KEY") if you can definitively prove from first principles that the current key is wrong and another specific option is undeniably correct.
+   - If the current key is correct, set "action": "VERIFIED_ALREADY_CORRECT", "is_student_correct": false, and explain the science in "audit_summary" and "corrected_explanation".
+7. EXPLANATION STRUCTURE MANDATE (CRITICAL):
    - NEVER collapse the explanation into a single paragraph or run-on sentence.
    - For numerical / calculation questions, follow this exact multi-line structure:
      <p><strong>Formula:</strong></p>
@@ -144,12 +182,14 @@ Return ONLY a valid JSON object matching this schema (do NOT include extra markd
       ? normalizeStructuredExplanationHtml(corrected_explanation)
       : q.explanation;
 
-    // 1. If Answer Key is confirmed wrong, fix question answer and options
+    // 1. If Answer Key is confirmed wrong, fix question answer, options JSON, AND question_options table
     if (action === 'CORRECTED_ANSWER_KEY' || (is_student_correct && isKeyChange)) {
       const updatedOptions = optionsList.map((opt, idx) => {
-        const label = (opt.option_label || String.fromCharCode(97 + idx)).toLowerCase();
+        const label = (opt.option_label || opt.label || String.fromCharCode(97 + idx)).toLowerCase().trim();
+        const rawText = opt.option_text !== undefined ? opt.option_text : (opt.text !== undefined ? opt.text : '');
         return {
-          ...opt,
+          label: label.toUpperCase(),
+          text: rawText,
           is_correct: label === normalizedNewOption
         };
       });
@@ -157,13 +197,42 @@ Return ONLY a valid JSON object matching this schema (do NOT include extra markd
       await prisma.questions.update({
         where: { id: q.id },
         data: {
-          answer: normalizedNewOption,
+          answer: normalizedNewOption.toUpperCase(),
           options: updatedOptions,
           explanation: finalExplanation,
           question_text: fixed_question_text || q.question_text,
           updated_at: new Date()
         }
       });
+
+      // CRITICAL FIX: Synchronize relational question_options table
+      const existingQOs = await prisma.question_options.findMany({
+        where: { question_id: q.id }
+      });
+
+      if (existingQOs && existingQOs.length > 0) {
+        for (const qo of existingQOs) {
+          const qoLabel = (qo.option_label || '').toLowerCase().trim();
+          const shouldBeCorrect = qoLabel === normalizedNewOption;
+          if (qo.is_correct !== shouldBeCorrect) {
+            await prisma.question_options.update({
+              where: { id: qo.id },
+              data: { is_correct: shouldBeCorrect }
+            });
+          }
+        }
+      } else if (updatedOptions.length > 0) {
+        await prisma.question_options.createMany({
+          data: updatedOptions.map((opt, idx) => ({
+            question_id: q.id,
+            option_label: opt.label.toLowerCase(),
+            option_text: opt.text || '',
+            is_correct: opt.is_correct,
+            option_order: idx + 1,
+            institute_id: q.institute_id
+          }))
+        });
+      }
 
       const resolutionNote = `🤖 [AI Auto-Resolved]: Corrected answer key from (${currentMarkedAnswer || 'none'}) to (${normalizedNewOption}). ${audit_summary || ''}`;
 

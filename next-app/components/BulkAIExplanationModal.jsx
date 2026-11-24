@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import {
     Sparkles, X, Check, AlertCircle, CheckCircle2,
     Loader2, ArrowRight, Zap, BookOpen, CheckSquare, Square,
-    RefreshCw, PauseCircle, PlayCircle, ShieldCheck, AlertTriangle, LayoutList, FileText
+    RefreshCw, PauseCircle, PlayCircle, ShieldCheck, AlertTriangle, LayoutList, FileText, Scale
 } from 'lucide-react';
 
 export default function BulkAIExplanationModal({
@@ -114,7 +114,7 @@ export default function BulkAIExplanationModal({
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     action: 'get_targets',
-                    onlyMissing: mode !== 'format_questions' && scope === 'only_missing',
+                    onlyMissing: mode !== 'format_questions' && mode !== 'balance_options' && scope === 'only_missing',
                     selectedIds: scope === 'selected' ? selectedQuestionIds : [],
                     mode
                 })
@@ -156,7 +156,7 @@ export default function BulkAIExplanationModal({
                 const currentBatchNum = Math.floor(i / BATCH_SIZE) + 1;
                 const totalBatches = Math.ceil(targetIds.length / BATCH_SIZE);
 
-                setCurrentStatus(`${mode === 'image_to_text' ? 'Converting images to text for questions' : mode === 'format_questions' ? 'Formatting questions' : 'Generating explanations for questions'} ${i + 1}–${Math.min(i + BATCH_SIZE, targetIds.length)} of ${targetIds.length} (Batch ${currentBatchNum}/${totalBatches})...`);
+                setCurrentStatus(`${mode === 'image_to_text' ? 'Converting images to text for questions' : mode === 'format_questions' ? 'Formatting questions' : mode === 'balance_options' ? 'Balancing option distractors for questions' : 'Generating explanations for questions'} ${i + 1}–${Math.min(i + BATCH_SIZE, targetIds.length)} of ${targetIds.length} (Batch ${currentBatchNum}/${totalBatches})...`);
 
                 let batchRes = await fetch(apiBase, {
                     method: 'POST',
@@ -421,6 +421,41 @@ export default function BulkAIExplanationModal({
                                         </p>
                                         <span className="inline-block mt-2 text-[10px] font-semibold text-amber-800 bg-amber-100/80 px-2 py-0.5 rounded w-fit">
                                             Vision OCR · Preserves Diagrams
+                                        </span>
+                                    </label>
+
+                                    <label
+                                        onClick={() => {
+                                            setMode('balance_options');
+                                            setProvider('groq');
+                                            if (scope === 'only_missing') {
+                                                setScope(canSelectSelectedScope ? 'selected' : 'all');
+                                            }
+                                        }}
+                                        className={`relative p-3.5 rounded-xl border-2 transition-all cursor-pointer flex flex-col justify-between ${
+                                            mode === 'balance_options'
+                                                ? 'border-indigo-600 bg-indigo-50/40 shadow-sm'
+                                                : 'border-slate-200 hover:border-slate-300 bg-white'
+                                        }`}
+                                    >
+                                        <div className="flex items-start justify-between">
+                                            <div className="flex items-center gap-2">
+                                                <div className={`p-1.5 rounded-lg ${mode === 'balance_options' ? 'bg-indigo-600 text-white' : 'bg-slate-100 text-slate-600'}`}>
+                                                    <Scale size={16} />
+                                                </div>
+                                                <span className="font-semibold text-sm text-slate-800">AI Distractor Balancer</span>
+                                            </div>
+                                            <div className={`w-4 h-4 rounded-full border-2 flex items-center justify-center ${
+                                                mode === 'balance_options' ? 'border-indigo-600 bg-indigo-600' : 'border-slate-300'
+                                            }`}>
+                                                {mode === 'balance_options' && <div className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                            </div>
+                                        </div>
+                                        <p className="text-xs text-slate-500 mt-2">
+                                            Rewrites &amp; expands incorrect options to match correct answer length, eliminating giveaways &amp; guessable tells. Keeps correct key intact.
+                                        </p>
+                                        <span className="inline-block mt-2 text-[10px] font-semibold text-indigo-700 bg-indigo-100/70 px-2 py-0.5 rounded w-fit">
+                                            Anti-Guess Rigor · Preserves Answer
                                         </span>
                                     </label>
                                 </div>

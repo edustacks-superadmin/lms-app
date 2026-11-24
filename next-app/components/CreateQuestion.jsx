@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Plus, X, Save, CheckCircle, Eye, Code, Tag, Trash2, Sparkles, Loader2, Folder, FolderOpen, FileText, Search, ExternalLink, ScanText } from 'lucide-react';
+import { ArrowLeft, Plus, X, Save, CheckCircle, Eye, Code, Tag, Trash2, Sparkles, Loader2, Folder, FolderOpen, FileText, Search, ExternalLink, ScanText, Scale } from 'lucide-react';
 import { supabase } from '../supabaseClient';
 import { useQuestions } from '../context/QuestionContext';
 import { useSubjects } from '../context/SubjectContext';
@@ -13,6 +13,7 @@ import RichTextEditor from './RichTextEditor';
 import TagSelector from './TagSelector';
 import { useTags } from '../context/TagContext';
 import AiRectifyModal from './AiRectifyModal';
+import AiBalanceOptionsModal from './AiBalanceOptionsModal';
 import { buildSubjectTreeOptions } from '../lib/subjectHierarchy';
 
 const CreateQuestion = ({ questionId }) => {
@@ -64,6 +65,11 @@ const CreateQuestion = ({ questionId }) => {
     const [aiModalOpen, setAiModalOpen] = useState(false);
     const [aiResult, setAiResult] = useState(null);
     const [aiSuccessMessage, setAiSuccessMessage] = useState(null);
+
+    // AI Balance Options States
+    const [isBalancingOptions, setIsBalancingOptions] = useState(false);
+    const [balanceModalOpen, setBalanceModalOpen] = useState(false);
+    const [balanceResult, setBalanceResult] = useState(null);
 
     // Batch Option Images to LaTeX state
     const [convertingOptionImages, setConvertingOptionImages] = useState(false);
@@ -365,6 +371,62 @@ const CreateQuestion = ({ questionId }) => {
         }
 
         setAiSuccessMessage('AI rectifications applied to editor! Review your fields below and click "Save Question" to save.');
+        setTimeout(() => setAiSuccessMessage(null), 8000);
+    };
+
+    const handleAiBalanceOptions = async () => {
+        const hasCorrect = options.some(opt => Boolean(opt.is_correct));
+        if (!hasCorrect && !allowNoAnswer) {
+            setError('Please mark the correct answer circle first so the AI knows which option to preserve.');
+            return;
+        }
+
+        setIsBalancingOptions(true);
+        setError(null);
+
+        try {
+            const payload = {
+                questionId: id || null,
+                questionData: {
+                    question_text: formData.question_text,
+                    options,
+                    explanation: formData.explanation
+                }
+            };
+
+            const res = await fetch('/api/admin/questions/ai-balance-options', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(payload)
+            });
+
+            const data = await res.json();
+            if (!res.ok || !data?.success) {
+                throw new Error(data?.error || `Failed to balance options (HTTP ${res.status})`);
+            }
+
+            setBalanceResult(data);
+            setBalanceModalOpen(true);
+        } catch (err) {
+            console.error('AI balance error:', err);
+            setError(err.message || 'AI distractor balancing failed. Please try again.');
+        } finally {
+            setIsBalancingOptions(false);
+        }
+    };
+
+    const handleApplyBalancedOptions = (newOptions) => {
+        if (!Array.isArray(newOptions) || newOptions.length === 0) return;
+        setOptions(prevOptions => {
+            return newOptions.map((opt, idx) => ({
+                option_label: opt.option_label || String.fromCharCode(97 + idx),
+                option_text: opt.option_text || '',
+                is_correct: Boolean(opt.is_correct),
+                id: prevOptions[idx]?.id
+            }));
+        });
+        setBalanceModalOpen(false);
+        setAiSuccessMessage('Balanced options applied to editor! Click "Save Question" to commit.');
         setTimeout(() => setAiSuccessMessage(null), 8000);
     };
 
@@ -717,6 +779,25 @@ const CreateQuestion = ({ questionId }) => {
                                     )}
                                     <button
                                         type="button"
+                                        disabled={isBalancingOptions || convertingOptionImages}
+                                        onClick={handleAiBalanceOptions}
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-gradient-to-r from-indigo-50 via-purple-50 to-indigo-50 hover:from-indigo-100 hover:to-purple-100 text-indigo-700 font-bold rounded-lg text-xs transition-all border border-indigo-200 shadow-sm cursor-pointer active:scale-95 disabled:opacity-60"
+                                        title="AI Distractor Balancer: Rewrites incorrect options to match correct answer's length and eliminate giveaway tells"
+                                    >
+                                        {isBalancingOptions ? (
+                                            <>
+                                                <Loader2 size={14} className="animate-spin text-indigo-600" />
+                                                <span>Balancing Options...</span>
+                                            </>
+                                        ) : (
+                                            <>
+                                                <Scale size={14} className="text-indigo-600" />
+                                                <span>AI Balance Options</span>
+                                            </>
+                                        )}
+                                    </button>
+                                    <button
+                                        type="button"
                                         onClick={addOption}
                                         className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-50 text-blue-600 hover:bg-blue-100 font-semibold rounded-lg text-xs transition-all border border-blue-200 hover:border-blue-300 cursor-pointer shadow-sm active:scale-[0.98]"
                                     >
@@ -964,6 +1045,17 @@ const CreateQuestion = ({ questionId }) => {
                     explanation: formData.explanation
                 }}
                 aiResult={aiResult}
+            />
+
+            <AiBalanceOptionsModal
+                isOpen={balanceModalOpen}
+                onClose={() => setBalanceModalOpen(false)}
+                onApply={handleApplyBalancedOptions}
+                flawsDetected={balanceResult?.flawsDetected}
+                balancingStrategy={balanceResult?.balancingStrategy}
+                originalOptions={balanceResult?.originalOptions || options}
+                balancedOptions={balanceResult?.balancedOptions || []}
+                onRebalance={handleAiBalanceOptions}
             />
         </div>
     );

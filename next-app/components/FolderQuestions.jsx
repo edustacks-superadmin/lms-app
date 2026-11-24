@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useParams, useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Search, Trash2, Plus, X, Edit2, Upload, CheckCircle, FileQuestion, Filter, Sparkles, Zap, FileText, ExternalLink, BookOpen, ChevronDown } from 'lucide-react';
+import { ArrowLeft, Search, Trash2, Plus, X, Edit2, Upload, CheckCircle, FileQuestion, Filter, Sparkles, Zap, FileText, ExternalLink, BookOpen, ChevronDown, Scale } from 'lucide-react';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
 import { useQuestions } from '../context/QuestionContext';
 import MathText from './MathText';
@@ -315,10 +315,32 @@ const FolderQuestions = () => {
                             <FileText size={14} />
                             <span>Image → Text</span>
                         </button>
+                        <button
+                            onClick={() => {
+                                setBulkModalInitialMode('balance_options');
+                                setShowBulkAIModal(true);
+                            }}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs sm:text-sm font-semibold rounded-lg hover:bg-indigo-100 transition-colors cursor-pointer"
+                            title="AI Distractor Balancer: Equalize option lengths and eliminate giveaway tells across folder questions"
+                        >
+                            <Scale size={14} />
+                            <span>Balance Distractors</span>
+                        </button>
 
                         {selectedQuestionIds.size > 0 && (
                             <>
                                 <span className="hidden sm:inline-block h-5 w-px bg-slate-200 mx-0.5" />
+                                <button
+                                    onClick={() => {
+                                        setBulkModalInitialMode('balance_options');
+                                        setShowBulkAIModal(true);
+                                    }}
+                                    className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 bg-indigo-50 text-indigo-700 border border-indigo-200 text-xs sm:text-sm font-semibold rounded-lg hover:bg-indigo-100 transition-colors cursor-pointer"
+                                    title="Balance option lengths and remove giveaway tells for selected questions"
+                                >
+                                    <Scale size={14} />
+                                    <span>Balance Options ({selectedQuestionIds.size})</span>
+                                </button>
                                 <button
                                     onClick={() => {
                                         setBulkModalInitialMode('explanations_only');
@@ -628,9 +650,27 @@ const FolderQuestions = () => {
                                                 <span>{question?.marks || '1.00'}</span>
                                             </div>
                                             {question?.percentage_correct !== null && question?.percentage_correct !== undefined && (
-                                                <div className="flex items-center gap-1 text-emerald-600 font-semibold">
+                                                <div className={`flex items-center gap-1 font-semibold ${
+                                                    Number(question.percentage_correct) < 35 ? 'text-amber-600' : 'text-emerald-600'
+                                                }`}>
                                                     <CheckCircle size={13} />
                                                     <span>{question.percentage_correct}% Accuracy</span>
+                                                    {Number(question.percentage_correct) < 35 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                setBulkModalInitialMode('balance_options');
+                                                                setSelectedQuestionIds(new Set([item.question_id || question.id]));
+                                                                setShowBulkAIModal(true);
+                                                            }}
+                                                            className="ml-1 text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 inline-flex items-center gap-1 cursor-pointer hover:bg-amber-200 transition-colors"
+                                                            title="Low accuracy (< 35%): Distractors may be misleading or have giveaway tells. Click to balance options."
+                                                        >
+                                                            <Scale size={11} />
+                                                            <span>Balance</span>
+                                                        </button>
+                                                    )}
                                                 </div>
                                             )}
                                             <QuestionUsages usages={questionUsage[item.question_id] || []} />

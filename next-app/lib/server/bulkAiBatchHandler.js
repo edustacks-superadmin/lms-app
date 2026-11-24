@@ -6,6 +6,7 @@ import {
     looksLikeMissingImageRefusal
 } from '@/lib/server/aiExamService';
 import { formatQuestionHtml } from '@/lib/formatQuestionHtml';
+import { balanceQuestionOptions } from '@/lib/server/aiOptionBalancerService';
 
 export async function processBatchOfQuestions({ questionIds = [], mode = 'explanations_only', requestedProvider = 'nvidia' }) {
     if (!questionIds || questionIds.length === 0) {
@@ -27,6 +28,53 @@ export async function processBatchOfQuestions({ questionIds = [], mode = 'explan
 
     if (questions.length === 0) {
         return { success: true, count: 0, results: [] };
+    }
+
+    // Option Balancer Mode: rewrites & balances incorrect options so all options have matching length & academic depth
+    if (mode === 'balance_options') {
+        const batchResults = [];
+        for (const q of questions) {
+            try {
+                const balResult = await balanceQuestionOptions({
+                    questionId: q.id,
+                    apply: true,
+                    provider: requestedProvider === 'groq' ? 'groq' : 'nvidia'
+                });
+
+                if (balResult.success) {
+                    batchResults.push({
+                        id: q.id,
+                        question_id: q.id,
+                        success: true,
+                        rectified: true,
+                        question_text: (q.question_text || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 140),
+                        explanation_preview: `Anti-Guess Balanced: ${balResult.flawsDetected?.join(', ') || 'Length and phrasing equalized'}`,
+                        summary: balResult.balancingStrategy
+                    });
+                } else {
+                    batchResults.push({
+                        id: q.id,
+                        question_id: q.id,
+                        success: false,
+                        error: balResult.error
+                    });
+                }
+            } catch (err) {
+                batchResults.push({
+                    id: q.id,
+                    question_id: q.id,
+                    success: false,
+                    error: err.message
+                });
+            }
+        }
+        return {
+            success: true,
+            count: batchResults.filter(r => r.success).length,
+            rectifiedCount: batchResults.filter(r => r.rectified).length,
+            provider: requestedProvider,
+            results: batchResults
+        };
     }
 
     // Image-to-Text OCR Mode: transcribes image-based MCQ stems & options into clean editable text (preserving diagrams)

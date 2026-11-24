@@ -122,7 +122,7 @@ export async function POST(request, { params }) {
                         return qHasImg || optHasImg;
                     });
                 }
-            } else if (onlyMissing && mode !== 'format_questions') {
+            } else if (onlyMissing && mode !== 'format_questions' && mode !== 'balance_options') {
                 targets = targets.filter(i => {
                     const exp = i.questions?.explanation;
                     return !exp || exp.trim().length < 10;
