@@ -36,13 +36,42 @@ function getCurrentHourIST() {
 
 function isQuestionValidForTelegramPoll(q) {
     if (!q || !q.question_text) return false;
-    const cleanQ = cleanText(q.question_text);
+    const rawHtml = String(q.question_text || '');
+    const cleanQ = cleanText(rawHtml);
+
+    // 1. Skip if question contains visual images (Telegram Poll cannot render images)
+    if (/<img\b/i.test(rawHtml)) return false;
+
+    // 2. Skip Match the Following questions (tables, list pairings, and match stems)
+    const isMatchQuestion =
+        /\bmatch\s+(the\s+)?following\b/i.test(rawHtml) ||
+        /\bmatch\s+list\b/i.test(rawHtml) ||
+        /\b(list|group|column)\s*[-–—I1]\b.*\b(list|group|column)\s*[-–—II2]\b/is.test(rawHtml) ||
+        /<table\b/i.test(rawHtml) ||
+        /\bq-match-(table|lead)\b/i.test(rawHtml) ||
+        /\bList\s*[-–—:]\s*[I1]\b/i.test(rawHtml);
+
+    if (isMatchQuestion) return false;
+
     // Telegram total poll question limit is 300 characters.
     // We allow up to 250 characters for the question text to leave room for emoji & category tags.
     if (cleanQ.length < 15 || cleanQ.length > 250) return false;
 
     const opts = q.question_options || [];
     if (opts.length < 2 || opts.length > 10) return false;
+
+    // 3. Skip if options have match-the-following pairing formats (e.g. "A-1, B-2, C-3, D-4" or "(i)-A, (ii)-B" or "1 2 3 4")
+    const hasMatchOptions = opts.some(o => {
+        const optText = cleanText(o.option_text);
+        return (
+            /\b[A-Da-d]\s*[-–—:]\s*\d\b/i.test(optText) ||
+            /\b\d\s*[-–—:]\s*[A-Da-d]\b/i.test(optText) ||
+            /\b[I|V|X]+\s*[-–—:]\s*[a-zA-Z0-9]/i.test(optText) ||
+            /\([ivxIVX]+\)\s*[-–—:]\s*[a-zA-Z0-9]/i.test(optText) ||
+            /^\s*\d\s+[\d\s]+\s*\d\s*$/.test(optText)
+        );
+    });
+    if (hasMatchOptions) return false;
 
     // Telegram poll option limit is 100 characters per option.
     const allOptionsFit = opts.every(o => {
