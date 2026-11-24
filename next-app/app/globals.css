@@ -1207,6 +1207,41 @@ br + .katex-container:has(.katex-display) {
   border: 1px solid #dbeafe;
 }
 
+.enotes-prose pre {
+  background-color: #0f172a;
+  color: #e2e8f0;
+  padding: 1rem 1.25rem;
+  border-radius: 0.75rem;
+  overflow-x: auto;
+  max-width: 100%;
+  font-size: 0.825rem;
+  line-height: 1.5;
+  border: 1px solid #1e293b;
+  margin: 1rem 0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.enotes-prose pre code {
+  background: transparent !important;
+  color: inherit !important;
+  padding: 0 !important;
+  border: none !important;
+  font-size: inherit !important;
+  white-space: pre;
+}
+
+.enotes-theme-sepia .enotes-prose pre {
+  background-color: #2b2319;
+  color: #f6efe2;
+  border-color: #443727;
+}
+
+.enotes-theme-dark .enotes-prose pre {
+  background-color: #090d16;
+  color: #f1f5f9;
+  border-color: #1e293b;
+}
+
 .enotes-prose hr {
   border: 0;
   height: 2px;
