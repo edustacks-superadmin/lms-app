@@ -200,6 +200,9 @@ AUDIT & RECTIFICATION RULES:
      * NEVER replace question_text with a placeholder or refusal message such as "The question image could not be transcribed" or "Please provide the text".
 
 4. OPTIONS:
+   - COMPETITIVE EXAM CONCISENESS RULE (MANDATORY): Multiple-choice options in competitive examinations (GATE, ESE, SSC JE, State PSCs, TNPSC) MUST be CRISP, DIRECT, and CONCISE: typically 1 to 5 words (or single numbers/formulas/short phrases).
+   - NEVER embed definitions, explanatory clauses (e.g. ", the process of...", ", which is used for...", ", as this depth is sufficient..."), or answer rationales into the options!
+   - If options currently have definitions or descriptive padding attached, STRIP THEM immediately to the pure technical term/value (e.g. "Eave", "Ridge", "Valley", "Hip", "300 mm", "Masonry", "Pointing", "Plastering", "Curing"). All definitions and explanations belong exclusively in the explanation field.
    - Identify if there are DUPLICATE, identical, or nonsensical options.
    - If options are duplicated or missing proper distractors, YOU MUST GENERATE 4 DISTINCT, PLAUSIBLE, AND CONCEPTUALLY SOUND OPTIONS (a, b, c, d).
    - CRITICAL BILINGUAL OPTIONS RULE:${bilingualOptionLang ? ` Original options are bilingual (English + ${bilingualOptionLang.name}).` : ''} Whenever original options contain two languages (e.g. English / ${bilingualOptionLang?.name || 'Telugu'} or English / Tamil), EVERY SINGLE rectified option (a, b, c, d) MUST include BOTH languages in "<English text> / <${bilingualOptionLang?.name || 'Regional language'} translation>" format. NEVER strip, omit, or drop the second language from any option—even when fixing errors or generating replacement distractors!

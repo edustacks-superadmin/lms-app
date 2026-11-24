@@ -79,6 +79,15 @@ export function analyzeOptionFlaws(options = []) {
     flaws.push('Parenthetical Shield: Correct answer has qualifying brackets "(...)" giving away examiner hesitation.');
   }
 
+  // 4. Option Bloat: Options contain full definitions or trailing clauses
+  const hasDefinitionBloat = options.some(o => {
+    const t = (o.option_text || '').replace(/<[^>]*>/g, '').trim();
+    return t.length > 45 && (/, (the|a|an|which|where|as|is|in|for)\b/i.test(t) || /\b(is defined as|refers to|is a process of|constructed with)\b/i.test(t));
+  });
+  if (hasDefinitionBloat) {
+    flaws.push('Option Bloat: Options contain embedded definitions, trailing clauses, or explanatory sentences rather than concise competitive exam terms.');
+  }
+
   return {
     hasFlaws: flaws.length > 0,
     flaws,
@@ -159,15 +168,26 @@ CRITICAL RULES FOR BALANCING:
 1. STRICTLY PRESERVE THE CORRECT OPTION:
    - Option ${correctOpt.option_label.toUpperCase()} MUST remain the correct answer.
    - Do NOT alter the factual or scientific correctness of Option ${correctOpt.option_label.toUpperCase()}.
-   - You may polish its phrasing slightly (e.g. remove unnecessary parenthetical giveaways), but its fundamental meaning must remain identical.
-2. REWRITE & EXPAND ALL INCORRECT DISTRACTORS:
-   - Make each incorrect option match the correct option in sentence length, grammatical structure, technical terminology, and academic tone (within ±20% character count).
+   - If the correct option currently has explanatory bloat or definitions attached, STRIP the bloat to leave the core term/answer.
+
+2. COMPETITIVE EXAM CONCISENESS & OPTION STRIPPING (MANDATORY):
+   - Multiple-choice options in competitive examinations (GATE, ESE, SSC JE, APPSC AEE, TNPSC) MUST be CRISP, DIRECT, and CONCISE: typically 1 to 5 words (or single numbers/formulas/short phrases).
+   - NEVER embed definitions, explanatory clauses, or answer rationales into the options (e.g. do NOT say "Eave, the lowest projecting edge of a sloping roof", do NOT say "300 mm, as this depth is sufficient...", do NOT say "Masonry, the art and technique of...").
+   - IF EXISTING OPTIONS ARE BLOATED WITH DEFINITIONS OR EXPLANATORY CLAUSES:
+     * STRIP THEM DOWN immediately to the pure technical term/value (e.g. "Eave", "Ridge", "Valley", "Hip", "300 mm", "Masonry", "Pointing", "Plastering", "Curing", "Bridges and barrages").
+     * Move any valuable definitions into "enriched_explanation" so that the question explanation retains the pedagogical value without bloating the test options!
+
+3. REWRITE & BALANCE ALL INCORRECT DISTRACTORS:
+   - Ensure all 4 options are parallel in grammatical form, vocabulary, and technical level.
    - Distractors MUST be plausible and credible to a student who has only partial conceptual understanding.
    - Distractors MUST remain clearly and indisputably INCORRECT from a rigorous engineering/academic standpoint.
    - If the correct option has a conjunction like "or" or compound condition, give the distractors parallel structural phrasing.
-3. PRESERVE KA-TEX / LATEX MATH:
+   - NEVER inflate distractors into multi-sentence paragraphs to match a long correct option; instead, TRIM the long option to be concise!
+
+4. PRESERVE KA-TEX / LATEX MATH:
    - If equations/numbers are present, format using \\(...\\) for inline math or $$...$$ for block math.
-4. FORMAT AS CLEAN HTML:
+
+5. FORMAT AS CLEAN HTML:
    - Wrap each option text in <p>...</p>.
 
 OUTPUT FORMAT:
@@ -181,7 +201,8 @@ Return ONLY valid JSON matching this schema:
       "option_text": "<p>...</p>",
       "is_correct": boolean
     }
-  ]
+  ],
+  "enriched_explanation": "optional updated explanation if definitions were stripped from options"
 }`;
 
     const { parsed, provider: usedProvider } = await callAI({
@@ -215,7 +236,7 @@ Return ONLY valid JSON matching this schema:
 
     // If apply is requested and we have a questionId, persist immediately to DB
     if (apply && questionId) {
-      await applyBalancedOptions(questionId, finalizedOptions);
+      await applyBalancedOptions(questionId, finalizedOptions, parsed.enriched_explanation || null);
     }
 
     return {
@@ -225,6 +246,7 @@ Return ONLY valid JSON matching this schema:
       balancingStrategy: parsed.balancing_strategy || 'Balanced distractor lengths and technical vocabulary.',
       originalOptions: normalizedOpts,
       balancedOptions: finalizedOptions,
+      enrichedExplanation: parsed.enriched_explanation || null,
       provider: usedProvider
     };
 
@@ -237,7 +259,7 @@ Return ONLY valid JSON matching this schema:
 /**
  * Persists balanced options into both questions table and question_options relational table.
  */
-export async function applyBalancedOptions(questionId, balancedOptions) {
+export async function applyBalancedOptions(questionId, balancedOptions, updatedExplanation = null) {
   const qId = parseInt(questionId, 10);
   if (!qId || !Array.isArray(balancedOptions) || balancedOptions.length === 0) {
     throw new Error('Invalid question ID or options array');
@@ -251,14 +273,19 @@ export async function applyBalancedOptions(questionId, balancedOptions) {
     text: opt.option_text || ''
   }));
 
+  const updateData = {
+    options: formattedJsonOptions,
+    answer: answerKey,
+    updated_at: new Date()
+  };
+  if (updatedExplanation && typeof updatedExplanation === 'string' && updatedExplanation.trim().length > 10) {
+    updateData.explanation = updatedExplanation.trim();
+  }
+
   // 1. Update questions table
   await prisma.questions.update({
     where: { id: qId },
-    data: {
-      options: formattedJsonOptions,
-      answer: answerKey,
-      updated_at: new Date()
-    }
+    data: updateData
   });
 
   // 2. Synchronize relational question_options table
