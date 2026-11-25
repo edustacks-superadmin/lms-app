@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Image, Dimensions, Linking, Platform, FlatList, Alert, TextInput } from 'react-native';
 import PdfViewer from '../../components/PdfViewer';
@@ -12,15 +12,38 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming, measure, runOnUI, useDerivedValue, useAnimatedRef } from 'react-native-reanimated';
 
 // Helper component for Accordion Section
-const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress, currentContentId, progressMap = {} }) => {
+const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress, currentContentId, progressMap = {}, examStatusMap = {}, contentFilter = 'all' }) => {
     const listRef = useAnimatedRef();
     const heightValue = useSharedValue(0);
     const opacityValue = useSharedValue(0);
 
     const open = isExpanded;
 
-    const completedCount = chapter.contents?.filter(c => progressMap[c.id]?.completed).length || 0;
+    const completedCount = chapter.contents?.filter(c => {
+        if (c.type === 'exam') {
+            return Boolean(examStatusMap[c.id]?.hasAttempted);
+        }
+        return Boolean(progressMap[c.id]?.completed);
+    }).length || 0;
     const isChapterCompleted = (chapter.contents?.length || 0) > 0 && completedCount === chapter.contents.length;
+
+    // Filter contents based on active contentFilter
+    const displayedContents = useMemo(() => {
+        if (!chapter.contents || chapter.contents.length === 0) return [];
+        if (contentFilter === 'pending') {
+            return chapter.contents.filter(c => {
+                if (c.type === 'exam') return !examStatusMap[c.id]?.hasAttempted;
+                return !progressMap[c.id]?.completed;
+            });
+        }
+        if (contentFilter === 'completed') {
+            return chapter.contents.filter(c => {
+                if (c.type === 'exam') return Boolean(examStatusMap[c.id]?.hasAttempted);
+                return Boolean(progressMap[c.id]?.completed);
+            });
+        }
+        return chapter.contents;
+    }, [chapter.contents, contentFilter, examStatusMap, progressMap]);
 
     // Derived value ensuring UI updates happen on UI thread 
     const progress = useDerivedValue(() =>
@@ -29,13 +52,14 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
 
     useEffect(() => {
         if (open) {
-            heightValue.value = withTiming(chapter.contents?.length * 56 + 20 || 100); // Approximate height or measure
+            const count = Math.max(displayedContents?.length || 0, 1);
+            heightValue.value = withTiming(count * 74 + 30);
             opacityValue.value = withTiming(1);
         } else {
             heightValue.value = withTiming(0);
             opacityValue.value = withTiming(0);
         }
-    }, [open]);
+    }, [open, displayedContents?.length]);
 
     const animatedStyle = useAnimatedStyle(() => ({
         height: heightValue.value,
@@ -89,38 +113,51 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
 
             <Animated.View style={animatedStyle}>
                 <View className="bg-slate-50/50 border-t border-slate-100">
-                    {chapter.contents?.length > 0 ? (
-                        chapter.contents.map((content, idx) => {
+                    {displayedContents?.length > 0 ? (
+                        displayedContents.map((content, idx) => {
                             const isSelected = currentContentId === content.id;
-                            const progress = progressMap[content.id];
-                            const isCompleted = Boolean(progress?.completed);
-                            const isInProgress = !isCompleted && ((progress?.viewCount || 0) > 0);
+                            const isExam = content.type === 'exam';
+                            const examStatus = isExam ? examStatusMap[content.id] : null;
+
+                            let isCompleted = false;
+                            let isInProgress = false;
+
+                            if (isExam) {
+                                isCompleted = Boolean(examStatus?.hasAttempted);
+                                isInProgress = !isCompleted && Boolean(examStatus?.inProgress);
+                            } else {
+                                const progress = progressMap[content.id];
+                                isCompleted = Boolean(progress?.completed);
+                                isInProgress = !isCompleted && ((progress?.viewCount || 0) > 0);
+                            }
 
                             let iconName = 'document-text-outline';
                             let iconColor = '#64748b';
 
                             if (content.type === 'video') {
-                                iconName = 'play-circle-outline';
-                                iconColor = '#4f46e5';
+                                iconName = isCompleted ? 'play-circle' : 'play-circle-outline';
+                                iconColor = isCompleted ? '#059669' : '#4f46e5';
                             } else if (content.type === 'pdf') {
-                                iconName = 'document-text-outline';
-                                iconColor = '#ef4444';
+                                iconName = isCompleted ? 'document-text' : 'document-text-outline';
+                                iconColor = isCompleted ? '#059669' : '#ef4444';
                             } else if (content.type === 'exam') {
-                                iconName = 'clipboard-outline';
-                                iconColor = '#f59e0b';
+                                iconName = isCompleted ? 'clipboard' : 'clipboard-outline';
+                                iconColor = isCompleted ? '#059669' : '#f59e0b';
                             } else if (content.type === 'ebooklet') {
-                                iconName = 'book-outline';
-                                iconColor = '#9333ea';
+                                iconName = isCompleted ? 'book' : 'book-outline';
+                                iconColor = isCompleted ? '#059669' : '#9333ea';
                             } else if (content.type === 'enotes') {
-                                iconName = 'reader-outline';
-                                iconColor = '#4f46e5';
+                                iconName = isCompleted ? 'reader' : 'reader-outline';
+                                iconColor = isCompleted ? '#059669' : '#4f46e5';
                             }
 
                             return (
                                 <TouchableOpacity
                                     key={content.id}
                                     onPress={() => onContentPress(content)}
-                                    className={`flex-row items-center py-3.5 px-4 pl-5 border-b border-slate-100 ${isSelected ? 'bg-blue-50/60' : 'bg-white'}`}
+                                    className={`flex-row items-center py-3.5 px-4 pl-5 border-b border-slate-100 ${
+                                        isSelected ? 'bg-blue-50/60' : isExam && isCompleted ? 'bg-emerald-50/15' : 'bg-white'
+                                    }`}
                                 >
                                     {/* Completion Indicator */}
                                     {isCompleted ? (
@@ -128,19 +165,57 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                                             <Ionicons name="checkmark" size={12} color="#059669" />
                                         </View>
                                     ) : isInProgress ? (
-                                        <View className="w-5 h-5 rounded-full bg-blue-50 items-center justify-center mr-2.5 border border-blue-300">
-                                            <View className="w-2 h-2 rounded-full bg-blue-600" />
+                                        <View className={`w-5 h-5 rounded-full items-center justify-center mr-2.5 border ${
+                                            isExam ? 'bg-amber-50 border-amber-300' : 'bg-blue-50 border-blue-300'
+                                        }`}>
+                                            <View className={`w-2 h-2 rounded-full ${isExam ? 'bg-amber-500' : 'bg-blue-600'}`} />
                                         </View>
                                     ) : (
                                         <View className="w-5 h-5 rounded-full border border-slate-200 mr-2.5 items-center justify-center" />
                                     )}
 
                                     <Ionicons name={iconName} size={18} color={iconColor} style={{ marginRight: 10 }} />
-                                    <Text className={`text-sm flex-1 ${isSelected ? 'text-blue-700 font-semibold' : isCompleted ? 'text-slate-800' : 'text-slate-700'}`}>
-                                        {content.title}
-                                    </Text>
+
+                                    {/* Title and Exam Subtitle Info */}
+                                    <View className="flex-1 mr-2">
+                                        <Text
+                                            numberOfLines={2}
+                                            className={`text-sm ${isSelected ? 'text-blue-700 font-semibold' : isCompleted ? 'text-slate-900 font-medium' : 'text-slate-700'}`}
+                                        >
+                                            {content.title}
+                                        </Text>
+
+                                        {isExam && (
+                                            <View className="flex-row items-center mt-1 flex-wrap">
+                                                {isCompleted ? (
+                                                    <View className="flex-row items-center">
+                                                        <Ionicons name="trophy" size={11} color="#059669" style={{ marginRight: 3 }} />
+                                                        <Text className="text-[11px] font-bold text-emerald-700">
+                                                            Score: {examStatus.bestScore ?? 0}/{examStatus.totalMarks || '?'} ({examStatus.percentage}%)
+                                                        </Text>
+                                                        <Text className="text-[10px] text-slate-400 mx-1">•</Text>
+                                                        <Text className="text-[11px] text-slate-500 font-medium">
+                                                            {examStatus.attemptsCount} {examStatus.attemptsCount === 1 ? 'attempt' : 'attempts'}
+                                                        </Text>
+                                                    </View>
+                                                ) : isInProgress ? (
+                                                    <Text className="text-[11px] font-semibold text-amber-600">
+                                                        In Progress • Tap to resume
+                                                    </Text>
+                                                ) : (
+                                                    <Text className="text-[11px] text-slate-400">
+                                                        {content.exams?.number_of_questions ? `${content.exams.number_of_questions} Qs` : ''}
+                                                        {content.exams?.duration_minutes ? ` • ${content.exams.duration_minutes} mins` : ''}
+                                                        {content.exams?.total_marks ? ` • ${content.exams.total_marks} Marks` : ''}
+                                                    </Text>
+                                                )}
+                                            </View>
+                                        )}
+                                    </View>
+
+                                    {/* Type Badges */}
                                     {content.type === 'video' && (
-                                        <Text className="text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
+                                        <Text className="text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded font-medium">
                                             Video
                                         </Text>
                                     )}
@@ -154,7 +229,32 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                                             eNotes
                                         </Text>
                                     )}
-                                    {isCompleted && (
+                                    {content.type === 'pdf' && (
+                                        <Text className="text-[10px] text-red-600 bg-red-50 px-1.5 py-0.5 rounded font-medium">
+                                            PDF
+                                        </Text>
+                                    )}
+
+                                    {/* Exam Status Pill on the Right */}
+                                    {isExam && isCompleted && (
+                                        <View className="flex-row items-center bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                                            <Ionicons name="checkmark-circle" size={11} color="#059669" style={{ marginRight: 2 }} />
+                                            <Text className="text-[10px] text-emerald-700 font-bold">Attempted</Text>
+                                        </View>
+                                    )}
+                                    {isExam && isInProgress && (
+                                        <View className="flex-row items-center bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md">
+                                            <Text className="text-[10px] text-amber-700 font-bold">Resume</Text>
+                                        </View>
+                                    )}
+                                    {isExam && !isCompleted && !isInProgress && (
+                                        <View className="flex-row items-center bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
+                                            <Text className="text-[10px] text-blue-700 font-semibold">Start Test</Text>
+                                        </View>
+                                    )}
+
+                                    {/* General completed badge for non-exams */}
+                                    {!isExam && isCompleted && (
                                         <View className="ml-1.5 flex-row items-center bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
                                             <Ionicons name="checkmark" size={10} color="#059669" style={{ marginRight: 2 }} />
                                             <Text className="text-[10px] text-emerald-700 font-bold">Done</Text>
@@ -165,7 +265,13 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                         })
                     ) : (
                         <View className="p-4 items-center">
-                            <Text className="text-slate-400 text-sm italic">No content in this chapter</Text>
+                            <Text className="text-slate-400 text-sm italic">
+                                {contentFilter === 'pending'
+                                    ? 'All items in this chapter completed ✓'
+                                    : contentFilter === 'completed'
+                                    ? 'No completed items in this chapter yet'
+                                    : 'No content in this chapter'}
+                            </Text>
                         </View>
                     )}
                 </View>
@@ -200,6 +306,8 @@ export default function CoursePlayer() {
     const [leaderboard, setLeaderboard] = useState([]);
     const [leaderboardLoading, setLeaderboardLoading] = useState(false);
     const [contentProgressMap, setContentProgressMap] = useState({});
+    const [examStatusMap, setExamStatusMap] = useState({});
+    const [contentFilter, setContentFilter] = useState('all'); // 'all' | 'pending' | 'completed'
     const [myStudyStats, setMyStudyStats] = useState(null);
 
     useFocusEffect(
@@ -343,6 +451,56 @@ export default function CoursePlayer() {
                         }
                     }
                     setContentProgressMap(progressMap);
+
+                    // Build exam status map for all exam contents in the course
+                    const examStatus = {};
+                    (contentsData || []).forEach(c => {
+                        if (c.type === 'exam') {
+                            const examId = c.exam_id || c.exams?.id;
+                            const allUserAttempts = attemptsByExam[examId] || [];
+                            const submittedAttempts = allUserAttempts.filter(a => a.submitted_at);
+                            const inProgressAttempt = allUserAttempts.find(a => !a.submitted_at);
+
+                            const cycleSubmittedAttempts = enrollmentCycleStart
+                                ? submittedAttempts.filter(a => new Date(a.started_at) >= enrollmentCycleStart)
+                                : submittedAttempts;
+
+                            const hasAttempted = cycleSubmittedAttempts.length > 0;
+                            let bestScore = null;
+                            let latestScore = null;
+
+                            if (cycleSubmittedAttempts.length > 0) {
+                                bestScore = Math.max(...cycleSubmittedAttempts.map(a => a.score ?? 0));
+                                latestScore = cycleSubmittedAttempts[0].score ?? 0;
+                                const latestTime = cycleSubmittedAttempts[0].submitted_at;
+                                if (latestTime && (!latestProgressTime || new Date(latestTime) > new Date(latestProgressTime))) {
+                                    latestProgressTime = latestTime;
+                                }
+                            }
+
+                            const totalMarks = c.exams?.total_marks || (cycleSubmittedAttempts[0]?.total_marks) || c.exams?.number_of_questions || 0;
+                            const percentage = totalMarks > 0 && bestScore !== null ? Math.round((bestScore / totalMarks) * 100) : 0;
+
+                            examStatus[c.id] = {
+                                hasAttempted,
+                                inProgress: !hasAttempted && Boolean(inProgressAttempt),
+                                attemptsCount: cycleSubmittedAttempts.length,
+                                bestScore: bestScore !== null ? parseFloat(Number(bestScore).toFixed(2)) : null,
+                                latestScore: latestScore !== null ? parseFloat(Number(latestScore).toFixed(2)) : null,
+                                totalMarks,
+                                percentage,
+                                latestAttemptId: cycleSubmittedAttempts[0]?.id || inProgressAttempt?.id || null
+                            };
+
+                            if (hasAttempted) {
+                                completedContentsCount++;
+                                viewedContentsCount++;
+                            } else if (inProgressAttempt) {
+                                viewedContentsCount++;
+                            }
+                        }
+                    });
+                    setExamStatusMap(examStatus);
 
                     // Fetch bookmarks count for this member
                     let bookmarksCount = 0;
@@ -604,6 +762,8 @@ export default function CoursePlayer() {
 
     const availableCount = runningExams.filter(e => !e.isCompleted).length;
     const completedCount = runningExams.filter(e => e.isCompleted).length;
+    const completedExamsTotal = allExams.filter(e => e.isCompleted).length;
+    const pendingExamsTotal = allExams.filter(e => !e.isCompleted).length;
 
     const filteredRunningExams = runningExams.filter(e => {
         const matchesSearch = !examSearch.trim() || e.title?.toLowerCase().includes(examSearch.toLowerCase());
@@ -881,6 +1041,68 @@ export default function CoursePlayer() {
             <ScrollView className="flex-1" contentContainerStyle={{ paddingBottom: 40 }}>
                 {activeTab === 'learn' && (
                     <View className="pb-8">
+                        {/* Quick Filter Bar when course has tests */}
+                        {allExams.length > 0 && (
+                            <View className="flex-row items-center px-4 py-2.5 bg-slate-50 border-t border-b border-slate-200">
+                                <Text className="text-xs font-semibold text-slate-500 mr-2">Filter:</Text>
+                                <TouchableOpacity
+                                    activeOpacity={0.7}
+                                    onPress={() => setContentFilter('all')}
+                                    className={`px-3 py-1 rounded-full mr-1.5 border ${
+                                        contentFilter === 'all'
+                                            ? 'bg-blue-600 border-blue-600'
+                                            : 'bg-white border-slate-200'
+                                    }`}
+                                >
+                                    <Text className={`text-xs font-semibold ${contentFilter === 'all' ? 'text-white' : 'text-slate-600'}`}>
+                                        All
+                                    </Text>
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                    activeOpacity={0.7}
+                                    onPress={() => setContentFilter('pending')}
+                                    className={`flex-row items-center px-3 py-1 rounded-full mr-1.5 border ${
+                                        contentFilter === 'pending'
+                                            ? 'bg-amber-600 border-amber-600'
+                                            : 'bg-white border-slate-200'
+                                    }`}
+                                >
+                                    <Text className={`text-xs font-semibold ${contentFilter === 'pending' ? 'text-white' : 'text-slate-600'}`}>
+                                        Pending Tests
+                                    </Text>
+                                    {pendingExamsTotal > 0 && (
+                                        <View className={`ml-1.5 px-1.5 py-0.2 rounded-full ${contentFilter === 'pending' ? 'bg-amber-700' : 'bg-amber-100'}`}>
+                                            <Text className={`text-[10px] font-bold ${contentFilter === 'pending' ? 'text-white' : 'text-amber-800'}`}>
+                                                {pendingExamsTotal}
+                                            </Text>
+                                        </View>
+                                    )}
+                                </TouchableOpacity>
+
+                                <TouchableOpacity
+                                    activeOpacity={0.7}
+                                    onPress={() => setContentFilter('completed')}
+                                    className={`flex-row items-center px-3 py-1 rounded-full border ${
+                                        contentFilter === 'completed'
+                                            ? 'bg-emerald-600 border-emerald-600'
+                                            : 'bg-white border-slate-200'
+                                    }`}
+                                >
+                                    <Text className={`text-xs font-semibold ${contentFilter === 'completed' ? 'text-white' : 'text-slate-600'}`}>
+                                        Attempted
+                                    </Text>
+                                    {completedExamsTotal > 0 && (
+                                        <View className={`ml-1.5 px-1.5 py-0.2 rounded-full ${contentFilter === 'completed' ? 'bg-emerald-700' : 'bg-emerald-100'}`}>
+                                            <Text className={`text-[10px] font-bold ${contentFilter === 'completed' ? 'text-white' : 'text-emerald-800'}`}>
+                                                {completedExamsTotal}
+                                            </Text>
+                                        </View>
+                                    )}
+                                </TouchableOpacity>
+                            </View>
+                        )}
+
                         <View className="bg-white border-t border-slate-200">
                             {/* Breadcrumb when drilled into a parent chapter */}
                             {currentParentChapter && (
@@ -916,6 +1138,8 @@ export default function CoursePlayer() {
                                     onContentPress={handleContentPress}
                                     currentContentId={null}
                                     progressMap={contentProgressMap}
+                                    examStatusMap={examStatusMap}
+                                    contentFilter={contentFilter}
                                 />
                             )}
 
@@ -980,6 +1204,8 @@ export default function CoursePlayer() {
                                             onContentPress={handleContentPress}
                                             currentContentId={null}
                                             progressMap={contentProgressMap}
+                                            examStatusMap={examStatusMap}
+                                            contentFilter={contentFilter}
                                         />
                                     );
                                 });
