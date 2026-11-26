@@ -122,7 +122,8 @@ const CreateQuestion = ({ questionId }) => {
                 const result = await fetchQuestionById(id);
                 if (result.success && result.data) {
                     const question = result.data;
-                    const loadedType = normalizeQuestionType(question.question_type);
+                    const isNat = isNatQuestion(question);
+                    const loadedType = normalizeQuestionType(question.question_type, question);
                     setFormData({
                         question_text: question.question_text || '',
                         question_type: loadedType,
@@ -132,24 +133,26 @@ const CreateQuestion = ({ questionId }) => {
                         answer: question.answer || ''
                     });
 
-                    if (isNatQuestion(question)) {
+                    if (isNat) {
                         const target = parseNatTarget(question);
                         if (target?.type === 'range') {
                             setNatMode('range');
                             setNatMin(String(target.min));
                             setNatMax(String(target.max));
                             setNatExact('');
+                            setAllowNoAnswer(false);
                         } else if (target?.type === 'exact') {
                             setNatMode('exact');
                             setNatExact(String(target.value));
                             setNatMin('');
                             setNatMax('');
+                            setAllowNoAnswer(false);
                         } else if (!question.answer) {
                             setAllowNoAnswer(true);
                         }
                     }
 
-                    if (question.options && question.options.length > 0) {
+                    if (!isNat && question.options && question.options.length > 0) {
                         const hasCorrect = question.options.some(opt => Boolean(opt.is_correct));
                         if (!hasCorrect) {
                             setAllowNoAnswer(true);
@@ -772,8 +775,27 @@ const CreateQuestion = ({ questionId }) => {
                                 </label>
                                 <select
                                     className="w-full p-2.5 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
-                                    value={normalizeQuestionType(formData.question_type)}
-                                    onChange={(e) => setFormData(prev => ({ ...prev, question_type: e.target.value }))}
+                                    value={normalizeQuestionType(formData.question_type, formData)}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        setFormData(prev => ({ ...prev, question_type: val }));
+                                        if (isNatQuestion({ question_type: val })) {
+                                            const target = parseNatTarget({ ...formData, question_type: val });
+                                            if (target?.type === 'range') {
+                                                setNatMode('range');
+                                                setNatMin(String(target.min));
+                                                setNatMax(String(target.max));
+                                                setNatExact('');
+                                                setAllowNoAnswer(false);
+                                            } else if (target?.type === 'exact') {
+                                                setNatMode('exact');
+                                                setNatExact(String(target.value));
+                                                setNatMin('');
+                                                setNatMax('');
+                                                setAllowNoAnswer(false);
+                                            }
+                                        }
+                                    }}
                                 >
                                     <option value="MCQ, Single Correct Question">MCQ, Single Correct Question</option>
                                     <option value="MCQ, Multiple Correct Questions">MCQ, Multiple Correct Questions</option>
@@ -950,7 +972,10 @@ const CreateQuestion = ({ questionId }) => {
                                                     type="number"
                                                     step="any"
                                                     value={natExact}
-                                                    onChange={(e) => setNatExact(e.target.value)}
+                                                    onChange={(e) => {
+                                                        setNatExact(e.target.value);
+                                                        if (allowNoAnswer) setAllowNoAnswer(false);
+                                                    }}
                                                     placeholder="e.g., 15.5"
                                                     className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                                                 />
@@ -963,7 +988,10 @@ const CreateQuestion = ({ questionId }) => {
                                                         type="number"
                                                         step="any"
                                                         value={natMin}
-                                                        onChange={(e) => setNatMin(e.target.value)}
+                                                        onChange={(e) => {
+                                                            setNatMin(e.target.value);
+                                                            if (allowNoAnswer) setAllowNoAnswer(false);
+                                                        }}
                                                         placeholder="e.g., 29"
                                                         className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                                                     />
@@ -974,7 +1002,10 @@ const CreateQuestion = ({ questionId }) => {
                                                         type="number"
                                                         step="any"
                                                         value={natMax}
-                                                        onChange={(e) => setNatMax(e.target.value)}
+                                                        onChange={(e) => {
+                                                            setNatMax(e.target.value);
+                                                            if (allowNoAnswer) setAllowNoAnswer(false);
+                                                        }}
                                                         placeholder="e.g., 30"
                                                         className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
                                                     />

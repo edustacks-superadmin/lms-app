@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { prisma } from '@/lib/prisma';
+import { isNatQuestion } from '@/utils/natEvaluator';
 
 // Initialize Supabase Admin Client
 const supabaseAdmin = createClient(
@@ -78,7 +79,16 @@ export async function PUT(request, { params }) {
         };
 
         // Determine correct answer label and formatted options json
-        if (options && Array.isArray(options)) {
+        const isNat = isNatQuestion(questionData);
+
+        if (isNat) {
+            // For NAT questions, answer is an exact numeric value or range ("min to max")
+            // Preserve questionData.answer provided by the caller
+            updatePayload.answer = questionData.answer !== undefined && questionData.answer !== null && questionData.answer !== ''
+                ? String(questionData.answer).trim()
+                : null;
+            updatePayload.options = [];
+        } else if (options && Array.isArray(options) && options.length > 0) {
             const correctOpt = options.find(o => o.is_correct);
             if (correctOpt) {
                 updatePayload.answer = (correctOpt.option_label || '').toUpperCase();
@@ -89,6 +99,14 @@ export async function PUT(request, { params }) {
                 label: (opt.option_label || String.fromCharCode(65 + idx)).toUpperCase(),
                 text: opt.option_text || ''
             }));
+        } else if (options && Array.isArray(options) && options.length === 0) {
+            // Options cleared or explicitly empty (e.g. discrepancy/cancelled)
+            updatePayload.options = [];
+            if (questionData.answer !== undefined && questionData.answer !== null && questionData.answer !== '') {
+                updatePayload.answer = String(questionData.answer).trim();
+            } else {
+                updatePayload.answer = null;
+            }
         }
 
         const { error: matchError } = await supabaseAdmin
@@ -107,19 +125,21 @@ export async function PUT(request, { params }) {
 
             if (delError) throw delError;
 
-            const optionsToInsert = options.map((opt, idx) => ({
-                question_id: parseInt(id, 10),
-                option_label: (opt.option_label || String.fromCharCode(97 + idx)).toLowerCase(),
-                option_text: opt.option_text || '',
-                is_correct: Boolean(opt.is_correct),
-                option_order: idx + 1
-            }));
+            if (options.length > 0) {
+                const optionsToInsert = options.map((opt, idx) => ({
+                    question_id: parseInt(id, 10),
+                    option_label: (opt.option_label || String.fromCharCode(97 + idx)).toLowerCase(),
+                    option_text: opt.option_text || '',
+                    is_correct: Boolean(opt.is_correct),
+                    option_order: idx + 1
+                }));
 
-            const { error: optError } = await supabaseAdmin
-                .from('question_options')
-                .insert(optionsToInsert);
+                const { error: optError } = await supabaseAdmin
+                    .from('question_options')
+                    .insert(optionsToInsert);
 
-            if (optError) throw optError;
+                if (optError) throw optError;
+            }
         }
 
         // 3. Update Tags (Delete & Re-insert)

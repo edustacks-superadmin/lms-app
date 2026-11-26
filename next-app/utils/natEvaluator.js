@@ -7,14 +7,34 @@
  */
 
 export function isNatQuestion(q) {
+    if (!q) return false;
     const qt = (q?.question_type || '').toLowerCase();
-    return qt.includes('nat') || qt.includes('numerical');
+    if (qt.includes('nat') || qt.includes('numerical')) return true;
+
+    // Detect NAT if answer is a numeric range like "0.8 to 1.2"
+    const ans = String(q?.answer || '').trim();
+    if (/^-?\d+(?:\.\d+)?\s+(?:to|-|:)\s+-?\d+(?:\.\d+)?$/i.test(ans)) {
+        return true;
+    }
+
+    // Detect NAT from question stem pattern if options are empty
+    const opts = q?.question_options || q?.options || [];
+    if (opts.length === 0 && q?.question_text) {
+        const text = String(q.question_text).toLowerCase();
+        if (text.includes('rounded off to') || text.includes('nearest integer') || text.includes('decimal place')) {
+            return true;
+        }
+    }
+
+    return false;
 }
 
-export function normalizeQuestionType(val) {
-    if (!val) return 'MCQ, Single Correct Question';
-    const s = String(val).trim().toLowerCase();
+export function normalizeQuestionType(val, questionObj) {
+    const s = String(val || '').trim().toLowerCase();
     if (s.includes('nat') || s.includes('numerical')) {
+        return 'NAT, Numerical Answer Type';
+    }
+    if (questionObj && isNatQuestion(questionObj)) {
         return 'NAT, Numerical Answer Type';
     }
     if (s.includes('multiple') || s === 'msq') {
@@ -40,8 +60,11 @@ export function parseNatTarget(q) {
         if (expMatch) ansStr = expMatch[1].replace(/<[^>]+>/g, '').trim();
     }
     if (ansStr) {
-        // Range format: "<min> to <max>" (case-insensitive)
-        const rangeMatch = ansStr.match(/^(-?\d+(?:\.\d+)?)\s+to\s+(-?\d+(?:\.\d+)?)$/i);
+        // Strip trailing punctuation like periods or colons
+        ansStr = ansStr.replace(/[.,;:]+$/, '').trim();
+
+        // Range format: "<min> to <max>" or "<min> - <max>"
+        const rangeMatch = ansStr.match(/^(-?\d+(?:\.\d+)?)\s+(?:to|-|:)\s+(-?\d+(?:\.\d+)?)$/i);
         if (rangeMatch) {
             const a = Number(rangeMatch[1]);
             const b = Number(rangeMatch[2]);
