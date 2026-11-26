@@ -525,6 +525,11 @@ const FolderQuestions = () => {
                                 {expandedQuestionIds.has(item.question_id) && (
                                     <div style={{ marginTop: '16px', paddingLeft: '52px' }}>
                                         {/* Options */}
+                                        {(!item.questions?.options || item.questions.options.length === 0) && item.questions?.answer && (
+                                            <div style={{ marginBottom: '16px', padding: '10px 14px', backgroundColor: '#f3e8ff', border: '1px solid #d8b4fe', borderRadius: '6px', color: '#581c87', fontWeight: 'bold' }}>
+                                                Official NAT Key: {item.questions.answer}
+                                            </div>
+                                        )}
                                         {item.questions?.options && item.questions.options.length > 0 && (
                                             <div style={{ marginBottom: '16px' }}>
                                                 <div style={{ fontSize: '13px', fontWeight: '600', color: '#666', marginBottom: '8px' }}>OPTIONS</div>

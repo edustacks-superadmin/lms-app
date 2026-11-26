@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
-import { Plus, Search, FileDown, Edit2, Trash2, CheckCircle, FileUp, FileQuestion } from 'lucide-react';
+import { Plus, Search, FileDown, Edit2, Trash2, CheckCircle, FileUp, FileQuestion, Target, Hash } from 'lucide-react';
 import { useInstitute } from '../context/InstituteContext';
 import { useQuestions } from '../context/QuestionContext';
 import { useSubjects } from '../context/SubjectContext';
@@ -11,6 +11,7 @@ import MathText from './MathText';
 import QuestionUsages from './QuestionUsages';
 import AdvancedPagination from './AdvancedPagination';
 import * as XLSX from 'xlsx';
+import { isNatQuestion, parseNatTarget, formatNatAnswerDisplay, resolveMarks } from '../utils/natEvaluator';
 
 const sortOptions = (options) => {
     if (!options || !Array.isArray(options)) return [];
@@ -265,8 +266,12 @@ const QuestionList = () => {
                                     >
                                         ID: #{question.id}
                                     </a>
-                                    <span className="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100 uppercase tracking-wide shrink-0">
-                                        {question.question_type?.split(',')[0]}
+                                    <span className={`inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold uppercase tracking-wide shrink-0 ${
+                                        isNatQuestion(question)
+                                            ? 'bg-purple-100 text-purple-800 border border-purple-200'
+                                            : 'bg-blue-50 text-blue-700 border border-blue-100'
+                                    }`}>
+                                        {isNatQuestion(question) ? 'NAT' : (question.question_type?.split(',')[0] || 'MCQ')}
                                     </span>
                                     {(question.subjects?.name || question.subject) && (
                                         <span
@@ -283,31 +288,58 @@ const QuestionList = () => {
                                     <MathText formatQuestion>{question.question_text}</MathText>
                                 </div>
 
-                                {/* Options Grid */}
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 mb-4 sm:mb-5">
-                                    {question.options && sortOptions(question.options).map((option) => (
-                                        <div
-                                            key={option.id}
-                                            className={`
-                                                flex items-center gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-lg border text-xs sm:text-sm min-w-0
-                                                ${option.is_correct
-                                                    ? 'bg-emerald-50 border-emerald-200'
-                                                    : 'bg-white border-slate-200 hover:border-slate-300'}
-                                            `}
-                                        >
-                                            <span className={`
-                                                w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0
-                                                ${option.is_correct ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'}
-                                            `}>
-                                                {option.option_label}
+                                {/* Options Grid or NAT Answer Box */}
+                                {isNatQuestion(question) ? (
+                                    <div className="mb-4 sm:mb-5 p-3 sm:p-3.5 bg-gradient-to-r from-purple-50/80 via-indigo-50/50 to-blue-50/40 border border-purple-200/90 rounded-xl flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+                                        <div className="flex items-center gap-2.5">
+                                            <span className="w-8 h-8 rounded-lg bg-purple-600 text-white flex items-center justify-center text-sm font-bold font-mono shadow-xs shrink-0">
+                                                #
                                             </span>
-                                            <span className={`flex-1 min-w-0 break-words overflow-hidden ${option.is_correct ? 'text-emerald-800 font-medium' : 'text-slate-600'}`}>
-                                                <MathText>{option.option_text}</MathText>
-                                            </span>
-                                            {option.is_correct && <CheckCircle size={16} className="text-emerald-600 shrink-0" />}
+                                            <div>
+                                                <div className="text-[11px] font-bold uppercase tracking-wider text-purple-950 flex items-center gap-1.5">
+                                                    <span>Numerical Answer Key (NAT)</span>
+                                                    <span className="text-[10px] font-semibold text-purple-700 bg-purple-100/90 px-1.5 py-0.2 rounded border border-purple-200">
+                                                        Fill In Blank
+                                                    </span>
+                                                </div>
+                                                <div className="text-xs text-slate-600 mt-0.5">
+                                                    {parseNatTarget(question)?.type === 'range' ? 'Accepted Inclusive Range:' : 'Correct Numerical Value:'}
+                                                </div>
+                                            </div>
                                         </div>
-                                    ))}
-                                </div>
+                                        <div className="flex items-center gap-2">
+                                            <span className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-white border-2 border-purple-300 rounded-lg text-sm sm:text-base font-bold font-mono text-purple-950 shadow-xs">
+                                                <Target size={15} className="text-purple-600 shrink-0" />
+                                                {formatNatAnswerDisplay(question) || (question.answer ? String(question.answer) : 'N/A')}
+                                            </span>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 sm:gap-3 mb-4 sm:mb-5">
+                                        {question.options && sortOptions(question.options).map((option) => (
+                                            <div
+                                                key={option.id}
+                                                className={`
+                                                    flex items-center gap-2.5 sm:gap-3 p-2.5 sm:p-3 rounded-lg border text-xs sm:text-sm min-w-0
+                                                    ${option.is_correct
+                                                        ? 'bg-emerald-50 border-emerald-200'
+                                                        : 'bg-white border-slate-200 hover:border-slate-300'}
+                                                `}
+                                            >
+                                                <span className={`
+                                                    w-6 h-6 sm:w-7 sm:h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0
+                                                    ${option.is_correct ? 'bg-emerald-600 text-white' : 'bg-slate-100 text-slate-500'}
+                                                `}>
+                                                    {option.option_label}
+                                                </span>
+                                                <span className={`flex-1 min-w-0 break-words overflow-hidden ${option.is_correct ? 'text-emerald-800 font-medium' : 'text-slate-600'}`}>
+                                                    <MathText>{option.option_text}</MathText>
+                                                </span>
+                                                {option.is_correct && <CheckCircle size={16} className="text-emerald-600 shrink-0" />}
+                                            </div>
+                                        ))}
+                                    </div>
+                                )}
 
                                 {/* Explanation Section */}
                                 {question.explanation && (
@@ -322,7 +354,7 @@ const QuestionList = () => {
                                     <div className="flex flex-wrap items-center gap-2.5 sm:gap-4 text-slate-500">
                                         <div className="flex items-center gap-1">
                                             <span className="font-semibold text-slate-600">Marks:</span>
-                                            <span>{question.marks || '1.00'}</span>
+                                            <span>{resolveMarks(question)}</span>
                                         </div>
                                         {question.percentage_correct !== null && question.percentage_correct !== undefined && (
                                             <div className="flex items-center gap-1 text-emerald-600 font-semibold">

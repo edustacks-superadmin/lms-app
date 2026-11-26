@@ -34,7 +34,11 @@ function parseNumericToken(raw) {
 export function parseNatTarget(q) {
     if (!q) return null;
 
-    const ansStr = (q.answer || '').toString().trim();
+    let ansStr = (q.answer || '').toString().trim();
+    if (!ansStr && q.explanation) {
+        const expMatch = q.explanation.match(/Correct Answer:\s*(?:<strong>)?([0-9.\- ]+(?:to\s*[0-9.\- ]+)?)(?:<\/strong>)?/i);
+        if (expMatch) ansStr = expMatch[1].replace(/<[^>]+>/g, '').trim();
+    }
     if (ansStr) {
         // Range format: "<min> to <max>" (case-insensitive)
         const rangeMatch = ansStr.match(/^(-?\d+(?:\.\d+)?)\s+to\s+(-?\d+(?:\.\d+)?)$/i);
@@ -91,4 +95,12 @@ export function formatNatAnswerDisplay(q) {
     if (!target) return q?.answer ? String(q.answer) : 'N/A';
     if (target.type === 'exact') return String(target.value);
     return `${target.min} to ${target.max}`;
+}
+
+export function resolveMarks(q) {
+    if (q?.marks && Number(q.marks) > 0) return Number(q.marks).toFixed(2);
+    const text = q?.question_text || '';
+    const match = text.match(/\((\d+(?:\.\d+)?)\s*Marks?\)/i);
+    if (match) return Number(match[1]).toFixed(2);
+    return '1.00';
 }

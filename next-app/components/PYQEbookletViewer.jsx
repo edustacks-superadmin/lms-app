@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import MathText from './MathText';
+import { isNatQuestion, parseNatTarget, formatNatAnswerDisplay, resolveMarks } from '../utils/natEvaluator';
 
 /**
  * Cleans raw folder names into official, polished exam badges
@@ -901,9 +902,10 @@ export default function PYQEbookletViewer({
         ) : (
           filteredQuestions.slice(0, visibleCount).map((q) => {
             // Filter out non-functional Option E placeholder unless marked correct
-            const cleanedOptions = q.options.filter(
+            const cleanedOptions = (q.options || []).filter(
               opt => !(opt.label?.toLowerCase() === 'e' && /answer not known/i.test(opt.text || '') && !opt.is_correct)
             );
+            const isNat = isNatQuestion(q) || cleanedOptions.length === 0;
 
             return (
               <article
@@ -931,6 +933,24 @@ export default function PYQEbookletViewer({
                           )}
                         </span>
                       )}
+
+                      {/* NAT Badge & Marks */}
+                      {isNatQuestion(q) && (
+                        <span className="inline-flex items-center text-[10.5px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded shadow-2xs">
+                          NAT
+                        </span>
+                      )}
+                      {(() => {
+                        const marks = resolveMarks(q);
+                        if (marks && marks !== '1.00') {
+                          return (
+                            <span className="inline-flex items-center text-[10.5px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded shadow-2xs">
+                              {marks} Marks
+                            </span>
+                          );
+                        }
+                        return null;
+                      })()}
                     </div>
 
                     {/* Bookmark & Report Action Icons */}
@@ -984,47 +1004,74 @@ export default function PYQEbookletViewer({
                     <MathText formatQuestion highlightQuery={searchQuery}>{q.question_text}</MathText>
                   </div>
 
-                  {/* Compact Options Grid */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                    {cleanedOptions.map((opt) => {
-                      const isMatchedOpt = Boolean(
-                        searchQuery &&
-                        searchQuery.trim().length >= 2 &&
-                        (opt.text || '').toLowerCase().includes(searchQuery.toLowerCase().trim())
-                      );
+                  {/* Compact Options Grid or NAT Answer Box */}
+                  {isNat ? (
+                    <div className="p-3 sm:p-3.5 bg-gradient-to-r from-purple-50/80 via-indigo-50/50 to-blue-50/40 border border-purple-200/90 rounded-xl flex flex-wrap items-center justify-between gap-3 shadow-2xs">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-8 h-8 rounded-lg bg-purple-600 text-white flex items-center justify-center font-bold font-mono text-sm shadow-xs shrink-0">
+                          #
+                        </div>
+                        <div>
+                          <div className="text-[11px] font-bold uppercase tracking-wider text-purple-950 flex items-center gap-1.5">
+                            <span>Numerical Answer Type (NAT)</span>
+                            <span className="text-[10px] font-semibold text-purple-700 bg-purple-100/90 px-1.5 py-0.2 rounded border border-purple-200">
+                              No Negative Marks
+                            </span>
+                          </div>
+                          <div className="text-xs text-slate-600 mt-0.5">
+                            {parseNatTarget(q)?.type === 'range' ? 'Accepted Numerical Range:' : 'Correct Numerical Value:'}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border-2 border-purple-300 rounded-lg text-sm sm:text-base font-bold font-mono text-purple-950 shadow-xs">
+                          <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+                          {formatNatAnswerDisplay(q) || (q.answer ? String(q.answer) : 'Numerical Key')}
+                        </span>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                      {cleanedOptions.map((opt) => {
+                        const isMatchedOpt = Boolean(
+                          searchQuery &&
+                          searchQuery.trim().length >= 2 &&
+                          (opt.text || '').toLowerCase().includes(searchQuery.toLowerCase().trim())
+                        );
 
-                      return (
-                        <div
-                          key={opt.id || opt.label}
-                          className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs sm:text-[13px] min-h-[34px] transition-all ${
-                            opt.is_correct
-                              ? 'bg-emerald-50 border-emerald-400 text-emerald-950 font-medium ring-1 ring-emerald-300/50'
-                              : isMatchedOpt
-                                ? 'bg-amber-50/70 border-amber-300 text-slate-900 font-medium ring-1 ring-amber-300/50'
-                                : 'bg-slate-50/70 border-slate-200/90 text-slate-700'
-                          }`}
-                        >
-                          <span
-                            className={`w-5 h-5 shrink-0 rounded flex items-center justify-center text-[10.5px] font-bold uppercase ${
+                        return (
+                          <div
+                            key={opt.id || opt.label}
+                            className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs sm:text-[13px] min-h-[34px] transition-all ${
                               opt.is_correct
-                                ? 'bg-emerald-600 text-white'
+                                ? 'bg-emerald-50 border-emerald-400 text-emerald-950 font-medium ring-1 ring-emerald-300/50'
                                 : isMatchedOpt
-                                  ? 'bg-amber-500 text-white'
-                                  : 'bg-slate-200 text-slate-600'
+                                  ? 'bg-amber-50/70 border-amber-300 text-slate-900 font-medium ring-1 ring-amber-300/50'
+                                  : 'bg-slate-50/70 border-slate-200/90 text-slate-700'
                             }`}
                           >
-                            {opt.label}
-                          </span>
-                          <div className="flex-1 text-xs sm:text-[13px] leading-snug [&_p]:m-0 [&_p]:inline">
-                            <MathText highlightQuery={searchQuery}>{opt.text}</MathText>
+                            <span
+                              className={`w-5 h-5 shrink-0 rounded flex items-center justify-center text-[10.5px] font-bold uppercase ${
+                                opt.is_correct
+                                  ? 'bg-emerald-600 text-white'
+                                  : isMatchedOpt
+                                    ? 'bg-amber-500 text-white'
+                                    : 'bg-slate-200 text-slate-600'
+                              }`}
+                            >
+                              {opt.label}
+                            </span>
+                            <div className="flex-1 text-xs sm:text-[13px] leading-snug [&_p]:m-0 [&_p]:inline">
+                              <MathText highlightQuery={searchQuery}>{opt.text}</MathText>
+                            </div>
+                            {opt.is_correct && (
+                              <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                            )}
                           </div>
-                          {opt.is_correct && (
-                            <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
 
                 {/* Guaranteed Solution Card - Seamless Unified Section */}
@@ -1034,16 +1081,26 @@ export default function PYQEbookletViewer({
                       <CheckCircle2 size={12} className="text-emerald-600" />
                       Correct Answer & Solution
                     </span>
-                    {cleanedOptions.find(o => o.is_correct) && (
+                    {isNat ? (
+                      <span className="text-[11px] font-bold text-purple-900 bg-purple-100/90 border border-purple-300 px-2.5 py-0.5 rounded font-mono shadow-2xs">
+                        Accepted: {formatNatAnswerDisplay(q) || (q.answer ? String(q.answer) : 'NAT')}
+                      </span>
+                    ) : cleanedOptions.find(o => o.is_correct) ? (
                       <span className="text-[11px] font-bold text-emerald-800 bg-emerald-100/80 border border-emerald-200 px-2 py-0.5 rounded">
                         Correct: ({cleanedOptions.find(o => o.is_correct)?.label})
                       </span>
-                    )}
+                    ) : null}
                   </div>
 
                   {q.explanation && q.explanation.trim() ? (
                     <div className="text-xs sm:text-[12.5px] text-slate-700 leading-relaxed font-normal whitespace-normal [&_p]:m-0 [&_p]:mb-1 [&_p:last-child]:mb-0 [&_table]:whitespace-normal">
                       <MathText highlightQuery={searchQuery}>{q.explanation}</MathText>
+                    </div>
+                  ) : isNat ? (
+                    <div className="text-xs text-slate-600 leading-normal">
+                      <span className="font-semibold text-purple-900">
+                        Official NAT Key: <strong className="font-mono">{formatNatAnswerDisplay(q) || (q.answer ? String(q.answer) : 'N/A')}</strong>
+                      </span>
                     </div>
                   ) : (
                     <div className="text-xs text-slate-600 leading-normal">
