@@ -1,0 +1,94 @@
+/**
+ * Shared utility for Numerical Answer Type (NAT) questions.
+ * Supports:
+ *  - Exact numeric value in `q.answer` (e.g., "15.5")
+ *  - Inclusive numeric range in `q.answer` (e.g., "29 to 30" or "-5.2 to -4.8")
+ *  - Legacy imported GATE NAT questions stored as 1 or 2 `question_options` rows
+ */
+
+export function isNatQuestion(q) {
+    const qt = (q?.question_type || '').toLowerCase();
+    return qt.includes('nat') || qt.includes('numerical');
+}
+
+export function normalizeQuestionType(val) {
+    if (!val) return 'MCQ, Single Correct Question';
+    const s = String(val).trim().toLowerCase();
+    if (s.includes('nat') || s.includes('numerical')) {
+        return 'NAT, Numerical Answer Type';
+    }
+    if (s.includes('multiple') || s === 'msq') {
+        return 'MCQ, Multiple Correct Questions';
+    }
+    return 'MCQ, Single Correct Question';
+}
+
+function parseNumericToken(raw) {
+    if (raw === null || raw === undefined) return NaN;
+    const cleaned = String(raw).replace(/<[^>]*>/g, '').trim();
+    if (!cleaned) return NaN;
+    const num = Number(cleaned);
+    return Number.isFinite(num) ? num : NaN;
+}
+
+export function parseNatTarget(q) {
+    if (!q) return null;
+
+    const ansStr = (q.answer || '').toString().trim();
+    if (ansStr) {
+        // Range format: "<min> to <max>" (case-insensitive)
+        const rangeMatch = ansStr.match(/^(-?\d+(?:\.\d+)?)\s+to\s+(-?\d+(?:\.\d+)?)$/i);
+        if (rangeMatch) {
+            const a = Number(rangeMatch[1]);
+            const b = Number(rangeMatch[2]);
+            if (Number.isFinite(a) && Number.isFinite(b)) {
+                return { type: 'range', min: Math.min(a, b), max: Math.max(a, b) };
+            }
+        }
+        const exact = parseNumericToken(ansStr);
+        if (Number.isFinite(exact)) {
+            return { type: 'exact', value: exact };
+        }
+    }
+
+    // Fallback to legacy 1-option or 2-option NAT storage in question_options / options
+    const opts = q.question_options || q.options || [];
+    if (opts.length === 1) {
+        const val = parseNumericToken(opts[0]?.option_text ?? opts[0]);
+        if (Number.isFinite(val)) return { type: 'exact', value: val };
+    } else if (opts.length === 2) {
+        const a = parseNumericToken(opts[0]?.option_text ?? opts[0]);
+        const b = parseNumericToken(opts[1]?.option_text ?? opts[1]);
+        if (Number.isFinite(a) && Number.isFinite(b)) {
+            return { type: 'range', min: Math.min(a, b), max: Math.max(a, b) };
+        }
+    }
+
+    return null;
+}
+
+export function evaluateNatAnswer(userInput, q) {
+    if (userInput === undefined || userInput === null) return false;
+    const trimmed = String(userInput).trim();
+    if (!trimmed) return false;
+    const userVal = Number(trimmed);
+    if (!Number.isFinite(userVal)) return false;
+
+    const target = parseNatTarget(q);
+    if (!target) return false;
+
+    if (target.type === 'exact') {
+        return Math.abs(userVal - target.value) <= 1e-6;
+    }
+    if (target.type === 'range') {
+        return userVal >= target.min - 1e-9 && userVal <= target.max + 1e-9;
+    }
+    return false;
+}
+
+export function formatNatAnswerDisplay(q) {
+    const target = parseNatTarget(q);
+    if (!target) return q?.answer ? String(q.answer) : 'N/A';
+    if (target.type === 'exact') return String(target.value);
+    return `${target.min} to ${target.max}`;
+}

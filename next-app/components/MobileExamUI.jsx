@@ -1,6 +1,7 @@
 import React from 'react';
 import MathText from './MathText';
 import { Bookmark, X, ChevronLeft, Check, List, HelpCircle, AlertTriangle, Play, Pause, ChevronRight, Flag } from 'lucide-react';
+import { isNatQuestion, evaluateNatAnswer, formatNatAnswerDisplay } from '../utils/natEvaluator';
 
 const MobileExamUI = ({
     exam,
@@ -190,53 +191,114 @@ const MobileExamUI = ({
                     <MathText formatQuestion>{currentQuestion.question}</MathText>
                 </div>
 
-                {/* Row 3: Options */}
-                <div className="flex flex-col gap-3">
-                    {currentQuestion.options && currentQuestion.options.map((option, idx) => {
-                        const isSelected = answers[currentQuestion.id] === idx;
-                        const isCorrect = idx === currentQuestion.correctAnswerIndex;
-
-                        let borderClass = 'border-slate-200';
-                        let bgClass = 'bg-white';
-                        let textClass = 'text-slate-700';
-
-                        // Quiz Mode Styles
-                        if (isQuizMode && showAnswer) {
-                            if (isCorrect) {
-                                borderClass = 'border-emerald-500';
-                                bgClass = 'bg-emerald-50';
-                                textClass = 'text-emerald-900';
-                            } else if (isSelected) {
-                                borderClass = 'border-rose-500';
-                                bgClass = 'bg-rose-50';
-                                textClass = 'text-rose-900';
-                            }
-                        } else if (isSelected) {
-                            borderClass = 'border-blue-500';
-                            bgClass = 'bg-blue-50';
-                            textClass = 'text-blue-900';
-                        }
-
-                        return (
-                            <label key={idx} className={`flex items-start p-4 border-2 rounded-xl transition-all active:scale-[0.99] ${borderClass} ${bgClass} cursor-pointer`}>
-                                <div className="pt-0.5 mr-3 shrink-0">
-                                    <div className={`w-5 h-5 rounded-full border flex items-center justify-center ${isSelected ? 'border-blue-600 bg-blue-600' : 'border-slate-300 bg-white'}`}>
-                                        {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
-                                    </div>
-                                </div>
-                                <input
-                                    type="radio"
-                                    name={`q-${currentQuestion.id}`}
-                                    className="hidden"
-                                    checked={isSelected}
-                                    onChange={() => !showAnswer && handleAnswer(idx)}
-                                    disabled={isQuizMode && showAnswer}
-                                />
-                                <span className={`${textSizeClass} ${textClass} leading-snug`}><MathText>{option}</MathText></span>
+                {/* Row 3: Options / NAT Input */}
+                {isNatQuestion(currentQuestion) ? (
+                    <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
+                        <div className="flex items-center justify-between">
+                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-purple-100 text-purple-800 border border-purple-200">
+                                NAT Question
+                            </span>
+                            <span className="text-[11px] text-slate-500 font-medium">
+                                No Negative Marks
+                            </span>
+                        </div>
+                        <div>
+                            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                                Enter your numerical answer:
                             </label>
-                        );
-                    })}
-                </div>
+                            <div className="flex items-center gap-2">
+                                <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    placeholder="e.g. 15.5 or -2.4"
+                                    value={answers[currentQuestion.id] ?? ''}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        if (val === '' || /^-?\d*\.?\d*$/.test(val)) {
+                                            handleAnswer(val);
+                                        }
+                                    }}
+                                    disabled={isQuizMode && showAnswer}
+                                    className="w-full px-3.5 py-2.5 text-lg font-mono font-bold text-slate-900 bg-white border-2 border-slate-300 rounded-lg focus:border-blue-600 focus:outline-none shadow-sm"
+                                />
+                                {answers[currentQuestion.id] !== undefined && answers[currentQuestion.id] !== '' && (!isQuizMode || !showAnswer) && (
+                                    <button
+                                        type="button"
+                                        onClick={clearResponse}
+                                        className="px-3 py-2 text-xs font-semibold text-slate-600 border border-slate-300 rounded-lg bg-white active:bg-slate-100 shrink-0"
+                                    >
+                                        Clear
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+
+                        {/* Quiz Mode Feedback for NAT */}
+                        {isQuizMode && showAnswer && (
+                            <div className={`p-3 rounded-lg border ${
+                                evaluateNatAnswer(answers[currentQuestion.id], currentQuestion)
+                                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                                    : 'bg-rose-50 border-rose-300 text-rose-900'
+                            }`}>
+                                <div className="font-bold text-xs mb-0.5">
+                                    {evaluateNatAnswer(answers[currentQuestion.id], currentQuestion)
+                                        ? '✓ Correct Answer!'
+                                        : '✗ Incorrect Answer'}
+                                </div>
+                                <div className="text-xs">
+                                    Accepted: <strong className="font-mono">{formatNatAnswerDisplay(currentQuestion)}</strong>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                ) : (
+                    <div className="flex flex-col gap-3">
+                        {currentQuestion.options && currentQuestion.options.map((option, idx) => {
+                            const isSelected = answers[currentQuestion.id] === idx;
+                            const isCorrect = idx === currentQuestion.correctAnswerIndex;
+
+                            let borderClass = 'border-slate-200';
+                            let bgClass = 'bg-white';
+                            let textClass = 'text-slate-700';
+
+                            // Quiz Mode Styles
+                            if (isQuizMode && showAnswer) {
+                                if (isCorrect) {
+                                    borderClass = 'border-emerald-500';
+                                    bgClass = 'bg-emerald-50';
+                                    textClass = 'text-emerald-900';
+                                } else if (isSelected) {
+                                    borderClass = 'border-rose-500';
+                                    bgClass = 'bg-rose-50';
+                                    textClass = 'text-rose-900';
+                                }
+                            } else if (isSelected) {
+                                borderClass = 'border-blue-500';
+                                bgClass = 'bg-blue-50';
+                                textClass = 'text-blue-900';
+                            }
+
+                            return (
+                                <label key={idx} className={`flex items-start p-4 border-2 rounded-xl transition-all active:scale-[0.99] ${borderClass} ${bgClass} cursor-pointer`}>
+                                    <div className="pt-0.5 mr-3 shrink-0">
+                                        <div className={`w-5 h-5 rounded-full border flex items-center justify-center ${isSelected ? 'border-blue-600 bg-blue-600' : 'border-slate-300 bg-white'}`}>
+                                            {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
+                                        </div>
+                                    </div>
+                                    <input
+                                        type="radio"
+                                        name={`q-${currentQuestion.id}`}
+                                        className="hidden"
+                                        checked={isSelected}
+                                        onChange={() => !showAnswer && handleAnswer(idx)}
+                                        disabled={isQuizMode && showAnswer}
+                                    />
+                                    <span className={`${textSizeClass} ${textClass} leading-snug`}><MathText>{option}</MathText></span>
+                                </label>
+                            );
+                        })}
+                    </div>
+                )}
 
                 {/* Quiz Mode Explanation */}
                 {isQuizMode && showAnswer && (

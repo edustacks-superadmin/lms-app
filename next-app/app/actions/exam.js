@@ -3,6 +3,7 @@
 import prisma from '@/lib/prisma';
 import { getAuthenticatedUser } from '@/lib/server/auth';
 import { orderExamItems } from '@/lib/examQuestionOrder';
+import { isNatQuestion, evaluateNatAnswer } from '@/utils/natEvaluator';
 
 /**
  * Fetch exam questions with options using Prisma
@@ -295,12 +296,19 @@ export async function submitExamAttemptAction({ examId, answers, tabSwitches, is
                 (a.option_label || '').localeCompare(b.option_label || '')
             );
 
-            // User's selected index into sorted options
-            const selectedIdx = answers ? answers[q.id] : undefined;
+            const isNat = isNatQuestion(q);
+            const rawAns = answers ? answers[q.id] : undefined;
+            const hasAnswered = rawAns !== undefined && rawAns !== null && String(rawAns).trim() !== '';
             let isCorrect = false;
+            let selectedOptIdx = null;
 
-            if (selectedIdx !== undefined && selectedIdx !== null && selectedIdx !== '') {
-                const numIdx = Number(selectedIdx);
+            if (isNat) {
+                if (hasAnswered) {
+                    isCorrect = evaluateNatAnswer(rawAns, q);
+                }
+            } else if (hasAnswered) {
+                const numIdx = Number(rawAns);
+                selectedOptIdx = Number.isFinite(numIdx) ? numIdx : null;
                 if (numIdx >= 0 && numIdx < sortedOptions.length) {
                     if (sortedOptions[numIdx]?.is_correct) {
                         isCorrect = true;
@@ -312,7 +320,7 @@ export async function submitExamAttemptAction({ examId, answers, tabSwitches, is
             if (isCorrect) {
                 score += qMarks;
                 marksObtained = qMarks;
-            } else if (selectedIdx !== undefined && selectedIdx !== null && selectedIdx !== '' && exam.negative_marking_enabled) {
+            } else if (hasAnswered && !isNat && exam.negative_marking_enabled) {
                 const negMarks = Number(exam.negative_marks_per_question) || 0;
                 score -= negMarks;
                 marksObtained = -negMarks;
@@ -320,7 +328,7 @@ export async function submitExamAttemptAction({ examId, answers, tabSwitches, is
 
             answerRecords.push({
                 question_id: q.id,
-                selected_option_index: (selectedIdx !== undefined && selectedIdx !== null && selectedIdx !== '') ? Number(selectedIdx) : null,
+                selected_option_index: selectedOptIdx,
                 is_correct: isCorrect,
                 marks_obtained: marksObtained,
                 institute_id: member.institute_id || 10

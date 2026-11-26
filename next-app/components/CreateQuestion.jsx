@@ -15,6 +15,7 @@ import { useTags } from '../context/TagContext';
 import AiRectifyModal from './AiRectifyModal';
 import AiBalanceOptionsModal from './AiBalanceOptionsModal';
 import { buildSubjectTreeOptions } from '../lib/subjectHierarchy';
+import { isNatQuestion, parseNatTarget, normalizeQuestionType } from '../utils/natEvaluator';
 
 const CreateQuestion = ({ questionId }) => {
     const params = useParams();
@@ -34,8 +35,14 @@ const CreateQuestion = ({ questionId }) => {
         question_type: 'MCQ, Single Correct Question',
         subject_id: '',
         difficulty_level: '',
-        explanation: ''
+        explanation: '',
+        answer: ''
     });
+
+    const [natMode, setNatMode] = useState('exact'); // 'exact' | 'range'
+    const [natExact, setNatExact] = useState('');
+    const [natMin, setNatMin] = useState('');
+    const [natMax, setNatMax] = useState('');
 
     const [options, setOptions] = useState([
         { option_label: 'a', option_text: '', is_correct: false },
@@ -115,13 +122,32 @@ const CreateQuestion = ({ questionId }) => {
                 const result = await fetchQuestionById(id);
                 if (result.success && result.data) {
                     const question = result.data;
+                    const loadedType = normalizeQuestionType(question.question_type);
                     setFormData({
                         question_text: question.question_text || '',
-                        question_type: question.question_type || 'MCQ, Single Correct Question',
+                        question_type: loadedType,
                         subject_id: question.subject_id || '',
                         difficulty_level: question.difficulty_level || '',
-                        explanation: question.explanation || ''
+                        explanation: question.explanation || '',
+                        answer: question.answer || ''
                     });
+
+                    if (isNatQuestion(question)) {
+                        const target = parseNatTarget(question);
+                        if (target?.type === 'range') {
+                            setNatMode('range');
+                            setNatMin(String(target.min));
+                            setNatMax(String(target.max));
+                            setNatExact('');
+                        } else if (target?.type === 'exact') {
+                            setNatMode('exact');
+                            setNatExact(String(target.value));
+                            setNatMin('');
+                            setNatMax('');
+                        } else if (!question.answer) {
+                            setAllowNoAnswer(true);
+                        }
+                    }
 
                     if (question.options && question.options.length > 0) {
                         const hasCorrect = question.options.some(opt => Boolean(opt.is_correct));
@@ -435,26 +461,60 @@ const CreateQuestion = ({ questionId }) => {
         setError(null);
         setSubmitting(true);
 
-        const hasCorrectAnswer = options.some(opt => opt.is_correct);
-        if (!hasCorrectAnswer && !allowNoAnswer) {
-            setError('Please mark at least one correct answer, or check "No Answer Key" for cancelled/discrepancy questions.');
-            setSubmitting(false);
-            return;
+        const isNat = isNatQuestion(formData);
+        let payloadFormData = {
+            ...formData,
+            question_type: isNat ? 'NAT' : formData.question_type
+        };
+        let cleanedOptions = [];
+
+        if (isNat) {
+            if (!allowNoAnswer) {
+                if (natMode === 'exact') {
+                    const num = Number(String(natExact).trim());
+                    if (String(natExact).trim() === '' || !Number.isFinite(num)) {
+                        setError('Please enter a valid numerical answer (or check "No Answer Key").');
+                        setSubmitting(false);
+                        return;
+                    }
+                    payloadFormData.answer = String(natExact).trim();
+                } else {
+                    const minVal = Number(String(natMin).trim());
+                    const maxVal = Number(String(natMax).trim());
+                    if (String(natMin).trim() === '' || String(natMax).trim() === '' || !Number.isFinite(minVal) || !Number.isFinite(maxVal)) {
+                        setError('Please enter valid minimum and maximum numerical bounds.');
+                        setSubmitting(false);
+                        return;
+                    }
+                    const low = Math.min(minVal, maxVal);
+                    const high = Math.max(minVal, maxVal);
+                    payloadFormData.answer = `${low} to ${high}`;
+                }
+            } else {
+                payloadFormData.answer = '';
+            }
+        } else {
+            const hasCorrectAnswer = options.some(opt => opt.is_correct);
+            if (!hasCorrectAnswer && !allowNoAnswer) {
+                setError('Please mark at least one correct answer, or check "No Answer Key" for cancelled/discrepancy questions.');
+                setSubmitting(false);
+                return;
+            }
+
+            cleanedOptions = options.map(opt => ({
+                ...opt,
+                option_text: (opt.option_text || '')
+                    .replace(/class=["']MsoNormal["']/gi, '')
+                    .replace(/style=["']\s*["']/gi, '')
+                    .replace(/[\r\n]+/g, ' ')
+                    .replace(/[ ]{2,}/g, ' ')
+                    .trim()
+            }));
         }
 
-        const cleanedOptions = options.map(opt => ({
-            ...opt,
-            option_text: (opt.option_text || '')
-                .replace(/class=["']MsoNormal["']/gi, '')
-                .replace(/style=["']\s*["']/gi, '')
-                .replace(/[\r\n]+/g, ' ')
-                .replace(/[ ]{2,}/g, ' ')
-                .trim()
-        }));
-
         const result = id
-            ? await updateQuestion(id, formData, cleanedOptions, tags)
-            : await addQuestion(formData, cleanedOptions, tags);
+            ? await updateQuestion(id, payloadFormData, cleanedOptions, tags)
+            : await addQuestion(payloadFormData, cleanedOptions, tags);
 
         if (result.success) {
             const questionId = id || result.data.id;
@@ -676,11 +736,12 @@ const CreateQuestion = ({ questionId }) => {
                                 </label>
                                 <select
                                     className="w-full p-2.5 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
-                                    value={formData.question_type}
+                                    value={normalizeQuestionType(formData.question_type)}
                                     onChange={(e) => setFormData(prev => ({ ...prev, question_type: e.target.value }))}
                                 >
                                     <option value="MCQ, Single Correct Question">MCQ, Single Correct Question</option>
                                     <option value="MCQ, Multiple Correct Questions">MCQ, Multiple Correct Questions</option>
+                                    <option value="NAT, Numerical Answer Type">NAT, Numerical Answer Type</option>
                                 </select>
                             </div>
 
@@ -755,6 +816,7 @@ const CreateQuestion = ({ questionId }) => {
                                         <span>No Answer Key (Cancelled / Discrepancy)</span>
                                     </label>
                                 </div>
+                                {!isNatQuestion(formData) && (
                                 <div className="flex items-center gap-2">
                                     {optionsWithImageCount > 0 && (
                                         <button
@@ -805,6 +867,7 @@ const CreateQuestion = ({ questionId }) => {
                                         Add Option ({String.fromCharCode(65 + options.length)})
                                     </button>
                                 </div>
+                                )}
                             </div>
 
                             {ocrBatchMsg && (
@@ -814,6 +877,78 @@ const CreateQuestion = ({ questionId }) => {
                                 </div>
                             )}
 
+                            {isNatQuestion(formData) ? (
+                                <div className="bg-white border border-blue-200 rounded-xl p-5 space-y-4">
+                                    <div className="flex flex-wrap items-center justify-between gap-3">
+                                        <div>
+                                            <h3 className="text-sm font-bold text-gray-900">Numerical Answer Key (NAT)</h3>
+                                            <p className="text-xs text-gray-500">Enter an exact numerical value or an inclusive min–max range (as in GATE exams).</p>
+                                        </div>
+                                        <div className="inline-flex rounded-lg border border-gray-200 bg-gray-50 p-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => setNatMode('exact')}
+                                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer border-none ${
+                                                    natMode === 'exact' ? 'bg-blue-600 text-white shadow-xs' : 'bg-transparent text-gray-600 hover:text-gray-900'
+                                                }`}
+                                            >
+                                                Exact Value
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setNatMode('range')}
+                                                className={`px-3 py-1.5 text-xs font-semibold rounded-md transition-all cursor-pointer border-none ${
+                                                    natMode === 'range' ? 'bg-blue-600 text-white shadow-xs' : 'bg-transparent text-gray-600 hover:text-gray-900'
+                                                }`}
+                                            >
+                                                Range (Min to Max)
+                                            </button>
+                                        </div>
+                                    </div>
+
+                                    {!allowNoAnswer && (
+                                        natMode === 'exact' ? (
+                                            <div className="max-w-xs">
+                                                <label className="block text-xs font-semibold text-gray-700 mb-1.5">Correct Numerical Value</label>
+                                                <input
+                                                    type="number"
+                                                    step="any"
+                                                    value={natExact}
+                                                    onChange={(e) => setNatExact(e.target.value)}
+                                                    placeholder="e.g., 15.5"
+                                                    className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                                                />
+                                            </div>
+                                        ) : (
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-lg">
+                                                <div>
+                                                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">Minimum Accepted Value</label>
+                                                    <input
+                                                        type="number"
+                                                        step="any"
+                                                        value={natMin}
+                                                        onChange={(e) => setNatMin(e.target.value)}
+                                                        placeholder="e.g., 29"
+                                                        className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                                                    />
+                                                </div>
+                                                <div>
+                                                    <label className="block text-xs font-semibold text-gray-700 mb-1.5">Maximum Accepted Value</label>
+                                                    <input
+                                                        type="number"
+                                                        step="any"
+                                                        value={natMax}
+                                                        onChange={(e) => setNatMax(e.target.value)}
+                                                        placeholder="e.g., 30"
+                                                        className="w-full px-3.5 py-2.5 border border-gray-300 rounded-lg text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500"
+                                                    />
+                                                </div>
+                                            </div>
+                                        )
+                                    )}
+                                </div>
+                            ) : (
+                            <>
                             <div className="space-y-3">
                                 {options.map((option, index) => (
                                     <div key={index} className="group">
@@ -871,6 +1006,8 @@ const CreateQuestion = ({ questionId }) => {
                                     <Plus size={14} /> Add Option ({String.fromCharCode(65 + options.length)})
                                 </button>
                             </div>
+                            </>
+                            )}
                         </div>
 
                         {/* Explanation */}

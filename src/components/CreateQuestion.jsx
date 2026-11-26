@@ -58,9 +58,16 @@ const CreateQuestion = () => {
                 const res = await getQuestionById(id);
                 if (res.success && res.data) {
                     const question = res.data;
+                    const rawType = (question.question_type || '').toLowerCase();
+                    const normalizedType = (rawType.includes('nat') || rawType.includes('numerical'))
+                        ? 'NAT, Numerical Answer Type'
+                        : (rawType.includes('multiple') || rawType === 'msq')
+                            ? 'MCQ, Multiple Correct Questions'
+                            : 'MCQ, Single Correct Question';
+
                     setFormData({
                         question_text: question.question_text || '',
-                        question_type: question.question_type || 'MCQ, Single Correct Question',
+                        question_type: normalizedType,
                         subject_id: question.subject_id !== null && question.subject_id !== undefined ? String(question.subject_id) : '',
                         difficulty_level: question.difficulty_level || '',
                         explanation: question.explanation || ''
@@ -295,11 +302,18 @@ const CreateQuestion = () => {
                                 </label>
                                 <select
                                     className="form-control"
-                                    value={formData.question_type}
+                                    value={
+                                        (formData.question_type || '').toLowerCase().includes('nat')
+                                            ? 'NAT, Numerical Answer Type'
+                                            : (formData.question_type || '').toLowerCase().includes('multiple')
+                                                ? 'MCQ, Multiple Correct Questions'
+                                                : 'MCQ, Single Correct Question'
+                                    }
                                     onChange={(e) => setFormData({ ...formData, question_type: e.target.value })}
                                 >
                                     <option value="MCQ, Single Correct Question">MCQ, Single Correct Question</option>
                                     <option value="MCQ, Multiple Correct Questions">MCQ, Multiple Correct Questions</option>
+                                    <option value="NAT, Numerical Answer Type">NAT, Numerical Answer Type</option>
                                 </select>
                             </div>
 

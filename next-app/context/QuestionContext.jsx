@@ -105,16 +105,18 @@ export const QuestionProvider = ({ children }) => {
             const questionId = questionResult[0].id;
 
             // Insert options
-            const optionsWithQuestionId = options.map(opt => ({
-                ...opt,
-                question_id: questionId
-            }));
+            if (options && options.length > 0) {
+                const optionsWithQuestionId = options.map(opt => ({
+                    ...opt,
+                    question_id: questionId
+                }));
 
-            const { error: optionsError } = await supabase
-                .from('question_options')
-                .insert(optionsWithQuestionId);
+                const { error: optionsError } = await supabase
+                    .from('question_options')
+                    .insert(optionsWithQuestionId);
 
-            if (optionsError) throw optionsError;
+                if (optionsError) throw optionsError;
+            }
 
             // Insert tags if provided
             if (tags.length > 0) {

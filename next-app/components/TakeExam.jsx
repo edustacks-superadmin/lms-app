@@ -29,6 +29,7 @@ import {
     Zap
 } from 'lucide-react';
 import { getExamById, getExamSections, getStudentExamQuestions, submitExamAttemptAction } from '../app/actions/exam';
+import { isNatQuestion, evaluateNatAnswer, formatNatAnswerDisplay } from '../utils/natEvaluator';
 
 const TakeExam = () => {
     const { id } = useParams();
@@ -211,6 +212,8 @@ const TakeExam = () => {
                     return {
                         id: q.id,
                         question: q.question_text,
+                        question_type: q.question_type,
+                        answer: q.answer,
                         options: optionTexts,
                         correctAnswerIndex: correctOptionIdx,
                         explanation: q.explanation,
@@ -516,8 +519,12 @@ const TakeExam = () => {
             const submittedAnswers = {};
             questions.forEach(q => {
                 const selectedUiIdx = answers[q.id];
-                if (selectedUiIdx !== undefined) {
-                    submittedAnswers[q.id] = q.optionIndexMap ? q.optionIndexMap[selectedUiIdx] : selectedUiIdx;
+                if (selectedUiIdx !== undefined && selectedUiIdx !== null && String(selectedUiIdx).trim() !== '') {
+                    if (isNatQuestion(q)) {
+                        submittedAnswers[q.id] = String(selectedUiIdx).trim();
+                    } else {
+                        submittedAnswers[q.id] = q.optionIndexMap ? q.optionIndexMap[selectedUiIdx] : selectedUiIdx;
+                    }
                 }
             });
 
@@ -557,9 +564,14 @@ const TakeExam = () => {
     if (isQuizMode) {
         questions.forEach(q => {
             const userAns = answers[q.id];
-            if (userAns !== undefined) {
-                if (userAns === q.correctAnswerIndex) quizCorrectCount++;
-                else quizIncorrectCount++;
+            if (userAns !== undefined && userAns !== null && String(userAns).trim() !== '') {
+                if (isNatQuestion(q)) {
+                    if (evaluateNatAnswer(userAns, q)) quizCorrectCount++;
+                    else quizIncorrectCount++;
+                } else {
+                    if (userAns === q.correctAnswerIndex) quizCorrectCount++;
+                    else quizIncorrectCount++;
+                }
             }
         });
     }
@@ -850,51 +862,113 @@ const TakeExam = () => {
                             <MathText formatQuestion>{questions[currentQuestionIndex].question}</MathText>
                         </div>
 
-                        <div className="space-y-3 max-w-3xl">
-                            {questions[currentQuestionIndex].options && questions[currentQuestionIndex].options.map((option, idx) => {
-                                const qId = questions[currentQuestionIndex].id;
-                                const isSelected = answers[qId] === idx;
-                                const isAnswered = answers[qId] !== undefined;
-                                const isCorrect = idx === questions[currentQuestionIndex].correctAnswerIndex;
-
-                                let borderClass = 'border-slate-200 hover:border-blue-300 hover:bg-slate-50';
-                                let radioColor = 'border-slate-300 bg-white';
-                                let textColor = 'text-slate-700';
-
-                                if (isQuizMode && isAnswered) {
-                                    if (isCorrect) {
-                                        borderClass = 'border-emerald-500 bg-emerald-50/70 text-emerald-900 shadow-sm';
-                                        radioColor = 'border-emerald-600 bg-emerald-600';
-                                        textColor = 'text-emerald-900 font-medium';
-                                    } else if (isSelected) {
-                                        borderClass = 'border-rose-500 bg-rose-50/70 text-rose-900 shadow-sm';
-                                        radioColor = 'border-rose-600 bg-rose-600';
-                                        textColor = 'text-rose-900 font-medium';
-                                    }
-                                } else if (isSelected) {
-                                    borderClass = 'border-blue-500 bg-blue-50/50 shadow-sm';
-                                    radioColor = 'border-blue-600 bg-blue-600';
-                                }
-
-                                return (
-                                    <label key={idx} className={`flex items-start p-4 rounded-xl border-2 cursor-pointer transition-all ${borderClass}`}>
-                                        <div className="pt-1 shrink-0 mr-4">
-                                            <div className={`w-5 h-5 rounded-full border flex items-center justify-center ${radioColor}`}>
-                                                {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
-                                            </div>
-                                            <input
-                                                type="radio"
-                                                name={`q-${qId}`}
-                                                className="hidden"
-                                                checked={isSelected}
-                                                onChange={() => handleAnswer(idx)}
-                                            />
-                                        </div>
-                                        <span className={`${getDataTextSizeClass()} ${textColor}`}><MathText>{option}</MathText></span>
+                        {isNatQuestion(questions[currentQuestionIndex]) ? (
+                            <div className="max-w-xl p-6 bg-slate-50 border border-slate-200 rounded-2xl shadow-sm space-y-4">
+                                <div className="flex items-center justify-between">
+                                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-purple-100 text-purple-800 border border-purple-200">
+                                        Numerical Answer Type (NAT)
+                                    </span>
+                                    <span className="text-xs text-slate-500 font-medium bg-white px-2.5 py-1 rounded-md border border-slate-200">
+                                        No Negative Marks
+                                    </span>
+                                </div>
+                                <div>
+                                    <label className="block text-sm font-semibold text-slate-700 mb-2">
+                                        Enter your numerical answer:
                                     </label>
-                                );
-                            })}
-                        </div>
+                                    <div className="flex items-center gap-3">
+                                        <input
+                                            type="text"
+                                            inputMode="decimal"
+                                            placeholder="e.g. 15.5 or -2.4"
+                                            value={answers[questions[currentQuestionIndex].id] ?? ''}
+                                            onChange={(e) => {
+                                                const val = e.target.value;
+                                                if (val === '' || /^-?\d*\.?\d*$/.test(val)) {
+                                                    handleAnswer(val);
+                                                }
+                                            }}
+                                            className="w-full max-w-xs px-4 py-3 text-xl font-mono font-bold text-slate-900 bg-white border-2 border-slate-300 rounded-xl focus:border-blue-600 focus:outline-none shadow-sm transition-all"
+                                        />
+                                        {answers[questions[currentQuestionIndex].id] !== undefined && answers[questions[currentQuestionIndex].id] !== '' && (
+                                            <button
+                                                type="button"
+                                                onClick={clearResponse}
+                                                className="px-3.5 py-2.5 text-xs font-semibold text-slate-600 hover:text-rose-600 border border-slate-300 rounded-lg bg-white hover:bg-rose-50 hover:border-rose-300 transition-colors"
+                                            >
+                                                Clear
+                                            </button>
+                                        )}
+                                    </div>
+                                    <p className="text-xs text-slate-500 mt-2">
+                                        Type the numerical value using decimal format (e.g. 29.5).
+                                    </p>
+                                </div>
+
+                                {isQuizMode && answers[questions[currentQuestionIndex].id] !== undefined && answers[questions[currentQuestionIndex].id] !== '' && (
+                                    <div className={`p-4 rounded-xl border ${
+                                        evaluateNatAnswer(answers[questions[currentQuestionIndex].id], questions[currentQuestionIndex])
+                                            ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                                            : 'bg-rose-50 border-rose-300 text-rose-900'
+                                    }`}>
+                                        <div className="font-bold text-sm mb-1">
+                                            {evaluateNatAnswer(answers[questions[currentQuestionIndex].id], questions[currentQuestionIndex])
+                                                ? '✓ Correct Answer!'
+                                                : '✗ Incorrect Answer'}
+                                        </div>
+                                        <div className="text-xs">
+                                            Accepted Answer: <strong className="font-mono">{formatNatAnswerDisplay(questions[currentQuestionIndex])}</strong>
+                                        </div>
+                                    </div>
+                                )}
+                            </div>
+                        ) : (
+                            <div className="space-y-3 max-w-3xl">
+                                {questions[currentQuestionIndex].options && questions[currentQuestionIndex].options.map((option, idx) => {
+                                    const qId = questions[currentQuestionIndex].id;
+                                    const isSelected = answers[qId] === idx;
+                                    const isAnswered = answers[qId] !== undefined;
+                                    const isCorrect = idx === questions[currentQuestionIndex].correctAnswerIndex;
+
+                                    let borderClass = 'border-slate-200 hover:border-blue-300 hover:bg-slate-50';
+                                    let radioColor = 'border-slate-300 bg-white';
+                                    let textColor = 'text-slate-700';
+
+                                    if (isQuizMode && isAnswered) {
+                                        if (isCorrect) {
+                                            borderClass = 'border-emerald-500 bg-emerald-50/70 text-emerald-900 shadow-sm';
+                                            radioColor = 'border-emerald-600 bg-emerald-600';
+                                            textColor = 'text-emerald-900 font-medium';
+                                        } else if (isSelected) {
+                                            borderClass = 'border-rose-500 bg-rose-50/70 text-rose-900 shadow-sm';
+                                            radioColor = 'border-rose-600 bg-rose-600';
+                                            textColor = 'text-rose-900 font-medium';
+                                        }
+                                    } else if (isSelected) {
+                                        borderClass = 'border-blue-500 bg-blue-50/50 shadow-sm';
+                                        radioColor = 'border-blue-600 bg-blue-600';
+                                    }
+
+                                    return (
+                                        <label key={idx} className={`flex items-start p-4 rounded-xl border-2 cursor-pointer transition-all ${borderClass}`}>
+                                            <div className="pt-1 shrink-0 mr-4">
+                                                <div className={`w-5 h-5 rounded-full border flex items-center justify-center ${radioColor}`}>
+                                                    {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
+                                                </div>
+                                                <input
+                                                    type="radio"
+                                                    name={`q-${qId}`}
+                                                    className="hidden"
+                                                    checked={isSelected}
+                                                    onChange={() => handleAnswer(idx)}
+                                                />
+                                            </div>
+                                            <span className={`${getDataTextSizeClass()} ${textColor}`}><MathText>{option}</MathText></span>
+                                        </label>
+                                    );
+                                })}
+                            </div>
+                        )}
 
                         {/* Quiz Mode Explanation in Desktop View */}
                         {isQuizMode && answers[questions[currentQuestionIndex].id] !== undefined && (

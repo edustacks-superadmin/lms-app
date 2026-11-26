@@ -9,6 +9,7 @@ import {
 import MathText from './MathText';
 import ReviewPdfModal from './ReviewPdfModal';
 import { supabase } from '../supabaseClient';
+import { isNatQuestion, evaluateNatAnswer, formatNatAnswerDisplay } from '../utils/natEvaluator';
 import { useAuth } from '../context/AuthContext';
 import { useExams } from '../context/ExamContext';
 import { orderExamItems } from '../lib/examQuestionOrder';
@@ -198,6 +199,8 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                             .select(`
                                 id,
                                 question_text,
+                                question_type,
+                                answer,
                                 explanation,
                                 subjects (name),
                                 question_options (
@@ -233,6 +236,8 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                             .select(`
                                 id,
                                 question_text,
+                                question_type,
+                                answer,
                                 explanation,
                                 subjects (name),
                                 question_options (
@@ -293,10 +298,11 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                     if (!q) return null; // Skip if question data is missing
 
                     const answer = answers.find(a => a.question_id === q.id);
+                    const isNat = isNatQuestion(q);
 
                     // Sort options by label
                     const sortedOptions = (q.question_options || []).sort((a, b) =>
-                        a.option_label.localeCompare(b.option_label)
+                        (a.option_label || '').localeCompare(b.option_label || '')
                     );
 
                     const optionTexts = sortedOptions.map(opt => opt.option_text);
@@ -307,9 +313,11 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                         : (currentAttempt.answers && currentAttempt.answers[q.id] !== undefined ? currentAttempt.answers[q.id] : null);
 
                     let status = 'unanswered';
-                    if (userOptionIndex !== null && userOptionIndex !== undefined) {
+                    if (userOptionIndex !== null && userOptionIndex !== undefined && String(userOptionIndex).trim() !== '') {
                         if (answer && answer.is_correct !== null && answer.is_correct !== undefined) {
                             status = answer.is_correct ? 'correct' : 'incorrect';
+                        } else if (isNat) {
+                            status = evaluateNatAnswer(userOptionIndex, q) ? 'correct' : 'incorrect';
                         } else {
                             status = userOptionIndex === correctIndex ? 'correct' : 'incorrect';
                         }
@@ -319,6 +327,10 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                         id: item.id, // Use exam_question_id for reports/bookmarks
                         questionId: q.id, // Keep global id if needed
                         question: q.question_text,
+                        question_type: q.question_type,
+                        answer: q.answer,
+                        isNat: isNat,
+                        correctNatDisplay: isNat ? formatNatAnswerDisplay(q) : null,
                         explanation: q.explanation,
                         options: optionTexts,
                         correctOption: correctIndex,
@@ -1085,61 +1097,100 @@ ${reviewUrl}`;
                             </div>
                         </div>
 
-                        <div className="list-none p-0 m-0">
-                            {q.options && q.options.map((opt, i) => {
-                                const isSelected = q.userOption === i;
-                                const isCorrect = q.correctOption === i;
-                                const optPct = (q.peerStat && q.peerStat.breakdown) ? q.peerStat.breakdown[i] : null;
-
-                                let itemClasses = "relative overflow-hidden px-3 py-2 mb-2 rounded text-[13px] flex items-center gap-2 border transition-all ";
-
-                                if (isSelected && isCorrect) {
-                                    itemClasses += "bg-green-50 border-green-200 text-green-800";
-                                } else if (isSelected && !isCorrect) {
-                                    itemClasses += "bg-red-50 border-red-200 text-red-800";
-                                } else if (isCorrect) {
-                                    itemClasses += "bg-green-50 border-green-200 text-green-800 opacity-90";
-                                } else {
-                                    itemClasses += "bg-white border-gray-200 hover:bg-gray-50";
-                                }
-
-                                return (
-                                    <div key={i} className={itemClasses}>
-                                        {/* Percentage fill bar */}
-                                        {optPct !== null && optPct > 0 && (
-                                            <div
-                                                className="absolute left-0 top-0 bottom-0 pointer-events-none rounded transition-all"
-                                                style={{
-                                                    width: `${Math.min(100, Math.max(0, optPct))}%`,
-                                                    backgroundColor: isCorrect ? '#10b981' : isSelected ? '#ef4444' : '#64748b',
-                                                    opacity: isCorrect ? 0.16 : isSelected ? 0.14 : 0.08
-                                                }}
-                                            />
-                                        )}
-
-                                        <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors z-10 shrink-0
-                                            ${isSelected
-                                                ? (isCorrect ? 'bg-green-500 text-white' : 'bg-red-500 text-white')
-                                                : 'bg-gray-200 text-gray-600'
-                                            }`}
-                                        >
-                                            {String.fromCharCode(97 + i)}
-                                        </span>
-                                        <span className={`z-10 flex-1 ${isSelected ? 'font-bold' : ''}`}>
-                                            <MathText>{opt}</MathText>
-                                        </span>
-                                        {isSelected && <span className={`text-[10px] ml-auto font-medium z-10 shrink-0 ${isCorrect ? 'text-green-600' : 'text-red-600'}`}>(Your Answer)</span>}
-                                        {!isSelected && isCorrect && <span className="text-[10px] ml-auto text-green-600 font-medium z-10 shrink-0">(Correct Answer)</span>}
-
-                                        {optPct !== null && (
-                                            <span className="text-[11px] font-semibold text-gray-500 ml-2 z-10 shrink-0 bg-white/70 px-1.5 py-0.5 rounded border border-gray-200/60">
-                                                Peers: <strong className={isCorrect ? 'text-green-700' : isSelected ? 'text-red-700' : 'text-gray-700'}>{optPct}%</strong>
-                                            </span>
-                                        )}
+                        {q.isNat ? (
+                            <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3 mb-3">
+                                <div className="flex items-center justify-between">
+                                    <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold uppercase tracking-wider bg-purple-100 text-purple-800 border border-purple-200">
+                                        Numerical Answer Type (NAT)
+                                    </span>
+                                    <span className="text-[11px] text-slate-500 font-medium">
+                                        No Negative Marks
+                                    </span>
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-sm">
+                                    <div className={`p-3 rounded-lg border ${
+                                        q.status === 'correct'
+                                            ? 'bg-green-50 border-green-300 text-green-900'
+                                            : q.status === 'incorrect'
+                                            ? 'bg-red-50 border-red-300 text-red-900'
+                                            : 'bg-white border-slate-200 text-slate-700'
+                                    }`}>
+                                        <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+                                            Your Answer
+                                        </div>
+                                        <div className="text-base font-bold font-mono">
+                                            {q.userOption !== null && q.userOption !== undefined && String(q.userOption).trim() !== ''
+                                                ? String(q.userOption)
+                                                : <span className="text-slate-400 font-normal italic text-sm">Not Attempted</span>}
+                                        </div>
                                     </div>
-                                );
-                            })}
-                        </div>
+                                    <div className="p-3 rounded-lg border bg-emerald-50 border-emerald-300 text-emerald-900">
+                                        <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 mb-1">
+                                            Accepted Answer / Range
+                                        </div>
+                                        <div className="text-base font-bold font-mono">
+                                            {q.correctNatDisplay || formatNatAnswerDisplay(q)}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="list-none p-0 m-0">
+                                {q.options && q.options.map((opt, i) => {
+                                    const isSelected = q.userOption === i;
+                                    const isCorrect = q.correctOption === i;
+                                    const optPct = (q.peerStat && q.peerStat.breakdown) ? q.peerStat.breakdown[i] : null;
+
+                                    let itemClasses = "relative overflow-hidden px-3 py-2 mb-2 rounded text-[13px] flex items-center gap-2 border transition-all ";
+
+                                    if (isSelected && isCorrect) {
+                                        itemClasses += "bg-green-50 border-green-200 text-green-800";
+                                    } else if (isSelected && !isCorrect) {
+                                        itemClasses += "bg-red-50 border-red-200 text-red-800";
+                                    } else if (isCorrect) {
+                                        itemClasses += "bg-green-50 border-green-200 text-green-800 opacity-90";
+                                    } else {
+                                        itemClasses += "bg-white border-gray-200 hover:bg-gray-50";
+                                    }
+
+                                    return (
+                                        <div key={i} className={itemClasses}>
+                                            {/* Percentage fill bar */}
+                                            {optPct !== null && optPct > 0 && (
+                                                <div
+                                                    className="absolute left-0 top-0 bottom-0 pointer-events-none rounded transition-all"
+                                                    style={{
+                                                        width: `${Math.min(100, Math.max(0, optPct))}%`,
+                                                        backgroundColor: isCorrect ? '#10b981' : isSelected ? '#ef4444' : '#64748b',
+                                                        opacity: isCorrect ? 0.16 : isSelected ? 0.14 : 0.08
+                                                    }}
+                                                />
+                                            )}
+
+                                            <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold transition-colors z-10 shrink-0
+                                                ${isSelected
+                                                    ? (isCorrect ? 'bg-green-500 text-white' : 'bg-red-500 text-white')
+                                                    : 'bg-gray-200 text-gray-600'
+                                                }`}
+                                            >
+                                                {String.fromCharCode(97 + i)}
+                                            </span>
+                                            <span className={`z-10 flex-1 ${isSelected ? 'font-bold' : ''}`}>
+                                                <MathText>{opt}</MathText>
+                                            </span>
+                                            {isSelected && <span className={`text-[10px] ml-auto font-medium z-10 shrink-0 ${isCorrect ? 'text-green-600' : 'text-red-600'}`}>(Your Answer)</span>}
+                                            {!isSelected && isCorrect && <span className="text-[10px] ml-auto text-green-600 font-medium z-10 shrink-0">(Correct Answer)</span>}
+
+                                            {optPct !== null && (
+                                                <span className="text-[11px] font-semibold text-gray-500 ml-2 z-10 shrink-0 bg-white/70 px-1.5 py-0.5 rounded border border-gray-200/60">
+                                                    Peers: <strong className={isCorrect ? 'text-green-700' : isSelected ? 'text-red-700' : 'text-gray-700'}>{optPct}%</strong>
+                                                </span>
+                                            )}
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
 
                         {/* Subject Info */}
                         {
