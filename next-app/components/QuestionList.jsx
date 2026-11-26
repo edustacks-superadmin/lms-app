@@ -273,6 +273,13 @@ const QuestionList = () => {
                                     }`}>
                                         {isNatQuestion(question) ? 'NAT' : (question.question_type?.split(',')[0] || 'MCQ')}
                                     </span>
+                                    <span className={`inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold shrink-0 ${
+                                        Number(resolveMarks(question)) === 2
+                                            ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                                            : 'bg-slate-100 text-slate-700 border border-slate-200'
+                                    }`} title="Question Marks">
+                                        {Number(resolveMarks(question)) === 1 ? '1 Mark' : `${resolveMarks(question)} Marks`}
+                                    </span>
                                     {(question.subjects?.name || question.subject) && (
                                         <span
                                             className="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-100 max-w-full sm:max-w-md truncate"

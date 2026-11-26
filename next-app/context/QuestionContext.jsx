@@ -93,6 +93,11 @@ export const QuestionProvider = ({ children }) => {
             // Sanitize data: convert empty strings to null for UUID fields
             const sanitizedData = { ...questionData };
             if (sanitizedData.subject_id === '') sanitizedData.subject_id = null;
+            if (sanitizedData.marks !== undefined) {
+                sanitizedData.marks = sanitizedData.marks != null && sanitizedData.marks !== ''
+                    ? Number(sanitizedData.marks)
+                    : 1;
+            }
 
             // Insert question
             const { data: questionResult, error: questionError } = await supabase
@@ -149,6 +154,11 @@ export const QuestionProvider = ({ children }) => {
             // Sanitize data: convert empty strings to null for UUID fields
             const sanitizedData = { ...questionData };
             if (sanitizedData.subject_id === '') sanitizedData.subject_id = null;
+            if (sanitizedData.marks !== undefined) {
+                sanitizedData.marks = sanitizedData.marks != null && sanitizedData.marks !== ''
+                    ? Number(sanitizedData.marks)
+                    : 1;
+            }
 
             const response = await fetch(`/api/questions/${id}`, {
                 method: 'PUT',

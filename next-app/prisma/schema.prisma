@@ -1427,6 +1427,7 @@ model questions {
   testpress_id          Int?                    @unique
   hint2                 String?
   question_type         String?                 @db.VarChar(50)
+  marks                 Decimal?                @default(1.00) @db.Decimal(4, 2)
   bookmarks             bookmarks[]
   question_bookmarks    question_bookmarks[]
   question_folder_items question_folder_items[]

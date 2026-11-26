@@ -942,14 +942,16 @@ export default function PYQEbookletViewer({
                       )}
                       {(() => {
                         const marks = resolveMarks(q);
-                        if (marks && marks !== '1.00') {
-                          return (
-                            <span className="inline-flex items-center text-[10.5px] font-bold text-slate-600 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded shadow-2xs">
-                              {marks} Marks
-                            </span>
-                          );
-                        }
-                        return null;
+                        const label = Number(marks) === 1 ? '1 Mark' : `${marks} Marks`;
+                        return (
+                          <span className={`inline-flex items-center text-[10.5px] font-bold px-1.5 py-0.5 rounded shadow-2xs ${
+                            Number(marks) === 2 
+                              ? 'text-amber-800 bg-amber-50 border border-amber-200' 
+                              : 'text-slate-600 bg-slate-100 border border-slate-200'
+                          }`}>
+                            {label}
+                          </span>
+                        );
                       })()}
                     </div>
 

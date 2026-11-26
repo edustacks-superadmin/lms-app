@@ -15,7 +15,7 @@ import { useTags } from '../context/TagContext';
 import AiRectifyModal from './AiRectifyModal';
 import AiBalanceOptionsModal from './AiBalanceOptionsModal';
 import { buildSubjectTreeOptions } from '../lib/subjectHierarchy';
-import { isNatQuestion, parseNatTarget, normalizeQuestionType } from '../utils/natEvaluator';
+import { isNatQuestion, parseNatTarget, normalizeQuestionType, resolveMarks } from '../utils/natEvaluator';
 
 const CreateQuestion = ({ questionId }) => {
     const params = useParams();
@@ -36,7 +36,8 @@ const CreateQuestion = ({ questionId }) => {
         subject_id: '',
         difficulty_level: '',
         explanation: '',
-        answer: ''
+        answer: '',
+        marks: 1
     });
 
     const [natMode, setNatMode] = useState('exact'); // 'exact' | 'range'
@@ -124,13 +125,18 @@ const CreateQuestion = ({ questionId }) => {
                     const question = result.data;
                     const isNat = isNatQuestion(question);
                     const loadedType = normalizeQuestionType(question.question_type, question);
+                    const resolvedMarks = question.marks != null
+                        ? Number(question.marks)
+                        : Number(resolveMarks(question));
+                    const finalMarks = Number.isFinite(resolvedMarks) && resolvedMarks > 0 ? resolvedMarks : 1;
                     setFormData({
                         question_text: question.question_text || '',
                         question_type: loadedType,
                         subject_id: question.subject_id || '',
                         difficulty_level: question.difficulty_level || '',
                         explanation: question.explanation || '',
-                        answer: question.answer || ''
+                        answer: question.answer || '',
+                        marks: finalMarks
                     });
 
                     if (isNat) {
@@ -495,15 +501,32 @@ const CreateQuestion = ({ questionId }) => {
         setTimeout(() => setAiSuccessMessage(null), 8000);
     };
 
+    const handleMarksChange = (val) => {
+        const numVal = val === '' ? '' : Number(val);
+        setFormData(prev => {
+            let updatedText = prev.question_text || '';
+            if (numVal && updatedText && /\(\s*[12]\s*Marks?\s*\)/i.test(updatedText)) {
+                updatedText = updatedText.replace(/\(\s*[12]\s*Marks?\s*\)/i, `(${numVal} Mark${numVal === 1 ? '' : 's'})`);
+            }
+            return {
+                ...prev,
+                marks: numVal,
+                question_text: updatedText
+            };
+        });
+    };
+
     const handleSubmit = async (e) => {
         e.preventDefault();
         setError(null);
         setSubmitting(true);
 
         const isNat = isNatQuestion(formData);
+        const resolvedMarks = formData.marks != null && formData.marks !== '' ? Number(formData.marks) : 1;
         let payloadFormData = {
             ...formData,
-            question_type: isNat ? 'NAT' : formData.question_type
+            question_type: isNat ? 'NAT' : formData.question_type,
+            marks: resolvedMarks
         };
         let cleanedOptions = [];
 
@@ -767,14 +790,14 @@ const CreateQuestion = ({ questionId }) => {
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mb-6">
                             {/* Question Type */}
                             <div>
                                 <label className="block text-sm font-semibold text-gray-700 mb-2">
                                     Question Type
                                 </label>
                                 <select
-                                    className="w-full p-2.5 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                                    className="w-full p-2.5 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-sm"
                                     value={normalizeQuestionType(formData.question_type, formData)}
                                     onChange={(e) => {
                                         const val = e.target.value;
@@ -803,13 +826,62 @@ const CreateQuestion = ({ questionId }) => {
                                 </select>
                             </div>
 
+                            {/* Marks / Weightage */}
+                            <div>
+                                <div className="flex items-center justify-between mb-2">
+                                    <label className="block text-sm font-semibold text-gray-700">
+                                        Marks / Weightage *
+                                    </label>
+                                    <div className="flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleMarksChange(1)}
+                                            className={`px-2.5 py-0.5 text-xs font-bold rounded-md transition-all cursor-pointer ${
+                                                Number(formData.marks) === 1
+                                                    ? 'bg-blue-600 text-white shadow-xs'
+                                                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                            }`}
+                                            title="1 Mark Question (standard GATE 1 Mark)"
+                                        >
+                                            1 Mark
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleMarksChange(2)}
+                                            className={`px-2.5 py-0.5 text-xs font-bold rounded-md transition-all cursor-pointer ${
+                                                Number(formData.marks) === 2
+                                                    ? 'bg-blue-600 text-white shadow-xs'
+                                                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                                            }`}
+                                            title="2 Marks Question (standard GATE 2 Marks)"
+                                        >
+                                            2 Marks
+                                        </button>
+                                    </div>
+                                </div>
+                                <div className="relative">
+                                    <input
+                                        type="number"
+                                        step="any"
+                                        min="0"
+                                        value={formData.marks ?? 1}
+                                        onChange={(e) => handleMarksChange(e.target.value)}
+                                        placeholder="1 or 2"
+                                        className="w-full p-2.5 pr-14 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all font-mono font-medium text-gray-900 text-sm"
+                                    />
+                                    <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-gray-400 pointer-events-none">
+                                        Marks
+                                    </span>
+                                </div>
+                            </div>
+
                             {/* Difficulty Level */}
                             <div>
                                 <label className="block text-sm font-semibold text-gray-700 mb-2">
                                     Difficulty Level
                                 </label>
                                 <select
-                                    className="w-full p-2.5 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all"
+                                    className="w-full p-2.5 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-sm"
                                     value={formData.difficulty_level}
                                     onChange={(e) => setFormData(prev => ({ ...prev, difficulty_level: e.target.value }))}
                                 >

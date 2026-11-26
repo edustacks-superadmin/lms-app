@@ -78,6 +78,12 @@ export async function PUT(request, { params }) {
             updated_at: new Date()
         };
 
+        if (questionData.marks !== undefined) {
+            updatePayload.marks = questionData.marks != null && questionData.marks !== ''
+                ? Number(questionData.marks)
+                : 1;
+        }
+
         // Determine correct answer label and formatted options json
         const isNat = isNatQuestion(questionData);
 
