@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { X, Sparkles, Check, AlertTriangle, ArrowRight, CheckCircle2 } from 'lucide-react';
 import MathText from './MathText';
+import { isNatQuestion } from '../utils/natEvaluator';
 
 export default function AiRectifyModal({
     isOpen,
@@ -19,9 +20,14 @@ export default function AiRectifyModal({
     const currentOptions = currentData?.options || [];
     const rectifiedOptions = rectified?.options || [];
 
+    const isNat = isNatQuestion({ question_type: currentData?.question_type });
+    const currentAnswer = (currentData?.answer || '').toString().trim();
+    const rectifiedAnswer = (rectified?.nat_answer || rectified?.answer || '').toString().trim();
+    const isAnswerChanged = currentAnswer !== rectifiedAnswer;
+
     const isQuestionChanged = currentData?.question_text?.trim() !== rectified?.question_text?.trim();
     const isExplanationChanged = currentData?.explanation?.trim() !== rectified?.explanation?.trim();
-    const isOptionsChanged = JSON.stringify(currentOptions.map(o => ({ t: o.option_text, c: o.is_correct }))) !==
+    const isOptionsChanged = !isNat && JSON.stringify(currentOptions.map(o => ({ t: o.option_text, c: o.is_correct }))) !==
         JSON.stringify(rectifiedOptions.map(o => ({ t: o.option_text, c: o.is_correct })));
 
     return (
@@ -109,74 +115,107 @@ export default function AiRectifyModal({
                         </div>
                     </div>
 
-                    {/* 2. Options Comparison */}
-                    <div className="border border-slate-200 rounded-xl overflow-hidden">
-                        <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                            <span className="text-xs font-bold uppercase tracking-wider text-slate-600">Answer Options</span>
-                            {isOptionsChanged && (
-                                <span className="text-[11px] font-semibold text-purple-700 bg-purple-100 px-2 py-0.5 rounded">
-                                    Options Modified
+                    {/* 2. Options Comparison OR NAT Answer Comparison */}
+                    {isNat ? (
+                        <div className="border border-purple-200/90 rounded-xl overflow-hidden bg-purple-50/20">
+                            <div className="px-4 py-2.5 bg-purple-50 border-b border-purple-200 flex items-center justify-between">
+                                <span className="text-xs font-bold uppercase tracking-wider text-purple-950 flex items-center gap-1.5">
+                                    <span className="w-5 h-5 rounded-md bg-purple-600 text-white flex items-center justify-center text-xs font-mono font-bold">#</span>
+                                    Numerical Answer Key (NAT)
                                 </span>
-                            )}
-                        </div>
-                        <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
-                            {/* Current Options */}
-                            <div className="space-y-2">
-                                <span className="text-xs font-semibold text-slate-400 block">Current Options:</span>
-                                {currentOptions.map((opt, idx) => (
-                                    <div
-                                        key={idx}
-                                        className={`p-2.5 rounded-lg border text-xs flex items-center justify-between ${
-                                            opt.is_correct
-                                                ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold'
-                                                : 'bg-slate-50 border-slate-200 text-slate-700'
-                                        }`}
-                                    >
-                                        <div className="flex items-center gap-2">
-                                            <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 text-[11px] flex items-center justify-center font-bold uppercase">
-                                                {opt.option_label}
-                                            </span>
-                                            <span>{opt.option_text || '(Empty)'}</span>
-                                        </div>
-                                        {opt.is_correct && (
-                                            <span className="text-[10px] uppercase font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">
-                                                Marked Correct
-                                            </span>
-                                        )}
-                                    </div>
-                                ))}
+                                {isAnswerChanged && (
+                                    <span className="text-[11px] font-semibold text-purple-700 bg-purple-100 px-2 py-0.5 rounded border border-purple-200">
+                                        Answer Updated
+                                    </span>
+                                )}
                             </div>
+                            <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                                <div className="space-y-1">
+                                    <span className="text-xs font-semibold text-slate-400 block">Current Answer:</span>
+                                    <div className="p-3 bg-white rounded-lg text-slate-700 border border-slate-200 min-h-[44px] flex items-center font-mono font-bold text-sm">
+                                        {currentAnswer || <span className="text-slate-400 font-normal italic">None set</span>}
+                                    </div>
+                                </div>
+                                <div className="space-y-1">
+                                    <span className="text-xs font-semibold text-purple-700 block">Rectified Answer:</span>
+                                    <div className="p-3 bg-emerald-50 rounded-lg text-emerald-950 border border-emerald-300 min-h-[44px] flex items-center justify-between font-mono font-bold text-sm shadow-xs">
+                                        <span>{rectifiedAnswer || <span className="text-slate-400 font-normal italic">Calculated answer</span>}</span>
+                                        <span className="text-[10px] uppercase font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded">
+                                            ✓ Verified Answer
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="border border-slate-200 rounded-xl overflow-hidden">
+                            <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+                                <span className="text-xs font-bold uppercase tracking-wider text-slate-600">Answer Options</span>
+                                {isOptionsChanged && (
+                                    <span className="text-[11px] font-semibold text-purple-700 bg-purple-100 px-2 py-0.5 rounded">
+                                        Options Modified
+                                    </span>
+                                )}
+                            </div>
+                            <div className="p-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                                {/* Current Options */}
+                                <div className="space-y-2">
+                                    <span className="text-xs font-semibold text-slate-400 block">Current Options:</span>
+                                    {currentOptions.map((opt, idx) => (
+                                        <div
+                                            key={idx}
+                                            className={`p-2.5 rounded-lg border text-xs flex items-center justify-between ${
+                                                opt.is_correct
+                                                    ? 'bg-emerald-50 border-emerald-300 text-emerald-900 font-semibold'
+                                                    : 'bg-slate-50 border-slate-200 text-slate-700'
+                                            }`}
+                                        >
+                                            <div className="flex items-center gap-2">
+                                                <span className="w-5 h-5 rounded-full bg-slate-200 text-slate-700 text-[11px] flex items-center justify-center font-bold uppercase">
+                                                    {opt.option_label}
+                                                </span>
+                                                <span>{opt.option_text || '(Empty)'}</span>
+                                            </div>
+                                            {opt.is_correct && (
+                                                <span className="text-[10px] uppercase font-bold text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded">
+                                                    Marked Correct
+                                                </span>
+                                            )}
+                                        </div>
+                                    ))}
+                                </div>
 
-                            {/* Rectified Options */}
-                            <div className="space-y-2">
-                                <span className="text-xs font-semibold text-indigo-600 block">Rectified Options:</span>
-                                {rectifiedOptions.map((opt, idx) => (
-                                    <div
-                                        key={idx}
-                                        className={`p-2.5 rounded-lg border text-xs flex items-center justify-between ${
-                                            opt.is_correct
-                                                ? 'bg-emerald-50/90 border-emerald-400 text-emerald-950 font-bold shadow-sm ring-1 ring-emerald-400/50'
-                                                : 'bg-white border-slate-200 text-slate-800'
-                                        }`}
-                                    >
-                                        <div className="flex items-center gap-2">
-                                            <span className={`w-5 h-5 rounded-full text-[11px] flex items-center justify-center font-bold uppercase ${
-                                                opt.is_correct ? 'bg-emerald-600 text-white' : 'bg-indigo-100 text-indigo-700'
-                                            }`}>
-                                                {opt.option_label}
-                                            </span>
-                                            <span>{opt.option_text || '(Empty)'}</span>
+                                {/* Rectified Options */}
+                                <div className="space-y-2">
+                                    <span className="text-xs font-semibold text-indigo-600 block">Rectified Options:</span>
+                                    {rectifiedOptions.map((opt, idx) => (
+                                        <div
+                                            key={idx}
+                                            className={`p-2.5 rounded-lg border text-xs flex items-center justify-between ${
+                                                opt.is_correct
+                                                    ? 'bg-emerald-50/90 border-emerald-400 text-emerald-950 font-bold shadow-sm ring-1 ring-emerald-400/50'
+                                                    : 'bg-white border-slate-200 text-slate-800'
+                                            }`}
+                                        >
+                                            <div className="flex items-center gap-2">
+                                                <span className={`w-5 h-5 rounded-full text-[11px] flex items-center justify-center font-bold uppercase ${
+                                                    opt.is_correct ? 'bg-emerald-600 text-white' : 'bg-indigo-100 text-indigo-700'
+                                                }`}>
+                                                    {opt.option_label}
+                                                </span>
+                                                <span>{opt.option_text || '(Empty)'}</span>
+                                            </div>
+                                            {opt.is_correct && (
+                                                <span className="text-[10px] uppercase font-bold text-white bg-emerald-600 px-2 py-0.5 rounded-full flex items-center gap-1">
+                                                    <Check size={11} /> Correct Answer
+                                                </span>
+                                            )}
                                         </div>
-                                        {opt.is_correct && (
-                                            <span className="text-[10px] uppercase font-bold text-white bg-emerald-600 px-2 py-0.5 rounded-full flex items-center gap-1">
-                                                <Check size={11} /> Correct Answer
-                                            </span>
-                                        )}
-                                    </div>
-                                ))}
+                                    ))}
+                                </div>
                             </div>
                         </div>
-                    </div>
+                    )}
 
                     {/* 3. Explanation */}
                     <div className="border border-slate-200 rounded-xl overflow-hidden">

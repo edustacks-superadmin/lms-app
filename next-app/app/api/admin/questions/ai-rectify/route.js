@@ -6,6 +6,7 @@ import {
 } from '@/lib/server/aiExamService';
 import { formatQuestionHtml } from '@/lib/formatQuestionHtml';
 import { normalizeStructuredExplanationHtml } from '@/lib/explanationFormatter';
+import { isNatQuestion } from '@/utils/natEvaluator';
 
 export const dynamic = 'force-dynamic';
 export const maxDuration = 60;
@@ -116,11 +117,12 @@ function createImagePlaceholderRegistry() {
 export async function POST(request) {
     try {
         const body = await request.json();
-        const { question_text, question_type, subject, options = [], explanation } = body;
+        const { question_text, question_type, subject, options = [], explanation, answer, natExact, natMin, natMax, natMode } = body;
+        const isNat = isNatQuestion({ question_type });
 
-        if (!question_text && (!options || options.length === 0)) {
+        if (!question_text && (!options || options.length === 0) && !isNat) {
             return NextResponse.json(
-                { error: 'Question text or options are required.' },
+                { error: 'Question text is required.' },
                 { status: 400 }
             );
         }
@@ -131,20 +133,82 @@ export async function POST(request) {
 
         const imgRegistry = createImagePlaceholderRegistry();
         const bilingualOptionLang = detectBilingualOptionLanguage(options);
+        const currentNatAnswer = (answer || '').toString().trim() || (natMode === 'range' ? `${natMin} to ${natMax}` : (natExact || '')).toString().trim();
 
         const inputPayload = {
             question_text: imgRegistry.strip(question_text || ''),
-            question_type: question_type || 'MCQ, Single Correct Question',
+            question_type: question_type || (isNat ? 'NAT' : 'MCQ, Single Correct Question'),
+            is_nat: isNat,
             subject: subject || 'General',
-            options: options.map((opt, idx) => ({
+            options: isNat ? [] : (options || []).map((opt, idx) => ({
                 label: opt.option_label || String.fromCharCode(97 + idx),
                 text: imgRegistry.strip(opt.option_text || ''),
                 is_correct: Boolean(opt.is_correct)
             })),
+            ...(isNat ? { current_nat_answer: currentNatAnswer } : {}),
             explanation: imgRegistry.strip(explanation || '')
         };
 
-        const prompt = `You are an expert exam auditor and subject-matter specialist in engineering and sciences (Civil, Mechanical, Electrical, Architecture, Surveying, Mathematics).
+        const prompt = isNat ? `You are an expert exam auditor and subject-matter specialist in engineering and sciences (Civil, Mechanical, Electrical, Architecture, Surveying, Mathematics).
+Your task is to analyze, audit, and rectify the following Numerical Answer Type (NAT) question (e.g. from GATE examinations).
+
+CONTEXT & INPUT:
+${JSON.stringify(inputPayload, null, 2)}
+
+CRITICAL NAT QUESTION AUDIT & RECTIFICATION RULES:
+1. STRICTLY NO MULTIPLE-CHOICE OPTIONS:
+   - This is a Numerical Answer Type (NAT) question where candidates type a numerical value directly into a blank box.
+   - NAT questions DO NOT HAVE options (A, B, C, D).
+   - NEVER generate options (a, b, c, d)! The "options" array in your JSON output MUST BE EMPTY: []!
+   - NEVER report "Options were empty: generated four options" as an issue. Empty options are intended and correct for NAT questions.
+
+2. CORRECT NUMERICAL ANSWER (NAT):
+   - Solve the numerical problem rigorously from first principles.
+   - Calculate the exact correct numerical value (e.g. 3.03) or acceptable inclusive range (e.g. "3.00 to 3.06" or "78 to 82").
+   - Output the answer in "nat_answer" (e.g. "3.03" or "78 to 82").
+   - Keep "correct_answer" as null.
+
+3. MATHEMATICAL FORMULAS & FORMATTING:
+   - The platform renders math using KaTeX and standard HTML (<p>, <br/>, <strong>, <ul>, <li>).
+   - Use standard LaTeX math delimiters:
+     * $$...$$ for block / display equations on their own lines.
+     * \\(...\\) for inline math variables, expressions, and units (e.g. \\(y_1 = 2.0\\text{ m}\\), \\(Q = 10\\text{ m}^3/\\text{s}\\)).
+   - NEVER strip LaTeX formulas into flat, unreadable plain text!
+   - Every section header, display formula, and calculation step MUST be in its own separate <p> block.
+
+4. EXPLANATION STRUCTURE FOR NUMERICAL PROBLEMS:
+   - Explanations MUST strictly follow this multi-line structured format:
+     <p><strong>Formula:</strong></p>
+     <p>$$...$$</p>
+     <p><strong>Given Data:</strong></p>
+     <p>\\(Q_1 = 10\\text{ m}^3/\\text{s}\\), \\(y_1 = 2.0\\text{ m}\\)...</p>
+     <p><strong>Calculation Steps:</strong></p>
+     <p>Step-by-step rigorous derivation...</p>
+     <p><strong>Result:</strong></p>
+     <p>The flow depth is \\(3.03\\text{ m}\\).</p>
+   - NEVER mention option letters ("Option A", "(b)", etc.).
+
+5. QUESTION TEXT:
+   - Fix typos, OCR scanning glitches, and grammatical errors.
+   - Preserve standard LaTeX notation for variables, equations, and units (e.g. \\(10\\text{ m}^3/\\text{s}\\)).
+   - Preserve any diagram <img ...> tags.
+
+6. ISSUES IDENTIFIED:
+   - Report only GENUINE issues found (e.g. "Formatted question text and discharge equation into KaTeX", "Added multi-line step-by-step Manning derivation", "Corrected rounding of numerical answer").
+   - NEVER report "Options were empty" or "Generated options".
+
+OUTPUT FORMAT (STRICT JSON ONLY):
+{
+  "has_issues": boolean,
+  "issues": ["string"],
+  "rectified": {
+    "question_text": "string",
+    "options": [],
+    "nat_answer": "string",
+    "correct_answer": null,
+    "explanation": "string"
+  }
+}` : `You are an expert exam auditor and subject-matter specialist in engineering and sciences (Civil, Mechanical, Electrical, Architecture, Surveying, Mathematics).
 Your task is to analyze, audit, and rectify the following multiple-choice question.
 
 CONTEXT & INPUT:
@@ -246,6 +310,16 @@ Return valid JSON ONLY matching this exact structure:
 
         const rectified = parsed?.rectified || null;
         let issues = Array.isArray(parsed?.issues) ? [...parsed.issues] : [];
+
+        if (isNat && rectified) {
+            rectified.options = [];
+            rectified.correct_answer = null;
+            if (!rectified.nat_answer && typeof parsed?.rectified?.answer === 'string') {
+                rectified.nat_answer = parsed.rectified.answer;
+            }
+            // Strip any hallucinated option-related issues
+            issues = issues.filter(issue => !/options were empty|generated.*options|distractor/i.test(issue));
+        }
 
         // Never overwrite an image-bearing question with an "image could not be transcribed" placeholder
         if (rectified && questionImageUrls.length > 0) {

@@ -324,11 +324,19 @@ const CreateQuestion = ({ questionId }) => {
         setAiSuccessMessage(null);
         try {
             const selectedSubject = subjects?.find(s => s.id == formData.subject_id);
+            const isNat = isNatQuestion(formData);
+            const currentNatAns = formData.answer || (natMode === 'range' ? `${natMin} to ${natMax}` : natExact);
+
             const payload = {
                 question_text: formData.question_text,
                 question_type: formData.question_type,
                 subject: selectedSubject ? selectedSubject.name : '',
-                options: options,
+                options: isNat ? [] : options,
+                answer: currentNatAns,
+                natExact,
+                natMin,
+                natMax,
+                natMode,
                 explanation: formData.explanation
             };
 
@@ -366,12 +374,40 @@ const CreateQuestion = ({ questionId }) => {
     const handleApplyAiChanges = (rectified) => {
         if (!rectified) return;
 
+        const isNat = isNatQuestion(formData);
+
         if (rectified.question_text !== undefined) {
             setFormData(prev => ({
                 ...prev,
                 question_text: rectified.question_text,
                 explanation: rectified.explanation !== undefined ? rectified.explanation : prev.explanation
             }));
+        }
+
+        if (isNat) {
+            // For NAT questions: ensure options remain empty and update the numerical answer
+            setOptions([]);
+            const newAns = rectified.nat_answer || rectified.answer;
+            if (newAns) {
+                const cleanAns = String(newAns).trim();
+                setFormData(prev => ({ ...prev, answer: cleanAns }));
+
+                const rangeMatch = cleanAns.match(/^(-?\d+(?:\.\d+)?)\s+to\s+(-?\d+(?:\.\d+)?)$/i);
+                if (rangeMatch) {
+                    setNatMode('range');
+                    setNatMin(rangeMatch[1]);
+                    setNatMax(rangeMatch[2]);
+                    setNatExact('');
+                } else {
+                    setNatMode('exact');
+                    setNatExact(cleanAns);
+                    setNatMin('');
+                    setNatMax('');
+                }
+            }
+            setAiSuccessMessage('AI rectifications applied to editor! Verified NAT question text, formula, and numerical answer key.');
+            setTimeout(() => setAiSuccessMessage(null), 8000);
+            return;
         }
 
         if (rectified.options && rectified.options.length > 0) {
@@ -1178,7 +1214,9 @@ const CreateQuestion = ({ questionId }) => {
                 onApply={handleApplyAiChanges}
                 currentData={{
                     question_text: formData.question_text,
+                    question_type: formData.question_type,
                     options: options,
+                    answer: formData.answer || (natMode === 'range' ? `${natMin} to ${natMax}` : natExact),
                     explanation: formData.explanation
                 }}
                 aiResult={aiResult}
