@@ -16,7 +16,7 @@ function hasRegionalScript(text) {
     return REGIONAL_SCRIPT_RE.test(text || '');
 }
 
-const MATCH_KEYWORD_RE = /\bmatch(?:es|ed|ing)?\b|\bpairs?\b|\blist\s*[-–]?\s*i\b|\bcolumn\s*[-–]?\s*[a1i]\b|பொருத்துக|பொருத்த|பொருந்து|இணைகள்|இணை|பட்டியல்|జతపరచ|జతపరుచు|జాబితా|వరుస/i;
+const MATCH_KEYWORD_RE = /\bmatch(?:es|ed|ing)?\b|\bpairs?\b|\blist\s*[-–]?\s*i\b|\bcolumn\s*[-–]?\s*[a1i]\b|பொருத்துக|பொருத்த|பொருந்து|இணைகள்|இணை|பட்டியல்|ஜோடி|ஜோடிகள்|జతపరచ|జతపరుచు|జాబితా|వరుస/i;
 const STMT_INTRO_RE = /\b(statement|statements|consider|following|which of|select|choose|true|false|correct)\b|கூற்று|பின்வரும்|கருதுக|எவை|எது|சரியான|ప్రకటన|క్రింది|సరైన/i;
 const TRAILING_PROMPT_RE = /(?:(?<=[.?!])\s+|[\n\r]\s*|^\s*|\s+(?=(?:Codes?\s*:|Code\s*:|குறியீடுகள்\s*:?|குறியீடு\s*:?|\(a\)\s+\(b\)\s+\(c\)\s+\(d\))))((?:In the light of the above|Which of the (?:statements? )?(?:given )?above|Which of these|How many of the above|Select the correct|Choose the correct|Codes?\s*:|Code\s*:|குறியீடுகள்\s*:?|குறியீடு\s*:?|சரியான\s+(?:குறியீடு|விடை|இணை|விடையைத்)|மேற்கண்ட(?:\s+கூற்றுகளில்)?|மேற்கூறிய|கீழே\s+கொடுக்கப்பட்டுள்ள[\s\S]*?தேர்ந்தெடு\s*:?|கீழே கொடுக்கப்பட்டுள்ளவைகளில்|கீழ்க்காணும்\s+(?:சரியான|விடை)|கூற்றுகளில்\s+எது|క్రింది వాటిలో|పై ప్రకటనలలో|(?<!\w)\(a\)\s+\(b\)\s+\(c\)\s+\(d\))[\s\S]*)$/i;
 
