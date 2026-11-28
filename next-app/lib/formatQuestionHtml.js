@@ -25,9 +25,31 @@ function splitGluedBilingual(text) {
         return null;
     }
 
-    const textOnly = text.replace(/<[^>]*>/g, ' ');
+    const textOnly = text.replace(/<[^>]*>/g, ' ').trim();
     if (!/[a-zA-Z]{3,}/.test(textOnly) || !REGIONAL_SCRIPT_RE.test(textOnly)) {
         return null;
+    }
+
+    // Must start with English, not regional script
+    const textStart = textOnly.slice(0, 30);
+    if (REGIONAL_SCRIPT_RE.test(textStart)) {
+        return null;
+    }
+
+    // First try clean boundary: line break followed by regional script
+    const lineBreakMatch = text.match(/^([\s\S]+?)(<br\s*\/?>\s*|\n\s*|<\/p>\s*<p\b[^>]*>)(?=(?:<[^>]+>|\s)*(?:[\u0B80-\u0BFF\u0C00-\u0C7F\u0900-\u097F]))([\s\S]+)$/i);
+    if (lineBreakMatch) {
+        let eng = lineBreakMatch[1].trim();
+        let reg = lineBreakMatch[3].trim();
+        if (/^<p\b/i.test(text)) {
+            if (!/<\/p>$/i.test(eng)) eng += '</p>';
+            if (!/^<p\b/i.test(reg)) reg = '<p>' + reg;
+        }
+        const engText = eng.replace(/<[^>]*>/g, ' ').trim();
+        const regText = reg.replace(/<[^>]*>/g, ' ').trim();
+        if (/[a-zA-Z]{3,}/.test(engText) && !REGIONAL_SCRIPT_RE.test(engText) && REGIONAL_SCRIPT_RE.test(regText) && engText.length > 15 && regText.length > 15) {
+            return { english: eng, regional: reg };
+        }
     }
 
     // Look for transition from English sentence/paragraph/list ending to Regional text
@@ -38,7 +60,7 @@ function splitGluedBilingual(text) {
         const reg = m[2].trim();
         const engText = eng.replace(/<[^>]*>/g, ' ');
         const regText = reg.replace(/<[^>]*>/g, ' ');
-        if (/[a-zA-Z]{3,}/.test(engText) && REGIONAL_SCRIPT_RE.test(regText) && engText.length > 15 && regText.length > 15) {
+        if (/[a-zA-Z]{3,}/.test(engText) && !REGIONAL_SCRIPT_RE.test(engText) && REGIONAL_SCRIPT_RE.test(regText) && engText.length > 15 && regText.length > 15) {
             return { english: eng, regional: reg };
         }
     }
@@ -47,7 +69,7 @@ function splitGluedBilingual(text) {
 
 const MATCH_KEYWORD_RE = /\bmatch(?:es|ed|ing)?\b|\bpairs?\b|\blist\s*[-–]?\s*i\b|\bcolumn\s*[-–]?\s*[a1i]\b|பொருத்துக|பொருத்த|பொருந்து|இணைகள்|இணை|பட்டியல்|జతపరచ|జతపరుచు|జాబితా|వరుస/i;
 const STMT_INTRO_RE = /\b(statement|statements|consider|following|which of|select|choose|true|false|correct)\b|கூற்று|பின்வரும்|கருதுக|எவை|எது|சரியான|ప్రకటన|క్రింది|సరైన/i;
-const TRAILING_PROMPT_RE = /(?<=[.?!])\s+((?:In the light of the above|Which of the (?:statements? )?(?:given )?above|Which of these|How many of the above|Select the correct|Choose the correct|Codes?\s*:|Code\s*:|மேற்கண்ட(?:\s+கூற்றுகளில்)?|மேற்கூறிய|கீழே கொடுக்கப்பட்டுள்ளவைகளில்|கீழ்க்காணும்\s+(?:சரியான|விடை)|கூற்றுகளில்\s+எது|క్రింది వాటిలో|పై ప్రకటనలలో)[\s\S]*)$/i;
+const TRAILING_PROMPT_RE = /(?:(?<=[.?!])\s+|[\n\r]\s*|^\s*|\s+(?=(?:Codes?\s*:|Code\s*:|குறியீடுகள்\s*:?|குறியீடு\s*:?|\(a\)\s+\(b\)\s+\(c\)\s+\(d\))))((?:In the light of the above|Which of the (?:statements? )?(?:given )?above|Which of these|How many of the above|Select the correct|Choose the correct|Codes?\s*:|Code\s*:|குறியீடுகள்\s*:?|குறியீடு\s*:?|சரியான\s+(?:குறியீடு|விடை|இணை|விடையைத்)|மேற்கண்ட(?:\s+கூற்றுகளில்)?|மேற்கூறிய|கீழே\s+கொடுக்கப்பட்டுள்ள[\s\S]*?தேர்ந்தெடு\s*:?|கீழே கொடுக்கப்பட்டுள்ளவைகளில்|கீழ்க்காணும்\s+(?:சரியான|விடை)|கூற்றுகளில்\s+எது|క్రింది వాటిలో|పై ప్రకటనలలో|(?<!\w)\(a\)\s+\(b\)\s+\(c\)\s+\(d\))[\s\S]*)$/i;
 
 function escapeHtml(str) {
     return String(str || '')
@@ -489,8 +511,7 @@ function formatSingleBlock(rawHtml, { prevIsMatchIntro = false } = {}) {
 
         // 3B: Interleaved pairs: `(a) Foo – 1. Bar (b) ...` or `1. Foo – (a) Bar 2. ...` or `(1) Commensalism – desc`
         let workText = normalizedText.replace(/\b(?:List\s*[-–]?\s*I\s+List\s*[-–]?\s*II|Column\s*A\s+Column\s*B)\b/gi, '').trim();
-        const { body: matchBody, trailing: matchTrailing } = splitTrailingPrompt(workText);
-        const seqPairs = tryExtractBestSequential(matchBody, [
+        const seqPairs = tryExtractBestSequential(workText, [
             'paren_alpha',
             'dot_alpha_upper',
             'dot_alpha_lower',
@@ -498,6 +519,15 @@ function formatSingleBlock(rawHtml, { prevIsMatchIntro = false } = {}) {
             'paren_roman',
             'dot_num'
         ], { pickEarliest: true });
+        let matchTrailing = '';
+        if (seqPairs && seqPairs.items.length >= 2) {
+            const lastItem = seqPairs.items[seqPairs.items.length - 1];
+            const { body: cleanLastBody, trailing: extractedTrailing } = splitTrailingPrompt(lastItem.rawText);
+            if (extractedTrailing) {
+                lastItem.rawText = cleanLastBody;
+                matchTrailing = extractedTrailing;
+            }
+        }
 
         if (seqPairs && seqPairs.items.length >= 2) {
             const parsedRows = [];
@@ -550,7 +580,7 @@ function formatSingleBlock(rawHtml, { prevIsMatchIntro = false } = {}) {
                     const rowSampleText = parsedRows.map(r => r.leftText).join(' ');
                     let leadRaw = seqPairs.lead.trim();
                     let [h1, h2] = allHaveExplicitRightMarker
-                        ? inferDefaultListHeaders(rowSampleText)
+                        ? inferDefaultListHeaders(leadRaw + ' ' + normalizedText)
                         : (
                             /[\u0B80-\u0BFF]/.test(rowSampleText)
                                 ? ['இணை / தலைப்பு', 'விவரம்']
