@@ -444,7 +444,7 @@ function formatSingleBlock(rawHtml, { prevIsMatchIntro = false } = {}) {
         // 3A: Separate List-I + List-II inside same block (e.g., #128111 or `List - I ... List - II ...`)
         // Case i: Explicit List I / Column A ... List II / Column B headers inside one block
         const inlineListSplit = normalizedText.match(
-            /([\s\S]*?(?:^|\n))\s*((?:List|Column|பட்டியல்|జాబితా|వరుస)\s*[-–]?\s*(?:I\b|1\b|A\b)(?:\s*\([^)]+\))?)\s*[:–—-]?\s*\n([\s\S]+?)\n\s*((?:List|Column|பட்டியல்|జాబితా|వరుస)\s*[-–]?\s*(?:II\b|2\b|B\b)(?:\s*\([^)]+\))?)\s*[:–—-]?\s*\n([\s\S]+)$/i
+            /([\s\S]*?(?:^|\n))\s*((?:List|Column|Type|பட்டியல்|கலம்|வகை|வரிசை|జాబితా|వరుస)\s*[-–]?\s*['"]?(?:I\b|1\b|A\b|அ)['"]?(?:\s*\([^)]+\))?)\s*[:–—-]?\s*\n([\s\S]+?)\n\s*((?:List|Column|Type|பட்டியல்|கலம்|வகை|வரிசை|జాబితా|వరుస)\s*[-–]?\s*['"]?(?:II\b|2\b|B\b|ஆ)['"]?(?:\s*\([^)]+\))?)\s*[:–—-]?\s*\n([\s\S]+)$/i
         );
         if (inlineListSplit) {
             const [, rawLead, h1, body1, h2, body2] = inlineListSplit;
