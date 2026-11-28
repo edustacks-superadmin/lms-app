@@ -62,7 +62,8 @@ export async function GET(request, { params }) {
             if (numericMatch) {
                 query = query.eq('question_id', parseInt(numericMatch[1]));
             } else {
-                query = query.or(`question_text.ilike.%${cleanSearch}%,explanation.ilike.%${cleanSearch}%`, { foreignTable: 'questions' });
+                const escaped = cleanSearch.replace(/"/g, '\\"');
+                query = query.or(`question_text.ilike."%${escaped}%",explanation.ilike."%${escaped}%"`, { foreignTable: 'questions' });
             }
         }
 
