@@ -29,6 +29,45 @@ function stripTrailingEmptyHTML(html) {
     return s;
 }
 
+function makeTablesResponsive(html) {
+    if (!html || typeof html !== 'string' || !/<table\b/i.test(html)) return html;
+
+    // Prevent double wrapping
+    let s = html.replace(/<div class="table-responsive-wrapper\s*">\s*(<table[\s\S]*?<\/table>)\s*<\/div>/gi, '$1');
+
+    return s.replace(/<table\b([^>]*)>([\s\S]*?)<\/table>/gi, (match, attrs, content) => {
+        // Strip hardcoded pixel/point width styles from table tag
+        let cleanAttrs = attrs.replace(/\bstyle\s*=\s*(["'])(.*?)\1/gi, (m, q, styles) => {
+            let filtered = styles.split(';')
+                .filter(st => !/^\s*(?:max-)?width\s*:\s*\d+/i.test(st))
+                .join(';');
+            return filtered.trim() ? `style=${q}${filtered}${q}` : '';
+        });
+
+        // Strip hardcoded pixel/point width styles from td and th tags
+        let cleanContent = content.replace(/<(td|th)\b([^>]*)>/gi, (m, tag, cellAttrs) => {
+            let filteredAttrs = cellAttrs.replace(/\bstyle\s*=\s*(["'])(.*?)\1/gi, (sm, sq, sstyles) => {
+                let f = sstyles.split(';')
+                    .filter(st => !/^\s*(?:max-)?width\s*:\s*\d+/i.test(st))
+                    .join(';');
+                return f.trim() ? `style=${sq}${f}${sq}` : '';
+            });
+            return `<${tag}${filteredAttrs}>`;
+        });
+
+        // Ensure q-match-table class is attached for standard styling
+        if (!/class\s*=\s*["'][^"']*q-match-table/i.test(cleanAttrs)) {
+            if (/class\s*=\s*["']([^"']*)["']/i.test(cleanAttrs)) {
+                cleanAttrs = cleanAttrs.replace(/class\s*=\s*["']([^"']*)["']/i, 'class="$1 q-match-table"');
+            } else {
+                cleanAttrs += ' class="q-match-table"';
+            }
+        }
+
+        return `<div class="table-responsive-wrapper overflow-x-auto w-full max-w-full my-2"><table${cleanAttrs}>${cleanContent}</table></div>`;
+    });
+}
+
 function normalizeQuestionText(str) {
     if (!str || typeof str !== 'string') return str || '';
     return str
@@ -42,7 +81,7 @@ function normalizeQuestionText(str) {
 const MathText = ({ children, formatQuestion = false, highlightQuery = "" }) => {
     const rawText = normalizeQuestionText(String(children || ""));
     const formattedText = formatQuestion ? formatQuestionHtml(rawText) : rawText;
-    const text = stripTrailingEmptyHTML(formattedText);
+    const text = makeTablesResponsive(stripTrailingEmptyHTML(formattedText));
     const hasHTML = /<[^>]+>/.test(text);
     const hasBlock = /<(?:p|div|table|ul|ol|blockquote|hr)\b/i.test(text);
 

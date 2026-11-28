@@ -784,16 +784,38 @@ div[dangerouslySetInnerHTML] ul > li,
   color: #0f172a;
 }
 
+.math-text-content .table-responsive-wrapper {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  margin: 0.55rem 0 0.75rem 0;
+  border-radius: 0.5rem;
+}
+
 .math-text-content table,
 .math-text-content table.q-match-table {
-  width: 100%;
+  width: 100% !important;
+  max-width: 100% !important;
+  table-layout: fixed;
   border-collapse: collapse;
-  margin: 0.55rem 0 0.75rem 0;
+  margin: 0;
   font-size: 0.92em;
   background-color: #ffffff;
   border: 1px solid #cbd5e1;
   border-radius: 0.5rem;
-  overflow: hidden;
+}
+
+/* 2-column tables (Match the Following List-I and List-II): balance each column at 50% */
+.math-text-content table tr > th:first-child:nth-last-child(2),
+.math-text-content table tr > td:first-child:nth-last-child(2) {
+  width: 50% !important;
+  max-width: 50% !important;
+}
+.math-text-content table tr > th:first-child:nth-last-child(2) ~ th,
+.math-text-content table tr > td:first-child:nth-last-child(2) ~ td {
+  width: 50% !important;
+  max-width: 50% !important;
 }
 
 .math-text-content table thead tr {
@@ -802,21 +824,25 @@ div[dangerouslySetInnerHTML] ul > li,
 
 .math-text-content table th {
   border: 1px solid #cbd5e1;
-  padding: 0.5rem 0.75rem;
+  padding: 0.5rem 0.65rem;
   text-align: left;
   font-weight: 700;
   color: #1e293b;
   font-size: 0.9em;
+  word-break: break-word;
+  overflow-wrap: break-word;
 }
 
 .math-text-content table td {
   border: 1px solid #e2e8f0;
-  padding: 0.5rem 0.75rem;
+  padding: 0.5rem 0.65rem;
   text-align: left;
   vertical-align: top;
   color: #1e293b;
   font-weight: 500;
   line-height: 1.5;
+  word-break: break-word;
+  overflow-wrap: break-word;
 }
 
 .math-text-content table tbody tr:nth-child(even) {
