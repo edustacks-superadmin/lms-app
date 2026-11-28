@@ -62,6 +62,7 @@ const FolderQuestions = () => {
     const [showBulkAIModal, setShowBulkAIModal] = useState(false);
     const [bulkModalInitialMode, setBulkModalInitialMode] = useState('explanations_only');
     const [draggedIndex, setDraggedIndex] = useState(null);
+    const [draggableIndex, setDraggableIndex] = useState(null);
     const [selectedQuestionIds, setSelectedQuestionIds] = useState(new Set());
 
     const [dragOverIndex, setDragOverIndex] = useState(null);
@@ -216,6 +217,7 @@ const FolderQuestions = () => {
     };
 
     const handleDragEnd = async () => {
+        setDraggableIndex(null);
         if (draggedIndex === null || dragOverIndex === null || draggedIndex === dragOverIndex) {
             setDraggedIndex(null);
             setDragOverIndex(null);
@@ -530,22 +532,26 @@ const FolderQuestions = () => {
                         return (
                             <div
                                 key={item.question_id}
-                                draggable={!searchTerm}
+                                draggable={!searchTerm && draggableIndex === index}
                                 onDragStart={(e) => handleDragStart(e, index)}
                                 onDragOver={(e) => handleDragOver(e, index)}
                                 onDragEnd={handleDragEnd}
                                 className={`
-                                    bg-white rounded-xl shadow-sm border transition-all duration-200 relative overflow-hidden group
+                                    bg-white rounded-xl shadow-sm border transition-all duration-200 relative overflow-hidden group select-text
                                     ${isSelected ? 'border-blue-500 ring-1 ring-blue-500' : 'border-slate-200 hover:border-blue-300'}
                                     ${isDragging ? 'opacity-50 scale-[0.99]' : 'opacity-100'}
                                 `}
                             >
-                                {/* Drag Handle */}
+                                {/* Drag Handle - hovering or grabbing this handle enables dragging; everywhere else allows native text selection */}
                                 {!searchTerm && (
                                     <div
-                                        className="h-1.5 bg-slate-100 w-full cursor-move hover:bg-blue-100 transition-colors border-b border-slate-100"
-                                        title="Drag to reorder"
-                                    />
+                                        onMouseEnter={() => setDraggableIndex(index)}
+                                        onMouseLeave={() => setDraggableIndex(null)}
+                                        className="h-2.5 bg-slate-100 w-full cursor-grab active:cursor-grabbing hover:bg-blue-100 transition-colors border-b border-slate-200 flex items-center justify-center group/handle select-none"
+                                        title="Drag handle to reorder question"
+                                    >
+                                        <div className="w-10 h-1 bg-slate-300 rounded-full group-hover/handle:bg-blue-400 transition-colors" />
+                                    </div>
                                 )}
 
                                 <div className="p-3.5 sm:p-6 min-w-0">
