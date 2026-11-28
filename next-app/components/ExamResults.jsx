@@ -1067,14 +1067,19 @@ ${reviewUrl}`;
                             </div>
                             <div className="flex items-center gap-2 shrink-0 no-print">
                                 {isAdmin && q.questionId && (
-                                    <button
-                                        onClick={() => router.push(`/questions/edit/${q.questionId}?returnUrl=${encodeURIComponent(currentUrl)}`)}
+                                    <a
+                                        href={`/questions/edit/${q.questionId}?returnUrl=${encodeURIComponent(currentUrl)}`}
+                                        onClick={(e) => {
+                                            if (e.ctrlKey || e.metaKey || e.button === 1) return;
+                                            e.preventDefault();
+                                            router.push(`/questions/edit/${q.questionId}?returnUrl=${encodeURIComponent(currentUrl)}`);
+                                        }}
                                         className="inline-flex items-center gap-1 px-2.5 py-1 text-xs text-blue-600 hover:text-blue-700 font-medium bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-md transition-colors cursor-pointer"
-                                        title="Edit Question"
+                                        title="Edit Question (Ctrl+Click to open in new tab)"
                                     >
                                         <Edit size={13} />
                                         <span>Edit</span>
-                                    </button>
+                                    </a>
                                 )}
                                 <button
                                     onClick={() => toggleBookmark(q.questionId)}

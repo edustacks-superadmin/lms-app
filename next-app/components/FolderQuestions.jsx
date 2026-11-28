@@ -722,13 +722,18 @@ const FolderQuestions = () => {
                                         </div>
 
                                         <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
-                                            <button
-                                                onClick={() => router.push(`/questions/edit/${item.question_id}?returnUrl=${encodeURIComponent(currentUrl)}`)}
+                                            <a
+                                                href={`/questions/edit/${item.question_id}?returnUrl=${encodeURIComponent(currentUrl)}`}
+                                                onClick={(e) => {
+                                                    if (e.ctrlKey || e.metaKey || e.button === 1) return;
+                                                    e.preventDefault();
+                                                    router.push(`/questions/edit/${item.question_id}?returnUrl=${encodeURIComponent(currentUrl)}`);
+                                                }}
                                                 className="flex items-center gap-1 px-2.5 py-1.5 text-xs sm:text-sm text-blue-600 font-medium rounded-lg hover:bg-blue-50 transition-colors cursor-pointer"
-                                                title="Edit Question"
+                                                title="Edit Question (Ctrl+Click to open in new tab)"
                                             >
                                                 <Edit2 size={13} /> <span>Edit</span>
-                                            </button>
+                                            </a>
                                             <button
                                                 onClick={() => handleRemoveQuestion(item.question_id)}
                                                 className="flex items-center gap-1 px-2.5 py-1.5 text-xs sm:text-sm text-red-600 font-medium rounded-lg hover:bg-red-50 transition-colors cursor-pointer"

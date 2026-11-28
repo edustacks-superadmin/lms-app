@@ -975,13 +975,18 @@ const ExamQuestions = ({ examId }) => {
                                             </div>
 
                                             <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
-                                                <button
-                                                    onClick={() => router.push(`/questions/edit/${eq.question_id || eq.questions?.id}?returnUrl=${encodeURIComponent(`/exams/${id}/questions`)}`)}
+                                                <a
+                                                    href={`/questions/edit/${eq.question_id || eq.questions?.id}?returnUrl=${encodeURIComponent(`/exams/${id}/questions`)}`}
+                                                    onClick={(e) => {
+                                                        if (e.ctrlKey || e.metaKey || e.button === 1) return;
+                                                        e.preventDefault();
+                                                        router.push(`/questions/edit/${eq.question_id || eq.questions?.id}?returnUrl=${encodeURIComponent(`/exams/${id}/questions`)}`);
+                                                    }}
                                                     className="flex items-center gap-1 px-2.5 py-1.5 text-xs sm:text-sm text-blue-600 font-medium rounded-lg hover:bg-blue-50 transition-colors cursor-pointer"
-                                                    title="Edit Question"
+                                                    title="Edit Question (Ctrl+Click to open in new tab)"
                                                 >
                                                     <Edit2 size={13} /> <span>Edit</span>
-                                                </button>
+                                                </a>
                                                 <button
                                                     onClick={() => handleRemoveQuestion(eq.question_id)}
                                                     className="flex items-center gap-1 px-2.5 py-1.5 text-xs sm:text-sm text-red-600 font-medium rounded-lg hover:bg-red-50 transition-colors cursor-pointer"
