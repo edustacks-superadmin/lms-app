@@ -37,7 +37,7 @@ function splitGluedBilingual(text) {
     }
 
     // First try clean boundary: line break followed by regional script
-    const lineBreakMatch = text.match(/^([\s\S]+?)(<br\s*\/?>\s*|\n\s*|<\/p>\s*<p\b[^>]*>)(?=(?:<[^>]+>|\s)*(?:[\u0B80-\u0BFF\u0C00-\u0C7F\u0900-\u097F]))([\s\S]+)$/i);
+    const lineBreakMatch = text.match(/^([\s\S]+?)(<br\s*\/?>\s*|\n\s*|<\/p>\s*<p\b[^>]*>)(?=(?:<[^>]+>|\s)*(?:[0-9]+[.\)\s]+|\([0-9a-zA-Z]\)\s*)?['"‘“«]?(?:[\u0B80-\u0BFF\u0C00-\u0C7F\u0900-\u097F]))([\s\S]+)$/i);
     if (lineBreakMatch) {
         let eng = lineBreakMatch[1].trim();
         let reg = lineBreakMatch[3].trim();
@@ -444,7 +444,7 @@ function formatSingleBlock(rawHtml, { prevIsMatchIntro = false } = {}) {
         // 3A: Separate List-I + List-II inside same block (e.g., #128111 or `List - I ... List - II ...`)
         // Case i: Explicit List I / Column A ... List II / Column B headers inside one block
         const inlineListSplit = normalizedText.match(
-            /([\s\S]*?)((?:List|Column|பட்டியல்|జాబితా|వరుస)\s*[-–]?\s*(?:I\b|1\b|A\b)(?:\s*\([^)]+\))?)\s*[:–—-]?\s*([\s\S]+?)\s+((?:List|Column|பட்டியல்|జాబితా|వరుస)\s*[-–]?\s*(?:II\b|2\b|B\b)(?:\s*\([^)]+\))?)\s*[:–—-]?\s*([\s\S]+)$/i
+            /([\s\S]*?(?:^|\n))\s*((?:List|Column|பட்டியல்|జాబితా|వరుస)\s*[-–]?\s*(?:I\b|1\b|A\b)(?:\s*\([^)]+\))?)\s*[:–—-]?\s*\n([\s\S]+?)\n\s*((?:List|Column|பட்டியல்|జాబితా|వరుస)\s*[-–]?\s*(?:II\b|2\b|B\b)(?:\s*\([^)]+\))?)\s*[:–—-]?\s*\n([\s\S]+)$/i
         );
         if (inlineListSplit) {
             const [, rawLead, h1, body1, h2, body2] = inlineListSplit;
@@ -588,12 +588,12 @@ function formatSingleBlock(rawHtml, { prevIsMatchIntro = false } = {}) {
                                     ? ['జత / అంశం', 'వివరణ']
                                     : ['Item / Term', 'Description / Match']
                         );
-                    // Extract explicit column header line like "South Language — North Language" before the items
-                    const colHeaderLineMatch = leadRaw.match(/(?:^|\n)([^\n:—–]{2,50})\s*[—–]\s*([^\n:—–]{2,50})$/);
+                    // Extract explicit column header line like "South Language — North Language" or "List I | List II" before the items
+                    const colHeaderLineMatch = leadRaw.match(/(?:^|\n|:\s*)([^\n:—–|/]{2,50})\s*[—–|/]\s*([^\n:—–|/]{2,50})$/);
                     if (colHeaderLineMatch) {
                         h1 = colHeaderLineMatch[1].trim();
                         h2 = colHeaderLineMatch[2].trim();
-                        leadRaw = leadRaw.slice(0, colHeaderLineMatch.index).trim();
+                        leadRaw = leadRaw.slice(0, colHeaderLineMatch.index).replace(/[:–—\s]+$/, '').trim();
                     }
                     const leadClean = leadRaw.replace(/\n+/g, ' ').trim();
                     const leadHtml = leadClean ? `<strong>${leadClean}</strong>` : '';
@@ -618,7 +618,7 @@ function formatSingleBlock(rawHtml, { prevIsMatchIntro = false } = {}) {
     if (stmtSeq && stmtSeq.items.length >= 2) {
         // Guard against option/prose fragments like "(i) and (ii) are correct" or "Statements (1) and (2) both..."
         const CONJ_OR_TINY_RE = /^(?:and|or|are|is|only|both|neither|nor|with|of|the\s+above|மற்றும்|அல்லது|மட்டும்|మరియు|లేదా|మాత్రమే)\b/i;
-        const hasConjunctionFragment = stmtSeq.items.some(it => CONJ_OR_TINY_RE.test(it.text.trim()) || it.text.trim().length < 6);
+        const hasConjunctionFragment = stmtSeq.items.some(it => CONJ_OR_TINY_RE.test(it.text.trim()) || (!hasLineBreaks && it.text.trim().length < 6));
         const allSubstantive = stmtSeq.items.every(it => it.text.trim().length >= 12);
 
         const looksGenuineStatements =
