@@ -39,7 +39,8 @@ export async function GET(request, { params }) {
 
         // Build query for folder items
         const hasSubjectFilter = subjectIds.length > 0;
-        const selectStr = hasSubjectFilter
+        const needsInnerJoin = hasSubjectFilter || !!search;
+        const selectStr = needsInnerJoin
             ? 'question_id, position, questions!inner(*)'
             : 'question_id, position, questions(*)';
 
@@ -56,7 +57,13 @@ export async function GET(request, { params }) {
         }
 
         if (search) {
-            query = query.filter('questions.question_text', 'ilike', `%${search}%`);
+            const cleanSearch = search.trim();
+            const numericMatch = cleanSearch.match(/^#?(\d+)$/);
+            if (numericMatch) {
+                query = query.eq('question_id', parseInt(numericMatch[1]));
+            } else {
+                query = query.or(`question_text.ilike.%${cleanSearch}%,explanation.ilike.%${cleanSearch}%`, { foreignTable: 'questions' });
+            }
         }
 
         const from = (page - 1) * limit;
