@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, Image, StyleSheet, Share, Platform, Linking } from 'react-native';
+import { View, Text, TouchableOpacity, Image, StyleSheet, Share, Platform, Linking, Alert } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DrawerContentScrollView, DrawerItem, useDrawerStatus } from '@react-navigation/drawer';
 import { CommonActions } from '@react-navigation/native';
@@ -92,6 +92,54 @@ export default function CustomDrawerContent(props) {
         } catch (err) {
             console.error('Unexpected logout error:', err);
         }
+    };
+
+    const handleDeleteAccount = () => {
+        Alert.alert(
+            'Delete Account',
+            'Are you sure you want to permanently delete your account? All your personal information, exam history, and learning progress will be permanently removed. This action cannot be undone.',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete Permanently',
+                    style: 'destructive',
+                    onPress: async () => {
+                        try {
+                            props.navigation.closeDrawer();
+                            const { data: { session } } = await supabase.auth.getSession();
+                            const token = session?.access_token;
+                            const email = session?.user?.email;
+
+                            await fetch('https://maheshiesacademy.edustacks.co.in/api/student/account/delete', {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+                                },
+                                body: JSON.stringify({ email })
+                            });
+
+                            try {
+                                await AsyncStorage.multiRemove([
+                                    'app_active_session_id',
+                                    '@dashboard_cache_v2',
+                                    'app_logged_in_member_id',
+                                    'ebooklet_active_member_id'
+                                ]);
+                            } catch (_) {}
+
+                            await supabase.auth.signOut();
+                            Alert.alert('Account Deleted', 'Your account has been deleted successfully.');
+                            try { router.dismissAll(); } catch (_) {}
+                            router.replace('/');
+                        } catch (err) {
+                            console.error('Delete account error:', err);
+                            Alert.alert('Error', 'Failed to delete account. Please try again.');
+                        }
+                    }
+                }
+            ]
+        );
     };
 
     return (
@@ -299,6 +347,16 @@ export default function CustomDrawerContent(props) {
                             <Ionicons name="log-out-outline" size={22} color="#475569" />
                         )}
                         onPress={handleLogout}
+                    />
+
+                    {/* Delete Account */}
+                    <DrawerItem
+                        label="Delete Account"
+                        labelStyle={[styles.menuItemLabel, { color: '#dc2626' }]}
+                        icon={({ color, size }) => (
+                            <Ionicons name="trash-outline" size={22} color="#dc2626" />
+                        )}
+                        onPress={handleDeleteAccount}
                     />
 
                     {/* Privacy Policy */}
