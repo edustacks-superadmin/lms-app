@@ -32,6 +32,7 @@ export default function SendNotificationModal({
 }) {
     const [sendEmail, setSendEmail] = useState(true);
     const [sendPush, setSendPush] = useState(true);
+    const [targetAudience, setTargetAudience] = useState('mobile_only'); // 'mobile_only' | 'all_members'
     const [emailSubject, setEmailSubject] = useState(DEFAULT_EMAIL_SUBJECT);
     const [emailBody, setEmailBody] = useState(DEFAULT_EMAIL_BODY);
     const [pushTitle, setPushTitle] = useState(DEFAULT_PUSH_TITLE);
@@ -47,6 +48,7 @@ export default function SendNotificationModal({
             setEmailBody(DEFAULT_EMAIL_BODY);
             setPushTitle(DEFAULT_PUSH_TITLE);
             setPushSummary(DEFAULT_PUSH_SUMMARY);
+            setTargetAudience('mobile_only');
             setResult(null);
         }
     }, [isOpen, contentId]);
@@ -98,6 +100,7 @@ export default function SendNotificationModal({
                     content_path: contentPath,
                     send_email: sendEmail,
                     send_push: sendPush,
+                    target_audience: targetAudience,
                     email_subject: emailSubject,
                     email_body: emailBody,
                     push_title: pushTitle,
@@ -148,6 +151,61 @@ export default function SendNotificationModal({
                             Target: {contentName}
                         </div>
                     )}
+
+                    {/* Target Audience Selector */}
+                    <div className="mt-5 pt-4 border-t border-slate-200">
+                        <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2.5">
+                            Target Audience
+                        </label>
+                        <div className="space-y-2.5">
+                            <label className={`flex items-start gap-2.5 p-3 rounded-lg border cursor-pointer transition-all ${
+                                targetAudience === 'mobile_only' 
+                                    ? 'bg-emerald-50/80 border-emerald-300 ring-1 ring-emerald-400' 
+                                    : 'bg-white border-slate-200 hover:bg-slate-50'
+                            }`}>
+                                <input
+                                    type="radio"
+                                    name="targetAudience"
+                                    value="mobile_only"
+                                    checked={targetAudience === 'mobile_only'}
+                                    onChange={() => setTargetAudience('mobile_only')}
+                                    className="mt-0.5 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 cursor-pointer"
+                                />
+                                <div>
+                                    <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5 flex-wrap">
+                                        <span>📱 Mobile App Users</span>
+                                        <span className="text-[10px] bg-emerald-100 text-emerald-700 font-semibold px-1.5 py-0.5 rounded">Default</span>
+                                    </div>
+                                    <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+                                        Students who logged into the mobile app (fast & targeted)
+                                    </p>
+                                </div>
+                            </label>
+
+                            <label className={`flex items-start gap-2.5 p-3 rounded-lg border cursor-pointer transition-all ${
+                                targetAudience === 'all_members' 
+                                    ? 'bg-emerald-50/80 border-emerald-300 ring-1 ring-emerald-400' 
+                                    : 'bg-white border-slate-200 hover:bg-slate-50'
+                            }`}>
+                                <input
+                                    type="radio"
+                                    name="targetAudience"
+                                    value="all_members"
+                                    checked={targetAudience === 'all_members'}
+                                    onChange={() => setTargetAudience('all_members')}
+                                    className="mt-0.5 text-emerald-600 focus:ring-emerald-500 accent-emerald-600 cursor-pointer"
+                                />
+                                <div>
+                                    <div className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                        <span>👥 All Registered Members</span>
+                                    </div>
+                                    <p className="text-[11px] text-slate-500 mt-1 leading-snug">
+                                        Every registered member in the database
+                                    </p>
+                                </div>
+                            </label>
+                        </div>
+                    </div>
                 </div>
 
                 <div className="md:w-2/3 flex flex-col gap-6">

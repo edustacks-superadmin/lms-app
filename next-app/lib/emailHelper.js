@@ -101,3 +101,58 @@ export async function sendEmail({ to, subject, html, templateName, variables = {
         return { success: false, error: error.message };
     }
 }
+
+/**
+ * Creates a reusable pooled transporter for sending bulk emails fast
+ * @param {number} instituteId 
+ */
+export async function createPooledEmailTransporter(instituteId = 10) {
+    try {
+        let query = supabaseAdmin
+            .from('institute_settings')
+            .select('smtp_host, smtp_port, smtp_user, smtp_password, smtp_from_email, gmail_app_credentials, name');
+
+        if (instituteId) {
+            query = query.eq('id', instituteId);
+        }
+
+        const { data: settings, error: settingsError } = await query
+            .limit(1)
+            .single();
+
+        if (settingsError || !settings) {
+            throw new Error('SMTP settings not found');
+        }
+
+        const { smtp_host, smtp_port, smtp_user: legacyUser, smtp_password: legacyPassword, smtp_from_email, gmail_app_credentials, name: dbInstituteName } = settings;
+
+        const smtpUser = gmail_app_credentials?.smtp_user || legacyUser;
+        const smtpPassword = gmail_app_credentials?.smtp_password || legacyPassword;
+
+        if (!smtpUser || !smtpPassword) {
+            throw new Error('SMTP credentials not configured');
+        }
+
+        const transporter = nodemailer.createTransport({
+            pool: true,
+            maxConnections: 5,
+            maxMessages: 100,
+            host: smtp_host || 'smtp.gmail.com',
+            port: smtp_port || 465,
+            secure: (smtp_port || 465) === 465,
+            auth: {
+                user: smtpUser,
+                pass: smtpPassword,
+            },
+        });
+
+        return {
+            transporter,
+            fromEmail: smtp_from_email || smtpUser,
+            instituteName: dbInstituteName || 'Mahesh IES Academy'
+        };
+    } catch (error) {
+        console.error('Error creating pooled transporter:', error);
+        return null;
+    }
+}

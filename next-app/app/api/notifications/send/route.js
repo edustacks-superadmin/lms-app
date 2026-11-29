@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { sendEmail } from '@/lib/emailHelper';
+import { sendEmail, createPooledEmailTransporter } from '@/lib/emailHelper';
 
 // Admin Supabase client for bypassing RLS
 const supabaseAdmin = createClient(
@@ -28,7 +28,8 @@ export async function POST(req) {
             email_body,
             push_title,
             push_summary,
-            sent_by
+            sent_by,
+            target_audience = 'mobile_only'
         } = await req.json();
 
         const courseId = parseInt(course_id);
@@ -66,43 +67,49 @@ export async function POST(req) {
         const isPublicCourse = Boolean(courseData?.is_public);
         const eligibleMemberIds = new Set();
 
+        // Query active mobile users who logged in on the mobile app
+        const { data: allPushTokens } = await supabaseAdmin
+            .from('push_tokens')
+            .select('member_id')
+            .eq('is_active', true);
+
+        const mobileMemberIds = new Set((allPushTokens || []).map(pt => pt.member_id).filter(Boolean));
+
         if (isPublicCourse) {
             // PUBLIC COURSE: Accessible by all members
-            // 1. Mobile Push Notifications: include all active mobile push tokens
-            const { data: allPushTokens } = await supabaseAdmin
-                .from('push_tokens')
-                .select('member_id')
-                .eq('is_active', true);
+            if (target_audience === 'mobile_only') {
+                // Only students who have logged into the mobile app
+                mobileMemberIds.forEach(id => eligibleMemberIds.add(id));
+            } else {
+                // All members: mobile users + enrollments + all institute members (if email enabled)
+                mobileMemberIds.forEach(id => eligibleMemberIds.add(id));
 
-            (allPushTokens || []).forEach(pt => {
-                if (pt.member_id) eligibleMemberIds.add(pt.member_id);
-            });
+                const { data: directEnrollments } = await supabaseAdmin
+                    .from('enrollments')
+                    .select('member_id')
+                    .eq('course_id', courseId);
 
-            // 2. Direct enrollments (if any)
-            const { data: directEnrollments } = await supabaseAdmin
-                .from('enrollments')
-                .select('member_id')
-                .eq('course_id', courseId);
-
-            (directEnrollments || []).forEach(e => {
-                if (e.member_id) eligibleMemberIds.add(e.member_id);
-            });
-
-            // 3. If email notification is selected for public course, include institute members
-            if (send_email) {
-                const { data: instituteMembers } = await supabaseAdmin
-                    .from('members')
-                    .select('id')
-                    .eq('institute_id', courseData?.institute_id || 10)
-                    .not('email', 'is', null)
-                    .limit(1000);
-
-                (instituteMembers || []).forEach(m => {
-                    if (m.id) eligibleMemberIds.add(m.id);
+                (directEnrollments || []).forEach(e => {
+                    if (e.member_id) eligibleMemberIds.add(e.member_id);
                 });
+
+                if (send_email) {
+                    const { data: instituteMembers } = await supabaseAdmin
+                        .from('members')
+                        .select('id')
+                        .eq('institute_id', courseData?.institute_id || 10)
+                        .not('email', 'is', null)
+                        .limit(1000);
+
+                    (instituteMembers || []).forEach(m => {
+                        if (m.id) eligibleMemberIds.add(m.id);
+                    });
+                }
             }
         } else {
             // PRIVATE COURSE: Accessible only by enrolled/purchased/batch members
+            const courseAccessMemberIds = new Set();
+
             // 1. Direct enrollments
             const { data: enrollments, error: enrollError } = await supabaseAdmin
                 .from('enrollments')
@@ -112,7 +119,7 @@ export async function POST(req) {
             if (!enrollError && enrollments) {
                 enrollments.forEach(e => {
                     if (e.member_id && (!e.status || e.status === 'active' || e.status === 'completed')) {
-                        eligibleMemberIds.add(e.member_id);
+                        courseAccessMemberIds.add(e.member_id);
                     }
                 });
             }
@@ -128,7 +135,7 @@ export async function POST(req) {
                         .in('status', ['COMPLETED', 'completed', 'PAID', 'paid']);
 
                     (productOrders || []).forEach(o => {
-                        if (o.member_id) eligibleMemberIds.add(o.member_id);
+                        if (o.member_id) courseAccessMemberIds.add(o.member_id);
                     });
                 }
             }
@@ -148,9 +155,20 @@ export async function POST(req) {
                         .in('batch_id', batchIds);
 
                     (batchMembers || []).forEach(b => {
-                        if (b.member_id) eligibleMemberIds.add(b.member_id);
+                        if (b.member_id) courseAccessMemberIds.add(b.member_id);
                     });
                 }
+            }
+
+            // Filter by target audience
+            if (target_audience === 'mobile_only') {
+                courseAccessMemberIds.forEach(id => {
+                    if (mobileMemberIds.has(id)) {
+                        eligibleMemberIds.add(id);
+                    }
+                });
+            } else {
+                courseAccessMemberIds.forEach(id => eligibleMemberIds.add(id));
             }
         }
 
@@ -229,9 +247,10 @@ export async function POST(req) {
 
         // Send email notifications
         if (send_email && email_subject && email_body && members && members.length > 0) {
-            for (const member of members) {
-                if (!member?.email) continue;
+            const validMembers = members.filter(m => Boolean(m?.email));
+            const pooledInfo = await createPooledEmailTransporter(courseData?.institute_id || 10);
 
+            const sendSingleMemberEmail = async (member) => {
                 const studentName = member.display_name ||
                     `${member.first_name || ''} ${member.last_name || ''}`.trim() ||
                     'Student';
@@ -258,21 +277,38 @@ export async function POST(req) {
                     : personalizedBody.split('\n\n').map(p => `<p>${p.replace(/\n/g, '<br/>')}</p>`).join('');
 
                 try {
-                    const result = await sendEmail({
-                        to: member.email,
-                        instituteId: 10,
-                        subject: personalizedSubject,
-                        html: formattedBody
-                    });
-
-                    if (result.success) {
+                    if (pooledInfo?.transporter) {
+                        await pooledInfo.transporter.sendMail({
+                            from: pooledInfo.fromEmail,
+                            to: member.email,
+                            subject: personalizedSubject,
+                            html: formattedBody
+                        });
                         emailSentCount++;
                     } else {
-                        errors.push(`Email to ${member.email}: ${result.error}`);
+                        const result = await sendEmail({
+                            to: member.email,
+                            instituteId: courseData?.institute_id || 10,
+                            subject: personalizedSubject,
+                            html: formattedBody
+                        });
+
+                        if (result.success) {
+                            emailSentCount++;
+                        } else {
+                            errors.push(`Email to ${member.email}: ${result.error}`);
+                        }
                     }
                 } catch (err) {
                     errors.push(`Email to ${member.email}: ${err.message}`);
                 }
+            };
+
+            // Send in parallel batches of 8 for high throughput without SMTP socket exhaustion
+            const EMAIL_BATCH_SIZE = 8;
+            for (let i = 0; i < validMembers.length; i += EMAIL_BATCH_SIZE) {
+                const batch = validMembers.slice(i, i + EMAIL_BATCH_SIZE);
+                await Promise.all(batch.map(member => sendSingleMemberEmail(member)));
             }
         }
 
