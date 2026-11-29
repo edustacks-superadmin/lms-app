@@ -15,6 +15,7 @@ export default function Profile() {
     const navigation = useNavigation();
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
+    const [deletingAccount, setDeletingAccount] = useState(false);
     const [user, setUser] = useState(null);
     const [profile, setProfile] = useState({
         first_name: '',
@@ -251,6 +252,55 @@ export default function Profile() {
         }
     };
 
+    const handleDeleteAccount = () => {
+        Alert.alert(
+            'Delete Account',
+            'Are you sure you want to permanently delete your account? All your personal information, exam history, and learning progress will be permanently removed. This action cannot be undone.',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: 'Delete Permanently',
+                    style: 'destructive',
+                    onPress: async () => {
+                        setDeletingAccount(true);
+                        try {
+                            const { data: { session } } = await supabase.auth.getSession();
+                            const token = session?.access_token;
+
+                            await fetch('https://maheshiesacademy.edustacks.co.in/api/student/account/delete', {
+                                method: 'POST',
+                                headers: {
+                                    'Content-Type': 'application/json',
+                                    ...(token ? { 'Authorization': `Bearer ${token}` } : {})
+                                },
+                                body: JSON.stringify({ email: profile.email })
+                            });
+
+                            try {
+                                await AsyncStorage.multiRemove([
+                                    'app_active_session_id',
+                                    '@dashboard_cache_v2',
+                                    'app_logged_in_member_id',
+                                    'ebooklet_active_member_id'
+                                ]);
+                            } catch (_) {}
+
+                            await supabase.auth.signOut();
+                            Alert.alert('Account Deleted', 'Your account has been deleted successfully.');
+                            try { router.dismissAll(); } catch (_) {}
+                            router.replace('/');
+                        } catch (err) {
+                            console.error('Delete account error:', err);
+                            Alert.alert('Error', 'Failed to delete account. Please try again.');
+                        } finally {
+                            setDeletingAccount(false);
+                        }
+                    }
+                }
+            ]
+        );
+    };
+
     if (loading) {
         return (
             <View className="flex-1 justify-center items-center bg-gray-50">
@@ -357,10 +407,25 @@ export default function Profile() {
 
                         <TouchableOpacity
                             onPress={handleLogout}
-                            className="mt-6 flex-row items-center justify-center p-4 bg-red-50 rounded-xl border border-red-100 mb-8"
+                            className="mt-6 flex-row items-center justify-center p-4 bg-red-50 rounded-xl border border-red-100 mb-3"
                         >
                             <Ionicons name="log-out-outline" size={20} color="#dc2626" style={{ marginRight: 8 }} />
                             <Text className="text-red-600 font-bold text-base">Sign Out</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            onPress={handleDeleteAccount}
+                            disabled={deletingAccount}
+                            className="flex-row items-center justify-center p-3.5 bg-gray-100 rounded-xl mb-12"
+                        >
+                            {deletingAccount ? (
+                                <ActivityIndicator size="small" color="#64748b" />
+                            ) : (
+                                <>
+                                    <Ionicons name="trash-outline" size={18} color="#64748b" style={{ marginRight: 6 }} />
+                                    <Text className="text-slate-600 font-semibold text-sm">Delete Account</Text>
+                                </>
+                            )}
                         </TouchableOpacity>
 
                     </View>
