@@ -132,7 +132,7 @@ export async function GET(request) {
         // Apply pagination and ordering
         const { data: rawExams, error, count } = await query
             .range(from, to)
-            .order('start_date', { ascending: false })
+            .order('start_date', { ascending: false, nullsFirst: false })
             .order('created_at', { ascending: false });
 
         if (error) {

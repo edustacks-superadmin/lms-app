@@ -914,6 +914,7 @@ export async function saveExamToDatabase({
                 passing_marks: passingMarks,
                 marks_per_question: marksPerQuestion,
                 number_of_questions: questions.length,
+                start_date: new Date(),
                 is_active: true,
                 randomize_questions: true,
                 randomize_options: false,
