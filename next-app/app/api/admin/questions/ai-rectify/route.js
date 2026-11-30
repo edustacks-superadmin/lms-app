@@ -255,7 +255,10 @@ AUDIT & RECTIFICATION RULES:
      <table class="q-match-table"><thead><tr><th>List - I</th><th>List - II</th></tr></thead><tbody><tr><td>(a) Item 1</td><td>1. Value 1</td></tr></tbody></table>
    - ASSERTION & REASON: Put any intro stem in <p class="q-prompt"><strong>...</strong></p>, then separate Assertion and Reason cleanly onto distinct lines:
      <div class="q-ar-group"><p class="q-ar-item q-ar-assertion"><strong>Assertion [A]:</strong> ...</p><p class="q-ar-item q-ar-reason"><strong>Reason [R]:</strong> ...</p></div>
-   - STATEMENT-BASED QUESTIONS: Put any intro stem in <p class="q-stmt-lead"><strong>...</strong></p>, each statement ((i), (ii), (iii), Statement I, Statement II, etc.) in its own <p class="q-stmt-item"><strong class="q-stmt-marker">(i)</strong> ...</p> inside <div class="q-stmt-list">...</div>, and any closing prompt ("Which of the above is/are correct?") in <p class="q-trailing-prompt"><strong>...</strong></p>.
+   - STATEMENT-BASED & COMBINATORIAL QUESTIONS (CRITICAL MANDATORY PRESERVATION):
+     * NEVER DELETE, STRIP, OR TRUNCATE listed statements, conditions, items, or premises (labeled a., b., c., d. or (a), (b), (c), (d) or 1., 2., 3., 4. or (i), (ii), (iii), (iv) or Statement 1, Statement 2) from question_text!
+     * When options refer to statements (e.g. "both a and d", "only 1 and 3", "a, b and c", "both b and c"), these statements are the entire foundation of the question. Stripping them destroys the question!
+     * Instead of removing them, format them cleanly: Put the introductory question stem in <p class="q-stmt-lead"><strong>...</strong></p>, each statement in its own <p class="q-stmt-item"><strong class="q-stmt-marker">a.</strong> Statement text...</p> inside <div class="q-stmt-list">...</div>, and any closing prompt ("The correct answer is:" / "Which of the above is/are correct?") in <p class="q-trailing-prompt"><strong>...</strong></p>.
    - IMAGES & DIAGRAMS:
      * If question/option images are attached to this request, read and analyze the attached image(s) carefully.
      * Note: Large base64 image sources are represented as placeholder tokens like [[IMG_0]] inside <img src="[[IMG_0]]"> tags in the JSON input above.
