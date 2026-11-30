@@ -105,48 +105,49 @@ const CourseChapters = () => {
         }
 
         expandAncestorsOf(chapterId);
-
-        const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
-        params.set('chapter', String(chapterId));
-        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
     };
 
     // Initialize selected chapter for split view (from URL ?chapter=, localStorage, or fallback)
     useEffect(() => {
-        if (layoutView === 'split' && chapters.length > 0) {
-            // 1. Check if URL has ?chapter= or ?chapterId=
-            const chapterParam = searchParams?.get('chapter') || searchParams?.get('chapterId');
-            if (chapterParam) {
-                const parsedId = parseInt(chapterParam, 10);
-                if (parsedId && chapters.some(c => c.id === parsedId)) {
-                    if (selectedChapterId !== parsedId) {
-                        setSelectedChapterId(parsedId);
-                    }
-                    expandAncestorsOf(parsedId);
-                    return;
-                }
-            }
+        if (layoutView !== 'split' || chapters.length === 0) return;
 
-            // 2. Check localStorage if user previously selected a chapter in this course
-            if (typeof window !== 'undefined' && id && !selectedChapterId) {
-                try {
-                    const savedId = parseInt(localStorage.getItem(`course_${id}_selected_chapter`), 10);
-                    if (savedId && chapters.some(c => c.id === savedId)) {
-                        setSelectedChapterId(savedId);
-                        expandAncestorsOf(savedId);
-                        return;
-                    }
-                } catch (_) {}
-            }
+        // If currently selected chapter is already valid in chapters, just expand ancestors
+        if (selectedChapterId && chapters.some(c => c.id === selectedChapterId)) {
+            expandAncestorsOf(selectedChapterId);
+            return;
+        }
 
-            // 3. Fallback: if not set yet, use the first root chapter
-            if (!selectedChapterId && rootChapters.length > 0) {
-                const defaultId = rootChapters[0].id;
-                setSelectedChapterId(defaultId);
-                expandAncestorsOf(defaultId);
+        // 1. Check if URL has ?chapter= or ?chapterId=
+        const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : searchParams;
+        const chapterParam = urlParams?.get('chapter') || urlParams?.get('chapterId');
+        if (chapterParam) {
+            const parsedId = parseInt(chapterParam, 10);
+            if (parsedId && chapters.some(c => c.id === parsedId)) {
+                setSelectedChapterId(parsedId);
+                expandAncestorsOf(parsedId);
+                return;
             }
         }
-    }, [layoutView, chapters, searchParams, id, selectedChapterId, rootChapters]);
+
+        // 2. Check localStorage if user previously selected a chapter in this course
+        if (typeof window !== 'undefined' && id) {
+            try {
+                const savedId = parseInt(localStorage.getItem(`course_${id}_selected_chapter`), 10);
+                if (savedId && chapters.some(c => c.id === savedId)) {
+                    setSelectedChapterId(savedId);
+                    expandAncestorsOf(savedId);
+                    return;
+                }
+            } catch (_) {}
+        }
+
+        // 3. Fallback: if not set yet, use the first root chapter
+        if (rootChapters.length > 0) {
+            const defaultId = rootChapters[0].id;
+            setSelectedChapterId(defaultId);
+            expandAncestorsOf(defaultId);
+        }
+    }, [layoutView, chapters, id]);
 
     // AI Exam Generator Modal State
     const [showAiExamModal, setShowAiExamModal] = useState(false);
