@@ -333,7 +333,7 @@ const CreateQuestion = ({ questionId }) => {
         setAiSuccessMessage(null);
         try {
             const selectedSubject = subjects?.find(s => s.id == formData.subject_id);
-            const isNat = isNatQuestion(formData);
+            const isNat = isNatQuestion({ ...formData, options });
             const currentNatAns = formData.answer || (natMode === 'range' ? `${natMin} to ${natMax}` : natExact);
 
             const payload = {
@@ -383,7 +383,7 @@ const CreateQuestion = ({ questionId }) => {
     const handleApplyAiChanges = (rectified) => {
         if (!rectified) return;
 
-        const isNat = isNatQuestion(formData);
+        const isNat = isNatQuestion({ ...formData, options });
 
         if (rectified.question_text !== undefined) {
             setFormData(prev => ({
@@ -521,7 +521,7 @@ const CreateQuestion = ({ questionId }) => {
         setError(null);
         setSubmitting(true);
 
-        const isNat = isNatQuestion(formData);
+        const isNat = isNatQuestion({ ...formData, options });
         const resolvedMarks = formData.marks != null && formData.marks !== '' ? Number(formData.marks) : 1;
         let payloadFormData = {
             ...formData,
@@ -798,7 +798,7 @@ const CreateQuestion = ({ questionId }) => {
                                 </label>
                                 <select
                                     className="w-full p-2.5 border border-gray-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-sm"
-                                    value={normalizeQuestionType(formData.question_type, formData)}
+                                    value={normalizeQuestionType(formData.question_type, { ...formData, options })}
                                     onChange={(e) => {
                                         const val = e.target.value;
                                         setFormData(prev => ({ ...prev, question_type: val }));
@@ -946,7 +946,7 @@ const CreateQuestion = ({ questionId }) => {
                                         <span>No Answer Key (Cancelled / Discrepancy)</span>
                                     </label>
                                 </div>
-                                {!isNatQuestion(formData) && (
+                                {!isNatQuestion({ ...formData, options }) && (
                                 <div className="flex items-center gap-2">
                                     {optionsWithImageCount > 0 && (
                                         <button
@@ -1007,7 +1007,7 @@ const CreateQuestion = ({ questionId }) => {
                                 </div>
                             )}
 
-                            {isNatQuestion(formData) ? (
+                            {isNatQuestion({ ...formData, options }) ? (
                                 <div className="bg-white border border-blue-200 rounded-xl p-5 space-y-4">
                                     <div className="flex flex-wrap items-center justify-between gap-3">
                                         <div>

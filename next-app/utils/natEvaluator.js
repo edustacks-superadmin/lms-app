@@ -9,7 +9,14 @@
 export function isNatQuestion(q) {
     if (!q) return false;
     const qt = (q?.question_type || '').toLowerCase();
+    
+    // Explicit NAT type
     if (qt.includes('nat') || qt.includes('numerical')) return true;
+
+    // Explicit MCQ / MSQ type should never be guessed as NAT
+    if (qt.includes('mcq') || qt.includes('single') || qt.includes('multiple') || qt === 'msq') {
+        return false;
+    }
 
     // Detect NAT if answer is a numeric range like "0.8 to 1.2"
     const ans = String(q?.answer || '').trim();
@@ -17,9 +24,14 @@ export function isNatQuestion(q) {
         return true;
     }
 
-    // Detect NAT from question stem pattern if options are empty
+    // If options are present, it is not a NAT question
     const opts = q?.question_options || q?.options || [];
-    if (opts.length === 0 && q?.question_text) {
+    if (opts.length > 0) {
+        return false;
+    }
+
+    // Detect NAT from question stem pattern only if options are empty and question_type is unset
+    if (q?.question_text) {
         const text = String(q.question_text).toLowerCase();
         if (text.includes('rounded off to') || text.includes('nearest integer') || text.includes('decimal place')) {
             return true;
@@ -34,11 +46,14 @@ export function normalizeQuestionType(val, questionObj) {
     if (s.includes('nat') || s.includes('numerical')) {
         return 'NAT, Numerical Answer Type';
     }
-    if (questionObj && isNatQuestion(questionObj)) {
-        return 'NAT, Numerical Answer Type';
-    }
     if (s.includes('multiple') || s === 'msq') {
         return 'MCQ, Multiple Correct Questions';
+    }
+    if (s.includes('mcq') || s.includes('single')) {
+        return 'MCQ, Single Correct Question';
+    }
+    if (questionObj && isNatQuestion(questionObj)) {
+        return 'NAT, Numerical Answer Type';
     }
     return 'MCQ, Single Correct Question';
 }
