@@ -57,7 +57,17 @@ const CourseChapters = () => {
         }
         return 'split';
     });
-    const [selectedChapterId, setSelectedChapterId] = useState(null);
+    const [selectedChapterId, setSelectedChapterId] = useState(() => {
+        if (typeof window !== 'undefined') {
+            const urlParams = new URLSearchParams(window.location.search);
+            const chapParam = urlParams.get('chapter') || urlParams.get('chapterId');
+            if (chapParam) {
+                const parsed = parseInt(chapParam, 10);
+                if (parsed) return parsed;
+            }
+        }
+        return null;
+    });
 
     const changeLayoutView = (view) => {
         setLayoutView(view);
@@ -66,22 +76,77 @@ const CourseChapters = () => {
         }
     };
 
-    // Initialize selected chapter for split view
+    // Helper to expand all parent ancestors of a chapter
+    const expandAncestorsOf = (chapterId) => {
+        if (!chapterId || !chapters || chapters.length === 0) return;
+        setExpandedChapters(prev => {
+            let updated = { ...prev };
+            let cur = chapters.find(c => c.id === chapterId);
+            if (cur && !cur.parent_id) {
+                updated[chapterId] = true;
+            }
+            while (cur && cur.parent_id) {
+                updated[cur.parent_id] = true;
+                cur = chapters.find(c => c.id === cur.parent_id);
+            }
+            return updated;
+        });
+    };
+
+    // Handler to select a chapter/sub-chapter and persist to URL & local storage
+    const handleSelectChapter = (chapterId) => {
+        if (!chapterId) return;
+        setSelectedChapterId(chapterId);
+
+        if (typeof window !== 'undefined' && id) {
+            try {
+                localStorage.setItem(`course_${id}_selected_chapter`, String(chapterId));
+            } catch (_) {}
+        }
+
+        expandAncestorsOf(chapterId);
+
+        const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
+        params.set('chapter', String(chapterId));
+        router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+    };
+
+    // Initialize selected chapter for split view (from URL ?chapter=, localStorage, or fallback)
     useEffect(() => {
-        if (layoutView === 'split' && !selectedChapterId && chapters.length > 0) {
-            const openParam = searchParams?.get('open');
-            if (openParam) {
-                const firstId = parseInt(openParam.split(',')[0]);
-                if (firstId && chapters.some(c => c.id === firstId)) {
-                    setSelectedChapterId(firstId);
+        if (layoutView === 'split' && chapters.length > 0) {
+            // 1. Check if URL has ?chapter= or ?chapterId=
+            const chapterParam = searchParams?.get('chapter') || searchParams?.get('chapterId');
+            if (chapterParam) {
+                const parsedId = parseInt(chapterParam, 10);
+                if (parsedId && chapters.some(c => c.id === parsedId)) {
+                    if (selectedChapterId !== parsedId) {
+                        setSelectedChapterId(parsedId);
+                    }
+                    expandAncestorsOf(parsedId);
                     return;
                 }
             }
-            if (rootChapters.length > 0) {
-                setSelectedChapterId(rootChapters[0].id);
+
+            // 2. Check localStorage if user previously selected a chapter in this course
+            if (typeof window !== 'undefined' && id && !selectedChapterId) {
+                try {
+                    const savedId = parseInt(localStorage.getItem(`course_${id}_selected_chapter`), 10);
+                    if (savedId && chapters.some(c => c.id === savedId)) {
+                        setSelectedChapterId(savedId);
+                        expandAncestorsOf(savedId);
+                        return;
+                    }
+                } catch (_) {}
+            }
+
+            // 3. Fallback: if not set yet, use the first root chapter
+            if (!selectedChapterId && rootChapters.length > 0) {
+                const defaultId = rootChapters[0].id;
+                setSelectedChapterId(defaultId);
+                expandAncestorsOf(defaultId);
             }
         }
-    }, [layoutView, rootChapters, selectedChapterId, searchParams, chapters]);
+    }, [layoutView, chapters, searchParams, id, selectedChapterId, rootChapters]);
 
     // AI Exam Generator Modal State
     const [showAiExamModal, setShowAiExamModal] = useState(false);
@@ -314,11 +379,12 @@ const CourseChapters = () => {
     useEffect(() => {
         if (chapters.length > 0 && !isInitializedCheck.current) {
             const openParam = searchParams.get('open');
+            const chapterParam = searchParams.get('chapter') || searchParams.get('chapterId');
             let newState = {};
 
             if (openParam) {
                 // Initialize from URL
-                const openIds = openParam.split(',').map(id => parseInt(id));
+                const openIds = openParam.split(',').map(id => parseInt(id)).filter(Boolean);
                 openIds.forEach(id => { newState[id] = true; });
             } else {
                 // Default: Expand all root chapters
@@ -328,34 +394,55 @@ const CourseChapters = () => {
                 });
             }
 
+            // Ensure selected chapter's ancestors are also expanded
+            const activeId = chapterParam ? parseInt(chapterParam, 10) : selectedChapterId;
+            if (activeId) {
+                let cur = chapters.find(c => c.id === activeId);
+                while (cur && cur.parent_id) {
+                    newState[cur.parent_id] = true;
+                    cur = chapters.find(c => c.id === cur.parent_id);
+                }
+            }
+
             setExpandedChapters(newState);
             isInitializedCheck.current = true;
         }
-    }, [chapters, searchParams]); // Run once when chapters load
+    }, [chapters, searchParams, selectedChapterId]);
 
-    // Sync expanded state to URL whenever it changes
+    // Sync expanded state and selected chapter to URL whenever it changes
     useEffect(() => {
         if (isInitializedCheck.current) {
             const openIds = Object.keys(expandedChapters).filter(id => expandedChapters[id]);
             const params = new URLSearchParams(searchParams ? searchParams.toString() : '');
+            let changed = false;
+
+            // Sync selected chapter to URL
+            if (selectedChapterId) {
+                if (params.get('chapter') !== String(selectedChapterId)) {
+                    params.set('chapter', String(selectedChapterId));
+                    changed = true;
+                }
+            }
 
             // Construct new open param
             if (openIds.length > 0) {
                 const newOpenVal = openIds.join(',');
                 if (params.get('open') !== newOpenVal) {
                     params.set('open', newOpenVal);
-                    // Only update if changed
-                    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+                    changed = true;
                 }
             } else {
                 if (params.has('open')) {
                     params.delete('open');
-                    // Only update if changed
-                    router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+                    changed = true;
                 }
             }
+
+            if (changed) {
+                router.replace(`${pathname}?${params.toString()}`, { scroll: false });
+            }
         }
-    }, [expandedChapters, pathname, router, searchParams]);
+    }, [expandedChapters, selectedChapterId, pathname, router, searchParams]);
 
     const toggleChapter = (chapterId) => {
         setExpandedChapters(prev => ({ ...prev, [chapterId]: !prev[chapterId] }));
@@ -1218,7 +1305,7 @@ const CourseChapters = () => {
                                                         {(provided, snapshot) => (
                                                             <div ref={provided.innerRef} {...provided.draggableProps}>
                                                                 <div
-                                                                    onClick={() => { setSelectedChapterId(chapter.id); setExpandedChapters(prev => ({ ...prev, [chapter.id]: true })); }}
+                                                                    onClick={() => handleSelectChapter(chapter.id)}
                                                                     className={`group flex items-center gap-1.5 sm:gap-2 py-1.5 px-1.5 sm:px-2 rounded-lg cursor-pointer transition-all ${isSelected ? 'bg-blue-50 text-blue-700 border border-blue-100 shadow-sm' : 'hover:bg-slate-50 text-slate-700 border border-transparent'}`}
                                                                 >
                                                                     <div {...provided.dragHandleProps} className="text-slate-300 hover:text-slate-500 cursor-grab active:cursor-grabbing p-0.5">
@@ -1250,7 +1337,7 @@ const CourseChapters = () => {
                                                                                             {(provided, snapshot) => (
                                                                                                 <div ref={provided.innerRef} {...provided.draggableProps}>
                                                                                                     <div
-                                                                                                        onClick={() => setSelectedChapterId(child.id)}
+                                                                                                        onClick={() => handleSelectChapter(child.id)}
                                                                                                         className={`flex items-center gap-1.5 py-1 px-1 rounded-lg cursor-pointer transition-all ${isChildSelected ? 'bg-blue-50 text-blue-700 border border-blue-100' : 'hover:bg-slate-50 text-slate-600 border border-transparent'}`}
                                                                                                     >
                                                                                                         <div {...provided.dragHandleProps} className="text-slate-300 hover:text-slate-500 cursor-grab active:cursor-grabbing p-0.5">
