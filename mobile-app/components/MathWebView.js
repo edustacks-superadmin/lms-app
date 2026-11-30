@@ -375,6 +375,10 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
             function preprocessLatex(latex) {
               if (!latex) return '';
               try {
+                latex = latex.replace(/\\cdotp([a-zA-Z]+)/g, function(match, unit) {
+                  return '\\cdot\\text{' + unit + '}';
+                });
+                latex = latex.replace(/\\cdotp\b/g, '\\cdot');
                 return latex.replace(/(?<!\\[a-zA-Z]*)\\b([a-zA-Z]{2,}\\s+[a-zA-Z]{2,}(?:\\s+[a-zA-Z]{2,})*)\\b/g, function(match, words, offset, fullStr) {
                   var preceding = fullStr.slice(0, offset);
                   if (/\\\\text\\s*\\{[^}]*$/.test(preceding)) {
@@ -421,7 +425,13 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
                   preProcess: preprocessLatex,
                   throwOnError: false,
                   strict: false,
-                  trust: true
+                  trust: true,
+                  macros: {
+                    "\\rupee": "₹",
+                    "\\degree": "^{\\circ}",
+                    "\\cdotpm": "\\cdot\\text{m}",
+                    "\\cdotp": "\\cdot"
+                  }
                 });
               } catch (err) {}
 

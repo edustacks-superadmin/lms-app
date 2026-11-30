@@ -9,6 +9,10 @@ export function normalizeStructuredExplanationHtml(raw) {
     if (!raw || typeof raw !== 'string') return raw || '';
     let text = raw.trim().replace(/^```(?:html)?\s*/i, '').replace(/\s*```$/i, '').trim();
 
+    // Clean broken LaTeX unit concatenations like \cdotpm -> \cdot\text{m}
+    text = text.replace(/\\cdotp([a-zA-Z]+)/g, (match, unit) => `\\cdot\\text{${unit}}`);
+    text = text.replace(/\\cdotp\b/g, '\\cdot');
+
     // If it is plain text with newlines or has minimal HTML without block elements
     if (!text.includes('<p>') && !text.includes('<div>') && !text.includes('<ul')) {
         const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);

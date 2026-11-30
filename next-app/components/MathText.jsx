@@ -124,13 +124,17 @@ function decodeMathEntities(str) {
 
 const KATEX_MACROS = {
     "\\rupee": "₹",
-    "\\degree": "^{\\circ}"
+    "\\degree": "^{\\circ}",
+    "\\cdotpm": "\\cdot\\text{m}",
+    "\\cdotp": "\\cdot"
 };
 
 function cleanLatexString(latex) {
     if (!latex) return '';
     let s = decodeMathEntities(latex.trim());
     s = s.replace(/\\rupee\b/g, '₹');
+    s = s.replace(/\\cdotp([a-zA-Z]+)/g, (match, unit) => `\\cdot\\text{${unit}}`);
+    s = s.replace(/\\cdotp\b/g, '\\cdot');
     return s;
 }
 

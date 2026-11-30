@@ -175,6 +175,7 @@ CRITICAL NAT QUESTION AUDIT & RECTIFICATION RULES:
      * \\(...\\) for inline math variables, expressions, and units (e.g. \\(y_1 = 2.0\\text{ m}\\), \\(Q = 10\\text{ m}^3/\\text{s}\\)).
    - NEVER strip LaTeX formulas into flat, unreadable plain text!
    - Every section header, display formula, and calculation step MUST be in its own separate <p> block.
+   - UNITS & SYMBOLS: Write compound units using standard KaTeX: \text{t}\cdot\text{m}, \text{kN}\cdot\text{m}, \text{N}\cdot\text{m}. NEVER concatenate \cdotp directly with unit letters (do NOT write \cdotpm or \cdotp m). Always use \cdot\text{m} or \cdot \text{m}.
 
 4. EXPLANATION STRUCTURE FOR NUMERICAL PROBLEMS:
    - Explanations MUST strictly follow this multi-line structured format:
@@ -223,6 +224,7 @@ AUDIT & RECTIFICATION RULES:
    - NEVER strip LaTeX formulas into flat, unreadable plain text!
    - NEVER collapse multi-step calculations into a single continuous sentence or run-on paragraph!
    - Every section header, display formula, and calculation step MUST be in its own separate <p> block.
+   - UNITS & SYMBOLS: Write compound units using standard KaTeX: \text{t}\cdot\text{m}, \text{kN}\cdot\text{m}, \text{N}\cdot\text{m}. NEVER concatenate \cdotp directly with unit letters (do NOT write \cdotpm or \cdotp m). Always use \cdot\text{m} or \cdot \text{m}.
 
 2. EXPLANATION STRUCTURE FOR NUMERICAL / CALCULATION PROBLEMS:
    - Explanations for problem-solving or numerical questions MUST strictly follow this multi-line structured format:
