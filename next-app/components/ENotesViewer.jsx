@@ -534,7 +534,8 @@ export default function ENotesViewer({
             alert('Please allow pop-ups to print or save as PDF.');
             return;
         }
-        const docTitle = eNotesData?.title || content?.title || 'eNotes';
+        const rawDocTitle = eNotesData?.title || content?.title || 'eNotes';
+        const docTitle = String(rawDocTitle).replace(/\s*[—–-]\s*Comprehensive\s+eNotes$/i, '').trim();
         const academyName = (institute?.name || 'Mahesh IES Academy').replace(/</g, '&lt;');
         const academySlogan = (institute?.slogan || 'Best Coaching Academy for Engineers').replace(/</g, '&lt;');
         const academyPhone = (institute?.phone || '+91 7658951142').replace(/</g, '&lt;');
@@ -980,7 +981,7 @@ export default function ENotesViewer({
                                 )}
                             </div>
                             <h2 className="text-xs font-bold truncate">
-                                {eNotesData?.title || content?.title || (isQrc ? 'Quick Revision Chart' : 'Interactive eNotes')}
+                                {String(eNotesData?.title || content?.title || (isQrc ? 'Quick Revision Chart' : 'Interactive eNotes')).replace(/\s*[—–-]\s*Comprehensive\s+eNotes$/i, '').trim()}
                             </h2>
                         </div>
 
