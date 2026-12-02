@@ -21,7 +21,8 @@ import {
     Moon,
     Type,
     Zap,
-    Printer
+    Printer,
+    RefreshCw
 } from 'lucide-react';
 import { marked } from 'marked';
 import MathText from './MathText';
@@ -179,6 +180,7 @@ export default function ENotesViewer({
     const { institute } = useInstitute();
     const isAdmin = String(role || '').toLowerCase() === 'admin';
     const printContentRef = useRef(null);
+    const [syncingMaster, setSyncingMaster] = useState(false);
 
     const [eNotesData, setENotesData] = useState(() => initialData || normalizeENotesData(content?.url || content?.description));
     const [loading, setLoading] = useState(false);
@@ -524,6 +526,28 @@ export default function ENotesViewer({
             case 'comic': return 'enotes-font-comic';
             case 'kalam': return 'enotes-font-kalam';
             default: return 'enotes-font-sans';
+        }
+    };
+
+    const handleSyncFromMaster = async () => {
+        if (!isAdmin || !eNotesData?.master_key || syncingMaster) return;
+        setSyncingMaster(true);
+        try {
+            const res = await fetch('/api/admin/master-enotes/sync', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ masterKey: eNotesData.master_key }),
+            });
+            const data = await res.json();
+            if (data.success) {
+                alert(data.message || 'Synced to all linked exam courses!');
+            } else {
+                alert(data.error || 'Sync failed');
+            }
+        } catch (err) {
+            alert('Error syncing: ' + err.message);
+        } finally {
+            setSyncingMaster(false);
         }
     };
 
@@ -1149,6 +1173,18 @@ export default function ENotesViewer({
                                 </div>
                             )}
                         </div>
+
+                        {isAdmin && eNotesData?.master_key && (
+                            <button
+                                onClick={handleSyncFromMaster}
+                                disabled={syncingMaster}
+                                className={`flex items-center gap-1 px-2 py-1 rounded-md border text-xs font-semibold cursor-pointer transition-colors ${theme.mutedBg} hover:text-emerald-600 disabled:opacity-50`}
+                                title="Sync this Master eNote to all linked exam courses (Admin Only)"
+                            >
+                                <RefreshCw size={13} className={syncingMaster ? 'animate-spin' : ''} />
+                                <span className="hidden md:inline">{syncingMaster ? 'Syncing...' : 'Sync All'}</span>
+                            </button>
+                        )}
 
                         {isAdmin && (
                             <button

@@ -1,0 +1,205 @@
+import { NextResponse } from 'next/server';
+import { createClient } from '@supabase/supabase-js';
+import { getAuthenticatedUser } from '@/lib/server/auth';
+
+export const dynamic = 'force-dynamic';
+
+const supabaseAdmin = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL,
+    process.env.SUPABASE_SERVICE_ROLE_KEY
+);
+
+const MASTER_COURSE_ID = 275;
+
+// Default linked exam course content IDs per master_key (Courses #245 & #236)
+const DEFAULT_LINKS = {
+    'civil-01-eng-mechanics': [6379],
+    'civil-02-som': [6377],
+    'civil-03-structural-analysis': [6369, 6385],
+    'civil-04-building-materials': [6380, 6368],
+    'civil-05-concrete-tech': [6382],
+    'civil-06-building-drawing-maint': [6565],
+    'civil-07-cad': [6566],
+    'civil-08-surveying': [6381],
+    'civil-09-geotech': [6375, 6383],
+    'civil-10-fluid-hydraulics': [6378, 6384],
+    'civil-11-hydrology-irrigation': [6389, 6373],
+    'civil-12-rcc': [6386, 6371],
+    'civil-13-steel': [6388, 6370],
+    'civil-14-transportation': [6390, 6376],
+    'civil-15-environmental': [6391, 6374],
+    'civil-16-estimating': [6392],
+    'civil-17-contracts-mgmt': [6567, 6372],
+    'civil-18-adv-construction': [6393],
+};
+
+const LATEX_CMD_RE = /(?<![\\a-zA-Z])(approx|alpha|beta|gamma|delta|epsilon|theta|lambda|mu|nu|rho|sigma|tau|phi|psi|omega|Delta|Sigma|Omega|times|div|pm|mp|leq|geq|neq|equiv|propto|infty|sqrt|frac|circ|cdot|sin|cos|tan|partial)(?![a-z])/g;
+
+function lintString(str) {
+    if (typeof str !== 'string') return str;
+    let out = str
+        .replace(/\x0c/g, '\\f')
+        .replace(/\x08/g, '\\b')
+        .replace(/\r/g, '\\r')
+        .replace(/\t/g, '\\t')
+        .replace(/\n(?=(?:eq|abla|ot|u\b|atural))/g, '\\n')
+        .replace(/\^circ\b/g, '^\\circ');
+
+    out = out.replace(/(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g, (block) =>
+        block.replace(LATEX_CMD_RE, (_, cmd) => `\\${cmd}`)
+    );
+    return out;
+}
+
+function lintEnote(obj) {
+    const walk = (val) => {
+        if (typeof val === 'string') return lintString(val);
+        if (Array.isArray(val)) return val.map(walk);
+        if (val && typeof val === 'object') {
+            const res = {};
+            for (const [k, v] of Object.entries(val)) res[k] = walk(v);
+            return res;
+        }
+        return val;
+    };
+    const cleaned = walk(obj);
+    if (Array.isArray(cleaned?.headings)) {
+        cleaned.headings = cleaned.headings.map((h) => ({
+            ...h,
+            heading: typeof h.heading === 'string'
+                ? h.heading.replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"')
+                : h.heading,
+        }));
+    }
+    return cleaned;
+}
+
+export async function POST(request) {
+    try {
+        const { isAuthenticated, isAdmin } = await getAuthenticatedUser();
+        if (!isAuthenticated || !isAdmin) {
+            return NextResponse.json({ error: 'Unauthorized: Admin access required' }, { status: 403 });
+        }
+
+        const body = await request.json().catch(() => ({}));
+        const targetMasterKey = body?.masterKey || null;
+
+        // 1. Fetch Master Course chapters & eNotes
+        const { data: masterChapters } = await supabaseAdmin
+            .from('chapters')
+            .select('id')
+            .eq('course_id', MASTER_COURSE_ID);
+
+        const masterChIds = (masterChapters || []).map((c) => c.id);
+        if (masterChIds.length === 0) {
+            return NextResponse.json({ error: 'Master Civil eNotes course not found' }, { status: 404 });
+        }
+
+        const { data: masterItems } = await supabaseAdmin
+            .from('chapter_contents')
+            .select('id, title, url')
+            .in('chapter_id', masterChIds)
+            .eq('type', 'enotes');
+
+        // 2. Find all eNotes rows in other courses that already carry a master_key
+        const { data: taggedTargets } = await supabaseAdmin
+            .from('chapter_contents')
+            .select('id, title, url')
+            .eq('type', 'enotes')
+            .ilike('url', '%"master_key"%');
+
+        const targetsByKey = new Map();
+        for (const [k, ids] of Object.entries(DEFAULT_LINKS)) {
+            targetsByKey.set(k, new Set(ids));
+        }
+        for (const row of taggedTargets || []) {
+            if (masterItems.some((m) => m.id === row.id)) continue;
+            try {
+                const parsed = JSON.parse(row.url || '{}');
+                if (parsed.master_key) {
+                    if (!targetsByKey.has(parsed.master_key)) targetsByKey.set(parsed.master_key, new Set());
+                    targetsByKey.get(parsed.master_key).add(row.id);
+                }
+            } catch (_) {}
+        }
+
+        let modulesSynced = 0;
+        let targetsUpdated = 0;
+
+        for (const mItem of masterItems || []) {
+            let masterJson;
+            try {
+                masterJson = lintEnote(JSON.parse(mItem.url));
+            } catch (_) {
+                continue;
+            }
+            const mKey = masterJson.master_key;
+            if (!mKey) continue;
+            if (targetMasterKey && mKey !== targetMasterKey) continue;
+
+            // Save linted version back to Master if changed
+            const lintedMasterStr = JSON.stringify(masterJson);
+            if (lintedMasterStr !== mItem.url) {
+                await supabaseAdmin.from('chapter_contents').update({ url: lintedMasterStr }).eq('id', mItem.id);
+            }
+
+            const linkedIds = Array.from(targetsByKey.get(mKey) || []);
+            if (linkedIds.length === 0) continue;
+
+            const { data: targetRows } = await supabaseAdmin
+                .from('chapter_contents')
+                .select('id, title, url')
+                .in('id', linkedIds);
+
+            for (const tRow of targetRows || []) {
+                let tJson = {};
+                try {
+                    tJson = JSON.parse(tRow.url || '{}');
+                } catch (_) {}
+
+                const headingFilter = Array.isArray(tJson.heading_filter) ? new Set(tJson.heading_filter) : null;
+                const customHeadings = Array.isArray(tJson.headings)
+                    ? tJson.headings.filter((h) => h?.custom === true)
+                    : [];
+
+                let syncedHeadings = (masterJson.headings || []).filter(
+                    (h) => !headingFilter || headingFilter.has(h.id)
+                );
+
+                // Append any exam-specific custom headings that aren't in Master
+                const masterIds = new Set(syncedHeadings.map((h) => h.id));
+                for (const ch of customHeadings) {
+                    if (!masterIds.has(ch.id)) syncedHeadings.push(ch);
+                }
+
+                const mergedJson = {
+                    ...tJson,
+                    master_key: mKey,
+                    title: tJson.title || tRow.title || masterJson.title,
+                    subject: tJson.subject || masterJson.subject,
+                    version: masterJson.version || '1.0',
+                    description: tJson.description || masterJson.description,
+                    headings: syncedHeadings,
+                };
+
+                await supabaseAdmin
+                    .from('chapter_contents')
+                    .update({ url: JSON.stringify(mergedJson) })
+                    .eq('id', tRow.id);
+
+                targetsUpdated++;
+            }
+            modulesSynced++;
+        }
+
+        return NextResponse.json({
+            success: true,
+            modulesSynced,
+            targetsUpdated,
+            message: `Synced ${modulesSynced} master module(s) across ${targetsUpdated} linked course item(s).`,
+        });
+    } catch (error) {
+        console.error('Master eNotes sync error:', error);
+        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    }
+}
