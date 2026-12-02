@@ -11,24 +11,24 @@ const supabaseAdmin = createClient(
 
 const MASTER_COURSE_ID = 275;
 
-// Default linked exam course content IDs per master_key (Courses #245 & #236)
+// Default linked exam course content IDs per master_key (Courses #245, #236 & #51)
 const DEFAULT_LINKS = {
     'civil-01-eng-mechanics': [6379],
-    'civil-02-som': [6377],
+    'civil-02-som': [6377, 6345, 6346, 6347],
     'civil-03-structural-analysis': [6369, 6385],
-    'civil-04-building-materials': [6380, 6368],
-    'civil-05-concrete-tech': [6382],
+    'civil-04-building-materials': [6380, 6368, 6317, 6318, 6319, 6320],
+    'civil-05-concrete-tech': [6382, 6348, 6349],
     'civil-06-building-drawing-maint': [6565],
     'civil-07-cad': [6566],
-    'civil-08-surveying': [6381],
-    'civil-09-geotech': [6375, 6383],
-    'civil-10-fluid-hydraulics': [6378, 6384],
-    'civil-11-hydrology-irrigation': [6389, 6373],
-    'civil-12-rcc': [6386, 6371],
-    'civil-13-steel': [6388, 6370],
-    'civil-14-transportation': [6390, 6376],
-    'civil-15-environmental': [6391, 6374],
-    'civil-16-estimating': [6392],
+    'civil-08-surveying': [6381, 6324, 6325, 6326, 6327],
+    'civil-09-geotech': [6375, 6383, 6328, 6329, 6330, 6331],
+    'civil-10-fluid-hydraulics': [6378, 6384, 6332, 6333, 6334],
+    'civil-11-hydrology-irrigation': [6389, 6373, 6335, 6336, 6337],
+    'civil-12-rcc': [6386, 6371, 6350, 6351, 6352, 6353],
+    'civil-13-steel': [6388, 6370, 6354, 6355, 6356],
+    'civil-14-transportation': [6390, 6376, 6338, 6339, 6340, 6341],
+    'civil-15-environmental': [6391, 6374, 6342, 6343, 6344],
+    'civil-16-estimating': [6392, 6321, 6322, 6323],
     'civil-17-contracts-mgmt': [6567, 6372],
     'civil-18-adv-construction': [6393],
 };
