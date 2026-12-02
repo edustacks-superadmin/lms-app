@@ -569,6 +569,17 @@ export default function ENotesViewer({
       color: #475569;
       background: #ffffff;
     }
+    .enotes-print-body * { box-shadow: none !important; }
+    .enotes-print-body .enotes-takeaways-box {
+      background: #fff8f8 !important;
+      background-image: none !important;
+      border-color: #fecaca !important;
+      border-left-color: #dc2626 !important;
+      color: #0f172a !important;
+    }
+    .enotes-print-body .enotes-takeaways-box li,
+    .enotes-print-body .enotes-takeaways-box span,
+    .enotes-print-body .enotes-takeaways-box p { color: #0f172a !important; }
     .enotes-print-body button { display: none !important; }
     .enotes-print-body section { break-inside: auto; page-break-inside: auto; }
     .enotes-print-body h1, .enotes-print-body h2, .enotes-print-body h3, .enotes-print-body h4 { break-after: avoid; page-break-after: avoid; }
@@ -1370,7 +1381,7 @@ export default function ENotesViewer({
 
                                         {/* High-Yield Exam Takeaways inside same card */}
                                         {h.hasTakeaways && (
-                                            <div className={`mt-4 rounded-xl border border-l-4 p-2.5 sm:p-4 ${
+                                            <div className={`enotes-takeaways-box mt-4 rounded-xl border border-l-4 p-2.5 sm:p-4 ${
                                                 isQrc
                                                     ? 'border-l-amber-500 border-amber-300/80 bg-amber-50/70 dark:bg-amber-950/25 dark:border-amber-800/50'
                                                     : readingTheme === 'dark'
