@@ -585,17 +585,13 @@ export default function ENotesViewer({
   <title>${String(docTitle).replace(/</g, '&lt;')}</title>
   ${stylesHtml}
   <style>
-    @page { size: A4; margin: 12mm 14mm 14mm 14mm; }
+    @page { size: A4; margin: 12mm 14mm 18mm 14mm; }
     html, body { background: #ffffff !important; color: #0f172a !important; }
     .enotes-print-root { max-width: 100% !important; margin: 0 auto !important; padding: 0 !important; }
-    .enotes-print-shell { width: 100% !important; border-collapse: collapse !important; border: none !important; }
-    .enotes-print-shell > tbody > tr > td,
-    .enotes-print-shell > tfoot > tr > td { border: none !important; padding: 0 !important; vertical-align: top !important; }
-    .enotes-print-shell > tfoot { display: table-footer-group !important; }
     .enotes-print-footer {
       border-top: 1px solid #94a3b8;
-      padding-top: 6px;
-      margin-top: 10px;
+      padding: 6px 0 0 0;
+      margin-top: 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -603,6 +599,18 @@ export default function ENotesViewer({
       font-size: 11px;
       color: #475569;
       background: #ffffff;
+    }
+    @media print {
+      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .enotes-print-footer {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        margin-top: 0;
+        padding: 6px 0;
+        background: #ffffff !important;
+      }
     }
     .enotes-print-body * { box-shadow: none !important; }
     .enotes-print-body .enotes-takeaways-box {
@@ -643,6 +651,11 @@ export default function ENotesViewer({
       overflow-y: visible !important;
       max-width: none !important;
     }
+    .enotes-print-root .katex-display > .katex,
+    .enotes-print-root .katex-display > .katex > .katex-html {
+      display: inline !important;
+      white-space: normal !important;
+    }
     .enotes-print-root .katex,
     .enotes-print-root .katex * {
       color: #0f172a !important;
@@ -654,36 +667,21 @@ export default function ENotesViewer({
       display: inline !important;
       white-space: normal !important;
     }
-    @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
   </style>
 </head>
 <body>
   <div class="enotes-print-root ${getFontFamilyClass()}">
-    <table class="enotes-print-shell">
-      <tbody>
-        <tr>
-          <td>
-            <div class="enotes-print-body">
-              <div style="border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:16px;">
-                ${chapterTitle ? `<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#64748b;letter-spacing:0.06em;">${String(chapterTitle).replace(/</g, '&lt;')}</div>` : ''}
-                <h1 style="font-size:20px;font-weight:800;margin:4px 0 0 0;color:#0f172a;">${String(docTitle).replace(/</g, '&lt;')}</h1>
-              </div>
-              ${printContentRef.current.innerHTML}
-            </div>
-          </td>
-        </tr>
-      </tbody>
-      <tfoot>
-        <tr>
-          <td>
-            <div class="enotes-print-footer">
-              <div><strong style="color:#0f172a;">${academyName}</strong> <span style="color:#94a3b8;">&bull;</span> <span>${academySlogan}</span></div>
-              <div style="font-weight:700;color:#0f172a;">Phone / WhatsApp: ${academyPhone}</div>
-            </div>
-          </td>
-        </tr>
-      </tfoot>
-    </table>
+    <div class="enotes-print-body">
+      <div style="border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:16px;">
+        ${chapterTitle ? `<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#64748b;letter-spacing:0.06em;">${String(chapterTitle).replace(/</g, '&lt;')}</div>` : ''}
+        <h1 style="font-size:20px;font-weight:800;margin:4px 0 0 0;color:#0f172a;">${String(docTitle).replace(/</g, '&lt;')}</h1>
+      </div>
+      ${printContentRef.current.innerHTML}
+    </div>
+    <div class="enotes-print-footer">
+      <div><strong style="color:#0f172a;">${academyName}</strong> <span style="color:#94a3b8;">&bull;</span> <span>${academySlogan}</span></div>
+      <div style="font-weight:700;color:#0f172a;">Phone / WhatsApp: ${academyPhone}</div>
+    </div>
   </div>
 </body>
 </html>`);
