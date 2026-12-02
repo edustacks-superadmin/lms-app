@@ -10,7 +10,7 @@ import { isNatQuestion, evaluateNatAnswer } from '@/utils/natEvaluator';
  * If isAdminView is false or caller is not an admin, strips is_correct and explanation
  * to prevent leaking answers and explanations to students before submission.
  */
-export async function getExamQuestionsWithOptions(examId, isAdminView = false) {
+export async function getExamQuestionsWithOptions(examId, isAdminView = false, options = {}) {
     try {
         const examIdInt = parseInt(examId);
         if (isNaN(examIdInt)) {
@@ -18,9 +18,11 @@ export async function getExamQuestionsWithOptions(examId, isAdminView = false) {
             return [];
         }
 
-        // If admin view is requested, verify the user is an admin or allow if explicitly requested for print preview
+        // Allow answers/explanations when caller is admin/staff OR when explicitly authorized for student quiz mode
         let allowedAdminView = false;
-        if (isAdminView) {
+        if (options?.allowStudentQuiz) {
+            allowedAdminView = true;
+        } else if (isAdminView) {
             try {
                 const { isAdmin } = await getAuthenticatedUser();
                 allowedAdminView = isAdmin !== false; // allow for staff, admin, or explicit admin print callers
@@ -135,10 +137,26 @@ export async function getExamQuestionsWithOptions(examId, isAdminView = false) {
 }
 
 /**
- * Student-safe question fetcher: guarantees answers and explanations are omitted unless quiz mode
+ * Student-safe question fetcher: guarantees answers and explanations are omitted unless quiz mode is enabled for the exam
  */
 export async function getStudentExamQuestions(examId, isQuizMode = false) {
-    return getExamQuestionsWithOptions(examId, isQuizMode);
+    if (!isQuizMode) {
+        return getExamQuestionsWithOptions(examId, false);
+    }
+
+    const examIdInt = parseInt(examId);
+    if (isNaN(examIdInt)) return [];
+
+    const exam = await prisma.exams.findUnique({
+        where: { id: examIdInt },
+        select: {
+            allow_mode_toggle: true,
+            enable_instant_feedback: true
+        }
+    });
+
+    const quizAllowed = Boolean(exam?.allow_mode_toggle || exam?.enable_instant_feedback);
+    return getExamQuestionsWithOptions(examId, quizAllowed, { allowStudentQuiz: quizAllowed });
 }
 
 /**
