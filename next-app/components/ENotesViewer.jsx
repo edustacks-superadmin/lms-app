@@ -26,6 +26,7 @@ import {
 import { marked } from 'marked';
 import MathText from './MathText';
 import { useAuth } from '../context/AuthContext';
+import { useInstitute } from '../context/InstituteContext';
 import {
     enhanceTopicHtmlAndExtractSubheadings,
     formatTocTitle,
@@ -175,6 +176,7 @@ export default function ENotesViewer({
     isMobileView = false
 }) {
     const { role } = useAuth();
+    const { institute } = useInstitute();
     const isAdmin = String(role || '').toLowerCase() === 'admin';
     const printContentRef = useRef(null);
 
@@ -533,6 +535,9 @@ export default function ENotesViewer({
             return;
         }
         const docTitle = eNotesData?.title || content?.title || 'eNotes';
+        const academyName = (institute?.name || 'Mahesh IES Academy').replace(/</g, '&lt;');
+        const academySlogan = (institute?.slogan || 'Best Coaching Academy for Engineers').replace(/</g, '&lt;');
+        const academyPhone = (institute?.phone || '+91 7658951142').replace(/</g, '&lt;');
         const stylesHtml = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
             .map(el => el.outerHTML)
             .join('\n');
@@ -545,15 +550,31 @@ export default function ENotesViewer({
   <title>${String(docTitle).replace(/</g, '&lt;')}</title>
   ${stylesHtml}
   <style>
-    @page { size: A4; margin: 14mm; }
+    @page { size: A4; margin: 12mm 14mm 14mm 14mm; }
     html, body { background: #ffffff !important; color: #0f172a !important; }
     .enotes-print-root { max-width: 100% !important; margin: 0 auto !important; padding: 0 !important; }
-    .enotes-print-root button { display: none !important; }
-    .enotes-print-root section { break-inside: auto; page-break-inside: auto; }
-    .enotes-print-root h1, .enotes-print-root h2, .enotes-print-root h3, .enotes-print-root h4 { break-after: avoid; page-break-after: avoid; }
-    .enotes-print-root table { width: 100% !important; table-layout: auto !important; border-collapse: collapse; margin: 10px 0; }
-    .enotes-print-root th, .enotes-print-root td { border: 1px solid #cbd5e1; padding: 6px 8px; }
-    .enotes-print-root tr { break-inside: avoid; page-break-inside: avoid; }
+    .enotes-print-shell { width: 100% !important; border-collapse: collapse !important; border: none !important; }
+    .enotes-print-shell > tbody > tr > td,
+    .enotes-print-shell > tfoot > tr > td { border: none !important; padding: 0 !important; vertical-align: top !important; }
+    .enotes-print-shell > tfoot { display: table-footer-group !important; }
+    .enotes-print-footer {
+      border-top: 1px solid #94a3b8;
+      padding-top: 6px;
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: #475569;
+      background: #ffffff;
+    }
+    .enotes-print-body button { display: none !important; }
+    .enotes-print-body section { break-inside: auto; page-break-inside: auto; }
+    .enotes-print-body h1, .enotes-print-body h2, .enotes-print-body h3, .enotes-print-body h4 { break-after: avoid; page-break-after: avoid; }
+    .enotes-print-body table { width: 100% !important; table-layout: auto !important; border-collapse: collapse; margin: 10px 0; }
+    .enotes-print-body th, .enotes-print-body td { border: 1px solid #cbd5e1; padding: 6px 8px; }
+    .enotes-print-body tr { break-inside: avoid; page-break-inside: avoid; }
     .enotes-print-root .katex-container,
     .enotes-print-root .katex-display-container,
     .enotes-print-root .katex-display,
@@ -575,11 +596,31 @@ export default function ENotesViewer({
 </head>
 <body>
   <div class="enotes-print-root ${getFontFamilyClass()}">
-    <div style="border-bottom:2px solid #e2e8f0;padding-bottom:10px;margin-bottom:16px;">
-      ${chapterTitle ? `<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#64748b;letter-spacing:0.06em;">${String(chapterTitle).replace(/</g, '&lt;')}</div>` : ''}
-      <h1 style="font-size:20px;font-weight:800;margin:4px 0 0 0;color:#0f172a;">${String(docTitle).replace(/</g, '&lt;')}</h1>
-    </div>
-    ${printContentRef.current.innerHTML}
+    <table class="enotes-print-shell">
+      <tbody>
+        <tr>
+          <td>
+            <div class="enotes-print-body">
+              <div style="border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:16px;">
+                ${chapterTitle ? `<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#64748b;letter-spacing:0.06em;">${String(chapterTitle).replace(/</g, '&lt;')}</div>` : ''}
+                <h1 style="font-size:20px;font-weight:800;margin:4px 0 0 0;color:#0f172a;">${String(docTitle).replace(/</g, '&lt;')}</h1>
+              </div>
+              ${printContentRef.current.innerHTML}
+            </div>
+          </td>
+        </tr>
+      </tbody>
+      <tfoot>
+        <tr>
+          <td>
+            <div class="enotes-print-footer">
+              <div><strong style="color:#0f172a;">${academyName}</strong> <span style="color:#94a3b8;">&bull;</span> <span>${academySlogan}</span></div>
+              <div style="font-weight:700;color:#0f172a;">Phone / WhatsApp: ${academyPhone}</div>
+            </div>
+          </td>
+        </tr>
+      </tfoot>
+    </table>
   </div>
 </body>
 </html>`);
