@@ -78,81 +78,42 @@ export default function ContentPlayer() {
                 return;
             }
 
-            const { data: { user } } = await supabase.auth.getUser();
-            const { data, error } = await supabase
-                .from('chapter_contents')
-                .select(`
-                    *,
-                    chapters!inner (
-                        course_id
-                    )
-                `)
-                .eq('id', parseInt(id))
-                .single();
+            const contentIdNum = parseInt(id, 10);
 
+            // 1. Run session, cached member ID, and content fetch in parallel (avoid slow auth.getUser() network call)
+            const [sessionRes, cachedMid, contentRes] = await Promise.all([
+                supabase.auth.getSession(),
+                AsyncStorage.getItem('app_logged_in_member_id').catch(() => null),
+                supabase
+                    .from('chapter_contents')
+                    .select(`
+                        *,
+                        chapters!inner (
+                            course_id
+                        )
+                    `)
+                    .eq('id', contentIdNum)
+                    .single()
+            ]);
+
+            const user = sessionRes?.data?.session?.user || null;
+            const { data, error } = contentRes;
             if (error) throw error;
 
-            // Resolve logged-in member ID for all content types (ebooklet, enotes, video, pdf, etc.)
-            let currentMemberId = null;
-            try {
-                const cachedMid = await AsyncStorage.getItem('app_logged_in_member_id');
-                if (cachedMid) currentMemberId = parseInt(cachedMid, 10);
-            } catch (_) {}
-
-            if (user) {
+            // Resolve logged-in member ID (use cached ID immediately; only query members if missing)
+            let currentMemberId = cachedMid ? parseInt(cachedMid, 10) : null;
+            if (!currentMemberId && user) {
                 let { data: memberData } = await supabase.from('members').select('id').eq('auth_user_id', user.id).maybeSingle();
                 if (!memberData && user.email) {
                     const { data: emailMember } = await supabase.from('members').select('id').ilike('email', user.email.trim()).maybeSingle();
                     memberData = emailMember;
                 }
-
-                if (memberData) {
+                if (memberData?.id) {
                     currentMemberId = memberData.id;
-                    setMemberId(memberData.id);
                     AsyncStorage.setItem('app_logged_in_member_id', String(memberData.id)).catch(() => {});
-
-                    // Track content access for all content types (video, pdf, ebooklet, enotes)
-                    if (data.type === 'video' || data.type === 'pdf' || data.type === 'ebooklet' || data.type === 'enotes') {
-                        // Fetch existing progress first
-                        const { data: existingProgress, error: fetchError } = await supabase
-                            .from('content_progress')
-                            .select('last_position_seconds, view_count, completed')
-                            .eq('member_id', memberData.id)
-                            .eq('content_id', parseInt(id))
-                            .maybeSingle();
-
-                        console.log('[ContentPlayer] Existing Progress Fetch:', { existingProgress, fetchError, memberId: memberData.id, contentId: parseInt(id) });
-
-                        if (existingProgress?.completed) {
-                            setIsCompleted(true);
-                        }
-
-                        if (existingProgress?.last_position_seconds) {
-                            console.log('Resuming video from:', existingProgress.last_position_seconds);
-                            setLastPosition(existingProgress.last_position_seconds);
-                            setLastWatchUpdate(existingProgress.last_position_seconds); // Prevent double counting
-                        }
-
-                        const nextViewCount = (existingProgress?.view_count || 0) + 1;
-
-                        // Upsert content access history
-                        await supabase
-                            .from('content_progress')
-                            .upsert({
-                                member_id: memberData.id,
-                                content_id: parseInt(id),
-                                course_id: data.chapters?.course_id,
-                                chapter_id: data.chapter_id,
-                                content_type: data.type,
-                                content_title: data.title,
-                                view_count: nextViewCount,
-                                updated_at: new Date().toISOString()
-                            }, {
-                                onConflict: 'member_id, content_id'
-                            });
-                    }
                 }
-            } else if (currentMemberId) {
+            }
+            if (currentMemberId) {
                 setMemberId(currentMemberId);
             }
 
@@ -165,122 +126,142 @@ export default function ContentPlayer() {
 
             setContent(contentWithCourseId);
 
-            if (data.type === 'exam' && user) {
-                // 1. Fetch Past Attempts
-                let { data: memberData } = await supabase.from('members').select('id').eq('auth_user_id', user.id).single();
-                if (!memberData) {
-                    const { data: emailMember } = await supabase.from('members').select('id').eq('email', user.email).single();
-                    memberData = emailMember;
+            // For non-exam content (video, pdf, ebooklet, enotes), render immediately and sync progress in background
+            if (data.type !== 'exam') {
+                setLoading(false);
+
+                if (currentMemberId && (data.type === 'video' || data.type === 'pdf' || data.type === 'ebooklet' || data.type === 'enotes')) {
+                    supabase
+                        .from('content_progress')
+                        .select('last_position_seconds, view_count, completed')
+                        .eq('member_id', currentMemberId)
+                        .eq('content_id', contentIdNum)
+                        .maybeSingle()
+                        .then(({ data: existingProgress }) => {
+                            if (existingProgress?.completed) setIsCompleted(true);
+                            if (existingProgress?.last_position_seconds) {
+                                setLastPosition(existingProgress.last_position_seconds);
+                                setLastWatchUpdate(existingProgress.last_position_seconds);
+                            }
+                            const nextViewCount = (existingProgress?.view_count || 0) + 1;
+                            return supabase
+                                .from('content_progress')
+                                .upsert({
+                                    member_id: currentMemberId,
+                                    content_id: contentIdNum,
+                                    course_id: data.chapters?.course_id,
+                                    chapter_id: data.chapter_id,
+                                    content_type: data.type,
+                                    content_title: data.title,
+                                    view_count: nextViewCount,
+                                    updated_at: new Date().toISOString()
+                                }, { onConflict: 'member_id, content_id' });
+                        })
+                        .catch((err) => console.warn('Background progress sync error:', err));
                 }
+                return;
+            }
 
-                let attemptCount = 0;  // Declare outside if block
-
-                if (memberData) {
-                    // Fetch enrollment to get cycle start date (enrolled_at)
-                    let enrollmentDate = null;
-                    const courseId = data.chapters?.course_id || data.course_id;
-                    if (courseId) {
-                        const { data: enrollment } = await supabase
-                            .from('enrollments')
-                            .select('enrolled_at')
-                            .eq('member_id', memberData.id)
-                            .eq('course_id', courseId)
-                            .maybeSingle();
-                        if (enrollment?.enrolled_at) {
-                            enrollmentDate = enrollment.enrolled_at;
-                        }
-                    }
-
-                    let attemptsQuery = supabase
-                        .from('exam_attempts')
-                        .select('*')
-                        .eq('exam_id', data.exam_id)
-                        .eq('member_id', memberData.id)
-                        .not('submitted_at', 'is', null);
-
-                    if (enrollmentDate) {
-                        attemptsQuery = attemptsQuery.gte('started_at', enrollmentDate);
-                    }
-
-                    const { data: attemptsData } = await attemptsQuery.order('submitted_at', { ascending: false });
-                    let enrichedAttempts = attemptsData || [];
-                    if (attemptsData && attemptsData.length > 0) {
-                        try {
-                            const attemptIds = attemptsData.map(a => a.id);
-                            const { data: answersData } = await supabase
-                                .from('exam_answers')
-                                .select('attempt_id, is_correct, selected_option_index')
-                                .in('attempt_id', attemptIds);
-
-                            const statsByAttempt = {};
-                            (answersData || []).forEach(ans => {
-                                if (!statsByAttempt[ans.attempt_id]) {
-                                    statsByAttempt[ans.attempt_id] = { correct: 0, incorrect: 0, total: 0 };
-                                }
-                                statsByAttempt[ans.attempt_id].total++;
-                                const isAttempted = ans.selected_option_index !== null && ans.selected_option_index !== undefined;
-                                if (isAttempted) {
-                                    if (ans.is_correct) {
-                                        statsByAttempt[ans.attempt_id].correct++;
-                                    } else {
-                                        statsByAttempt[ans.attempt_id].incorrect++;
-                                    }
-                                }
-                            });
-
-                            enrichedAttempts = attemptsData.map(att => {
-                                const stats = statsByAttempt[att.id] || { correct: 0, incorrect: 0, total: 0 };
-                                const totalQ = stats.total > 0 ? stats.total : (att.answers ? Object.keys(att.answers).length : 0);
-                                const unattempted = Math.max(0, totalQ - (stats.correct + stats.incorrect));
-                                return {
-                                    ...att,
-                                    stats: {
-                                        correct: stats.correct,
-                                        incorrect: stats.incorrect,
-                                        unattempted: unattempted
-                                    }
-                                };
-                            });
-                        } catch (err) {
-                            console.error('Error calculating attempt stats:', err);
-                        }
-                    }
-                    setAttempts(enrichedAttempts);
-                    attemptCount = attemptsData?.length || 0;  // Store count for current cycle
-                }
-
-                // 2. Fetch Exam Metadata (Duration + Max Attempts)
-
-                const { data: examMeta } = await supabase
+            // For exam content: fetch exam metadata, question stats, and enrollment/attempts in parallel
+            const courseId = data.chapters?.course_id || data.course_id;
+            const [examMetaRes, qStatsRes, enrollmentRes] = await Promise.all([
+                supabase
                     .from('exams')
                     .select('duration_minutes, max_attempts, allow_mode_toggle, enable_instant_feedback, negative_marking_enabled, negative_marks_per_question, show_answers, passing_marks, show_pass_or_fail')
                     .eq('id', data.exam_id)
-                    .single();
-
-                // 3. Fetch Question Stats (Count & Marks)
-                const { data: qStats } = await supabase
+                    .single(),
+                supabase
                     .from('exam_questions')
                     .select('marks')
-                    .eq('exam_id', data.exam_id);
+                    .eq('exam_id', data.exam_id),
+                (currentMemberId && courseId)
+                    ? supabase
+                        .from('enrollments')
+                        .select('enrolled_at')
+                        .eq('member_id', currentMemberId)
+                        .eq('course_id', courseId)
+                        .maybeSingle()
+                    : Promise.resolve({ data: null })
+            ]);
 
-                const questionCount = qStats?.length || 0;
-                const totalMarks = qStats?.reduce((sum, item) => sum + (item.marks || 1), 0) || 0;
+            const examMeta = examMetaRes?.data;
+            const qStats = qStatsRes?.data;
+            const enrollmentDate = enrollmentRes?.data?.enrolled_at || null;
 
-                setExamDetails({
-                    duration: examMeta?.duration_minutes || 0,
-                    questions: questionCount,
-                    marks: totalMarks,
-                    maxAttempts: examMeta?.max_attempts || 0,
-                    attemptsUsed: attemptCount,  // Use the stored count
-                    allowModeToggle: examMeta?.allow_mode_toggle,
-                    enableInstantFeedback: examMeta?.enable_instant_feedback,
-                    negativeMarkingEnabled: Boolean(examMeta?.negative_marking_enabled),
-                    negativeMarks: examMeta?.negative_marks_per_question ?? 0.33,
-                    showAnswers: examMeta?.show_answers !== false,
-                    passingMarks: Number(examMeta?.passing_marks || 0),
-                    showPassOrFail: examMeta?.show_pass_or_fail !== false
-                });
+            let attemptCount = 0;
+            if (currentMemberId) {
+                let attemptsQuery = supabase
+                    .from('exam_attempts')
+                    .select('*')
+                    .eq('exam_id', data.exam_id)
+                    .eq('member_id', currentMemberId)
+                    .not('submitted_at', 'is', null);
+
+                if (enrollmentDate) {
+                    attemptsQuery = attemptsQuery.gte('started_at', enrollmentDate);
+                }
+
+                const { data: attemptsData } = await attemptsQuery.order('submitted_at', { ascending: false });
+                let enrichedAttempts = attemptsData || [];
+                if (attemptsData && attemptsData.length > 0) {
+                    try {
+                        const attemptIds = attemptsData.map(a => a.id);
+                        const { data: answersData } = await supabase
+                            .from('exam_answers')
+                            .select('attempt_id, is_correct, selected_option_index')
+                            .in('attempt_id', attemptIds);
+
+                        const statsByAttempt = {};
+                        (answersData || []).forEach(ans => {
+                            if (!statsByAttempt[ans.attempt_id]) {
+                                statsByAttempt[ans.attempt_id] = { correct: 0, incorrect: 0, total: 0 };
+                            }
+                            statsByAttempt[ans.attempt_id].total++;
+                            const isAttempted = ans.selected_option_index !== null && ans.selected_option_index !== undefined;
+                            if (isAttempted) {
+                                if (ans.is_correct) statsByAttempt[ans.attempt_id].correct++;
+                                else statsByAttempt[ans.attempt_id].incorrect++;
+                            }
+                        });
+
+                        enrichedAttempts = attemptsData.map(att => {
+                            const stats = statsByAttempt[att.id] || { correct: 0, incorrect: 0, total: 0 };
+                            const totalQ = stats.total > 0 ? stats.total : (att.answers ? Object.keys(att.answers).length : 0);
+                            const unattempted = Math.max(0, totalQ - (stats.correct + stats.incorrect));
+                            return {
+                                ...att,
+                                stats: {
+                                    correct: stats.correct,
+                                    incorrect: stats.incorrect,
+                                    unattempted: unattempted
+                                }
+                            };
+                        });
+                    } catch (err) {
+                        console.error('Error calculating attempt stats:', err);
+                    }
+                }
+                setAttempts(enrichedAttempts);
+                attemptCount = attemptsData?.length || 0;
             }
+
+            const questionCount = qStats?.length || 0;
+            const totalMarks = qStats?.reduce((sum, item) => sum + (item.marks || 1), 0) || 0;
+
+            setExamDetails({
+                duration: examMeta?.duration_minutes || 0,
+                questions: questionCount,
+                marks: totalMarks,
+                maxAttempts: examMeta?.max_attempts || 0,
+                attemptsUsed: attemptCount,
+                allowModeToggle: examMeta?.allow_mode_toggle,
+                enableInstantFeedback: examMeta?.enable_instant_feedback,
+                negativeMarkingEnabled: Boolean(examMeta?.negative_marking_enabled),
+                negativeMarks: examMeta?.negative_marks_per_question ?? 0.33,
+                showAnswers: examMeta?.show_answers !== false,
+                passingMarks: Number(examMeta?.passing_marks || 0),
+                showPassOrFail: examMeta?.show_pass_or_fail !== false
+            });
 
         } catch (error) {
             console.error('Error fetching content:', error);
@@ -293,7 +274,6 @@ export default function ContentPlayer() {
     useEffect(() => {
         if (content?.course_id) {
             checkFeedback();
-            checkCompletionStatus();
             if (content.type === 'video') {
                 checkVideoAccess();
             }
