@@ -125,6 +125,7 @@ const TakeExam = () => {
                     throw new Error(`Exam with ID ${id} not found`);
                 }
                 setExam(examData);
+                const now = new Date();
                 let initialSeconds = examData.duration_minutes * 60;
                 if (examData.end_date) {
                     const windowRemainingSeconds = Math.floor((new Date(examData.end_date) - now) / 1000);
@@ -135,7 +136,6 @@ const TakeExam = () => {
                 setTimeLeft(initialSeconds);
 
                 // Guard: Timing Verification (start_date and end_date)
-                const now = new Date();
                 if (examData.start_date && new Date(examData.start_date) > now) {
                     const formattedStartTime = new Date(examData.start_date).toLocaleString('en-IN', {
                         day: 'numeric',
@@ -559,6 +559,10 @@ const TakeExam = () => {
         marked: markedForReview.size,
     };
 
+    // Quiz Mode Logic (declared before quiz stats / render checks to avoid TDZ)
+    const isQuizMode = chosenMode === 'quiz' || (!chosenMode && !exam?.allow_mode_toggle && (exam?.enable_instant_feedback || exam?.type === 'practice' || exam?.settings?.show_answers_immediately));
+    const handleCheckAnswer = () => setShowAnswer(true);
+
     let quizCorrectCount = 0;
     let quizIncorrectCount = 0;
     if (isQuizMode) {
@@ -647,10 +651,6 @@ const TakeExam = () => {
             </div>
         );
     }
-
-    // Quiz Mode Logic
-    const isQuizMode = chosenMode === 'quiz' || (!chosenMode && !exam?.allow_mode_toggle && (exam?.enable_instant_feedback || exam?.type === 'practice' || exam?.settings?.show_answers_immediately));
-    const handleCheckAnswer = () => setShowAnswer(true);
 
     const getDataTextSizeClass = () => {
         switch (fontSize) {
