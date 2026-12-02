@@ -1314,9 +1314,9 @@ export default function ENotesViewer({
                                         }`}
                                     >
                                         {/* Compact Card Header */}
-                                        <div className="flex items-start justify-between gap-3">
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                                        <div>
+                                            <div className="flex items-start justify-between gap-2 mb-1.5">
+                                                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                                                     <span className={`text-[10px] font-bold uppercase tracking-wider ${theme.subtext}`}>
                                                         {h.tocTitle.prefix ? `Topic ${h.tocTitle.prefix.replace('.', '')}` : `Section ${idx + 1}`}
                                                     </span>
@@ -1339,45 +1339,45 @@ export default function ENotesViewer({
                                                     )}
                                                 </div>
 
-                                                <h2
-                                                    className={`text-base sm:text-xl font-bold leading-snug ${
-                                                        h.isMajorNumbered ? theme.headingMajor : theme.headingSub
-                                                    }`}
-                                                >
-                                                    {h.heading}
-                                                </h2>
-
-                                                {h.summary && (
-                                                    <p className={`mt-1 text-xs sm:text-sm leading-relaxed ${theme.subtext}`}>
-                                                        {h.summary}
-                                                    </p>
-                                                )}
+                                                <div className="flex items-center gap-1 shrink-0">
+                                                    <button
+                                                        onClick={() => toggleCompleted(h.topicKey)}
+                                                        className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                                                            isDone
+                                                                ? 'bg-emerald-500/15 border-emerald-400 text-emerald-600'
+                                                                : `${theme.mutedBg} opacity-60 hover:opacity-100`
+                                                        }`}
+                                                        title={isDone ? 'Marked as read' : 'Mark topic as read'}
+                                                    >
+                                                        <CheckCircle2 size={14} />
+                                                    </button>
+                                                    <button
+                                                        onClick={() => toggleBookmark(h.topicKey)}
+                                                        className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                                                            isSaved
+                                                                ? 'bg-red-500/15 border-red-400 text-red-600'
+                                                                : `${theme.mutedBg} opacity-60 hover:opacity-100`
+                                                        }`}
+                                                        title={isSaved ? 'Remove bookmark' : 'Bookmark topic'}
+                                                    >
+                                                        <Bookmark size={14} className={isSaved ? 'fill-current' : ''} />
+                                                    </button>
+                                                </div>
                                             </div>
 
-                                            <div className="flex items-center gap-1 shrink-0 pt-0.5">
-                                                <button
-                                                    onClick={() => toggleCompleted(h.topicKey)}
-                                                    className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                                                        isDone
-                                                            ? 'bg-emerald-500/15 border-emerald-400 text-emerald-600'
-                                                            : `${theme.mutedBg} opacity-60 hover:opacity-100`
-                                                    }`}
-                                                    title={isDone ? 'Marked as read' : 'Mark topic as read'}
-                                                >
-                                                    <CheckCircle2 size={14} />
-                                                </button>
-                                                <button
-                                                    onClick={() => toggleBookmark(h.topicKey)}
-                                                    className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                                                        isSaved
-                                                            ? 'bg-red-500/15 border-red-400 text-red-600'
-                                                            : `${theme.mutedBg} opacity-60 hover:opacity-100`
-                                                    }`}
-                                                    title={isSaved ? 'Remove bookmark' : 'Bookmark topic'}
-                                                >
-                                                    <Bookmark size={14} className={isSaved ? 'fill-current' : ''} />
-                                                </button>
-                                            </div>
+                                            <h2
+                                                className={`text-base sm:text-xl font-bold leading-snug ${
+                                                    h.isMajorNumbered ? theme.headingMajor : theme.headingSub
+                                                }`}
+                                            >
+                                                {h.heading}
+                                            </h2>
+
+                                            {h.summary && (
+                                                <p className={`mt-1 text-xs sm:text-sm leading-relaxed ${theme.subtext}`}>
+                                                    {h.summary}
+                                                </p>
+                                            )}
                                         </div>
 
                                         {/* High-Yield Exam Takeaways inside same card */}
