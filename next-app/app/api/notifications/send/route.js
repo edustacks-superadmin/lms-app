@@ -37,11 +37,21 @@ export async function POST(req) {
             return NextResponse.json({ success: false, error: 'Valid Course ID is required' }, { status: 400 });
         }
 
+        // Check course access control (Public vs Private)
+        const { data: courseData } = await supabaseAdmin
+            .from('courses')
+            .select('id, title, is_public, allowed_products, institute_id')
+            .eq('id', courseId)
+            .maybeSingle();
+
+        const courseInstituteId = courseData?.institute_id || 10;
+
         // Get institute settings
         const { data: settings } = await supabaseAdmin
             .from('institute_settings')
             .select('name, logo_url')
-            .single();
+            .eq('id', courseInstituteId)
+            .maybeSingle();
 
         const instituteName = settings?.name || 'Mahesh IES Academy';
         const logoUrl = settings?.logo_url || '';
@@ -57,21 +67,15 @@ export async function POST(req) {
 
         const resolvedContentPath = content_path || [course_name, chapter_name, content_name].filter(Boolean).join(' > ');
 
-        // Check course access control (Public vs Private)
-        const { data: courseData } = await supabaseAdmin
-            .from('courses')
-            .select('id, title, is_public, allowed_products, institute_id')
-            .eq('id', courseId)
-            .maybeSingle();
-
         const isPublicCourse = Boolean(courseData?.is_public);
         const eligibleMemberIds = new Set();
 
-        // Query active mobile users who logged in on the mobile app
+        // Query active mobile users who logged in on the mobile app (scoped to course institute)
         const { data: allPushTokens } = await supabaseAdmin
             .from('push_tokens')
-            .select('member_id')
-            .eq('is_active', true);
+            .select('member_id, members!inner(institute_id)')
+            .eq('is_active', true)
+            .eq('members.institute_id', courseInstituteId);
 
         const mobileMemberIds = new Set((allPushTokens || []).map(pt => pt.member_id).filter(Boolean));
 
@@ -325,7 +329,17 @@ export async function POST(req) {
             if (!tokenError && pushTokens && pushTokens.length > 0) {
                 const deepLinkUrl = content_id ? `/course/content/${content_id}` : `/course/${courseId}`;
 
-                const messages = pushTokens.map(token => {
+                // Deduplicate by expo_push_token so a device never receives duplicate pushes
+                const seenTokens = new Set();
+                const uniquePushTokens = [];
+                for (const t of pushTokens) {
+                    if (t?.expo_push_token && !seenTokens.has(t.expo_push_token)) {
+                        seenTokens.add(t.expo_push_token);
+                        uniquePushTokens.push(t);
+                    }
+                }
+
+                const messages = uniquePushTokens.map(token => {
                     const member = members.find(m => m.id === token.member_id);
                     const studentName = member?.display_name ||
                         `${member?.first_name || ''} ${member?.last_name || ''}`.trim() ||

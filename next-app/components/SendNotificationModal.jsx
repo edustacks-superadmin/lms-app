@@ -76,6 +76,7 @@ export default function SendNotificationModal({
     };
 
     const handleSend = async () => {
+        if (sending) return;
         if (!sendEmail && !sendPush) {
             alert('Please select at least one notification method (Email or Push Notification).');
             return;

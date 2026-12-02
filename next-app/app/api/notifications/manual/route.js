@@ -34,8 +34,14 @@ export async function POST(req) {
                 .eq('members.institute_id', instituteId);
 
             if (pushTokens && pushTokens.length > 0) {
-                console.log(`[Manual Push] Found ${pushTokens.length} active tokens.`);
-                const messages = pushTokens.map(token => ({
+                const seenTokens = new Set();
+                const uniquePushTokens = pushTokens.filter(t => {
+                    if (!t?.expo_push_token || seenTokens.has(t.expo_push_token)) return false;
+                    seenTokens.add(t.expo_push_token);
+                    return true;
+                });
+                console.log(`[Manual Push] Found ${pushTokens.length} active tokens (${uniquePushTokens.length} unique).`);
+                const messages = uniquePushTokens.map(token => ({
                     to: token.expo_push_token,
                     sound: 'default',
                     title: title,
