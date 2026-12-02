@@ -551,13 +551,25 @@ export default function ENotesViewer({
     .enotes-print-root button { display: none !important; }
     .enotes-print-root section { break-inside: auto; page-break-inside: auto; }
     .enotes-print-root h1, .enotes-print-root h2, .enotes-print-root h3, .enotes-print-root h4 { break-after: avoid; page-break-after: avoid; }
-    .enotes-print-root table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+    .enotes-print-root table { width: 100% !important; table-layout: auto !important; border-collapse: collapse; margin: 10px 0; }
     .enotes-print-root th, .enotes-print-root td { border: 1px solid #cbd5e1; padding: 6px 8px; }
     .enotes-print-root tr { break-inside: avoid; page-break-inside: avoid; }
+    .enotes-print-root .katex-container,
+    .enotes-print-root .katex-display-container,
     .enotes-print-root .katex-display,
     .enotes-print-root .katex,
-    .enotes-print-root .overflow-x-auto { overflow: visible !important; max-width: 100% !important; }
-    .enotes-print-root td .katex { white-space: normal !important; }
+    .enotes-print-root .table-responsive-wrapper,
+    .enotes-print-root .overflow-x-auto {
+      overflow: visible !important;
+      overflow-x: visible !important;
+      overflow-y: visible !important;
+      max-width: none !important;
+    }
+    .enotes-print-root td .katex-container,
+    .enotes-print-root td .katex {
+      display: inline !important;
+      white-space: normal !important;
+    }
     @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
   </style>
 </head>
