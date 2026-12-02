@@ -581,6 +581,15 @@ export default function ENotesViewer({
     .enotes-print-body .enotes-takeaways-box li,
     .enotes-print-body .enotes-takeaways-box span,
     .enotes-print-body .enotes-takeaways-box p { color: #0f172a !important; }
+    .enotes-print-body .katex-display-container,
+    .enotes-print-body .katex-container:has(.katex-display),
+    .enotes-print-body blockquote,
+    .enotes-print-body pre {
+      background: #f8fafc !important;
+      background-image: none !important;
+      border-color: #cbd5e1 !important;
+      color: #0f172a !important;
+    }
     .enotes-print-body button { display: none !important; }
     .enotes-print-body section { break-inside: auto; page-break-inside: auto; }
     .enotes-print-body h1, .enotes-print-body h2, .enotes-print-body h3, .enotes-print-body h4 { break-after: avoid; page-break-after: avoid; }
