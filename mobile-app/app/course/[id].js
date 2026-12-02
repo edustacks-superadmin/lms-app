@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Image, Dimensions, Linking, Platform, FlatList, Alert, TextInput } from 'react-native';
 import PdfViewer from '../../components/PdfViewer';
 import ExamViewer from '../../components/ExamViewer';
@@ -327,13 +328,19 @@ export default function CoursePlayer() {
 
     const fetchCourseDetails = async () => {
         try {
-            // 1. Fetch Course Info
-            const { data: courseData, error: courseError } = await supabase
-                .from('courses')
-                .select('*')
-                .eq('id', id)
-                .single();
+            // 1. Fetch Course, Chapters, Session, and Cached Member ID in parallel
+            const [courseRes, chaptersRes, sessionRes, cachedMid] = await Promise.all([
+                supabase.from('courses').select('*').eq('id', id).single(),
+                supabase
+                    .from('chapters')
+                    .select('id, name, order, parent_id, icon')
+                    .eq('course_id', id)
+                    .order('order', { ascending: true }),
+                supabase.auth.getSession(),
+                AsyncStorage.getItem('app_logged_in_member_id').catch(() => null)
+            ]);
 
+            const { data: courseData, error: courseError } = courseRes;
             if (courseError) throw courseError;
 
             // Check Platform restriction
@@ -348,118 +355,118 @@ export default function CoursePlayer() {
                 return;
             }
 
-            // Check Enrollment & Student identity
-            let memberId = null;
-            let enrollmentCycleStart = null;
-            const { data: { user } } = await supabase.auth.getUser();
-            if (user?.email) {
+            setCourse(courseData);
+
+            // Resolve Student identity (prefer cached memberId; fallback to members lookup)
+            let memberId = cachedMid ? parseInt(cachedMid, 10) : null;
+            const user = sessionRes?.data?.session?.user || null;
+            if (!memberId && user?.email) {
                 const { data: member } = await supabase
                     .from('members')
                     .select('id')
                     .ilike('email', user.email)
                     .maybeSingle();
-
-                if (member) {
+                if (member?.id) {
                     memberId = member.id;
-                    const { data: enrollment } = await supabase
-                        .from('enrollments')
-                        .select('enrolled_at, expires_at, status')
-                        .eq('member_id', member.id)
-                        .eq('course_id', id)
-                        .maybeSingle();
-
-                    if (!courseData.is_public && enrollment?.expires_at && new Date(enrollment.expires_at) < new Date()) {
-                        Alert.alert(
-                            '🔒 Access Expired',
-                            'Your validity for this course has expired. Please repurchase from the store to renew access.',
-                            [{ text: 'OK', onPress: () => router.canGoBack() ? router.back() : router.replace('/(drawer)/home') }]
-                        );
-                        return;
-                    }
-
-                    if (enrollment?.enrolled_at) {
-                        enrollmentCycleStart = new Date(enrollment.enrolled_at);
-                    }
+                    AsyncStorage.setItem('app_logged_in_member_id', String(member.id)).catch(() => {});
                 }
             }
 
-            setCourse(courseData);
-
-            // 2. Fetch Chapters
-            const { data: chaptersData, error: chaptersError } = await supabase
-                .from('chapters')
-                .select('id, name, order, parent_id, icon')
-                .eq('course_id', id)
-                .order('order', { ascending: true });
-
+            const { data: chaptersData, error: chaptersError } = chaptersRes;
             if (chaptersError) throw chaptersError;
 
-            // 3. Fetch Contents for ALL chapters
-            if (chaptersData?.length > 0) {
-                const chapterIds = chaptersData.map(c => c.id);
-                const { data: contentsData, error: contentsError } = await supabase
+            if (!chaptersData?.length) {
+                setChapters([]);
+                return;
+            }
+
+            const chapterIds = chaptersData.map(c => c.id);
+
+            // 2. Fetch lightweight contents (omit heavy url/description JSON), enrollment, attempts, progress & bookmarks in parallel
+            const [contentsRes, enrollmentRes, attemptsRes, progressRes, bookmarksRes] = await Promise.all([
+                supabase
                     .from('chapter_contents')
-                    .select('*, exams(*)')
+                    .select('id, chapter_id, title, type, order, exam_id, duration, is_locked, free_preview, available_from, exams(id, title, duration_minutes, total_marks, number_of_questions, max_attempts)')
                     .in('chapter_id', chapterIds)
-                    .order('order', { ascending: true });
+                    .order('order', { ascending: true }),
+                memberId
+                    ? supabase
+                        .from('enrollments')
+                        .select('enrolled_at, expires_at, status')
+                        .eq('member_id', memberId)
+                        .eq('course_id', id)
+                        .maybeSingle()
+                    : Promise.resolve({ data: null }),
+                memberId
+                    ? supabase
+                        .from('exam_attempts')
+                        .select('id, exam_id, score, total_marks, started_at, submitted_at')
+                        .eq('member_id', memberId)
+                        .order('started_at', { ascending: false })
+                    : Promise.resolve({ data: [] }),
+                memberId
+                    ? supabase
+                        .from('content_progress')
+                        .select('content_id, completed, view_count, updated_at')
+                        .eq('member_id', memberId)
+                        .eq('course_id', id)
+                    : Promise.resolve({ data: [] }),
+                memberId
+                    ? supabase
+                        .from('bookmarks')
+                        .select('id', { count: 'exact', head: true })
+                        .eq('member_id', memberId)
+                    : Promise.resolve({ count: 0 })
+            ]);
 
-                if (!contentsError) {
-                    const chaptersWithContents = chaptersData.map(chapter => ({
-                        ...chapter,
-                        contents: contentsData.filter(c => c.chapter_id === chapter.id)
-                    }));
-                    setChapters(chaptersWithContents);
+            const enrollment = enrollmentRes?.data;
+            if (!courseData.is_public && enrollment?.expires_at && new Date(enrollment.expires_at) < new Date()) {
+                Alert.alert(
+                    '🔒 Access Expired',
+                    'Your validity for this course has expired. Please repurchase from the store to renew access.',
+                    [{ text: 'OK', onPress: () => router.canGoBack() ? router.back() : router.replace('/(drawer)/home') }]
+                );
+                return;
+            }
 
-                    // Fetch student attempts for this member to determine completion and scores
-                    let attemptsByExam = {};
-                    if (memberId) {
-                        const { data: attempts } = await supabase
-                            .from('exam_attempts')
-                            .select('id, exam_id, score, total_marks, started_at, submitted_at')
-                            .eq('member_id', memberId)
-                            .order('started_at', { ascending: false });
+            const enrollmentCycleStart = enrollment?.enrolled_at ? new Date(enrollment.enrolled_at) : null;
+            const { data: contentsData, error: contentsError } = contentsRes;
 
-                        (attempts || []).forEach(att => {
-                            if (!attemptsByExam[att.exam_id]) {
-                                attemptsByExam[att.exam_id] = [];
-                            }
-                            attemptsByExam[att.exam_id].push(att);
-                        });
+            if (!contentsError) {
+                const chaptersWithContents = chaptersData.map(chapter => ({
+                    ...chapter,
+                    contents: contentsData.filter(c => c.chapter_id === chapter.id)
+                }));
+                setChapters(chaptersWithContents);
+
+                const attemptsByExam = {};
+                (attemptsRes?.data || []).forEach(att => {
+                    if (!attemptsByExam[att.exam_id]) {
+                        attemptsByExam[att.exam_id] = [];
                     }
+                    attemptsByExam[att.exam_id].push(att);
+                });
 
-                    // Fetch student content progress for this course (ebooklets, enotes, videos, pdfs)
-                    let progressMap = {};
-                    let completedContentsCount = 0;
-                    let viewedContentsCount = 0;
-                    let latestProgressTime = null;
+                const progressMap = {};
+                let completedContentsCount = 0;
+                let viewedContentsCount = 0;
+                let latestProgressTime = null;
 
-                    if (memberId) {
-                        try {
-                            const { data: userProgress } = await supabase
-                                .from('content_progress')
-                                .select('content_id, completed, view_count, updated_at')
-                                .eq('member_id', memberId)
-                                .eq('course_id', id);
-
-                            (userProgress || []).forEach(p => {
-                                const isComp = Boolean(p.completed);
-                                const vCount = p.view_count || 0;
-                                progressMap[p.content_id] = {
-                                    completed: isComp,
-                                    viewCount: vCount,
-                                    updatedAt: p.updated_at
-                                };
-                                if (isComp) completedContentsCount++;
-                                if (vCount > 0 || isComp) viewedContentsCount++;
-                                if (p.updated_at && (!latestProgressTime || new Date(p.updated_at) > new Date(latestProgressTime))) {
-                                    latestProgressTime = p.updated_at;
-                                }
-                            });
-                        } catch (err) {
-                            console.error('Error fetching content progress:', err);
-                        }
+                (progressRes?.data || []).forEach(p => {
+                    const isComp = Boolean(p.completed);
+                    const vCount = p.view_count || 0;
+                    progressMap[p.content_id] = {
+                        completed: isComp,
+                        viewCount: vCount,
+                        updatedAt: p.updated_at
+                    };
+                    if (isComp) completedContentsCount++;
+                    if (vCount > 0 || isComp) viewedContentsCount++;
+                    if (p.updated_at && (!latestProgressTime || new Date(p.updated_at) > new Date(latestProgressTime))) {
+                        latestProgressTime = p.updated_at;
                     }
-                    setContentProgressMap(progressMap);
+                });
+                setContentProgressMap(progressMap);
 
                     // Build exam status map for all exam contents in the course
                     const examStatus = {};
@@ -511,17 +518,8 @@ export default function CoursePlayer() {
                     });
                     setExamStatusMap(examStatus);
 
-                    // Fetch bookmarks count for this member
-                    let bookmarksCount = 0;
-                    if (memberId) {
-                        try {
-                            const { count: bCount } = await supabase
-                                .from('bookmarks')
-                                .select('id', { count: 'exact', head: true })
-                                .eq('member_id', memberId);
-                            bookmarksCount = bCount || 0;
-                        } catch (_) {}
-                    }
+                    // Bookmarks count from parallel fetch
+                    const bookmarksCount = bookmarksRes?.count || 0;
 
                     const totalCourseContents = contentsData?.length || 0;
                     const compPct = totalCourseContents > 0 ? Math.round((completedContentsCount / totalCourseContents) * 100) : 0;
@@ -583,9 +581,6 @@ export default function CoursePlayer() {
                 } else {
                     setChapters(chaptersData);
                 }
-            } else {
-                setChapters([]);
-            }
 
         } catch (error) {
             console.error('Error fetching course:', error);
