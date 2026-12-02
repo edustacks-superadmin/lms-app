@@ -1147,14 +1147,14 @@ br + .katex-container:has(.katex-display) {
   list-style-type: disc !important;
   margin-top: 0.45rem !important;
   margin-bottom: 0.55rem !important;
-  padding-left: 1.15rem !important;
+  padding-left: 0.85rem !important;
 }
 
 .enotes-prose ol {
   list-style-type: decimal !important;
   margin-top: 0.45rem !important;
   margin-bottom: 0.55rem !important;
-  padding-left: 1.25rem !important;
+  padding-left: 0.95rem !important;
 }
 
 .enotes-prose ul ul,
@@ -1163,7 +1163,7 @@ br + .katex-container:has(.katex-display) {
 .enotes-prose ol ol {
   margin-top: 0.25rem !important;
   margin-bottom: 0.25rem !important;
-  padding-left: 1.05rem !important;
+  padding-left: 0.75rem !important;
 }
 
 .enotes-prose li {
