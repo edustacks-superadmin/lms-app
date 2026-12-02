@@ -1276,8 +1276,18 @@ br + .katex-container:has(.katex-display) {
   margin: 1.25rem 0;
 }
 
-.enotes-prose table {
+.enotes-prose .table-responsive-wrapper {
   width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.enotes-prose table {
+  width: 100% !important;
+  min-width: 100%;
+  max-width: none !important;
+  table-layout: auto !important;
   border-collapse: collapse;
   margin-top: 1rem;
   margin-bottom: 1rem;
@@ -1290,6 +1300,9 @@ br + .katex-container:has(.katex-display) {
 }
 
 .enotes-prose th {
+  min-width: 115px;
+  word-break: normal;
+  overflow-wrap: break-word;
   background-color: #eff6ff;
   font-weight: 700;
   color: #1e3a8a;
@@ -1302,6 +1315,9 @@ br + .katex-container:has(.katex-display) {
 }
 
 .enotes-prose td {
+  min-width: 115px;
+  word-break: normal;
+  overflow-wrap: break-word;
   padding: 0.5rem 0.75rem;
   border: 1px solid #e2e8f0;
   vertical-align: top;
