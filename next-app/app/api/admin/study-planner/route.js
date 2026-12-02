@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getAuthenticatedUser } from '@/lib/server/auth';
+import { getInstituteIdFromRequest } from '@/lib/server/getInstituteFromRequest';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,6 +18,7 @@ export async function GET(request) {
             return NextResponse.json({ error: 'Unauthorized: Admin access required' }, { status: 403 });
         }
 
+        const instituteId = await getInstituteIdFromRequest(request);
         const { searchParams } = new URL(request.url);
         const search = (searchParams.get('search') || '').trim().toLowerCase();
         const examFilter = (searchParams.get('exam') || '').trim();
@@ -24,8 +26,8 @@ export async function GET(request) {
 
         // If a specific student is requested, return their full task history & goal
         if (selectedMemberId) {
-            const member = await prisma.members.findUnique({
-                where: { id: selectedMemberId },
+            const member = await prisma.members.findFirst({
+                where: { id: selectedMemberId, institute_id: instituteId },
                 select: {
                     id: true,
                     first_name: true,
@@ -37,6 +39,10 @@ export async function GET(request) {
                     created_at: true
                 }
             });
+
+            if (!member) {
+                return NextResponse.json({ error: 'Member not found' }, { status: 404 });
+            }
 
             const goals = await prisma.student_study_goals.findMany({
                 where: {
@@ -85,38 +91,10 @@ export async function GET(request) {
         }
 
         // ==========================================
-        // 1. Fetch All Study Goals & Tasks
+        // 1. Fetch Institute Members, Study Goals & Tasks
         // ==========================================
-        const allGoals = await prisma.student_study_goals.findMany({
-            orderBy: { updated_at: 'desc' }
-        });
-
-        const allTasks = await prisma.student_study_tasks.findMany({
-            orderBy: { scheduled_date: 'desc' }
-        });
-
-        // Collect all distinct member IDs and emails
-        const memberIds = new Set();
-        const emailSet = new Set();
-
-        allGoals.forEach(g => {
-            if (g.member_id) memberIds.add(g.member_id);
-            if (g.user_email) emailSet.add(g.user_email.toLowerCase());
-        });
-
-        allTasks.forEach(t => {
-            if (t.member_id) memberIds.add(t.member_id);
-            if (t.user_email) emailSet.add(t.user_email.toLowerCase());
-        });
-
-        // Fetch Member details
         const members = await prisma.members.findMany({
-            where: {
-                OR: [
-                    { id: { in: Array.from(memberIds) } },
-                    { email: { in: Array.from(emailSet) } }
-                ]
-            },
+            where: { institute_id: instituteId },
             select: {
                 id: true,
                 first_name: true,
@@ -128,6 +106,27 @@ export async function GET(request) {
                 is_active: true
             }
         });
+
+        const memberIds = new Set(members.map(m => m.id));
+        const emailSet = new Set(members.map(m => m.email?.toLowerCase()).filter(Boolean));
+        const scopeOr = [
+            ...(memberIds.size > 0 ? [{ member_id: { in: Array.from(memberIds) } }] : []),
+            ...(emailSet.size > 0 ? [{ user_email: { in: Array.from(emailSet) } }] : [])
+        ];
+
+        const allGoals = scopeOr.length > 0
+            ? await prisma.student_study_goals.findMany({
+                where: { OR: scopeOr },
+                orderBy: { updated_at: 'desc' }
+            })
+            : [];
+
+        const allTasks = scopeOr.length > 0
+            ? await prisma.student_study_tasks.findMany({
+                where: { OR: scopeOr },
+                orderBy: { scheduled_date: 'desc' }
+            })
+            : [];
 
         const memberById = new Map();
         const memberByEmail = new Map();

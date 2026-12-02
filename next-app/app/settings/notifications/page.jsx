@@ -3,10 +3,13 @@
 import React, { useState, useEffect } from 'react';
 import { Bell, Send, Clock, Settings, Plus, Mail, Smartphone, RefreshCw, CheckCircle, XCircle, AlertCircle, Sparkles } from 'lucide-react';
 import { supabase } from '../../../supabaseClient';
+import { useInstitute } from '../../../context/InstituteContext';
 import DailyAutomationTab from '../../../components/notifications/DailyAutomationTab';
 import TelegramBroadcastTab from '../../../components/notifications/TelegramBroadcastTab';
 
 const NotificationsPage = () => {
+    const { institute } = useInstitute();
+    const instituteId = institute?.id;
     const [activeTab, setActiveTab] = useState('history');
     const [logs, setLogs] = useState([]);
     const [loading, setLoading] = useState(true);
@@ -24,20 +27,17 @@ const NotificationsPage = () => {
     });
 
     useEffect(() => {
+        if (!instituteId) return;
         if (activeTab === 'history') fetchLogs();
         if (activeTab === 'pending') fetchPending();
-    }, [activeTab]);
+    }, [activeTab, instituteId]);
 
     const fetchLogs = async () => {
         setLoading(true);
         try {
-            const { data, error } = await supabase
-                .from('notification_logs')
-                .select('*')
-                .order('created_at', { ascending: false })
-                .limit(50);
-
-            if (!error) setLogs(data || []);
+            const res = await fetch('/api/notifications/logs');
+            const result = await res.json();
+            if (result.success) setLogs(result.logs || []);
         } catch (err) {
             console.error('Error fetching logs:', err);
         }
@@ -45,6 +45,7 @@ const NotificationsPage = () => {
     };
 
     const fetchPending = async () => {
+        if (!instituteId) return;
         setLoading(true);
         try {
             const now = new Date().toISOString();
@@ -53,6 +54,7 @@ const NotificationsPage = () => {
             const { data: exams } = await supabase
                 .from('exams')
                 .select('id, title, start_date')
+                .eq('institute_id', instituteId)
                 .eq('notification_sent', false)
                 .eq('is_active', true)
                 .order('start_date', { ascending: true })
@@ -64,6 +66,7 @@ const NotificationsPage = () => {
             const { data: posts } = await supabase
                 .from('posts')
                 .select('id, title, publication_date')
+                .eq('institute_id', instituteId)
                 .eq('notification_sent', false)
                 .eq('status', 'published')
                 .eq('is_deleted', false)
@@ -76,6 +79,7 @@ const NotificationsPage = () => {
             const { data: content } = await supabase
                 .from('chapter_contents')
                 .select('id, title, type, available_from')
+                .eq('institute_id', instituteId)
                 .eq('notification_sent', false)
                 .in('type', ['pdf', 'video'])
                 .order('available_from', { ascending: true })

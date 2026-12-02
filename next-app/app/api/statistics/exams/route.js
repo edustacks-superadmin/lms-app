@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { getInstituteIdFromRequest } from '@/lib/server/getInstituteFromRequest';
 
 // Admin Supabase client for bypassing RLS
 const supabaseAdmin = createClient(
@@ -17,6 +18,7 @@ const supabaseAdmin = createClient(
  */
 export async function GET(req) {
     try {
+        const instituteId = await getInstituteIdFromRequest(req);
         const { searchParams } = new URL(req.url);
         const period = searchParams.get('period') || 'week';
         const customStart = searchParams.get('startDate');
@@ -56,6 +58,7 @@ export async function GET(req) {
         const { count: totalAttempts } = await supabase
             .from('exam_attempts')
             .select('*', { count: 'exact', head: true })
+            .eq('institute_id', instituteId)
             .gte('started_at', startDate.toISOString())
             .lte('started_at', endDate.toISOString())
             .eq('status', 'completed');
@@ -64,6 +67,7 @@ export async function GET(req) {
         const { data: attemptsData } = await supabase
             .from('exam_attempts')
             .select('id, started_at')
+            .eq('institute_id', instituteId)
             .gte('started_at', startDate.toISOString())
             .lte('started_at', endDate.toISOString())
             .eq('status', 'completed')
@@ -86,6 +90,7 @@ export async function GET(req) {
         const { data: topTestsRaw } = await supabase
             .from('exam_attempts')
             .select('exam_id, exams!inner(id, title)')
+            .eq('institute_id', instituteId)
             .gte('started_at', startDate.toISOString())
             .lte('started_at', endDate.toISOString())
             .eq('status', 'completed');
@@ -106,10 +111,10 @@ export async function GET(req) {
             .slice(0, 10);
 
         // 4. Top Test Takers (users with most attempts)
-        // 4. Top Test Takers (users with most attempts)
         const { data: topTakersRaw } = await supabase
             .from('exam_attempts')
             .select('member_id')
+            .eq('institute_id', instituteId)
             .gte('started_at', startDate.toISOString())
             .lte('started_at', endDate.toISOString())
             .eq('status', 'completed');
@@ -118,6 +123,7 @@ export async function GET(req) {
         const { data: topScorersRaw } = await supabase
             .from('exam_attempts')
             .select('member_id, score')
+            .eq('institute_id', instituteId)
             .gte('started_at', startDate.toISOString())
             .lte('started_at', endDate.toISOString())
             .eq('status', 'completed')
@@ -134,6 +140,7 @@ export async function GET(req) {
             const { data: members } = await supabase
                 .from('members')
                 .select('id, display_name, first_name, last_name, username, email')
+                .eq('institute_id', instituteId)
                 .in('id', Array.from(memberIds));
 
             members?.forEach(m => {

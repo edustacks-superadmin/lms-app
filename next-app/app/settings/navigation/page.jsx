@@ -208,7 +208,7 @@ export default function NavigationSettingsPage() {
         { key: 'showStore', label: 'Store', icon: ShoppingBag, desc: 'Courses and store products (/store)' },
         { key: 'show3dLab', label: '3D Lab', icon: Box, desc: 'Interactive 3D model lab (/3d-lab). Only enable if relevant to your students.' },
         { key: 'showPosts', label: 'Posts & Blog', icon: FileText, desc: 'Public blog articles and notifications (/posts)' },
-        { key: 'showSuccessStories', label: 'Success Stories', icon: Award, desc: 'Achievers, results & selfie booth dropdown' },
+        { key: 'showSuccessStories', label: 'Success Stories', icon: Award, desc: 'Achievers & results dropdown' },
         { key: 'showResources', label: 'Free Resources', icon: BookOpen, desc: 'Syllabus, PYQs, and study materials dropdown' },
         { key: 'showGallery', label: 'Gallery', icon: ImageIcon, desc: 'Photo and video gallery dropdown (/gallery)' },
         { key: 'showCompany', label: 'Company Dropdown', icon: Building2, desc: 'About Us, Instructors, Careers, and FAQ links' },

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { getAuthenticatedUser } from '@/lib/server/auth';
+import { getInstituteIdFromRequest } from '@/lib/server/getInstituteFromRequest';
 import { creditWallet, debitWallet, getWalletSummary, getOrCreateWallet } from '@/lib/server/walletService';
 
 export const dynamic = 'force-dynamic';
@@ -21,6 +22,7 @@ export async function GET(request) {
             return NextResponse.json({ error: 'Unauthorized: Admin access required' }, { status: 403 });
         }
 
+        const instituteId = await getInstituteIdFromRequest(request);
         const { searchParams } = new URL(request.url);
         const search = (searchParams.get('search') || '').trim().toLowerCase();
         const filter = (searchParams.get('filter') || 'all').trim(); // 'all' | 'has_balance' | 'reward_only' | 'deposit_only'
@@ -30,9 +32,8 @@ export async function GET(request) {
         if (memberIdParam) {
             const mId = parseInt(memberIdParam, 10);
             if (!isNaN(mId) && mId > 0) {
-                const summary = await getWalletSummary(mId);
-                const member = await prisma.members.findUnique({
-                    where: { id: mId },
+                const member = await prisma.members.findFirst({
+                    where: { id: mId, institute_id: instituteId },
                     select: {
                         id: true,
                         display_name: true,
@@ -43,12 +44,19 @@ export async function GET(request) {
                         photo_url: true
                     }
                 });
+                if (!member) {
+                    return NextResponse.json({ success: false, error: 'Member not found' }, { status: 404 });
+                }
+                const summary = await getWalletSummary(mId);
                 return NextResponse.json(serialize({ success: true, wallet: summary, member }));
             }
         }
 
-        // 1. Aggregate Overall Metrics
+        // 1. Aggregate Overall Metrics (scoped to current institute)
         const allWallets = await prisma.student_wallets.findMany({
+            where: {
+                member: { institute_id: instituteId }
+            },
             include: {
                 member: {
                     select: {
@@ -90,12 +98,16 @@ export async function GET(request) {
             }
         });
 
-        // 2. Aggregate Transactions Metrics
-        const totalTransactionsCount = await prisma.wallet_transactions.count();
+        // 2. Aggregate Transactions Metrics (scoped to current institute)
+        const txScope = { wallet: { member: { institute_id: instituteId } } };
+        const totalTransactionsCount = await prisma.wallet_transactions.count({
+            where: txScope
+        });
 
         // Sum of all credits and debits
         const txStats = await prisma.wallet_transactions.groupBy({
             by: ['type'],
+            where: txScope,
             _sum: {
                 amount: true
             }
@@ -131,6 +143,7 @@ export async function GET(request) {
 
         // 4. Fetch Global Recent Transactions (Audit Ledger)
         const recentTransactions = await prisma.wallet_transactions.findMany({
+            where: txScope,
             take: 40,
             orderBy: {
                 created_at: 'desc'
@@ -245,8 +258,9 @@ export async function POST(request) {
             return NextResponse.json({ success: false, error: 'Amount must be greater than zero' }, { status: 400 });
         }
 
-        const member = await prisma.members.findUnique({
-            where: { id: mId },
+        const instituteId = await getInstituteIdFromRequest(request);
+        const member = await prisma.members.findFirst({
+            where: { id: mId, institute_id: instituteId },
             select: { id: true, display_name: true, first_name: true, last_name: true, email: true }
         });
 
