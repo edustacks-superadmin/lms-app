@@ -1235,7 +1235,7 @@ export default function ENotesViewer({
                         </div>
                     )}
 
-                    <div ref={printContentRef} className={`max-w-3xl mx-auto pb-20 space-y-4 sm:space-y-5 ${getFontFamilyClass()}`}>
+                    <div ref={printContentRef} className={`max-w-5xl mx-auto pb-20 space-y-4 sm:space-y-5 ${getFontFamilyClass()}`}>
                         {mainVisibleItems.length === 0 ? (
                             <div className={`rounded-2xl border p-8 text-center ${theme.card}`}>
                                 <p className={`text-sm font-semibold ${theme.subtext}`}>No topics match this filter yet.</p>
