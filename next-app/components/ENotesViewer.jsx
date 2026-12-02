@@ -20,10 +20,12 @@ import {
     Sun,
     Moon,
     Type,
-    Zap
+    Zap,
+    Printer
 } from 'lucide-react';
 import { marked } from 'marked';
 import MathText from './MathText';
+import { useAuth } from '../context/AuthContext';
 import {
     enhanceTopicHtmlAndExtractSubheadings,
     formatTocTitle,
@@ -172,6 +174,10 @@ export default function ENotesViewer({
     chapterTitle,
     isMobileView = false
 }) {
+    const { role } = useAuth();
+    const isAdmin = String(role || '').toLowerCase() === 'admin';
+    const printContentRef = useRef(null);
+
     const [eNotesData, setENotesData] = useState(() => initialData || normalizeENotesData(content?.url || content?.description));
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
@@ -517,6 +523,52 @@ export default function ENotesViewer({
             case 'kalam': return 'enotes-font-kalam';
             default: return 'enotes-font-sans';
         }
+    };
+
+    const handlePrintPdf = () => {
+        if (!isAdmin || !printContentRef.current || typeof window === 'undefined') return;
+        const printWindow = window.open('', '_blank', 'width=1024,height=768');
+        if (!printWindow) {
+            alert('Please allow pop-ups to print or save as PDF.');
+            return;
+        }
+        const docTitle = eNotesData?.title || content?.title || 'eNotes';
+        const stylesHtml = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+            .map(el => el.outerHTML)
+            .join('\n');
+
+        printWindow.document.open();
+        printWindow.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${String(docTitle).replace(/</g, '&lt;')}</title>
+  ${stylesHtml}
+  <style>
+    @page { size: A4; margin: 14mm; }
+    html, body { background: #ffffff !important; color: #0f172a !important; }
+    .enotes-print-root { max-width: 100% !important; margin: 0 auto !important; padding: 0 !important; }
+    .enotes-print-root button { display: none !important; }
+    .enotes-print-root section { break-inside: avoid-page; page-break-inside: avoid; }
+    .enotes-print-root table { width: 100%; border-collapse: collapse; break-inside: avoid; }
+    @media print { body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  </style>
+</head>
+<body>
+  <div class="enotes-print-root ${getFontFamilyClass()}">
+    <div style="border-bottom:2px solid #e2e8f0;padding-bottom:10px;margin-bottom:16px;">
+      ${chapterTitle ? `<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#64748b;letter-spacing:0.06em;">${String(chapterTitle).replace(/</g, '&lt;')}</div>` : ''}
+      <h1 style="font-size:20px;font-weight:800;margin:4px 0 0 0;color:#0f172a;">${String(docTitle).replace(/</g, '&lt;')}</h1>
+    </div>
+    ${printContentRef.current.innerHTML}
+  </div>
+</body>
+</html>`);
+        printWindow.document.close();
+        setTimeout(() => {
+            printWindow.focus();
+            printWindow.print();
+        }, 450);
     };
 
     // Filtered outline & optional filtered main view
@@ -1017,6 +1069,17 @@ export default function ENotesViewer({
                             )}
                         </div>
 
+                        {isAdmin && (
+                            <button
+                                onClick={handlePrintPdf}
+                                className={`flex items-center gap-1 px-2 py-1 rounded-md border text-xs font-semibold cursor-pointer transition-colors ${theme.mutedBg} hover:text-blue-600`}
+                                title="Print or Save as PDF (Admin Only)"
+                            >
+                                <Printer size={14} />
+                                <span className="hidden md:inline">PDF / Print</span>
+                            </button>
+                        )}
+
                         {!isEmbedded && !isMobileView && (
                             <button
                                 onClick={toggleFullscreen}
@@ -1100,7 +1163,7 @@ export default function ENotesViewer({
                         </div>
                     )}
 
-                    <div className={`max-w-3xl mx-auto pb-20 space-y-4 sm:space-y-5 ${getFontFamilyClass()}`}>
+                    <div ref={printContentRef} className={`max-w-3xl mx-auto pb-20 space-y-4 sm:space-y-5 ${getFontFamilyClass()}`}>
                         {mainVisibleItems.length === 0 ? (
                             <div className={`rounded-2xl border p-8 text-center ${theme.card}`}>
                                 <p className={`text-sm font-semibold ${theme.subtext}`}>No topics match this filter yet.</p>
