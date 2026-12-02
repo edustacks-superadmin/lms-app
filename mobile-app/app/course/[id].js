@@ -155,32 +155,36 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                                 <TouchableOpacity
                                     key={content.id}
                                     onPress={() => onContentPress(content)}
-                                    className={`flex-row items-center py-3.5 px-4 pl-5 border-b border-slate-100 ${
+                                    className={`flex-row items-center py-3.5 px-4 border-b border-slate-100 ${
                                         isSelected ? 'bg-blue-50/60' : isExam && isCompleted ? 'bg-emerald-50/15' : 'bg-white'
                                     }`}
                                 >
-                                    {/* Completion Indicator */}
-                                    {isCompleted ? (
-                                        <View className="w-5 h-5 rounded-full bg-emerald-100 items-center justify-center mr-2.5 border border-emerald-300">
-                                            <Ionicons name="checkmark" size={12} color="#059669" />
-                                        </View>
-                                    ) : isInProgress ? (
-                                        <View className={`w-5 h-5 rounded-full items-center justify-center mr-2.5 border ${
-                                            isExam ? 'bg-amber-50 border-amber-300' : 'bg-blue-50 border-blue-300'
-                                        }`}>
-                                            <View className={`w-2 h-2 rounded-full ${isExam ? 'bg-amber-500' : 'bg-blue-600'}`} />
-                                        </View>
-                                    ) : (
-                                        <View className="w-5 h-5 rounded-full border border-slate-200 mr-2.5 items-center justify-center" />
-                                    )}
+                                    {/* Single Status-Tinted Icon Tile */}
+                                    <View className={`relative w-9 h-9 rounded-xl items-center justify-center mr-3 border ${
+                                        isCompleted
+                                            ? 'bg-emerald-50 border-emerald-200'
+                                            : isInProgress
+                                            ? (isExam ? 'bg-amber-50 border-amber-200' : 'bg-blue-50 border-blue-200')
+                                            : 'bg-slate-50 border-slate-200'
+                                    }`}>
+                                        <Ionicons name={iconName} size={18} color={iconColor} />
+                                        {isCompleted && (
+                                            <View className="absolute -top-1 -right-1 w-4 h-4 rounded-full bg-emerald-600 items-center justify-center border border-white">
+                                                <Ionicons name="checkmark" size={10} color="#ffffff" />
+                                            </View>
+                                        )}
+                                        {!isCompleted && isInProgress && (
+                                            <View className={`absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border border-white ${
+                                                isExam ? 'bg-amber-500' : 'bg-blue-600'
+                                            }`} />
+                                        )}
+                                    </View>
 
-                                    <Ionicons name={iconName} size={18} color={iconColor} style={{ marginRight: 10 }} />
-
-                                    {/* Title and Exam Subtitle Info */}
-                                    <View className="flex-1 mr-2">
+                                    {/* Title and Subtitle Info */}
+                                    <View className="flex-1 mr-2.5">
                                         <Text
-                                            numberOfLines={2}
-                                            className={`text-sm ${isSelected ? 'text-blue-700 font-semibold' : isCompleted ? 'text-slate-900 font-medium' : 'text-slate-700'}`}
+                                            numberOfLines={3}
+                                            className={`text-sm leading-5 ${isSelected ? 'text-blue-700 font-semibold' : isCompleted ? 'text-slate-900 font-medium' : 'text-slate-700'}`}
                                         >
                                             {content.title}
                                         </Text>
@@ -213,27 +217,40 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                                         )}
                                     </View>
 
-                                    {/* Type Badges */}
-                                    {content.type === 'video' && (
-                                        <Text className="text-[10px] text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded font-medium">
-                                            Video
-                                        </Text>
-                                    )}
-                                    {content.type === 'ebooklet' && (
-                                        <Text className="text-[10px] text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded font-medium">
-                                            E-Booklet
-                                        </Text>
-                                    )}
-                                    {content.type === 'enotes' && (
-                                        <Text className="text-[10px] text-indigo-600 bg-indigo-50 px-1.5 py-0.5 rounded font-medium">
-                                            eNotes
-                                        </Text>
-                                    )}
-                                    {content.type === 'pdf' && (
-                                        <Text className="text-[10px] text-red-600 bg-red-50 px-1.5 py-0.5 rounded font-medium">
-                                            PDF
-                                        </Text>
-                                    )}
+                                    {/* Single Clean Right-Side Pill */}
+                                    {!isExam && isCompleted ? (
+                                        <View className="flex-row items-center bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
+                                            <Ionicons name="checkmark" size={11} color="#059669" style={{ marginRight: 2 }} />
+                                            <Text className="text-[10px] text-emerald-700 font-bold">Done</Text>
+                                        </View>
+                                    ) : !isExam && isInProgress ? (
+                                        <View className="flex-row items-center bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
+                                            <Text className="text-[10px] text-blue-700 font-semibold">Resume</Text>
+                                        </View>
+                                    ) : !isExam ? (
+                                        <>
+                                            {content.type === 'video' && (
+                                                <Text className="text-[10px] text-slate-500 bg-slate-100 px-2 py-0.5 rounded-md font-medium">
+                                                    Video
+                                                </Text>
+                                            )}
+                                            {content.type === 'ebooklet' && (
+                                                <Text className="text-[10px] text-purple-600 bg-purple-50 px-2 py-0.5 rounded-md font-medium">
+                                                    E-Booklet
+                                                </Text>
+                                            )}
+                                            {content.type === 'enotes' && (
+                                                <Text className="text-[10px] text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md font-medium">
+                                                    eNotes
+                                                </Text>
+                                            )}
+                                            {content.type === 'pdf' && (
+                                                <Text className="text-[10px] text-red-600 bg-red-50 px-2 py-0.5 rounded-md font-medium">
+                                                    PDF
+                                                </Text>
+                                            )}
+                                        </>
+                                    ) : null}
 
                                     {/* Exam Status Pill on the Right */}
                                     {isExam && isCompleted && (
@@ -250,14 +267,6 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                                     {isExam && !isCompleted && !isInProgress && (
                                         <View className="flex-row items-center bg-blue-50 border border-blue-200 px-2 py-0.5 rounded-md">
                                             <Text className="text-[10px] text-blue-700 font-semibold">Start Test</Text>
-                                        </View>
-                                    )}
-
-                                    {/* General completed badge for non-exams */}
-                                    {!isExam && isCompleted && (
-                                        <View className="ml-1.5 flex-row items-center bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 rounded">
-                                            <Ionicons name="checkmark" size={10} color="#059669" style={{ marginRight: 2 }} />
-                                            <Text className="text-[10px] text-emerald-700 font-bold">Done</Text>
                                         </View>
                                     )}
                                 </TouchableOpacity>
