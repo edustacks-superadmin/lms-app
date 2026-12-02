@@ -563,8 +563,17 @@ export default function ENotesViewer({
         const academyName = (institute?.name || 'Mahesh IES Academy').replace(/</g, '&lt;');
         const academySlogan = (institute?.slogan || 'Best Coaching Academy for Engineers').replace(/</g, '&lt;');
         const academyPhone = (institute?.phone || '+91 7658951142').replace(/</g, '&lt;');
+        const origin = window.location.origin;
         const stylesHtml = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
-            .map(el => el.outerHTML)
+            .map(el => {
+                if (el.tagName === 'LINK') {
+                    const clone = el.cloneNode(true);
+                    const href = el.getAttribute('href');
+                    if (href && href.startsWith('/')) clone.setAttribute('href', `${origin}${href}`);
+                    return clone.outerHTML;
+                }
+                return el.outerHTML;
+            })
             .join('\n');
 
         printWindow.document.open();
@@ -572,6 +581,7 @@ export default function ENotesViewer({
 <html>
 <head>
   <meta charset="utf-8" />
+  <base href="${origin}/" />
   <title>${String(docTitle).replace(/</g, '&lt;')}</title>
   ${stylesHtml}
   <style>
@@ -613,6 +623,8 @@ export default function ENotesViewer({
       background-image: none !important;
       border-color: #cbd5e1 !important;
       color: #0f172a !important;
+      break-inside: avoid;
+      page-break-inside: avoid;
     }
     .enotes-print-body button { display: none !important; }
     .enotes-print-body section { break-inside: auto; page-break-inside: auto; }
@@ -630,6 +642,12 @@ export default function ENotesViewer({
       overflow-x: visible !important;
       overflow-y: visible !important;
       max-width: none !important;
+    }
+    .enotes-print-root .katex,
+    .enotes-print-root .katex * {
+      color: #0f172a !important;
+      visibility: visible !important;
+      opacity: 1 !important;
     }
     .enotes-print-root td .katex-container,
     .enotes-print-root td .katex {
@@ -670,10 +688,40 @@ export default function ENotesViewer({
 </body>
 </html>`);
         printWindow.document.close();
-        setTimeout(() => {
-            printWindow.focus();
-            printWindow.print();
-        }, 450);
+
+        const triggerPrint = () => {
+            try {
+                printWindow.focus();
+                printWindow.print();
+            } catch {
+                // ignore if window closed
+            }
+        };
+
+        // Wait for stylesheets and KaTeX web fonts to finish loading before snapshotting PDF
+        const waitForAssets = async () => {
+            try {
+                const links = Array.from(printWindow.document.querySelectorAll('link[rel="stylesheet"]'));
+                await Promise.all(
+                    links.map(link => new Promise(resolve => {
+                        if (link.sheet) return resolve();
+                        link.addEventListener('load', resolve, { once: true });
+                        link.addEventListener('error', resolve, { once: true });
+                        setTimeout(resolve, 1500);
+                    }))
+                );
+                if (printWindow.document.fonts && printWindow.document.fonts.ready) {
+                    await Promise.race([
+                        printWindow.document.fonts.ready,
+                        new Promise(resolve => setTimeout(resolve, 1500)),
+                    ]);
+                }
+            } catch {
+                // fallback to timeout
+            }
+            setTimeout(triggerPrint, 200);
+        };
+        waitForAssets();
     };
 
     // Filtered outline & optional filtered main view
