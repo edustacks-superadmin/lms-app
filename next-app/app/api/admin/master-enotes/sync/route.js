@@ -9,9 +9,9 @@ const supabaseAdmin = createClient(
     process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
-const MASTER_COURSE_ID = 275;
+const MASTER_COURSE_IDS = [275, 276];
 
-// Default linked exam course content IDs per master_key (Courses #245, #236 & #51)
+// Default linked exam course content IDs per master_key (Civil: #245, #236, #51; GS: #259, #51, #245)
 const DEFAULT_LINKS = {
     'civil-01-eng-mechanics': [6379],
     'civil-02-som': [6377, 6345],
@@ -31,6 +31,17 @@ const DEFAULT_LINKS = {
     'civil-16-estimating': [6392, 6321],
     'civil-17-contracts-mgmt': [6567, 6372],
     'civil-18-adv-construction': [6393],
+    'gs-01-indian-polity': [5982, 6360],
+    'gs-02-indian-history': [5980, 6361],
+    'gs-03-geography': [5981, 6362],
+    'gs-04-indian-economy': [5983],
+    'gs-05-general-science': [5979, 6363, 6396, 6401],
+    'gs-06-environment-ecology': [5984, 6395],
+    'gs-07-disaster-gis': [5985],
+    'gs-08-computers-it': [6394],
+    'gs-09-current-events-gk': [5978, 6397, 6402],
+    'gs-10-reasoning': [5986, 6357, 6358, 6359, 6400],
+    'gs-11-aptitude-math': [5987, 6399],
 };
 
 const LATEX_CMD_RE = /(?<![\\a-zA-Z])(approx|alpha|beta|gamma|delta|epsilon|theta|lambda|mu|nu|rho|sigma|tau|phi|psi|omega|Delta|Sigma|Omega|times|div|pm|mp|leq|geq|neq|equiv|propto|infty|sqrt|frac|circ|cdot|sin|cos|tan|partial)(?![a-z])/g;
@@ -84,11 +95,11 @@ export async function POST(request) {
         const body = await request.json().catch(() => ({}));
         const targetMasterKey = body?.masterKey || null;
 
-        // 1. Fetch Master Course chapters & eNotes
+        // 1. Fetch Master Courses (#275 Civil & #276 GS) chapters & eNotes
         const { data: masterChapters } = await supabaseAdmin
             .from('chapters')
             .select('id')
-            .eq('course_id', MASTER_COURSE_ID);
+            .in('course_id', MASTER_COURSE_IDS);
 
         const masterChIds = (masterChapters || []).map((c) => c.id);
         if (masterChIds.length === 0) {
