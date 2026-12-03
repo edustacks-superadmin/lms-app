@@ -71,6 +71,7 @@ const TakeExam = () => {
     const [currentSection, setCurrentSection] = useState(0);
 
     const [showAnswer, setShowAnswer] = useState(false);
+    const [reportedQuestions, setReportedQuestions] = useState(new Set());
     const [isMobile, setIsMobile] = useState(false);
     const [showSidebar, setShowSidebar] = useState(false);
     const [isPaused, setIsPaused] = useState(false);
@@ -481,6 +482,7 @@ const TakeExam = () => {
             const data = await res.json();
             if (!res.ok) throw new Error(data.error || 'Failed to submit report');
 
+            setReportedQuestions(prev => new Set(prev).add(questions[currentQuestionIndex].id));
             setShowReportModal(false);
             setReportComment('');
             alert('Report submitted. Our automated system will review and resolve it.');
@@ -734,6 +736,7 @@ const TakeExam = () => {
                 getQuestionStatus={getQuestionStatus}
                 bookmarks={bookmarks}
                 toggleBookmark={toggleBookmark}
+                reportedQuestions={reportedQuestions}
                 showReportModal={showReportModal}
                 setShowReportModal={setShowReportModal}
                 setVisited={setVisited}
@@ -973,9 +976,29 @@ const TakeExam = () => {
                         {/* Quiz Mode Explanation in Desktop View */}
                         {isQuizMode && answers[questions[currentQuestionIndex].id] !== undefined && (
                             <div className="mt-6 max-w-3xl p-5 bg-amber-50 rounded-xl border border-amber-200 animate-in fade-in duration-200">
-                                <h4 className="flex items-center gap-2 font-bold text-amber-800 mb-2 text-sm uppercase tracking-wide">
-                                    <HelpCircle size={16} /> Explanation:
-                                </h4>
+                                <div className="flex items-center justify-between gap-2 mb-2">
+                                    <h4 className="flex items-center gap-2 font-bold text-amber-800 text-sm uppercase tracking-wide">
+                                        <HelpCircle size={16} /> Explanation:
+                                    </h4>
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={toggleBookmark}
+                                            className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-bold transition-colors ${bookmarks.has(questions[currentQuestionIndex].id) ? 'bg-amber-100 border-amber-400 text-amber-800' : 'bg-white border-amber-300 text-slate-600 hover:bg-amber-100/50'}`}
+                                        >
+                                            <Bookmark size={13} fill={bookmarks.has(questions[currentQuestionIndex].id) ? 'currentColor' : 'none'} />
+                                            {bookmarks.has(questions[currentQuestionIndex].id) ? 'Saved' : 'Save'}
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setShowReportModal(true)}
+                                            className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-bold transition-colors ${reportedQuestions.has(questions[currentQuestionIndex].id) ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-white border-rose-300 text-rose-600 hover:bg-rose-50'}`}
+                                        >
+                                            {reportedQuestions.has(questions[currentQuestionIndex].id) ? <Check size={13} /> : <Flag size={13} />}
+                                            {reportedQuestions.has(questions[currentQuestionIndex].id) ? 'Reported' : 'Report Issue'}
+                                        </button>
+                                    </div>
+                                </div>
                                 <div className="text-sm text-amber-950/80 leading-relaxed">
                                     <MathText>{questions[currentQuestionIndex].explanation || "No explanation provided for this question."}</MathText>
                                 </div>

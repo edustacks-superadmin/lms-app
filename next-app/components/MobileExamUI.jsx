@@ -26,6 +26,7 @@ const MobileExamUI = ({
     getQuestionStatus,
     bookmarks,
     toggleBookmark,
+    reportedQuestions = new Set(),
     showReportModal,
     setShowReportModal,
     setVisited,
@@ -303,9 +304,29 @@ const MobileExamUI = ({
                 {/* Quiz Mode Explanation */}
                 {isQuizMode && showAnswer && (
                     <div className="mt-6 p-4 bg-amber-50 rounded-xl border border-amber-200 animate-fade-in">
-                        <h4 className="flex items-center gap-2 font-bold text-amber-800 mb-2 text-sm uppercase tracking-wide">
-                            <HelpCircle size={16} /> Explanation:
-                        </h4>
+                        <div className="flex items-center justify-between gap-2 mb-2">
+                            <h4 className="flex items-center gap-2 font-bold text-amber-800 text-sm uppercase tracking-wide">
+                                <HelpCircle size={16} /> Explanation:
+                            </h4>
+                            <div className="flex items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    onClick={toggleBookmark}
+                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold ${bookmarks?.has(currentQuestion.id) ? 'bg-amber-100 border-amber-400 text-amber-800' : 'bg-white border-amber-300 text-slate-600'}`}
+                                >
+                                    <Bookmark size={12} fill={bookmarks?.has(currentQuestion.id) ? 'currentColor' : 'none'} />
+                                    {bookmarks?.has(currentQuestion.id) ? 'Saved' : 'Save'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setShowReportModal(true)}
+                                    className={`flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-bold ${reportedQuestions?.has(currentQuestion.id) ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-white border-rose-300 text-rose-600'}`}
+                                >
+                                    <Flag size={12} />
+                                    {reportedQuestions?.has(currentQuestion.id) ? 'Reported' : 'Report'}
+                                </button>
+                            </div>
+                        </div>
                         <div className="text-sm text-amber-900/80 leading-relaxed">
                             <MathText>{currentQuestion.explanation || "No explanation provided."}</MathText>
                         </div>
