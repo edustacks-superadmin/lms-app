@@ -90,7 +90,7 @@ const QuestionsSidebar = () => {
             </div>
 
             {/* Desktop Sidebar (hidden on mobile, visible on lg) */}
-            <aside className="w-64 border-r border-slate-200 bg-white h-full overflow-y-auto hidden lg:block shrink-0 scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent">
+            <aside className="w-64 border-r border-slate-200 bg-white lg:sticky lg:top-[var(--header-height,80px)] lg:max-h-[calc(100vh-var(--header-height,80px))] overflow-y-auto hidden lg:block shrink-0 scrollbar-thin scrollbar-thumb-slate-200 scrollbar-track-transparent">
                 <div className="p-6">
                     <div className="flex items-center gap-2 mb-6 px-3">
                         <div className="w-8 h-8 bg-blue-100 text-blue-600 rounded-lg flex items-center justify-center">
