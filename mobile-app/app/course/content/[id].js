@@ -1043,6 +1043,15 @@ export default function ContentPlayer() {
                                         localStorage.setItem('ebooklet_active_member_id', mid);
                                         localStorage.setItem('app_logged_in_member_id', mid);
                                     }
+                                    var st = document.createElement('style');
+                                    st.innerHTML = 'html, body, body * { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; } input, textarea { -webkit-user-select: text !important; user-select: text !important; }';
+                                    document.head.appendChild(st);
+                                    ['contextmenu', 'copy', 'cut', 'selectstart'].forEach(function(evt) {
+                                        document.addEventListener(evt, function(e) {
+                                            var tag = e.target && e.target.tagName;
+                                            if (tag !== 'INPUT' && tag !== 'TEXTAREA') e.preventDefault();
+                                        }, true);
+                                    });
                                 } catch (e) {}
                                 true;
                             `}
@@ -1074,6 +1083,15 @@ export default function ContentPlayer() {
                                         localStorage.setItem('ebooklet_active_member_id', mid);
                                         localStorage.setItem('app_logged_in_member_id', mid);
                                     }
+                                    var st = document.createElement('style');
+                                    st.innerHTML = 'html, body, body * { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; } input, textarea { -webkit-user-select: text !important; user-select: text !important; }';
+                                    document.head.appendChild(st);
+                                    ['contextmenu', 'copy', 'cut', 'selectstart'].forEach(function(evt) {
+                                        document.addEventListener(evt, function(e) {
+                                            var tag = e.target && e.target.tagName;
+                                            if (tag !== 'INPUT' && tag !== 'TEXTAREA') e.preventDefault();
+                                        }, true);
+                                    });
                                 } catch (e) {}
                                 true;
                             `}
