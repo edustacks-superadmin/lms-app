@@ -1166,6 +1166,24 @@ br + .katex-container:has(.katex-display) {
   padding-left: 0.75rem !important;
 }
 
+@media (max-width: 640px) {
+  .enotes-prose ul {
+    padding-left: 0.55rem !important;
+  }
+  .enotes-prose ol {
+    padding-left: 0.75rem !important;
+  }
+  .enotes-prose ul ul,
+  .enotes-prose ol ul,
+  .enotes-prose ul ol,
+  .enotes-prose ol ol {
+    padding-left: 0.6rem !important;
+  }
+  .enotes-prose li {
+    padding-left: 0 !important;
+  }
+}
+
 .enotes-prose li {
   margin-top: 0.3rem !important;
   margin-bottom: 0.3rem !important;

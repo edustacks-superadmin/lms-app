@@ -1300,7 +1300,7 @@ export default function ENotesViewer({
                 <main
                     ref={contentScrollRef}
                     onScroll={handleScroll}
-                    className={`flex-1 overflow-y-auto overflow-x-hidden px-1.5 py-3 sm:px-8 sm:py-6 md:px-12 scroll-smooth ${theme.main}`}
+                    className={`flex-1 overflow-y-auto overflow-x-hidden px-1 py-2.5 sm:px-8 sm:py-6 md:px-12 scroll-smooth ${theme.main}`}
                 >
                     {resumedBanner && (
                         <div className="max-w-3xl mx-auto mb-3 flex items-center justify-center">
@@ -1404,7 +1404,7 @@ export default function ENotesViewer({
                                 >
                                     <article
                                         className={`rounded-2xl border shadow-2xs transition-colors ${
-                                            h.isShortIntro ? 'px-3 py-3 sm:px-6 sm:py-4' : 'px-3 py-3.5 sm:p-7'
+                                            h.isShortIntro ? 'px-2.5 py-2.5 sm:px-6 sm:py-4' : 'px-2.5 py-3 sm:p-7'
                                         } ${theme.card} ${
                                             isQrc
                                                 ? 'border-amber-300/80 dark:border-amber-800/60 border-l-4 border-l-amber-500'
@@ -1480,7 +1480,7 @@ export default function ENotesViewer({
 
                                         {/* High-Yield Exam Takeaways inside same card */}
                                         {h.hasTakeaways && (
-                                            <div className={`enotes-takeaways-box mt-4 rounded-xl border border-l-4 p-2.5 sm:p-4 ${
+                                            <div className={`enotes-takeaways-box mt-3.5 sm:mt-4 rounded-xl border border-l-4 p-2 sm:p-4 ${
                                                 isQrc
                                                     ? 'border-l-amber-500 border-amber-300/80 bg-amber-50/70 dark:bg-amber-950/25 dark:border-amber-800/50'
                                                     : readingTheme === 'dark'
