@@ -226,7 +226,7 @@ async function handleDailyNotification(req) {
                 type: targetType === 'current_affairs' ? 'daily_current_affairs' : 'daily_mcq',
                 id: content.id,
                 date: content.publish_date,
-                url: `/(drawer)/home?dailyTab=${targetType === 'current_affairs' ? 'ca' : 'mcq'}`
+                url: `/(drawer)/daily-practice?dailyTab=${targetType === 'current_affairs' ? 'ca' : 'mcq'}`
             }
         }));
 
