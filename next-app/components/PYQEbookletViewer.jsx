@@ -992,22 +992,22 @@ export default function PYQEbookletViewer({
 
                     {/* Google Search, Report & Bookmark Action Icons */}
                     <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        onClick={() => {
-                          const query = buildGoogleQuestionQuery(q.question);
-                          if (!query) return;
-                          window.open(
-                            `https://www.google.com/search?q=${encodeURIComponent(query)}`,
-                            '_blank',
-                            'noopener,noreferrer'
-                          );
-                        }}
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
-                        title="Search this question on Google"
-                      >
-                        <Search size={12} />
-                        <span className="hidden sm:inline">Google</span>
-                      </button>
+                      {(() => {
+                        const googleQuery = buildGoogleQuestionQuery(q.question_text || q.question || '');
+                        if (!googleQuery) return null;
+                        return (
+                          <a
+                            href={`https://www.google.com/search?q=${encodeURIComponent(googleQuery)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                            title="Search this question on Google"
+                          >
+                            <Search size={12} />
+                            <span className="hidden sm:inline">Google</span>
+                          </a>
+                        );
+                      })()}
 
                       <button
                         onClick={() => openReportModal(q)}
