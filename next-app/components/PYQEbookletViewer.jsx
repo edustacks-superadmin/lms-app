@@ -19,8 +19,43 @@ import {
   Flag
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { decodeHtmlEntities } from '@/lib/eNotesFormat';
 import MathText from './MathText';
 import { isNatQuestion, parseNatTarget, formatNatAnswerDisplay, resolveMarks } from '../utils/natEvaluator';
+
+/**
+ * Converts question HTML/LaTeX into a clean, concise Google search query string.
+ */
+function buildGoogleQuestionQuery(rawQuestion) {
+  if (!rawQuestion || typeof rawQuestion !== 'string') return '';
+  let text = rawQuestion
+    .replace(/<br\s*\/?>/gi, ' ')
+    .replace(/<\/?(p|div|li|tr|td|th|h[1-6]|blockquote)[^>]*>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ');
+  text = decodeHtmlEntities(text);
+  text = text
+    .replace(/\$\$/g, ' ')
+    .replace(/\$/g, '')
+    .replace(/\\(?:text|mathrm|mathbf|textbf|textit)\{([^}]*)\}/g, '$1')
+    .replace(/\\times/g, '×')
+    .replace(/\\div/g, '/')
+    .replace(/\\pm/g, '±')
+    .replace(/\\circ/g, '°')
+    .replace(/\\le/g, '<=')
+    .replace(/\\ge/g, '>=')
+    .replace(/\\neq/g, '!=')
+    .replace(/\\[a-zA-Z]+/g, ' ')
+    .replace(/[{}^_]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  if (text.length > 200) {
+    const sliced = text.slice(0, 200);
+    const lastSpace = sliced.lastIndexOf(' ');
+    text = (lastSpace > 120 ? sliced.slice(0, lastSpace) : sliced).trim();
+  }
+  return text;
+}
 
 /**
  * Cleans raw folder names into official, polished exam badges
@@ -955,8 +990,25 @@ export default function PYQEbookletViewer({
                       })()}
                     </div>
 
-                    {/* Bookmark & Report Action Icons */}
+                    {/* Google Search, Report & Bookmark Action Icons */}
                     <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        onClick={() => {
+                          const query = buildGoogleQuestionQuery(q.question);
+                          if (!query) return;
+                          window.open(
+                            `https://www.google.com/search?q=${encodeURIComponent(query)}`,
+                            '_blank',
+                            'noopener,noreferrer'
+                          );
+                        }}
+                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                        title="Search this question on Google"
+                      >
+                        <Search size={12} />
+                        <span className="hidden sm:inline">Google</span>
+                      </button>
+
                       <button
                         onClick={() => openReportModal(q)}
                         className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
