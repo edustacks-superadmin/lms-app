@@ -23,17 +23,14 @@ import { decodeHtmlEntities } from '@/lib/eNotesFormat';
 import MathText from './MathText';
 import { isNatQuestion, parseNatTarget, formatNatAnswerDisplay, resolveMarks } from '../utils/natEvaluator';
 
-/**
- * Converts question HTML/LaTeX into a clean, concise Google search query string.
- */
-function buildGoogleQuestionQuery(rawQuestion) {
-  if (!rawQuestion || typeof rawQuestion !== 'string') return '';
-  let text = rawQuestion
+function cleanToSearchText(raw) {
+  if (!raw || typeof raw !== 'string') return '';
+  let text = raw
     .replace(/<br\s*\/?>/gi, ' ')
     .replace(/<\/?(p|div|li|tr|td|th|h[1-6]|blockquote)[^>]*>/gi, ' ')
     .replace(/<[^>]+>/g, ' ');
   text = decodeHtmlEntities(text);
-  text = text
+  return text
     .replace(/\$\$/g, ' ')
     .replace(/\$/g, '')
     .replace(/\\(?:text|mathrm|mathbf|textbf|textit)\{([^}]*)\}/g, '$1')
@@ -48,8 +45,23 @@ function buildGoogleQuestionQuery(rawQuestion) {
     .replace(/[{}^_]/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
 
-  return text;
+/**
+ * Converts question HTML/LaTeX and options into a clean Google search query string.
+ */
+function buildGoogleQuestionQuery(rawQuestion, options = []) {
+  const stem = cleanToSearchText(rawQuestion);
+  const optParts = (Array.isArray(options) ? options : [])
+    .map((o) => {
+      const optText = cleanToSearchText(o?.text || '');
+      if (!optText) return '';
+      const lbl = o?.label ? `(${String(o.label).toUpperCase()}) ` : '';
+      return `${lbl}${optText}`;
+    })
+    .filter(Boolean);
+
+  return [stem, ...optParts].filter(Boolean).join(' ').trim();
 }
 
 /**
@@ -988,7 +1000,10 @@ export default function PYQEbookletViewer({
                     {/* Google Search, Report & Bookmark Action Icons */}
                     <div className="flex items-center gap-1 shrink-0">
                       {(() => {
-                        const googleQuery = buildGoogleQuestionQuery(q.question_text || q.question || '');
+                        const googleQuery = buildGoogleQuestionQuery(
+                          q.question_text || q.question || '',
+                          isNat ? [] : cleanedOptions
+                        );
                         if (!googleQuery) return null;
                         return (
                           <a
