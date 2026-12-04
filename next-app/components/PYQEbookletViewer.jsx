@@ -49,11 +49,6 @@ function buildGoogleQuestionQuery(rawQuestion) {
     .replace(/\s+/g, ' ')
     .trim();
 
-  if (text.length > 200) {
-    const sliced = text.slice(0, 200);
-    const lastSpace = sliced.lastIndexOf(' ');
-    text = (lastSpace > 120 ? sliced.slice(0, lastSpace) : sliced).trim();
-  }
   return text;
 }
 
