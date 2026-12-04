@@ -3,8 +3,26 @@
  * for eNotes Editor & Viewer. Works in both client components and Node routes.
  */
 
+export function decodeHtmlEntities(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/&amp;/gi, '&')
+        .replace(/&lt;/gi, '<')
+        .replace(/&gt;/gi, '>')
+        .replace(/&quot;/gi, '"')
+        .replace(/&apos;|&#0*39;|&#x0*27;/gi, "'")
+        .replace(/&nbsp;|&#0*160;|&#x0*a0;/gi, ' ')
+        .replace(/&ndash;|&#0*8211;/gi, '–')
+        .replace(/&mdash;|&#0*8212;/gi, '—')
+        .replace(/&hellip;/gi, '…')
+        .replace(/&#(\d+);/g, (_, dec) => String.fromCharCode(Number(dec)))
+        .replace(/&#x([0-9a-f]+);/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
+}
+
 export function stripHtmlTags(str) {
-    return String(str || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    return decodeHtmlEntities(
+        String(str || '').replace(/<\/?[a-zA-Z!][^>]*>/g, ' ')
+    ).replace(/\s+/g, ' ').trim();
 }
 
 export function estimateReadTime(content) {
@@ -46,7 +64,7 @@ export function hasExplicitNumberPrefix(heading) {
  * like "11. 3. Factors Affecting Crop Production" or "12. A. Climatic factors".
  */
 export function formatTocTitle(heading, displayNumber = null, { isBanner = false } = {}) {
-    const raw = String(heading || 'Untitled Topic').trim();
+    const raw = decodeHtmlEntities(String(heading || 'Untitled Topic')).trim();
     if (isBanner || hasExplicitNumberPrefix(raw) || displayNumber == null) {
         return { prefix: '', label: raw, full: raw };
     }
@@ -638,7 +656,7 @@ export function enhanceTopicHtmlAndExtractSubheadings(html, topicIndex) {
 
     const subHeadings = [];
     enhanced = enhanced.replace(/<h([34])([^>]*)>([\s\S]*?)<\/h\1>/gi, (full, level, attrs, inner) => {
-        const label = stripHtmlTags(inner);
+        const label = decodeHtmlEntities(stripHtmlTags(inner)).replace(/\s*:\s*$/, '').trim();
         if (!label) return full;
         const subIdx = subHeadings.length;
         const anchorId = `enotes-sub-${topicIndex}-${subIdx}`;

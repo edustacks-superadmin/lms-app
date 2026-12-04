@@ -971,21 +971,34 @@ export default function ENotesViewer({
                                     <div className={`ml-3.5 pl-2.5 my-0.5 border-l space-y-0.5 ${
                                         readingTheme === 'dark' ? 'border-slate-700' : readingTheme === 'sepia' ? 'border-[#dfd0b8]' : 'border-slate-200'
                                     }`}>
-                                        {matchingSubs.map((sub) => (
-                                            <button
-                                                key={sub.id}
-                                                onClick={() => scrollToTopic(h.index, sub.id)}
-                                                className={`w-full text-left py-1 px-2 rounded-md text-[11px] leading-snug transition-colors cursor-pointer line-clamp-2 ${
-                                                    readingTheme === 'dark'
-                                                        ? 'text-slate-400 hover:text-blue-300 hover:bg-slate-800/60'
-                                                        : readingTheme === 'sepia'
-                                                            ? 'text-[#6c5942] hover:text-[#1e40af] hover:bg-[#f1e5d0]'
-                                                            : 'text-slate-500 hover:text-blue-700 hover:bg-slate-100'
-                                                }`}
-                                            >
-                                                • {sub.title}
-                                            </button>
-                                        ))}
+                                        {matchingSubs.map((sub) => {
+                                            const isH4 = sub.level === 4;
+                                            return (
+                                                <button
+                                                    key={sub.id}
+                                                    onClick={() => scrollToTopic(h.index, sub.id)}
+                                                    className={`w-full text-left py-1 rounded-md leading-snug transition-colors cursor-pointer line-clamp-2 ${
+                                                        isH4
+                                                            ? 'pl-4 pr-2 text-[10.5px] font-normal'
+                                                            : 'px-2 mt-0.5 first:mt-0 text-[11px] font-semibold'
+                                                    } ${
+                                                        readingTheme === 'dark'
+                                                            ? isH4
+                                                                ? 'text-slate-400 hover:text-blue-300 hover:bg-slate-800/60'
+                                                                : 'text-slate-300 hover:text-blue-300 hover:bg-slate-800/60'
+                                                            : readingTheme === 'sepia'
+                                                                ? isH4
+                                                                    ? 'text-[#7c6951] hover:text-[#1e40af] hover:bg-[#f1e5d0]'
+                                                                    : 'text-[#554430] hover:text-[#1e40af] hover:bg-[#f1e5d0]'
+                                                                : isH4
+                                                                    ? 'text-slate-500 hover:text-blue-700 hover:bg-slate-100'
+                                                                    : 'text-slate-700 hover:text-blue-700 hover:bg-slate-100'
+                                                    }`}
+                                                >
+                                                    {isH4 ? `· ${sub.title}` : sub.title}
+                                                </button>
+                                            );
+                                        })}
                                     </div>
                                 )}
                             </div>
@@ -1300,7 +1313,7 @@ export default function ENotesViewer({
                 <main
                     ref={contentScrollRef}
                     onScroll={handleScroll}
-                    className={`flex-1 overflow-y-auto overflow-x-hidden px-1 py-2.5 sm:px-8 sm:py-6 md:px-12 scroll-smooth ${theme.main}`}
+                    className={`flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-1 py-2.5 sm:px-8 sm:py-6 md:px-12 scroll-smooth ${theme.main}`}
                 >
                     {resumedBanner && (
                         <div className="max-w-3xl mx-auto mb-3 flex items-center justify-center">
@@ -1328,7 +1341,7 @@ export default function ENotesViewer({
 
                     <div
                         ref={printContentRef}
-                        className={`max-w-5xl mx-auto pb-20 space-y-4 sm:space-y-5 ${getFontFamilyClass()} ${(isMobileView || !isAdmin) ? 'select-none' : ''}`}
+                        className={`w-full max-w-5xl mx-auto pb-20 space-y-4 sm:space-y-5 ${getFontFamilyClass()} ${(isMobileView || !isAdmin) ? 'select-none' : ''}`}
                         style={(isMobileView || !isAdmin) ? { userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } : undefined}
                         onCopy={(isMobileView || !isAdmin) ? (e) => e.preventDefault() : undefined}
                         onCut={(isMobileView || !isAdmin) ? (e) => e.preventDefault() : undefined}
