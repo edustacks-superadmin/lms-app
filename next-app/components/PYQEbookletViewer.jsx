@@ -20,6 +20,7 @@ import {
   Pencil
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
+import { supabase as browserSupabase } from '../supabaseClient';
 import { decodeHtmlEntities } from '@/lib/eNotesFormat';
 import MathText from './MathText';
 import { isNatQuestion, parseNatTarget, formatNatAnswerDisplay, resolveMarks } from '../utils/natEvaluator';
@@ -188,12 +189,13 @@ export default function PYQEbookletViewer({
   useEffect(() => {
     (async () => {
       try {
-        const { data: { user } } = await supabase.auth.getUser();
+        const { data: { user } } = await browserSupabase.auth.getUser();
         if (!user?.email) return;
-        const { data: m } = await supabase
+        const { data: m } = await browserSupabase
           .from('members')
           .select('role')
           .ilike('email', user.email.trim())
+          .limit(1)
           .maybeSingle();
         const r = (m?.role || '').toLowerCase();
         if (r.includes('admin') || ['staff', 'teacher', 'instructor'].includes(r)) {
