@@ -16,7 +16,8 @@ import {
   X,
   ChevronRight,
   ChevronDown,
-  Flag
+  Flag,
+  Pencil
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { decodeHtmlEntities } from '@/lib/eNotesFormat';
@@ -181,6 +182,26 @@ export default function PYQEbookletViewer({
   const [reportComment, setReportComment] = useState('');
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
   const [reportFeedback, setReportFeedback] = useState(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  // Detect admin/staff role independently so Edit button shows only for authorized users
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (!user?.email) return;
+        const { data: m } = await supabase
+          .from('members')
+          .select('role')
+          .ilike('email', user.email.trim())
+          .maybeSingle();
+        const r = (m?.role || '').toLowerCase();
+        if (r.includes('admin') || ['staff', 'teacher', 'instructor'].includes(r)) {
+          setIsAdmin(true);
+        }
+      } catch (_) {}
+    })();
+  }, []);
 
   // Auto-resolve logged in member if not supplied via prop or query
   useEffect(() => {
@@ -1018,6 +1039,19 @@ export default function PYQEbookletViewer({
                           </a>
                         );
                       })()}
+
+                      {isAdmin && (
+                        <a
+                          href={`/questions/edit/${q.id}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 transition-colors cursor-pointer print:hidden"
+                          title={`Edit Question #${q.id}`}
+                        >
+                          <Pencil size={12} />
+                          <span className="hidden sm:inline">Edit</span>
+                        </a>
+                      )}
 
                       <button
                         onClick={() => openReportModal(q)}
