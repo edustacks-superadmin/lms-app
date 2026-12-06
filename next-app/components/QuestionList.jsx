@@ -12,6 +12,7 @@ import QuestionUsages from './QuestionUsages';
 import AdvancedPagination from './AdvancedPagination';
 import * as XLSX from 'xlsx';
 import { isNatQuestion, parseNatTarget, formatNatAnswerDisplay, resolveMarks } from '../utils/natEvaluator';
+import { buildGoogleQuestionSearchUrl } from '../utils/googleQuestionSearch';
 
 const sortOptions = (options) => {
     if (!options || !Array.isArray(options)) return [];
@@ -373,6 +374,24 @@ const QuestionList = () => {
                                     </div>
 
                                     <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
+                                        {(() => {
+                                            const googleUrl = buildGoogleQuestionSearchUrl(
+                                                question.question_text,
+                                                isNatQuestion(question) ? [] : sortOptions(question.options)
+                                            );
+                                            if (!googleUrl) return null;
+                                            return (
+                                                <a
+                                                    href={googleUrl}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="flex items-center gap-1 px-2.5 py-1.5 text-xs sm:text-sm text-slate-600 hover:text-blue-600 font-medium rounded-lg hover:bg-blue-50 transition-colors cursor-pointer"
+                                                    title="Search this question on Google"
+                                                >
+                                                    <Search size={13} /> <span>Google</span>
+                                                </a>
+                                            );
+                                        })()}
                                         <a
                                             href={`/questions/edit/${question.id}?returnUrl=${encodeURIComponent(currentUrl)}`}
                                             onClick={(e) => {

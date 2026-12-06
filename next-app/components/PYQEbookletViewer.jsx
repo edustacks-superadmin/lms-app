@@ -21,50 +21,9 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { supabase as browserSupabase } from '../supabaseClient';
-import { decodeHtmlEntities } from '@/lib/eNotesFormat';
 import MathText from './MathText';
 import { isNatQuestion, parseNatTarget, formatNatAnswerDisplay, resolveMarks } from '../utils/natEvaluator';
-
-function cleanToSearchText(raw) {
-  if (!raw || typeof raw !== 'string') return '';
-  let text = raw
-    .replace(/<br\s*\/?>/gi, ' ')
-    .replace(/<\/?(p|div|li|tr|td|th|h[1-6]|blockquote)[^>]*>/gi, ' ')
-    .replace(/<[^>]+>/g, ' ');
-  text = decodeHtmlEntities(text);
-  return text
-    .replace(/\$\$/g, ' ')
-    .replace(/\$/g, '')
-    .replace(/\\(?:text|mathrm|mathbf|textbf|textit)\{([^}]*)\}/g, '$1')
-    .replace(/\\times/g, '×')
-    .replace(/\\div/g, '/')
-    .replace(/\\pm/g, '±')
-    .replace(/\\circ/g, '°')
-    .replace(/\\le/g, '<=')
-    .replace(/\\ge/g, '>=')
-    .replace(/\\neq/g, '!=')
-    .replace(/\\[a-zA-Z]+/g, ' ')
-    .replace(/[{}^_]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-/**
- * Converts question HTML/LaTeX and options into a clean Google search query string.
- */
-function buildGoogleQuestionQuery(rawQuestion, options = []) {
-  const stem = cleanToSearchText(rawQuestion);
-  const optParts = (Array.isArray(options) ? options : [])
-    .map((o) => {
-      const optText = cleanToSearchText(o?.text || '');
-      if (!optText) return '';
-      const lbl = o?.label ? `(${String(o.label).toUpperCase()}) ` : '';
-      return `${lbl}${optText}`;
-    })
-    .filter(Boolean);
-
-  return [stem, ...optParts].filter(Boolean).join(' ').trim();
-}
+import { buildGoogleQuestionQuery } from '../utils/googleQuestionSearch';
 
 /**
  * Cleans raw folder names into official, polished exam badges
