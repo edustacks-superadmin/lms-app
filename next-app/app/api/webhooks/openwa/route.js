@@ -59,10 +59,16 @@ export async function POST(req) {
 
         if (YES_RE.test(text)) {
             const portalUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://maheshiesacademy.edustacks.co.in';
-            const groupLink = process.env.OUTREACH_WHATSAPP_GROUP_LINK || '';
-            const m2 = groupLink
-                ? `Great! Here is the free TNPSC AE PYQ & formula resource on our portal: ${portalUrl}/student/courses\n\nYou can also join our study group here for daily PYQ practice & updates: ${groupLink}`
-                : `Great! Here is the free TNPSC AE PYQ & formula resource on our portal: ${portalUrl}/student/courses`;
+            const m2 = [
+                `Great! Here are our free *TNPSC AE* study resources & channels from *Mahesh IES Academy*:`,
+                ``,
+                `🌐 *Web Portal:* ${portalUrl}/student/courses`,
+                `📱 *Android App:* https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile`,
+                `💬 *WhatsApp Channel:* https://whatsapp.com/channel/0029Va9zzCt6mYPJDKgU0x1M`,
+                `📢 *Telegram Channel:* https://t.me/maheshiesacademy`,
+                ``,
+                `Join the channels for daily PYQ practice, formula charts & exam updates!`
+            ].join('\n');
 
             await sendWhatsAppMessage({ to: phone, message: m2 });
             await supabaseAdmin
