@@ -316,7 +316,7 @@ const FolderQuestionSelector = ({ onQuestionsSelected, onClose }) => {
             onClick={onClose}
         >
             <div
-                className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden border border-slate-200"
+                className="bg-white rounded-2xl shadow-2xl w-full max-w-3xl min-h-[70vh] max-h-[92vh] flex flex-col overflow-hidden border border-slate-200"
                 onClick={(e) => e.stopPropagation()}
             >
                 {/* Header */}
@@ -688,7 +688,7 @@ const FolderQuestionSelector = ({ onQuestionsSelected, onClose }) => {
                             </div>
 
                             {/* Preview List Box */}
-                            <div className="border border-slate-200 rounded-xl overflow-hidden max-h-[220px] overflow-y-auto divide-y divide-slate-100 bg-slate-50/40">
+                            <div className="border border-slate-200 rounded-xl overflow-hidden max-h-[340px] overflow-y-auto divide-y divide-slate-100 bg-slate-50/40">
                                 {displayedQuestions.length > 0 ? (
                                     displayedQuestions.map((item, index) => {
                                         const qId = item.questions?.id || item.question_id;
