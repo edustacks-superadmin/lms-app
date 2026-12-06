@@ -4,6 +4,7 @@ import { sendWhatsAppMessage } from '@/lib/whatsapp';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+export const maxDuration = 30;
 
 const VARIANTS = {
     1: "Hi! Quick check — are you preparing for the upcoming TNPSC AE (Civil / EEE / Mech) exam? Asking because we're sharing a free unit-wise PYQ & formula sheet for serious aspirants. (Just reply Yes/No — no worries if not!)",

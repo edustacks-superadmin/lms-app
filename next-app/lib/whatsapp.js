@@ -172,7 +172,7 @@ export async function getWhatsAppSessions() {
                 'X-Api-Key': apiKey,
             },
             cache: 'no-store',
-            signal: AbortSignal.timeout(6000)
+            signal: AbortSignal.timeout(15000)
         });
 
         if (!res.ok) {
@@ -253,7 +253,7 @@ export async function sendWhatsAppMessage({ to, message, sessionId }) {
                 chatId: chatId,
                 text: message,
             }),
-            signal: AbortSignal.timeout(6000),
+            signal: AbortSignal.timeout(15000),
         });
 
         let data = await res.json();
