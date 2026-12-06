@@ -144,7 +144,11 @@ export async function getActiveWhatsAppTemplate(templateKey) {
 
 export function normalizeWhatsAppNumber(rawPhone) {
     if (!rawPhone) return null;
-    const clean = rawPhone.toString().replace(/[^0-9]/g, '');
+    const rawStr = rawPhone.toString().trim();
+    if (rawStr.endsWith('@lid') || rawStr.endsWith('@c.us') || rawStr.endsWith('@g.us')) {
+        return rawStr;
+    }
+    const clean = rawStr.replace(/[^0-9]/g, '');
     if (!clean) return null;
 
     // If 10 digits, prepend India country code 91
