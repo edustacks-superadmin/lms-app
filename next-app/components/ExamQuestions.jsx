@@ -12,6 +12,8 @@ import SectionManager from './SectionManager';
 import QuestionUsages from './QuestionUsages';
 import BulkAIExplanationModal from './BulkAIExplanationModal';
 import ClassifyFolderSubjectsModal from './ClassifyFolderSubjectsModal';
+import { isNatQuestion } from '../utils/natEvaluator';
+import { buildGoogleQuestionSearchUrl } from '../utils/googleQuestionSearch';
 
 const sortOptions = (options) => {
     if (!options || !Array.isArray(options)) return [];
@@ -975,6 +977,26 @@ const ExamQuestions = ({ examId }) => {
                                             </div>
 
                                             <div className="flex items-center gap-1.5 sm:gap-2 ml-auto">
+                                                {(() => {
+                                                    const qObj = eq.questions || {};
+                                                    const opts = qObj.options || qObj.question_options || [];
+                                                    const googleUrl = buildGoogleQuestionSearchUrl(
+                                                        qObj.question_text,
+                                                        isNatQuestion(qObj) ? [] : sortOptions(opts)
+                                                    );
+                                                    if (!googleUrl) return null;
+                                                    return (
+                                                        <a
+                                                            href={googleUrl}
+                                                            target="_blank"
+                                                            rel="noopener noreferrer"
+                                                            className="flex items-center gap-1 px-2.5 py-1.5 text-xs sm:text-sm text-slate-600 hover:text-blue-600 font-medium rounded-lg hover:bg-blue-50 transition-colors cursor-pointer"
+                                                            title="Search this question on Google"
+                                                        >
+                                                            <Search size={13} /> <span>Google</span>
+                                                        </a>
+                                                    );
+                                                })()}
                                                 <a
                                                     href={`/questions/edit/${eq.question_id || eq.questions?.id}?returnUrl=${encodeURIComponent(`/exams/${id}/questions`)}`}
                                                     onClick={(e) => {
