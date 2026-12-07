@@ -34,22 +34,25 @@ export const ProductCategoryProvider = ({ children }) => {
             }
             const categoriesData = await response.json();
 
-            // Get product counts for each category (client-side capable due to products policies)
-            const categoriesWithCounts = await Promise.all(
-                categoriesData.map(async (category) => {
-                    const { count, error: countError } = await supabase
-                        .from('products')
-                        .select('*', { count: 'exact', head: true })
-                        .eq('category_id', category.id);
+            // Fetch all product category_ids in a single query instead of N+1 requests per category
+            const { data: productRows, error: countError } = await supabase
+                .from('products')
+                .select('category_id')
+                .eq('institute_id', institute.id);
 
-                    if (countError) {
-                        console.error('Error fetching count:', countError);
-                        return { ...category, productCount: 0 };
+            const countMap = new Map();
+            if (!countError && Array.isArray(productRows)) {
+                productRows.forEach((row) => {
+                    if (row.category_id != null) {
+                        countMap.set(row.category_id, (countMap.get(row.category_id) || 0) + 1);
                     }
+                });
+            }
 
-                    return { ...category, productCount: count || 0 };
-                })
-            );
+            const categoriesWithCounts = categoriesData.map((category) => ({
+                ...category,
+                productCount: countMap.get(category.id) || 0,
+            }));
 
             setCategories(categoriesWithCounts);
         } catch (err) {

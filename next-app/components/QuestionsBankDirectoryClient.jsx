@@ -91,6 +91,7 @@ export default function QuestionsBankDirectoryClient({ items = [] }) {
                                 <div>
                                     <Link
                                         href={`/questions-bank/${subj.slug}`}
+                                        prefetch={false}
                                         className="text-base font-bold text-slate-900 hover:text-blue-600 transition-colors flex items-start justify-between gap-2"
                                     >
                                         <span>{subj.name}</span>
@@ -107,6 +108,7 @@ export default function QuestionsBankDirectoryClient({ items = [] }) {
                                                 <Link
                                                     key={child.id}
                                                     href={`/questions-bank/${child.slug}`}
+                                                    prefetch={false}
                                                     className="text-xs px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 transition-colors"
                                                 >
                                                     {child.name}
@@ -115,6 +117,7 @@ export default function QuestionsBankDirectoryClient({ items = [] }) {
                                             {hiddenCount > 0 && (
                                                 <Link
                                                     href={`/questions-bank/${subj.slug}`}
+                                                    prefetch={false}
                                                     className="text-xs px-2.5 py-1 rounded-md bg-blue-50 text-blue-700 font-semibold hover:bg-blue-100 transition-colors"
                                                 >
                                                     +{hiddenCount} more

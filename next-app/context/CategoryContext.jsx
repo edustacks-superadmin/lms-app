@@ -24,20 +24,27 @@ export const CategoryProvider = ({ children }) => {
 
             if (error) throw error;
 
-            // Fetch post counts for each category
-            const categoriesWithCounts = await Promise.all(data.map(async (cat) => {
-                const { count } = await supabase
-                    .from('posts')
-                    .select('*', { count: 'exact', head: true })
-                    .eq('category_id', cat.id)
-                    .eq('is_deleted', false);
+            // Fetch post category_ids in a single query instead of N+1 requests per category
+            const { data: postRows } = await supabase
+                .from('posts')
+                .select('category_id')
+                .eq('institute_id', instituteId)
+                .eq('is_deleted', false);
 
-                return {
-                    ...cat,
-                    isStarred: cat.is_starred,
-                    forForum: cat.for_forum,
-                    count: count || 0
-                };
+            const countMap = new Map();
+            if (Array.isArray(postRows)) {
+                postRows.forEach((row) => {
+                    if (row.category_id != null) {
+                        countMap.set(row.category_id, (countMap.get(row.category_id) || 0) + 1);
+                    }
+                });
+            }
+
+            const categoriesWithCounts = data.map((cat) => ({
+                ...cat,
+                isStarred: cat.is_starred,
+                forForum: cat.for_forum,
+                count: countMap.get(cat.id) || 0
             }));
 
             setCategories(categoriesWithCounts);

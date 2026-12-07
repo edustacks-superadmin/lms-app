@@ -169,6 +169,7 @@ export default async function SubjectQuestionsPage({ params }) {
                                 <Link
                                     key={c.id}
                                     href={`/questions-bank/${buildEntitySlug(c.name, c.id)}`}
+                                    prefetch={false}
                                     className="text-xs font-medium px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 transition-colors"
                                 >
                                     {c.name}
@@ -186,6 +187,7 @@ export default async function SubjectQuestionsPage({ params }) {
                             <Link
                                 key={q.id}
                                 href={`/question-answer/${qSlug}`}
+                                prefetch={false}
                                 className="flex items-start justify-between gap-4 p-4 sm:p-5 hover:bg-slate-50 transition-colors"
                             >
                                 <div className="space-y-1">
