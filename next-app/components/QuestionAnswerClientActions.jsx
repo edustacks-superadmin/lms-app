@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Share2, Check, CheckCircle2, XCircle } from 'lucide-react';
+import { Share2, Check, CheckCircle2, XCircle, ArrowDown } from 'lucide-react';
 
 export function QuestionShareButton({ title, url }) {
     const [copied, setCopied] = useState(false);
@@ -29,7 +29,7 @@ export function QuestionShareButton({ title, url }) {
         <button
             type="button"
             onClick={handleShare}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-slate-50 hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white hover:bg-slate-100 border border-slate-200 transition-colors cursor-pointer whitespace-nowrap"
         >
             {copied ? (
                 <>
@@ -51,8 +51,14 @@ export function InteractiveMcqOptions({ options }) {
     const hasAnswered = selectedId !== null;
     const selectedOpt = options.find((o) => o.id === selectedId);
 
+    const scrollToSolution = () => {
+        if (typeof document !== 'undefined') {
+            document.getElementById('solution')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+    };
+
     return (
-        <div className="mt-5 space-y-2.5">
+        <div className="mt-4 space-y-2">
             {options.map((opt) => {
                 const isSelected = selectedId === opt.id;
                 const showCorrect = hasAnswered && opt.is_correct;
@@ -74,7 +80,7 @@ export function InteractiveMcqOptions({ options }) {
                         key={opt.id}
                         type="button"
                         onClick={() => setSelectedId(opt.id)}
-                        className={`w-full text-left flex items-start gap-3 p-3.5 rounded-lg border transition-colors cursor-pointer ${containerClass}`}
+                        className={`w-full text-left flex items-start gap-2.5 p-3 sm:p-3.5 rounded-lg border transition-colors cursor-pointer ${containerClass}`}
                     >
                         <span
                             className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold shrink-0 mt-0.5 ${badgeClass}`}
@@ -82,7 +88,7 @@ export function InteractiveMcqOptions({ options }) {
                             {opt.displayNumber}
                         </span>
                         <div
-                            className="prose prose-sm prose-slate max-w-none flex-1 text-slate-800 leading-relaxed"
+                            className="prose prose-sm prose-slate max-w-none flex-1 text-slate-800 leading-snug sm:leading-relaxed"
                             dangerouslySetInnerHTML={{ __html: opt.renderedHtml }}
                         />
                         {showCorrect && <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />}
@@ -92,15 +98,18 @@ export function InteractiveMcqOptions({ options }) {
             })}
 
             {hasAnswered && (
-                <div className="flex items-center justify-between pt-1 text-xs">
-                    <span className={selectedOpt?.is_correct ? 'font-bold text-emerald-700' : 'font-bold text-rose-700'}>
-                        {selectedOpt?.is_correct
-                            ? 'Correct! Well done.'
-                            : 'Incorrect — check the detailed solution below.'}
+                <div className="flex items-center justify-between gap-2 pt-1.5">
+                    <span className={`text-xs font-bold ${selectedOpt?.is_correct ? 'text-emerald-700' : 'text-rose-700'}`}>
+                        {selectedOpt?.is_correct ? 'Correct! Well done.' : 'Incorrect answer'}
                     </span>
-                    <a href="#solution" className="font-semibold text-blue-600 hover:underline">
-                        View Solution ↓
-                    </a>
+                    <button
+                        type="button"
+                        onClick={scrollToSolution}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200 text-xs font-semibold hover:bg-blue-100 transition-colors cursor-pointer"
+                    >
+                        <span>Why? Read Solution</span>
+                        <ArrowDown className="w-3 h-3" />
+                    </button>
                 </div>
             )}
         </div>

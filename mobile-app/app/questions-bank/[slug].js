@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, ActivityIndicator } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
+import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ORG_CONFIG } from '../../config/organization';
 
@@ -26,6 +27,7 @@ export default function QuestionsBankTopicWebScreen() {
 
     return (
         <View style={{ flex: 1, backgroundColor: '#ffffff', paddingTop: insets.top, paddingBottom: insets.bottom }}>
+            <StatusBar style="dark" />
             <Stack.Screen options={{ headerShown: false }} />
             <View
                 style={{

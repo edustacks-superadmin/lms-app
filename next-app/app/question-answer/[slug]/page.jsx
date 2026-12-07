@@ -176,9 +176,9 @@ export default async function QuestionAnswerPage({ params }) {
                 dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
             />
 
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+            <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6">
                 {/* Breadcrumbs */}
-                <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm text-slate-500 mb-5">
+                <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm text-slate-500 mb-3.5 sm:mb-5">
                     <Link href="/" className="hover:text-blue-600 transition-colors">
                         Home
                     </Link>
@@ -217,8 +217,8 @@ export default async function QuestionAnswerPage({ params }) {
                         {/* Question Card */}
                         <article className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
                             {/* Card Top Bar */}
-                            <div className="flex items-center justify-between px-5 py-3.5 border-b border-slate-100 bg-slate-50/70">
-                                <div className="flex items-center gap-2">
+                            <div className="flex items-center justify-between gap-2 px-4 sm:px-5 py-2.5 sm:py-3.5 border-b border-slate-100 bg-slate-50/70">
+                                <div className="flex items-center gap-2 min-w-0">
                                     <span className="text-sm font-bold text-slate-800">Question</span>
                                     {question.difficulty_level && (
                                         <span className="text-[11px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200">
@@ -226,20 +226,13 @@ export default async function QuestionAnswerPage({ params }) {
                                         </span>
                                     )}
                                 </div>
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2 shrink-0">
                                     <QuestionShareButton title={cleanQuestionText.slice(0, 80)} url={pageUrl} />
-                                    <Link
-                                        href="/student/signup"
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors whitespace-nowrap"
-                                    >
-                                        <BookOpen className="w-3.5 h-3.5" />
-                                        <span>Practice Free</span>
-                                    </Link>
                                 </div>
                             </div>
 
                             {/* Question Body */}
-                            <div className="p-5 sm:p-6">
+                            <div className="p-4 sm:p-6">
                                 <h1 className="sr-only">{cleanQuestionText}</h1>
                                 <div
                                     className="prose prose-slate max-w-none text-base sm:text-[17px] leading-relaxed font-medium text-slate-900"
@@ -314,6 +307,31 @@ export default async function QuestionAnswerPage({ params }) {
                                         Detailed step-by-step explanation for this question is available inside the {instituteName} Practice App.
                                     </p>
                                 )}
+
+                                {/* Post-Solution Next / Practice Actions */}
+                                <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row gap-2.5">
+                                    {question.relatedQuestions?.[0] && (
+                                        <Link
+                                            href={`/question-answer/${buildQuestionSlug(
+                                                question.relatedQuestions[0].question_text,
+                                                question.relatedQuestions[0].id
+                                            )}`}
+                                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-bold text-white bg-blue-600 hover:bg-blue-700 transition-colors"
+                                        >
+                                            <span>Next Question</span>
+                                            <ArrowRight className="w-4 h-4" />
+                                        </Link>
+                                    )}
+                                    {question.subject && (
+                                        <Link
+                                            href={`/questions-bank/${buildEntitySlug(question.subject.name, question.subject.id)}`}
+                                            className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-xs sm:text-sm font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors"
+                                        >
+                                            <BookOpen className="w-4 h-4" />
+                                            <span>More {question.subject.name} MCQs</span>
+                                        </Link>
+                                    )}
+                                </div>
                             </div>
                         </section>
 
