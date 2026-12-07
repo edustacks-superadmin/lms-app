@@ -12,7 +12,7 @@ import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import MultiSelect from './MultiSelect';
 
-const PublicProductCard = ({ product }) => {
+const PublicProductCard = ({ product, priority = false }) => {
     const router = useRouter();
     const { addToCart } = useCart();
     const { showToast } = useToast();
@@ -37,6 +37,8 @@ const PublicProductCard = ({ product }) => {
                     <img
                         src={product.image}
                         alt={product.title}
+                        loading={priority ? 'eager' : 'lazy'}
+                        decoding="async"
                         className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
                     />
                 ) : (
@@ -126,11 +128,16 @@ const PublicProductList = () => {
 
     // Local State
     const [searchQuery, setSearchQuery] = useState(urlSearch);
+    const [visibleCount, setVisibleCount] = useState(24);
     const currentTags = React.useMemo(() => tagsFilter ? tagsFilter.split(',').filter(Boolean) : [], [tagsFilter]);
 
     useEffect(() => {
         setSearchQuery(urlSearch);
     }, [urlSearch]);
+
+    useEffect(() => {
+        setVisibleCount(24);
+    }, [searchQuery, categoryFilter, tagsFilter]);
 
     useEffect(() => {
         // Initial Fetch
@@ -299,14 +306,28 @@ const PublicProductList = () => {
             ) : (
                 <>
                     {filteredProducts.length > 0 ? (
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-                            {filteredProducts.map((product) => (
-                                <PublicProductCard
-                                    key={product.id}
-                                    product={product}
-                                />
-                            ))}
-                        </div>
+                        <>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                                {filteredProducts.slice(0, visibleCount).map((product, index) => (
+                                    <PublicProductCard
+                                        key={product.id}
+                                        product={product}
+                                        priority={index < 4}
+                                    />
+                                ))}
+                            </div>
+                            {filteredProducts.length > visibleCount && (
+                                <div className="flex justify-center pt-4">
+                                    <button
+                                        type="button"
+                                        onClick={() => setVisibleCount((prev) => prev + 24)}
+                                        className="px-6 py-3 bg-white border border-slate-200 hover:border-blue-300 hover:bg-blue-50 text-slate-800 font-bold text-sm rounded-xl shadow-sm transition-colors cursor-pointer"
+                                    >
+                                        Show More Courses ({filteredProducts.length - visibleCount} remaining)
+                                    </button>
+                                </div>
+                            )}
+                        </>
                     ) : (
                         <div className="text-center py-20 bg-white rounded-3xl border border-dashed border-slate-200">
                             <div className="w-16 h-16 bg-slate-50 rounded-full flex items-center justify-center mx-auto mb-4 text-slate-400">
