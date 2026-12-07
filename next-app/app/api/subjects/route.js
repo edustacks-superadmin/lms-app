@@ -105,10 +105,9 @@ export async function GET(request) {
             });
         }
 
-        // Normal View: Top Level (Paginated) + All Children (For Tree)
-
-        // 1. Get Top Level Subjects (Paginated)
-        const [totalCount, topLevelSubjects] = await Promise.all([
+        // Normal View: Top Level (Paginated) + Descendant Children (For Tree)
+        // Run all 4 queries in parallel and avoid huge IN (...) clauses on questions.groupBy
+        const [totalCount, topLevelSubjects, allChildren, counts] = await Promise.all([
             prisma.subjects.count({
                 where: {
                     institute_id: instituteId,
@@ -131,54 +130,40 @@ export async function GET(request) {
                     testpress_id: true,
                     created_at: true
                 }
-            })
-        ]);
-
-        // 2. Get All Children (to build the tree)
-        const allChildren = await prisma.subjects.findMany({
-            where: {
-                institute_id: instituteId,
-                parent_id: { not: null }
-            },
-            orderBy: { name: 'asc' },
-            select: {
-                id: true,
-                name: true,
-                parent_id: true,
-                description: true,
-                testpress_id: true,
-                created_at: true
-            }
-        });
-
-        // 3. Get Question Counts for ALL relevant subjects (top level + all children)
-        // We fetch counts for everything to support recursive rollups
-        // Note: Aggregating all counts in one query is efficient enough (returns one row per subject ID with count > 0)
-
-        const allSubjectIds = [
-            ...topLevelSubjects.map(s => s.id),
-            ...allChildren.map(s => s.id)
-        ];
-
-        let questionCounts = {};
-
-        if (allSubjectIds.length > 0) {
-            // Using Prisma groupBy avoids the 1000 row limit of Supabase client
-            const counts = await prisma.questions.groupBy({
+            }),
+            prisma.subjects.findMany({
+                where: {
+                    institute_id: instituteId,
+                    parent_id: { not: null }
+                },
+                orderBy: { name: 'asc' },
+                select: {
+                    id: true,
+                    name: true,
+                    parent_id: true,
+                    description: true,
+                    testpress_id: true,
+                    created_at: true
+                }
+            }),
+            prisma.questions.groupBy({
                 by: ['subject_id'],
                 where: {
                     institute_id: instituteId,
-                    subject_id: { in: allSubjectIds }
+                    subject_id: { not: null }
                 },
                 _count: {
                     _all: true
                 }
-            });
+            })
+        ]);
 
-            counts.forEach(c => {
+        let questionCounts = {};
+        counts.forEach(c => {
+            if (c.subject_id != null) {
                 questionCounts[c.subject_id] = c._count._all;
-            });
-        }
+            }
+        });
 
         // 4. Recursive Rollup Logic
         const subjectMap = {};
@@ -224,10 +209,27 @@ export async function GET(request) {
             questionCount: subjectMap[subject.id]?.total_count || 0
         }));
 
-        const mappedChildren = allChildren.map(subject => ({
-            ...subject,
-            questionCount: subjectMap[subject.id]?.total_count || 0
-        }));
+        // Filter allChildren to only descendants of the current page's topLevelSubjects
+        const pageDescendantIds = new Set();
+        const bfsQueue = topLevelSubjects.map(s => s.id);
+        while (bfsQueue.length > 0) {
+            const curId = bfsQueue.shift();
+            const curNode = subjectMap[curId];
+            if (!curNode) continue;
+            for (const child of curNode.children) {
+                if (!pageDescendantIds.has(child.id)) {
+                    pageDescendantIds.add(child.id);
+                    bfsQueue.push(child.id);
+                }
+            }
+        }
+
+        const mappedChildren = allChildren
+            .filter(subject => pageDescendantIds.has(subject.id))
+            .map(subject => ({
+                ...subject,
+                questionCount: subjectMap[subject.id]?.total_count || 0
+            }));
 
         const totalPages = Math.ceil(totalCount / pageSize);
 

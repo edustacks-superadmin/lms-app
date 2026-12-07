@@ -74,14 +74,9 @@ const SubjectList = () => {
     };
 
     useEffect(() => {
-        if (institute?.id) {
-            fetchSubjects(pagination.currentPage, debouncedSearchTerm);
-        }
-    }, [institute?.id]);
-
-    useEffect(() => {
+        if (!institute?.id) return;
         fetchSubjects(1, debouncedSearchTerm);
-    }, [debouncedSearchTerm]);
+    }, [institute?.id, debouncedSearchTerm]);
 
     // Build tree structure from paginated top-level subjects + all children
     const subjectTree = useMemo(() => {
