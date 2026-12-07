@@ -66,11 +66,12 @@ const PublicProductDetail = ({ productId }) => {
     }, [productId]);
 
     useEffect(() => {
+        const targetId = product?.id || (/^\d+$/.test(String(productId)) ? productId : null);
         const loadCurriculum = async () => {
-            if (activeTab === 'curriculum' && courses.length === 0) {
+            if (activeTab === 'curriculum' && courses.length === 0 && targetId) {
                 setLoadingCourses(true);
                 try {
-                    const res = await fetch(`/api/store/products/${productId}/curriculum`);
+                    const res = await fetch(`/api/store/products/${targetId}/curriculum`);
                     const data = await res.json();
                     if (Array.isArray(data)) {
                         setCourses(data);
@@ -87,7 +88,7 @@ const PublicProductDetail = ({ productId }) => {
             }
         };
         loadCurriculum();
-    }, [activeTab, productId, courses.length]);
+    }, [activeTab, product?.id, productId, courses.length]);
 
     const toggleCourse = (courseId) => {
         setExpandedCourses(prev => ({
@@ -112,11 +113,12 @@ const PublicProductDetail = ({ productId }) => {
             }
         }
 
+        const checkoutProductId = product?.id || productId;
         if (!user) {
-            router.push(`/login?redirect=${encodeURIComponent(`/student/checkout?productId=${productId}`)}`);
+            router.push(`/login?redirect=${encodeURIComponent(`/student/checkout?productId=${checkoutProductId}`)}`);
             return;
         }
-        router.push(`/student/checkout?productId=${productId}`);
+        router.push(`/student/checkout?productId=${checkoutProductId}`);
     };
 
     const getIconForType = (type) => {

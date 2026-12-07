@@ -4,7 +4,17 @@ import prisma from '@/lib/prisma';
 export async function GET(req, { params }) {
     try {
         const { id } = await params;
-        const productId = parseInt(id);
+        let productId = /^\d+$/.test(String(id)) ? parseInt(id, 10) : NaN;
+
+        if (isNaN(productId) && id) {
+            const matchedProduct = await prisma.products.findFirst({
+                where: { slug: String(id) },
+                select: { id: true },
+            });
+            if (matchedProduct) {
+                productId = matchedProduct.id;
+            }
+        }
 
         if (isNaN(productId)) {
             return NextResponse.json({ error: 'Invalid product ID' }, { status: 400 });

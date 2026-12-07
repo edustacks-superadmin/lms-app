@@ -117,6 +117,7 @@ const PublicProductList = () => {
     const searchParams = useSearchParams();
     const categoryFilter = searchParams.get('category') || '';
     const tagsFilter = searchParams.get('tags');
+    const urlSearch = searchParams.get('search') || '';
 
     // Contexts
     const { products, fetchProducts, loading } = useProducts();
@@ -124,8 +125,12 @@ const PublicProductList = () => {
     const { tags, fetchTags } = useTags();
 
     // Local State
-    const [searchQuery, setSearchQuery] = useState('');
+    const [searchQuery, setSearchQuery] = useState(urlSearch);
     const currentTags = React.useMemo(() => tagsFilter ? tagsFilter.split(',').filter(Boolean) : [], [tagsFilter]);
+
+    useEffect(() => {
+        setSearchQuery(urlSearch);
+    }, [urlSearch]);
 
     useEffect(() => {
         // Initial Fetch
