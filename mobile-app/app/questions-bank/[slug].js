@@ -85,6 +85,7 @@ export default function QuestionsBankTopicWebScreen() {
                 )}
                 <WebView
                     source={{ uri: targetUrl }}
+                    applicationNameForUserAgent="MaheshIESMobileApp"
                     onLoadEnd={() => setLoading(false)}
                     startInLoadingState={true}
                     javaScriptEnabled={true}

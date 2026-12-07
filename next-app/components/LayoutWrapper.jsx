@@ -20,30 +20,22 @@ const LayoutWrapper = ({ children }) => {
     const pathname = usePathname();
     const router = useRouter();
     const { role, loading } = useAuth();
-    const [isMobileEmbed, setIsMobileEmbed] = useState(() => {
-        if (typeof window === 'undefined') return false;
-        const params = new URLSearchParams(window.location.search);
-        if (params.get('mobile') === 'true') {
-            try { sessionStorage.setItem('mobile_embed', '1'); } catch {}
-            return true;
-        }
-        try { return sessionStorage.getItem('mobile_embed') === '1'; } catch { return false; }
-    });
+    const [isMobileEmbed, setIsMobileEmbed] = useState(false);
 
     useEffect(() => {
-        if (typeof window !== 'undefined') {
-            const params = new URLSearchParams(window.location.search);
-            if (params.get('mobile') === 'true') {
-                try { sessionStorage.setItem('mobile_embed', '1'); } catch {}
-                setIsMobileEmbed(true);
-            } else {
-                try {
-                    if (sessionStorage.getItem('mobile_embed') === '1') {
-                        setIsMobileEmbed(true);
-                    }
-                } catch {}
-            }
+        if (typeof window === 'undefined') return;
+        const isAppUa = typeof navigator !== 'undefined' && navigator.userAgent.includes('MaheshIESMobileApp');
+        const params = new URLSearchParams(window.location.search);
+        if (isAppUa || params.get('mobile') === 'true') {
+            try { sessionStorage.setItem('mobile_embed', '1'); } catch {}
+            setIsMobileEmbed(true);
+            return;
         }
+        try {
+            if (sessionStorage.getItem('mobile_embed') === '1') {
+                setIsMobileEmbed(true);
+            }
+        } catch {}
     }, [pathname]);
 
     // Define route patterns
