@@ -49,6 +49,8 @@ const PublicFooter = () => {
     };
 
     const flags = institute?.feature_flags || {};
+    const isMaheshIES = Number(institute?.id) === 10 || institute?.slug === 'maheshiesacademy';
+    const show3dLabFooter = flags.threeDLabEnabled !== undefined ? Boolean(flags.threeDLabEnabled) : isMaheshIES;
     const showAbout = flags.aboutUsEnabled !== false;
     const showContact = flags.contactUsEnabled !== false;
     const showInstructors = flags.instructorsEnabled !== false;
@@ -99,6 +101,7 @@ const PublicFooter = () => {
                         {[
                             { href: '/', label: 'Home' },
                             { href: '/store', label: 'Store' },
+                            ...(show3dLabFooter ? [{ href: '/3d-lab', label: '3D Lab' }] : []),
                             ...(flags.galleryEnabled !== false ? [{ href: '/gallery', label: 'Gallery' }] : []),
                             ...(flags.resourcesEnabled !== false ? [{ href: '/resources', label: 'Resources' }] : []),
                             { href: '/student/signup', label: 'Sign Up' },
