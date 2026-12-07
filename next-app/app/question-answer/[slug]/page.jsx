@@ -15,6 +15,7 @@ import { fetchInstituteServer } from '../../../lib/server/institute';
 import {
     extractIdFromSlug,
     buildQuestionSlug,
+    buildEntitySlug,
     stripHtmlAndLatex,
     renderRichQuestionHtml,
     getPublicQuestionById,
@@ -138,13 +139,14 @@ export default async function QuestionAnswerPage({ params }) {
 
     const breadcrumbItems = [
         { '@type': 'ListItem', position: 1, name: 'Home', item: baseUrl },
+        { '@type': 'ListItem', position: 2, name: 'Question Bank', item: `${baseUrl}/questions-bank` },
     ];
     if (question.parentSubject) {
         breadcrumbItems.push({
             '@type': 'ListItem',
             position: breadcrumbItems.length + 1,
             name: question.parentSubject.name,
-            item: pageUrl,
+            item: `${baseUrl}/questions-bank/${buildEntitySlug(question.parentSubject.name, question.parentSubject.id)}`,
         });
     }
     if (question.subject) {
@@ -152,7 +154,7 @@ export default async function QuestionAnswerPage({ params }) {
             '@type': 'ListItem',
             position: breadcrumbItems.length + 1,
             name: question.subject.name,
-            item: pageUrl,
+            item: `${baseUrl}/questions-bank/${buildEntitySlug(question.subject.name, question.subject.id)}`,
         });
     }
 
@@ -180,16 +182,30 @@ export default async function QuestionAnswerPage({ params }) {
                     <Link href="/" className="hover:text-blue-600 transition-colors">
                         Home
                     </Link>
+                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
+                    <Link href="/questions-bank" className="hover:text-blue-600 transition-colors">
+                        Question Bank
+                    </Link>
                     {question.parentSubject && (
                         <>
                             <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                            <span>{question.parentSubject.name}</span>
+                            <Link
+                                href={`/questions-bank/${buildEntitySlug(question.parentSubject.name, question.parentSubject.id)}`}
+                                className="hover:text-blue-600 transition-colors"
+                            >
+                                {question.parentSubject.name}
+                            </Link>
                         </>
                     )}
                     {question.subject && (
                         <>
                             <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                            <span className="text-slate-700 font-medium">{question.subject.name}</span>
+                            <Link
+                                href={`/questions-bank/${buildEntitySlug(question.subject.name, question.subject.id)}`}
+                                className="text-slate-700 font-medium hover:text-blue-600 transition-colors"
+                            >
+                                {question.subject.name}
+                            </Link>
                         </>
                     )}
                 </nav>

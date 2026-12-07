@@ -41,7 +41,8 @@ export function stripHtmlAndLatex(raw) {
     return text
         .replace(/\$\$/g, ' ')
         .replace(/\$/g, '')
-        .replace(/\\(?:text|mathrm|mathbf|textbf|textit)\{([^}]*)\}/g, '$1')
+        .replace(/\\[\(\)\[\],;:!]/g, ' ')
+        .replace(/\\(?:text|mathrm|mathbf|textbf|textit|operatorname)\{([^}]*)\}/g, '$1')
         .replace(/\\times/g, '×')
         .replace(/\\div/g, '/')
         .replace(/\\pm/g, '±')
