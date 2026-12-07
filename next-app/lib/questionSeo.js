@@ -1,5 +1,6 @@
 import katex from 'katex';
 import { supabase, supabaseAdmin } from './supabase';
+import prisma from './prisma';
 import { formatQuestionHtml } from './formatQuestionHtml';
 import { normalizeStructuredExplanationHtml } from './explanationFormatter';
 
@@ -267,7 +268,32 @@ export async function getPublicSubjectsDirectory(instituteId = 10) {
     }
 
     const { data: subjects } = await query;
-    return subjects || [];
+    const list = subjects || [];
+
+    // Attach question counts per subject in a single SQL GROUP BY
+    let countMap = new Map();
+    try {
+        const whereClause = instituteId
+            ? { institute_id: Number(instituteId), subject_id: { not: null } }
+            : { subject_id: { not: null } };
+        const grouped = await prisma.questions.groupBy({
+            by: ['subject_id'],
+            where: whereClause,
+            _count: { id: true },
+        });
+        grouped.forEach((g) => {
+            if (g.subject_id != null) {
+                countMap.set(Number(g.subject_id), Number(g._count?.id || 0));
+            }
+        });
+    } catch (err) {
+        console.error('Error counting questions per subject:', err);
+    }
+
+    return list.map((s) => ({
+        ...s,
+        questionCount: countMap.get(Number(s.id)) || 0,
+    }));
 }
 
 export async function getPublicSubjectQuestions(subjectId, instituteId = 10, page = 1, pageSize = 25) {

@@ -9,6 +9,70 @@
  * @param {boolean} [options.parentsOnly] - Only return top-level / parent subjects
  * @returns {Array} Flattened subjects with depth, parentPath, displayLabel, isRoot, hasChildren
  */
+const ROMAN_VALUES = { I: 1, V: 5, X: 10, L: 50, C: 100, D: 500, M: 1000 };
+
+function romanToInt(roman) {
+    const s = String(roman || '').toUpperCase().trim();
+    if (!/^[IVXLCDM]+$/.test(s)) return null;
+    let total = 0;
+    for (let i = 0; i < s.length; i++) {
+        const cur = ROMAN_VALUES[s[i]];
+        const next = ROMAN_VALUES[s[i + 1]] || 0;
+        total += cur < next ? -cur : cur;
+    }
+    return total > 0 ? total : null;
+}
+
+function extractSubjectSortKey(name) {
+    const s = String(name || '').trim();
+
+    // 1. "Unit I", "Unit - 3", "540 Unit IV", "393 Unit VI"
+    const unitMatch = s.match(/^(?:\d+\s+)?Unit\s*[-–]?\s*([IVXLCDM]+|\d+)\b/i);
+    if (unitMatch) {
+        const raw = unitMatch[1];
+        const num = /^\d+$/.test(raw) ? parseInt(raw, 10) : romanToInt(raw);
+        if (num != null) return [1, num, 0, ''];
+    }
+
+    // 2. "... (Unit 1)" or "... (Unit 10(A))"
+    const parenUnit = s.match(/\(Unit\s*(\d+)(?:\(([A-Za-z])\))?\s*\)?$/i);
+    if (parenUnit) {
+        return [1, parseInt(parenUnit[1], 10), 0, (parenUnit[2] || '').toUpperCase()];
+    }
+
+    // 3. "1.", "10.", "1.1", "1.10", "10(A).", "1A.", "Section 2:"
+    const numMatch = s.match(/^(?:Section\s+)?(\d+)(?:\.(\d+))?(?:\(([A-Za-z])\)|([A-Za-z]))?(?:\s*[.):\-]|\s+)/i);
+    if (numMatch) {
+        return [
+            2,
+            parseInt(numMatch[1], 10),
+            numMatch[2] ? parseInt(numMatch[2], 10) : 0,
+            (numMatch[3] || numMatch[4] || '').toUpperCase(),
+        ];
+    }
+
+    return null;
+}
+
+export function compareSubjectNames(aName, bName) {
+    const a = String(aName || '');
+    const b = String(bName || '');
+    const ka = extractSubjectSortKey(a);
+    const kb = extractSubjectSortKey(b);
+
+    if (ka && kb) {
+        for (let i = 1; i < 4; i++) {
+            if (ka[i] !== kb[i]) {
+                if (typeof ka[i] === 'number' && typeof kb[i] === 'number') {
+                    return ka[i] - kb[i];
+                }
+                return String(ka[i]).localeCompare(String(kb[i]));
+            }
+        }
+    }
+    return a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' });
+}
+
 export function buildSubjectTreeOptions(subjects = [], options = {}) {
     const { excludeId = null, search = '', parentsOnly = false } = options;
 
@@ -49,8 +113,8 @@ export function buildSubjectTreeOptions(subjects = [], options = {}) {
         }
     });
 
-    // Natural alphanumeric sorting
-    const naturalSort = (a, b) => (a.name || '').localeCompare(b.name || '', undefined, { numeric: true, sensitivity: 'base' });
+    // Natural + Roman-numeral sorting
+    const naturalSort = (a, b) => compareSubjectNames(a.name, b.name);
     roots.sort(naturalSort);
 
     const sortChildren = (node) => {

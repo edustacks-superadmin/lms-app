@@ -1,8 +1,9 @@
 import React from 'react';
-import Link from 'next/link';
-import { BookOpen, ChevronRight, Layers } from 'lucide-react';
+import { BookOpen } from 'lucide-react';
 import { fetchInstituteServer } from '../../lib/server/institute';
 import { buildEntitySlug, getPublicSubjectsDirectory } from '../../lib/questionSeo';
+import { compareSubjectNames } from '../../lib/subjectHierarchy';
+import QuestionsBankDirectoryClient from '../../components/QuestionsBankDirectoryClient';
 
 export const revalidate = 86400;
 
@@ -20,14 +21,37 @@ export default async function QuestionsBankDirectoryPage() {
     const instituteId = institute?.id || 10;
     const subjects = await getPublicSubjectsDirectory(instituteId);
 
-    const parentSubjects = subjects.filter((s) => !s.parent_id);
     const childrenByParent = new Map();
     subjects
-        .filter((s) => s.parent_id)
+        .filter((s) => s.parent_id && Number(s.questionCount || 0) > 0)
         .forEach((s) => {
             if (!childrenByParent.has(s.parent_id)) childrenByParent.set(s.parent_id, []);
-            childrenByParent.get(s.parent_id).push(s);
+            childrenByParent.get(s.parent_id).push({
+                id: s.id,
+                name: s.name,
+                slug: buildEntitySlug(s.name, s.id),
+                questionCount: Number(s.questionCount || 0),
+            });
         });
+
+    const directoryItems = subjects
+        .filter((s) => !s.parent_id)
+        .map((subj) => {
+            const children = (childrenByParent.get(subj.id) || []).sort((a, b) =>
+                compareSubjectNames(a.name, b.name)
+            );
+            const childTotal = children.reduce((sum, c) => sum + c.questionCount, 0);
+            const totalQuestions = Number(subj.questionCount || 0) + childTotal;
+            return {
+                id: subj.id,
+                name: subj.name,
+                slug: buildEntitySlug(subj.name, subj.id),
+                totalQuestions,
+                children,
+            };
+        })
+        .filter((item) => item.totalQuestions > 0)
+        .sort((a, b) => compareSubjectNames(a.name, b.name));
 
     return (
         <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -45,47 +69,7 @@ export default async function QuestionsBankDirectoryPage() {
                     </p>
                 </header>
 
-                <section className="space-y-4">
-                    <div className="flex items-center gap-2">
-                        <Layers className="w-5 h-5 text-blue-600" />
-                        <h2 className="text-lg font-bold text-slate-900">Browse by Subject</h2>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                        {parentSubjects.map((subj) => {
-                            const children = childrenByParent.get(subj.id) || [];
-                            return (
-                                <div
-                                    key={subj.id}
-                                    className="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between"
-                                >
-                                    <div>
-                                        <Link
-                                            href={`/questions-bank/${buildEntitySlug(subj.name, subj.id)}`}
-                                            className="text-base font-bold text-slate-900 hover:text-blue-600 transition-colors flex items-center justify-between gap-2"
-                                        >
-                                            <span>{subj.name}</span>
-                                            <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
-                                        </Link>
-                                        {children.length > 0 && (
-                                            <div className="mt-3 flex flex-wrap gap-1.5">
-                                                {children.slice(0, 8).map((child) => (
-                                                    <Link
-                                                        key={child.id}
-                                                        href={`/questions-bank/${buildEntitySlug(child.name, child.id)}`}
-                                                        className="text-xs px-2.5 py-1 rounded-md bg-slate-100 hover:bg-blue-50 text-slate-700 hover:text-blue-700 transition-colors"
-                                                    >
-                                                        {child.name}
-                                                    </Link>
-                                                ))}
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            );
-                        })}
-                    </div>
-                </section>
+                <QuestionsBankDirectoryClient items={directoryItems} />
             </div>
         </div>
     );
