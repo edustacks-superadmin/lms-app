@@ -3,7 +3,10 @@ import { supabase, supabaseAdmin } from '../../lib/supabase';
 import { fetchInstituteServer } from '../../lib/server/institute';
 import { buildQuestionSlug } from '../../lib/questionSeo';
 
-const CHUNK_SIZE = 25000;
+export const revalidate = 86400;
+
+const CHUNK_SIZE = 5000;
+const BATCH_SIZE = 1000;
 
 export async function generateSitemaps() {
     const db = supabaseAdmin || supabase;
@@ -34,22 +37,26 @@ export default async function sitemap({ id }) {
     const from = chunkId * CHUNK_SIZE;
     const to = from + CHUNK_SIZE - 1;
 
-    // Fetch in batches of 1000 to respect Supabase PostgREST max-rows limit
+    // Run 5x 1000-row range queries in parallel so response completes in <1.5s
+    const batchPromises = [];
+    for (let offset = from; offset <= to; offset += BATCH_SIZE) {
+        const batchEnd = Math.min(offset + BATCH_SIZE - 1, to);
+        batchPromises.push(
+            db
+                .from('questions')
+                .select('id, question_text, updated_at, created_at')
+                .eq('institute_id', instituteId)
+                .order('id', { ascending: true })
+                .range(offset, batchEnd)
+        );
+    }
+
+    const results = await Promise.all(batchPromises);
     const entries = [];
-    const batchSize = 1000;
 
-    for (let offset = from; offset <= to; offset += batchSize) {
-        const batchEnd = Math.min(offset + batchSize - 1, to);
-        const { data, error } = await db
-            .from('questions')
-            .select('id, question_text, updated_at, created_at')
-            .eq('institute_id', instituteId)
-            .order('id', { ascending: true })
-            .range(offset, batchEnd);
-
-        if (error || !data || data.length === 0) break;
-
-        for (const q of data) {
+    for (const res of results) {
+        if (res.error || !res.data) continue;
+        for (const q of res.data) {
             entries.push({
                 url: `${baseUrl}/question-answer/${buildQuestionSlug(q.question_text, q.id)}`,
                 lastModified: q.updated_at || q.created_at || new Date(),
@@ -57,8 +64,6 @@ export default async function sitemap({ id }) {
                 priority: 0.8,
             });
         }
-
-        if (data.length < batchSize) break;
     }
 
     return entries;

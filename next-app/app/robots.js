@@ -15,7 +15,7 @@ export default async function robots() {
         },
         sitemap: [
             `${baseUrl}/sitemap.xml`,
-            `${baseUrl}/question-answer/sitemap/0.xml`,
+            `${baseUrl}/question-answer-sitemap.xml`,
         ],
     };
 }
