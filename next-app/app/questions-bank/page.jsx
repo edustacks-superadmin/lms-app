@@ -21,27 +21,43 @@ export default async function QuestionsBankDirectoryPage() {
     const instituteId = institute?.id || 10;
     const subjects = await getPublicSubjectsDirectory(instituteId);
 
-    const childrenByParent = new Map();
-    subjects
-        .filter((s) => s.parent_id && Number(s.questionCount || 0) > 0)
-        .forEach((s) => {
-            if (!childrenByParent.has(s.parent_id)) childrenByParent.set(s.parent_id, []);
-            childrenByParent.get(s.parent_id).push({
-                id: s.id,
-                name: s.name,
-                slug: buildEntitySlug(s.name, s.id),
-                questionCount: Number(s.questionCount || 0),
-            });
-        });
+    const directCountById = new Map();
+    const rawChildrenByParent = new Map();
+    subjects.forEach((s) => {
+        directCountById.set(s.id, Number(s.questionCount || 0));
+        if (s.parent_id) {
+            if (!rawChildrenByParent.has(s.parent_id)) rawChildrenByParent.set(s.parent_id, []);
+            rawChildrenByParent.get(s.parent_id).push(s);
+        }
+    });
+
+    const subtreeCountMemo = new Map();
+    const getSubtreeCount = (id, visiting = new Set()) => {
+        if (subtreeCountMemo.has(id)) return subtreeCountMemo.get(id);
+        if (visiting.has(id)) return 0;
+        visiting.add(id);
+        let total = directCountById.get(id) || 0;
+        for (const child of rawChildrenByParent.get(id) || []) {
+            total += getSubtreeCount(child.id, visiting);
+        }
+        visiting.delete(id);
+        subtreeCountMemo.set(id, total);
+        return total;
+    };
 
     const directoryItems = subjects
         .filter((s) => !s.parent_id)
         .map((subj) => {
-            const children = (childrenByParent.get(subj.id) || []).sort((a, b) =>
-                compareSubjectNames(a.name, b.name)
-            );
-            const childTotal = children.reduce((sum, c) => sum + c.questionCount, 0);
-            const totalQuestions = Number(subj.questionCount || 0) + childTotal;
+            const children = (rawChildrenByParent.get(subj.id) || [])
+                .map((c) => ({
+                    id: c.id,
+                    name: c.name,
+                    slug: buildEntitySlug(c.name, c.id),
+                    questionCount: getSubtreeCount(c.id),
+                }))
+                .filter((c) => c.questionCount > 0)
+                .sort((a, b) => compareSubjectNames(a.name, b.name));
+            const totalQuestions = getSubtreeCount(subj.id);
             return {
                 id: subj.id,
                 name: subj.name,

@@ -1,5 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
+import { headers } from 'next/headers';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { ChevronRight, ArrowRight, Lock } from 'lucide-react';
 import { fetchInstituteServer } from '../../../lib/server/institute';
@@ -22,12 +23,28 @@ export async function generateMetadata({ params }) {
 
     const institute = await fetchInstituteServer();
     const instituteId = institute?.id || 10;
+    const instituteName = institute?.name || 'Mahesh IES Academy';
     const data = await getPublicSubjectQuestions(subjectId, instituteId, 1, 1);
     if (!data.subject) return { title: 'Subject Not Found' };
 
+    const canonicalSlug = buildEntitySlug(data.subject.name, data.subject.id);
+    const syllabusSnippet = stripHtmlAndLatex(data.subject.description || '').slice(0, 120);
+    const title = `${data.subject.name} — Solved MCQs & PYQs (${data.total} Questions) | ${instituteName}`;
+    const description = syllabusSnippet
+        ? `Practice ${data.total} solved MCQs and PYQs for ${data.subject.name} with step-by-step explanations. Topics: ${syllabusSnippet}...`
+        : `Practice ${data.total} solved MCQs and previous year questions (PYQs) on ${data.subject.name} with step-by-step explanations at ${instituteName}.`;
+
     return {
-        title: `${data.subject.name} — Latest 15 Solved MCQs`,
-        description: `Practice the latest 15 solved MCQs on ${data.subject.name} with step-by-step explanations and exam references.`,
+        title,
+        description,
+        alternates: {
+            canonical: `/questions-bank/${canonicalSlug}`,
+        },
+        openGraph: {
+            title,
+            description,
+            type: 'website',
+        },
     };
 }
 
@@ -54,8 +71,67 @@ export default async function SubjectQuestionsPage({ params }) {
         permanentRedirect(`/questions-bank/${canonicalSlug}`);
     }
 
+    const headersList = await headers();
+    const host = headersList.get('host') || 'maheshiesacademy.edustacks.co.in';
+    const protocol = process.env.NODE_ENV === 'development' ? 'http' : 'https';
+    const baseUrl = `${protocol}://${host}`;
+    const pageUrl = `${baseUrl}/questions-bank/${canonicalSlug}`;
+
+    const cleanSyllabus = stripHtmlAndLatex(subject.description || '');
+
+    const breadcrumbItems = [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: baseUrl },
+        { '@type': 'ListItem', position: 2, name: 'Question Bank', item: `${baseUrl}/questions-bank` },
+    ];
+    if (parentSubject) {
+        breadcrumbItems.push({
+            '@type': 'ListItem',
+            position: breadcrumbItems.length + 1,
+            name: parentSubject.name,
+            item: `${baseUrl}/questions-bank/${buildEntitySlug(parentSubject.name, parentSubject.id)}`,
+        });
+    }
+    breadcrumbItems.push({
+        '@type': 'ListItem',
+        position: breadcrumbItems.length + 1,
+        name: subject.name,
+        item: pageUrl,
+    });
+
+    const breadcrumbJsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: breadcrumbItems,
+    };
+
+    const collectionJsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: `${subject.name} — Solved MCQs & PYQs`,
+        description: cleanSyllabus || `Practice ${total} solved MCQs and PYQs on ${subject.name}.`,
+        url: pageUrl,
+        mainEntity: {
+            '@type': 'ItemList',
+            numberOfItems: total,
+            itemListElement: questions.map((q, idx) => ({
+                '@type': 'ListItem',
+                position: idx + 1,
+                name: stripHtmlAndLatex(q.question_text).slice(0, 140) || `Question #${q.id}`,
+                url: `${baseUrl}/question-answer/${buildQuestionSlug(q.question_text, q.id)}`,
+            })),
+        },
+    };
+
     return (
         <div className="min-h-screen bg-slate-50 text-slate-900">
+            <script
+                type="application/ld+json"
+                dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
+            />
+            <script
+                type="application/ld+json"
+                dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd) }}
+            />
             <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
                 <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-xs sm:text-sm text-slate-500">
                     <Link href="/" className="hover:text-blue-600">Home</Link>
@@ -83,6 +159,13 @@ export default async function SubjectQuestionsPage({ params }) {
                     <p className="text-sm text-slate-600 mt-1">
                         Showing the latest {Math.min(LATEST_LIMIT, questions.length)} questions{total > LATEST_LIMIT ? ` out of ${total} total questions` : ''}.
                     </p>
+
+                    {cleanSyllabus && (
+                        <p className="text-xs sm:text-sm text-slate-600 mt-3 leading-relaxed bg-slate-50 border border-slate-200/80 rounded-lg p-3">
+                            <span className="font-semibold text-slate-800">Syllabus Topics: </span>
+                            {cleanSyllabus}
+                        </p>
+                    )}
 
                     {childSubjects.length > 0 && (
                         <div className="mt-4 flex flex-wrap gap-2">

@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { supabaseAdmin } from "../supabase";
+import prisma from "../prisma";
 import { fetchInstituteServer } from "./institute";
 import { buildEntitySlug } from "../questionSeo";
 
@@ -14,8 +15,8 @@ export async function getSitemapEntries() {
         return [];
     }
 
-    // Fetch public posts, subjects (topic hubs), and active store products in parallel
-    const [postsRes, subjectsRes, productsRes] = await Promise.all([
+    // Fetch public posts, subjects (topic hubs), active store products, and question counts in parallel
+    const [postsRes, subjectsRes, productsRes, groupedCounts] = await Promise.all([
         supabaseAdmin
             .from("posts")
             .select("id, slug, publication_date, created_at")
@@ -25,16 +26,54 @@ export async function getSitemapEntries() {
             .eq("is_deleted", false),
         supabaseAdmin
             .from("subjects")
-            .select("id, name, created_at")
+            .select("id, name, parent_id, created_at")
             .eq("institute_id", institute.id)
-            .order("id", { ascending: true }),
+            .order("id", { ascending: true })
+            .range(0, 4999),
         supabaseAdmin
             .from("products")
             .select("id, slug, updated_at, created_at")
             .eq("institute_id", institute.id)
             .eq("is_active", true)
             .order("id", { ascending: true }),
+        prisma.questions
+            .groupBy({
+                by: ["subject_id"],
+                where: { institute_id: Number(institute.id), subject_id: { not: null } },
+                _count: { id: true },
+            })
+            .catch(() => []),
     ]);
+
+    const directCountById = new Map();
+    groupedCounts.forEach((g) => {
+        if (g.subject_id != null) {
+            directCountById.set(Number(g.subject_id), Number(g._count?.id || 0));
+        }
+    });
+
+    const allSubjects = subjectsRes.data || [];
+    const childrenByParent = new Map();
+    allSubjects.forEach((s) => {
+        if (s.parent_id != null) {
+            if (!childrenByParent.has(s.parent_id)) childrenByParent.set(s.parent_id, []);
+            childrenByParent.get(s.parent_id).push(s.id);
+        }
+    });
+
+    const subtreeMemo = new Map();
+    const getSubtreeCount = (id, visiting = new Set()) => {
+        if (subtreeMemo.has(id)) return subtreeMemo.get(id);
+        if (visiting.has(id)) return 0;
+        visiting.add(id);
+        let total = directCountById.get(id) || 0;
+        for (const childId of childrenByParent.get(id) || []) {
+            total += getSubtreeCount(childId, visiting);
+        }
+        visiting.delete(id);
+        subtreeMemo.set(id, total);
+        return total;
+    };
 
     const postEntries = (postsRes.data || []).map((post) => ({
         url: `${baseUrl}/posts/${post.slug || post.id}`,
@@ -43,12 +82,14 @@ export async function getSitemapEntries() {
         priority: 0.7,
     }));
 
-    const subjectEntries = (subjectsRes.data || []).map((subj) => ({
-        url: `${baseUrl}/questions-bank/${buildEntitySlug(subj.name, subj.id)}`,
-        lastModified: subj.created_at || new Date(),
-        changeFrequency: "daily",
-        priority: 0.9,
-    }));
+    const subjectEntries = allSubjects
+        .filter((subj) => getSubtreeCount(subj.id) > 0)
+        .map((subj) => ({
+            url: `${baseUrl}/questions-bank/${buildEntitySlug(subj.name, subj.id)}`,
+            lastModified: subj.created_at || new Date(),
+            changeFrequency: "daily",
+            priority: 0.9,
+        }));
 
     const productEntries = (productsRes.data || []).map((product) => ({
         url: `${baseUrl}/store/product/${product.slug || product.id}`,

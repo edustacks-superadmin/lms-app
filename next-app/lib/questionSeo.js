@@ -3,6 +3,7 @@ import { supabase, supabaseAdmin } from './supabase';
 import prisma from './prisma';
 import { formatQuestionHtml } from './formatQuestionHtml';
 import { normalizeStructuredExplanationHtml } from './explanationFormatter';
+import { compareSubjectNames } from './subjectHierarchy';
 
 function getDb() {
     return supabaseAdmin || supabase;
@@ -318,13 +319,37 @@ export async function getPublicSubjectQuestions(subjectId, instituteId = 10, pag
         parentSubject = p || null;
     }
 
-    // Include child subjects if this is a parent subject
-    const { data: childSubjects } = await db
-        .from('subjects')
-        .select('id, name')
-        .eq('parent_id', subject.id);
+    // Include all descendant subjects recursively (sections -> sub-topics, etc.)
+    let allSubjectsQuery = db.from('subjects').select('id, name, parent_id');
+    if (instituteId) {
+        allSubjectsQuery = allSubjectsQuery.eq('institute_id', instituteId);
+    }
+    const { data: allSubjects } = await allSubjectsQuery;
 
-    const subjectIds = [subject.id, ...(childSubjects || []).map((c) => c.id)];
+    const childrenMap = new Map();
+    (allSubjects || []).forEach((s) => {
+        if (s.parent_id != null) {
+            if (!childrenMap.has(s.parent_id)) childrenMap.set(s.parent_id, []);
+            childrenMap.get(s.parent_id).push(s);
+        }
+    });
+
+    const childSubjects = (childrenMap.get(subject.id) || [])
+        .map((c) => ({ id: c.id, name: c.name }))
+        .sort((a, b) => compareSubjectNames(a.name, b.name));
+
+    const subjectIds = [];
+    const seenIds = new Set();
+    const queue = [subject.id];
+    while (queue.length > 0) {
+        const cur = queue.shift();
+        if (seenIds.has(cur)) continue;
+        seenIds.add(cur);
+        subjectIds.push(cur);
+        for (const child of childrenMap.get(cur) || []) {
+            if (!seenIds.has(child.id)) queue.push(child.id);
+        }
+    }
 
     const from = Math.max(0, (page - 1) * pageSize);
     const to = from + pageSize - 1;
