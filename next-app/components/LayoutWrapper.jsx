@@ -55,9 +55,7 @@ const LayoutWrapper = ({ children }) => {
         pathname === '/student/tnpsc_diploma_iti_analysis' ||
         pathname === '/cart' ||
         pathname.startsWith('/open') ||
-        pathname.startsWith('/question-answer') ||
-        pathname.startsWith('/questions-bank') ||
-        pathname.startsWith('/previous-papers');
+        pathname.startsWith('/question-answer');
 
     const isStudentRoute = pathname.startsWith('/student');
     const isPrintPage = pathname?.endsWith('/print');

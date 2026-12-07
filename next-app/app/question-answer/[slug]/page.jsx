@@ -15,7 +15,6 @@ import { fetchInstituteServer } from '../../../lib/server/institute';
 import {
     extractIdFromSlug,
     buildQuestionSlug,
-    buildEntitySlug,
     stripHtmlAndLatex,
     renderRichQuestionHtml,
     getPublicQuestionById,
@@ -139,14 +138,13 @@ export default async function QuestionAnswerPage({ params }) {
 
     const breadcrumbItems = [
         { '@type': 'ListItem', position: 1, name: 'Home', item: baseUrl },
-        { '@type': 'ListItem', position: 2, name: 'Question Bank', item: `${baseUrl}/questions-bank` },
     ];
     if (question.parentSubject) {
         breadcrumbItems.push({
             '@type': 'ListItem',
             position: breadcrumbItems.length + 1,
             name: question.parentSubject.name,
-            item: `${baseUrl}/questions-bank/${buildEntitySlug(question.parentSubject.name, question.parentSubject.id)}`,
+            item: pageUrl,
         });
     }
     if (question.subject) {
@@ -154,7 +152,7 @@ export default async function QuestionAnswerPage({ params }) {
             '@type': 'ListItem',
             position: breadcrumbItems.length + 1,
             name: question.subject.name,
-            item: `${baseUrl}/questions-bank/${buildEntitySlug(question.subject.name, question.subject.id)}`,
+            item: pageUrl,
         });
     }
 
@@ -182,30 +180,16 @@ export default async function QuestionAnswerPage({ params }) {
                     <Link href="/" className="hover:text-blue-600 transition-colors">
                         Home
                     </Link>
-                    <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                    <Link href="/questions-bank" className="hover:text-blue-600 transition-colors">
-                        Question Bank
-                    </Link>
                     {question.parentSubject && (
                         <>
                             <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                            <Link
-                                href={`/questions-bank/${buildEntitySlug(question.parentSubject.name, question.parentSubject.id)}`}
-                                className="hover:text-blue-600 transition-colors"
-                            >
-                                {question.parentSubject.name}
-                            </Link>
+                            <span>{question.parentSubject.name}</span>
                         </>
                     )}
                     {question.subject && (
                         <>
                             <ChevronRight className="w-3.5 h-3.5 text-slate-400" />
-                            <Link
-                                href={`/questions-bank/${buildEntitySlug(question.subject.name, question.subject.id)}`}
-                                className="text-slate-700 font-medium hover:text-blue-600 transition-colors"
-                            >
-                                {question.subject.name}
-                            </Link>
+                            <span className="text-slate-700 font-medium">{question.subject.name}</span>
                         </>
                     )}
                 </nav>
@@ -256,13 +240,6 @@ export default async function QuestionAnswerPage({ params }) {
                                             <p className="text-sm font-bold text-slate-800 mt-0.5">
                                                 {primaryFolder.name}
                                             </p>
-                                            <Link
-                                                href={`/previous-papers/${buildEntitySlug(primaryFolder.name, primaryFolder.id, 'paper')}`}
-                                                className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 hover:text-blue-700 mt-1"
-                                            >
-                                                <span>View all questions from this paper</span>
-                                                <ChevronRight className="w-3.5 h-3.5" />
-                                            </Link>
                                         </div>
                                         <div className="flex items-center gap-2 shrink-0">
                                             <Link
