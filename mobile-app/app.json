@@ -3,7 +3,7 @@
     "name": "Mahesh IES Academy",
     "slug": "mobile-app",
     "scheme": "maheshiesacademy",
-    "version": "1.0.11",
+    "version": "1.0.10",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -16,7 +16,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.maheshiesacademy.mobile",
-      "buildNumber": "1.0.11",
+      "buildNumber": "1.0.10",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
@@ -53,11 +53,43 @@
           "data": [
             {
               "scheme": "https",
-              "host": "maheshiesacademy.edustacks.co.in"
+              "host": "maheshiesacademy.edustacks.co.in",
+              "pathPrefix": "/open"
             },
             {
               "scheme": "https",
-              "host": "maheshiesacademy.com"
+              "host": "maheshiesacademy.edustacks.co.in",
+              "pathPrefix": "/posts"
+            },
+            {
+              "scheme": "https",
+              "host": "maheshiesacademy.edustacks.co.in",
+              "pathPrefix": "/store"
+            },
+            {
+              "scheme": "https",
+              "host": "maheshiesacademy.edustacks.co.in",
+              "pathPrefix": "/product"
+            },
+            {
+              "scheme": "https",
+              "host": "maheshiesacademy.edustacks.co.in",
+              "pathPrefix": "/course"
+            },
+            {
+              "scheme": "https",
+              "host": "maheshiesacademy.edustacks.co.in",
+              "pathPrefix": "/exam"
+            },
+            {
+              "scheme": "https",
+              "host": "maheshiesacademy.edustacks.co.in",
+              "pathPrefix": "/join"
+            },
+            {
+              "scheme": "https",
+              "host": "maheshiesacademy.com",
+              "pathPrefix": "/open"
             }
           ],
           "category": [

@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import Header from './Header';
 import PublicHeader from './PublicHeader';
@@ -20,6 +20,14 @@ const LayoutWrapper = ({ children }) => {
     const pathname = usePathname();
     const router = useRouter();
     const { role, loading } = useAuth();
+    const [isMobileEmbed, setIsMobileEmbed] = useState(false);
+
+    useEffect(() => {
+        if (typeof window !== 'undefined') {
+            const params = new URLSearchParams(window.location.search);
+            setIsMobileEmbed(params.get('mobile') === 'true');
+        }
+    }, [pathname]);
 
     // Define route patterns
     const isPublicRoute =
@@ -69,6 +77,14 @@ const LayoutWrapper = ({ children }) => {
         return <>{children}</>;
     }
 
+    const isQuestionSeoPage =
+        pathname?.startsWith('/question-answer') || pathname?.startsWith('/questions-bank');
+
+    // Inside mobile-app WebView (?mobile=true): clean distraction-free view
+    if (isMobileEmbed && isQuestionSeoPage) {
+        return <main className="min-h-screen w-full bg-slate-50">{children}</main>;
+    }
+
     // Public Routes: PublicHeader + PublicFooter
     if (isPublicRoute) {
         return (
@@ -79,7 +95,7 @@ const LayoutWrapper = ({ children }) => {
                     {children}
                 </main>
                 <PublicFooter />
-                <FloatingSocials />
+                {!isQuestionSeoPage && <FloatingSocials />}
                 <ScrollToTop />
                 <MobileBottomNav />
             </>

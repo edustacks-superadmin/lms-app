@@ -20,7 +20,7 @@ import {
     renderRichQuestionHtml,
     getPublicQuestionById,
 } from '../../../lib/questionSeo';
-import { QuestionShareButton } from '../../../components/QuestionAnswerClientActions';
+import { QuestionShareButton, InteractiveMcqOptions } from '../../../components/QuestionAnswerClientActions';
 
 export const revalidate = 86400; // ISR: cache at edge for 24 hours
 
@@ -230,7 +230,7 @@ export default async function QuestionAnswerPage({ params }) {
                                     <QuestionShareButton title={cleanQuestionText.slice(0, 80)} url={pageUrl} />
                                     <Link
                                         href="/student/signup"
-                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors"
+                                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 transition-colors whitespace-nowrap"
                                     >
                                         <BookOpen className="w-3.5 h-3.5" />
                                         <span>Practice Free</span>
@@ -268,33 +268,8 @@ export default async function QuestionAnswerPage({ params }) {
                                     </div>
                                 )}
 
-                                {/* Options List */}
-                                <div className="mt-5 space-y-2.5">
-                                    {options.map((opt) => (
-                                        <div
-                                            key={opt.id}
-                                            className={`flex items-start gap-3 p-3.5 rounded-lg border transition-colors ${
-                                                opt.is_correct
-                                                    ? 'bg-emerald-50/60 border-emerald-200'
-                                                    : 'bg-slate-50/70 border-slate-200'
-                                            }`}
-                                        >
-                                            <span
-                                                className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs font-bold shrink-0 mt-0.5 ${
-                                                    opt.is_correct
-                                                        ? 'bg-emerald-600 text-white'
-                                                        : 'bg-white text-slate-700 border border-slate-300'
-                                                }`}
-                                            >
-                                                {opt.displayNumber}
-                                            </span>
-                                            <div
-                                                className="prose prose-sm prose-slate max-w-none flex-1 text-slate-800 leading-relaxed"
-                                                dangerouslySetInnerHTML={{ __html: opt.renderedHtml }}
-                                            />
-                                        </div>
-                                    ))}
-                                </div>
+                                {/* Options List (Interactive Self-Test) */}
+                                <InteractiveMcqOptions options={options} />
                             </div>
                         </article>
 
