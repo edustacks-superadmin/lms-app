@@ -13,6 +13,9 @@ export default async function robots() {
             allow: "/",
             disallow: ["/admin/", "/student/api/", "/api/external/"],
         },
-        sitemap: `${baseUrl}/sitemap.xml`,
+        sitemap: [
+            `${baseUrl}/sitemap.xml`,
+            `${baseUrl}/question-answer/sitemap/0.xml`,
+        ],
     };
 }

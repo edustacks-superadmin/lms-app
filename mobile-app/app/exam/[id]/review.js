@@ -1,7 +1,7 @@
 
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { View, Text, ActivityIndicator, Alert, SafeAreaView, TouchableOpacity, ScrollView, useWindowDimensions, Modal, BackHandler, TextInput } from 'react-native';
+import { View, Text, ActivityIndicator, Alert, SafeAreaView, TouchableOpacity, ScrollView, useWindowDimensions, Modal, BackHandler, TextInput, Linking, Share } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { supabase } from '../../../lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,8 +11,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ScreenCapture from 'expo-screen-capture';
 import { isScreenshotProtectionEnabled } from '../../../lib/configService';
 import { filterBilingualQuestion, filterBilingualOption, filterBilingualExplanation, isExamBilingual, hasTeluguText } from '../../../utils/bilingualHelper';
-import { getApiUrl } from '../../../config/organization';
+import { getApiUrl, ORG_CONFIG } from '../../../config/organization';
 import { orderExamItems } from '../../../lib/examQuestionOrder';
+import { buildGoogleQuestionQuery, buildQuestionWebSlug } from '../../../utils/ebookletHelpers';
 
 export default function ExamReviewScreen() {
     const { id } = useLocalSearchParams();
@@ -657,6 +658,37 @@ export default function ExamReviewScreen() {
         }
     };
 
+    const handleGoogleSearch = useCallback((item, effectiveMode) => {
+        const questionText = filterBilingualQuestion(item.question, effectiveMode);
+        const options = (item.options || []).map((opt, idx) => ({
+            text: filterBilingualOption(opt.text, effectiveMode),
+            label: String.fromCharCode(65 + idx),
+        }));
+        const q = buildGoogleQuestionQuery(questionText, options);
+        if (!q) {
+            Alert.alert('Nothing to Search', 'No searchable text found for this question.');
+            return;
+        }
+        const url = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
+        Linking.openURL(url).catch(() => {
+            Alert.alert('Unable to Open Browser', 'Could not open Google Search on this device.');
+        });
+    }, []);
+
+    const handleShareQuestion = useCallback(async (item, effectiveMode) => {
+        const questionText = filterBilingualQuestion(item.question, effectiveMode);
+        const slug = buildQuestionWebSlug(questionText, item.id);
+        const url = `${ORG_CONFIG.webUrl}/question-answer/${slug}`;
+        try {
+            await Share.share({
+                message: `Check out this question and detailed solution on ${ORG_CONFIG.name}:\n${url}`,
+                url,
+            });
+        } catch {
+            // User dismissed share sheet
+        }
+    }, []);
+
     const renderQuestionItem = useCallback(({ item, index, deferWebView = false }) => {
         const userAnswer = userAnswers[item.id];
         const selectedIndex = userAnswer?.selected_option_index;
@@ -718,7 +750,25 @@ export default function ExamReviewScreen() {
 
                     </View>
 
-                    <View className="flex-row gap-4">
+                    <View className="flex-row items-center gap-3">
+                        <TouchableOpacity
+                            onPress={() => handleShareQuestion(item, effectiveMode)}
+                            className="flex-row items-center gap-1"
+                            accessibilityLabel="Share question link"
+                        >
+                            <Ionicons name="share-social-outline" size={15} color="#475569" />
+                            <Text className="text-xs text-slate-600">Share</Text>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            onPress={() => handleGoogleSearch(item, effectiveMode)}
+                            className="flex-row items-center gap-1"
+                            accessibilityLabel="Search question on Google"
+                        >
+                            <Ionicons name="logo-google" size={15} color="#475569" />
+                            <Text className="text-xs text-slate-600">Google</Text>
+                        </TouchableOpacity>
+
                         <TouchableOpacity onPress={() => reportQuestion(item.id)} className="flex-row items-center gap-1">
                             <Ionicons name="flag-outline" size={16} color="#ef4444" />
                             <Text className="text-xs text-red-500">Report</Text>
