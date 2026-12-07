@@ -1,7 +1,6 @@
 import React from 'react';
 import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
-import { headers } from 'next/headers';
 import {
     ChevronRight,
     CheckCircle2,
@@ -11,7 +10,7 @@ import {
     ArrowRight,
     GraduationCap,
 } from 'lucide-react';
-import { fetchInstituteServer } from '../../../lib/server/institute';
+import { getDefaultInstituteServer, getSiteBaseUrl } from '../../../lib/server/institute';
 import {
     extractIdFromSlug,
     buildQuestionSlug,
@@ -24,25 +23,18 @@ import { QuestionShareButton, InteractiveMcqOptions } from '../../../components/
 
 export const revalidate = 86400; // ISR: cache at edge for 24 hours
 
-async function getBaseUrl() {
-    const headersList = await headers();
-    const host = headersList.get('host') || 'maheshiesacademy.edustacks.co.in';
-    const protocol = process.env.NODE_ENV === 'development' ? 'http' : 'https';
-    return `${protocol}://${host}`;
-}
-
 export async function generateMetadata({ params }) {
     const { slug } = await params;
     const questionId = extractIdFromSlug(slug);
     if (!questionId) return { title: 'Question Not Found' };
 
-    const institute = await fetchInstituteServer();
+    const institute = await getDefaultInstituteServer();
     const instituteId = institute?.id || 10;
     const question = await getPublicQuestionById(questionId, instituteId);
     if (!question) return { title: 'Question Not Found' };
 
     const canonicalSlug = buildQuestionSlug(question.question_text, question.id);
-    const baseUrl = await getBaseUrl();
+    const baseUrl = getSiteBaseUrl(institute);
     const canonicalUrl = `${baseUrl}/question-answer/${canonicalSlug}`;
 
     const cleanStem = stripHtmlAndLatex(question.question_text);
@@ -79,7 +71,7 @@ export default async function QuestionAnswerPage({ params }) {
     const questionId = extractIdFromSlug(slug);
     if (!questionId) notFound();
 
-    const institute = await fetchInstituteServer();
+    const institute = await getDefaultInstituteServer();
     const instituteId = institute?.id || 10;
     const instituteName = institute?.name || 'Mahesh IES Academy';
 
@@ -92,7 +84,7 @@ export default async function QuestionAnswerPage({ params }) {
         permanentRedirect(`/question-answer/${canonicalSlug}`);
     }
 
-    const baseUrl = await getBaseUrl();
+    const baseUrl = getSiteBaseUrl(institute);
     const pageUrl = `${baseUrl}/question-answer/${canonicalSlug}`;
 
     const questionHtml = renderRichQuestionHtml(question.question_text);

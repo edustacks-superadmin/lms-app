@@ -1,6 +1,6 @@
 import React from 'react';
 import { BookOpen } from 'lucide-react';
-import { fetchInstituteServer } from '../../lib/server/institute';
+import { getDefaultInstituteServer } from '../../lib/server/institute';
 import { buildEntitySlug, getPublicSubjectsDirectory } from '../../lib/questionSeo';
 import { compareSubjectNames } from '../../lib/subjectHierarchy';
 import QuestionsBankDirectoryClient from '../../components/QuestionsBankDirectoryClient';
@@ -8,7 +8,7 @@ import QuestionsBankDirectoryClient from '../../components/QuestionsBankDirector
 export const revalidate = 86400;
 
 export async function generateMetadata() {
-    const institute = await fetchInstituteServer();
+    const institute = await getDefaultInstituteServer();
     const name = institute?.name || 'Mahesh IES Academy';
     return {
         title: `Topic-Wise Latest MCQs | ${name}`,
@@ -17,7 +17,7 @@ export async function generateMetadata() {
 }
 
 export default async function QuestionsBankDirectoryPage() {
-    const institute = await fetchInstituteServer();
+    const institute = await getDefaultInstituteServer();
     const instituteId = institute?.id || 10;
     const subjects = await getPublicSubjectsDirectory(instituteId);
 

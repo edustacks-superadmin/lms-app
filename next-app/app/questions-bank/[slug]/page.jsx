@@ -1,9 +1,8 @@
 import React from 'react';
 import Link from 'next/link';
-import { headers } from 'next/headers';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { ChevronRight, ArrowRight, Lock } from 'lucide-react';
-import { fetchInstituteServer } from '../../../lib/server/institute';
+import { getDefaultInstituteServer, getSiteBaseUrl } from '../../../lib/server/institute';
 import {
     extractIdFromSlug,
     buildEntitySlug,
@@ -21,7 +20,7 @@ export async function generateMetadata({ params }) {
     const subjectId = extractIdFromSlug(slug);
     if (!subjectId) return { title: 'Subject Not Found' };
 
-    const institute = await fetchInstituteServer();
+    const institute = await getDefaultInstituteServer();
     const instituteId = institute?.id || 10;
     const instituteName = institute?.name || 'Mahesh IES Academy';
     const data = await getPublicSubjectQuestions(subjectId, instituteId, 1, 1);
@@ -54,7 +53,7 @@ export default async function SubjectQuestionsPage({ params }) {
     const subjectId = extractIdFromSlug(slug);
     if (!subjectId) notFound();
 
-    const institute = await fetchInstituteServer();
+    const institute = await getDefaultInstituteServer();
     const instituteId = institute?.id || 10;
     const instituteName = institute?.name || 'Mahesh IES Academy';
 
@@ -71,10 +70,7 @@ export default async function SubjectQuestionsPage({ params }) {
         permanentRedirect(`/questions-bank/${canonicalSlug}`);
     }
 
-    const headersList = await headers();
-    const host = headersList.get('host') || 'maheshiesacademy.edustacks.co.in';
-    const protocol = process.env.NODE_ENV === 'development' ? 'http' : 'https';
-    const baseUrl = `${protocol}://${host}`;
+    const baseUrl = getSiteBaseUrl(institute);
     const pageUrl = `${baseUrl}/questions-bank/${canonicalSlug}`;
 
     const cleanSyllabus = stripHtmlAndLatex(subject.description || '');

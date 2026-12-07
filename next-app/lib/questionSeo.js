@@ -1,3 +1,4 @@
+import { cache } from 'react';
 import katex from 'katex';
 import { supabase, supabaseAdmin } from './supabase';
 import prisma from './prisma';
@@ -158,7 +159,7 @@ export function renderRichQuestionHtml(rawHtml, { isExplanation = false } = {}) 
     return html;
 }
 
-export async function getPublicQuestionById(questionId, instituteId = 10) {
+export const getPublicQuestionById = cache(async function getPublicQuestionById(questionId, instituteId = 10) {
     const db = getDb();
     if (!db || !questionId) return null;
 
@@ -253,9 +254,9 @@ export async function getPublicQuestionById(questionId, instituteId = 10) {
         relatedQuestions: relatedRes?.data || [],
         suggestedProducts: scoredProducts,
     };
-}
+});
 
-export async function getPublicSubjectsDirectory(instituteId = 10) {
+export const getPublicSubjectsDirectory = cache(async function getPublicSubjectsDirectory(instituteId = 10) {
     const db = getDb();
     if (!db) return [];
 
@@ -295,9 +296,9 @@ export async function getPublicSubjectsDirectory(instituteId = 10) {
         ...s,
         questionCount: countMap.get(Number(s.id)) || 0,
     }));
-}
+});
 
-export async function getPublicSubjectQuestions(subjectId, instituteId = 10, page = 1, pageSize = 25) {
+export const getPublicSubjectQuestions = cache(async function getPublicSubjectQuestions(subjectId, instituteId = 10, page = 1, pageSize = 25) {
     const db = getDb();
     if (!db || !subjectId) return { subject: null, parentSubject: null, questions: [], total: 0 };
 
@@ -374,7 +375,7 @@ export async function getPublicSubjectQuestions(subjectId, instituteId = 10, pag
         questions: questions || [],
         total: count || 0,
     };
-}
+});
 
 export async function getPublicFoldersList(instituteId = 10, limit = 100) {
     const db = getDb();

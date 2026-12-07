@@ -1,4 +1,5 @@
 import { headers } from "next/headers";
+import { unstable_cache } from "next/cache";
 import { supabaseAdmin } from "../../lib/supabase";
 
 /**
@@ -48,4 +49,36 @@ export async function fetchInstituteServer() {
         console.error("Error fetching institute server-side:", error);
         return null;
     }
+}
+
+/**
+ * Cached default institute lookup without headers(), safe for ISR static routes.
+ */
+export const getDefaultInstituteServer = unstable_cache(
+    async (instituteId = Number(process.env.NEXT_PUBLIC_DEFAULT_INSTITUTE_ID || 10)) => {
+        try {
+            const { data } = await supabaseAdmin
+                .from("institute_settings")
+                .select("*")
+                .eq("id", instituteId)
+                .maybeSingle();
+            return data || null;
+        } catch (error) {
+            console.error("Error fetching default institute:", error);
+            return null;
+        }
+    },
+    ["default-institute-settings"],
+    { revalidate: 86400 }
+);
+
+export function getSiteBaseUrl(institute) {
+    if (process.env.NEXT_PUBLIC_SITE_URL) {
+        return process.env.NEXT_PUBLIC_SITE_URL.replace(/\/+$/, "");
+    }
+    const rawSite = institute?.website || "maheshiesacademy.edustacks.co.in";
+    if (/^https?:\/\//i.test(rawSite)) {
+        return rawSite.replace(/\/+$/, "");
+    }
+    return `https://${rawSite.replace(/\/+$/, "")}`;
 }
