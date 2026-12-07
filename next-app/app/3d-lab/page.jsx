@@ -24,11 +24,8 @@ export default function ThreeDLabPage() {
     const [isFullscreen, setIsFullscreen] = useState(false);
 
     const flags = institute?.feature_flags || {};
-    const headerMenu = flags.header_menu || {};
     const isMaheshIES = Number(institute?.id) === 10 || institute?.slug === 'maheshiesacademy';
-    const isLabEnabled = headerMenu.show3dLab !== undefined
-        ? Boolean(headerMenu.show3dLab)
-        : (flags.threeDLabEnabled !== undefined ? Boolean(flags.threeDLabEnabled) : isMaheshIES);
+    const isLabEnabled = flags.threeDLabEnabled !== undefined ? Boolean(flags.threeDLabEnabled) : isMaheshIES;
     const [copied, setCopied] = useState(false);
     const containerRef = useRef(null);
 
