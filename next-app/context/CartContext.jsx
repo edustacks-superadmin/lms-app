@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from './AuthContext';
 
 const CartContext = createContext(null);
@@ -15,6 +15,7 @@ export function CartProvider({ children }) {
     const [cartTotal, setCartTotal] = useState(0);
     const [loading, setLoading] = useState(false);
     const [initialized, setInitialized] = useState(false);
+    const lastSyncedUserIdRef = useRef(undefined);
 
     // Load cart from local storage for guests
     const loadGuestCart = useCallback(() => {
@@ -107,24 +108,31 @@ export function CartProvider({ children }) {
                 localStorage.removeItem(CART_STORAGE_KEY);
                 // Refresh cart from server
                 await fetchCart();
+                return true;
             } else {
                 console.error('Failed to sync guest cart:', await response.text());
             }
         } catch (error) {
             console.error('Failed to sync guest cart:', error);
         }
+        return false;
     }, [fetchCart]);
 
-    // Initialize cart
+    // Initialize cart once per auth state / user ID (avoids duplicate /api/cart fetches)
+    const userId = user?.id || null;
     useEffect(() => {
-        if (user) {
-            // Sync guest cart first, then fetch
-            syncGuestCartToServer().then(() => fetchCart());
+        if (lastSyncedUserIdRef.current === userId) return;
+        lastSyncedUserIdRef.current = userId;
+
+        if (userId) {
+            syncGuestCartToServer().then((synced) => {
+                if (!synced) fetchCart();
+            });
         } else {
             fetchCart();
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [user]);
+    }, [userId]);
 
     // Add to cart
     const addToCart = async (product) => {

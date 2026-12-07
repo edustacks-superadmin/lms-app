@@ -63,7 +63,7 @@ export const AuthProvider = ({ children }) => {
                     .from('roles')
                     .select('permissions')
                     .eq('name', data.role) // Match exact string from members
-                    .single();
+                    .maybeSingle();
 
                 if (roleData?.permissions) {
                     console.log('fetchUserRole: Permissions found');

@@ -31,7 +31,7 @@ export const HomeSettingsProvider = ({ children }) => {
                 .from('home_settings')
                 .select('*')
                 .eq('institute_id', instituteId)
-                .single();
+                .maybeSingle();
 
             if (error && error.code !== 'PGRST116') throw error; // Ignore not found error
             setSettings(data || {}); // Set empty object if not found to avoid null checks failing later
