@@ -25,6 +25,19 @@ function cleanText(html = '') {
         .trim();
 }
 
+function hasLatexEquation(raw = '') {
+    if (!raw || typeof raw !== 'string') return false;
+    return (
+        /\$\$[\s\S]+?\$\$/.test(raw) ||
+        /\$[^$\n]+\$/.test(raw) ||
+        /\\\([\s\S]*?\\\)/.test(raw) ||
+        /\\\[[\s\S]*?\\\]/.test(raw) ||
+        /class=["'][^"']*katex/i.test(raw) ||
+        /<math\b/i.test(raw) ||
+        /\\(?:frac|dfrac|tfrac|sqrt|times|div|sum|int|prod|alpha|beta|gamma|delta|epsilon|theta|lambda|mu|nu|rho|sigma|tau|phi|psi|omega|Delta|Sigma|Omega|pi|cdot|leq|geq|neq|approx|pm|mp|circ|text|mathrm|mathbf|textbf|begin|left|right|overline|underline|vec|hat|bar|partial|infty|sin|cos|tan|log|ln)\b/.test(raw)
+    );
+}
+
 function getCurrentHourIST() {
     const formatter = new Intl.DateTimeFormat('en-US', {
         timeZone: 'Asia/Kolkata',
@@ -41,6 +54,10 @@ function isQuestionValidForTelegramPoll(q) {
 
     // 1. Skip if question contains visual images (Telegram Poll cannot render images)
     if (/<img\b/i.test(rawHtml)) return false;
+
+    // 1b. Skip if question or any option contains LaTeX / math equations (Telegram Poll cannot render LaTeX)
+    if (hasLatexEquation(rawHtml)) return false;
+    if ((q.question_options || []).some(o => hasLatexEquation(o.option_text))) return false;
 
     // 2. Skip Match the Following questions (tables, list pairings, and match stems)
     const isMatchQuestion =
