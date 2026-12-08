@@ -1,16 +1,65 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 
-// Initialize the Gemini API
+// Initialize the AI APIs
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
+const DEEPSEEK_API_KEY = process.env.EXPO_PUBLIC_DEEPSEEK_API_KEY;
+export const MODEL_NAME = 'gemini-3.5-flash-lite';
+export const DEEPSEEK_MODEL_NAME = 'deepseek-chat';
 
 let genAI = null;
-let model = null;
+let defaultModel = null;
+let lastModelUsed = MODEL_NAME;
 
-// Initialize the AI model
+export const getLastModelUsed = () => lastModelUsed;
+
+// System prompt tailored for Mahesh IES Academy students (mobile-first & exam-focused)
+const SYSTEM_CONTEXT = `You are the AI learning assistant for Mahesh IES Academy, helping students prepare for Civil Engineering competitive exams (GATE, IES/ESE, SSC JE, APPSC/TSPSC AEE, TNPSC, RRB JE, TRB).
+
+RESPONSE STYLE (MOBILE-FIRST):
+- Keep answers crisp and scannable (~120-180 words) unless the student asks for "in detail" or a full derivation.
+- Use **bold** for key terms and short bullet points. For comparisons, use a compact 3-4 row Markdown table.
+- Include a short **Exam Trap / Key Value** callout (common GATE/AEE mistakes, IS code limits, or must-memorize numbers).
+- Math formatting: Use clean Unicode for inline symbols (e.g., Tᵥ, cᵥ, d², H/2, 50%, π, ≤, ≥) instead of wrapping single variables in $...$. Use $$...$$ on its own line ONLY for multi-term fractions or major equations.
+- End with a brief 1-line offer (e.g., "Want a quick PYQ on this?").`;
+
+const buildSystemInstruction = (catalogContext) => {
+    if (!catalogContext?.catalogText && !catalogContext?.recentPostsText) return SYSTEM_CONTEXT;
+
+    const ownedSection =
+        catalogContext.ownedTitles?.length > 0
+            ? `\n\nPRODUCTS THIS STUDENT ALREADY OWNS (do NOT recommend these):\n- ${catalogContext.ownedTitles.join('\n- ')}`
+            : '';
+
+    const postsSection = catalogContext.recentPostsText
+        ? `\n\nRECENT ACADEMY POSTS / ANNOUNCEMENTS (today's date: ${new Date().toISOString().slice(0, 10)}):\n${catalogContext.recentPostsText}`
+        : '';
+
+    const catalogSection = catalogContext.catalogText
+        ? `\n\nAVAILABLE STORE PRODUCTS (recommend ONLY from this exact list, using the exact ID):\n${catalogContext.catalogText}`
+        : '';
+
+    return `${SYSTEM_CONTEXT}${ownedSection}${postsSection}${catalogSection}
+
+BEHAVIOR & RECOMMENDATION RULES:
+1. **Academic doubts**: Answer thoroughly first, then optionally append 1 relevant [[RECOMMEND_PRODUCT: <exact_ID> | <reason>]] if the student mentioned their target exam.
+2. **Posts / Announcements / Exam Dates**: If the student asks about today's post, latest news, planner dates, or notifications, give the **exact dates, vacancy numbers, and schedule details** directly from RECENT ACADEMY POSTS (and mention they can read the full article in the **Posts** section). Do NOT attach a product card unless they explicitly ask for study material.
+3. **Personal Rank / Scores / Orders**: Students here are already logged into the mobile app. Never tell them to "log in" again; instead direct them to the **Ranking** tab, **Your Report** in the side menu, or **My Orders**. Do NOT attach a product card on rank-only questions.
+4. **Exam & Code Matching (STRICT — never mix boards!)**:
+   - **TNPSC CTS (Combined Technical Services)** covers BOTH **Degree-level AE** posts (e.g., TNPSC AE Civil = Code 398, Mech = 399, EEE = 400) AND **Diploma-level** posts (e.g., TNPSC JDO = Code 443 / 509, Draftsman = 388, Field Surveyor = 387).
+   - **TNPSC CTS Paper Pattern**: **Paper I** = Tamil Eligibility Test (qualifying) + General Studies + Aptitude & Mental Ability; **Paper II** = Technical Subject (e.g., Civil Code 398 / JDO 443). Never swap Paper I and Paper II. Any TNPSC CTS study plan must cover BOTH Paper I and Paper II.
+   - If a student says "CTS" without specifying AE/Degree vs JDO/Diploma, mention both levels, ask which post/branch they are targeting, and recommend **1 AE Civil product + 1 JDO product** (never ONLY JDO).
+   - If the student asks for **TNPSC General Studies**, recommend ONLY TNPSC GS products (e.g., TNPSC Tamil Eligibility, GS & Aptitude), NEVER APPSC GS products. If they ask for **APPSC General Studies**, recommend ONLY APPSC GS products.
+   - Understand common voice/typing typos: "General students" = "General Studies", "qrc" = "Quick Revision Chart", "planer" = "planner".
+5. **Course / Link / Purchase Requests**:
+   - List ONLY actual matching products from AVAILABLE STORE PRODUCTS (never invent generic "Classroom" or "Postal" courses, and NEVER tell them to visit an external website or WhatsApp to buy when the product is listed here).
+   - Tell them to tap the product card **below** (never say "above") to open it and buy directly inside the app.
+   - Output 1 to 3 matching recommendations on separate lines at the very end using this exact syntax:
+[[RECOMMEND_PRODUCT: <exact_ID> | <1-sentence reason why it fits their exam/request>]]
+6. Never invent product IDs or recommend products the student already owns. If no product matches, do not output any [[RECOMMEND_PRODUCT: ...]] tag.`;
+};
+
+// Initialize the AI client
 export const initializeGemini = () => {
-    console.log('API_KEY exists:', !!API_KEY);
-    console.log('API_KEY length:', API_KEY?.length);
-
     if (!API_KEY || API_KEY === 'your_api_key_here') {
         console.error('Gemini API key is not configured');
         return false;
@@ -18,8 +67,10 @@ export const initializeGemini = () => {
 
     try {
         genAI = new GoogleGenerativeAI(API_KEY);
-        model = genAI.getGenerativeModel({ model: 'gemini-2.0-flash-exp' });
-        console.log('Gemini initialized successfully');
+        defaultModel = genAI.getGenerativeModel({
+            model: MODEL_NAME,
+            systemInstruction: SYSTEM_CONTEXT,
+        });
         return true;
     } catch (error) {
         console.error('Error initializing Gemini:', error);
@@ -27,55 +78,155 @@ export const initializeGemini = () => {
     }
 };
 
-// System prompt to set context for educational assistant
-const SYSTEM_CONTEXT = `You are an AI learning assistant for an LMS (Learning Management System) app. 
-Your role is to help students with:
-- Understanding course concepts
-- Preparing for exams
-- Clarifying doubts
-- Providing study tips and guidance
-- Explaining topics in simple, easy-to-understand language
+// Extract [[RECOMMEND_PRODUCT: id | reason]] tags from AI response
+export const parseRecommendations = (responseText = '') => {
+    const recommendations = [];
+    const tagRegex = /\[\[RECOMMEND_PRODUCT:\s*([^|\]]+?)\s*\|\s*([^\]]+?)\s*\]\]/g;
 
-Be helpful, encouraging, and concise in your responses. Keep responses focused and educational.`;
+    const cleanText = String(responseText)
+        .replace(tagRegex, (_, id, reason) => {
+            recommendations.push({
+                productId: String(id).trim(),
+                reason: String(reason).trim(),
+            });
+            return '';
+        })
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
 
-// Send a message to Gemini and get response
-export const sendMessage = async (userMessage, conversationHistory = []) => {
-    if (!model) {
-        const initialized = initializeGemini();
-        if (!initialized) {
-            throw new Error('AI service is not properly configured. Please check your API key.');
+    return { cleanText, recommendations };
+};
+
+// Build valid Gemini chat history (must start with 'user' and alternate roles)
+const buildChatHistory = (conversationHistory = []) => {
+    const valid = [];
+    for (const msg of conversationHistory) {
+        if (!msg?.text || msg.isError) continue;
+        const role = msg.role === 'user' ? 'user' : 'model';
+        if (valid.length === 0 && role !== 'user') continue;
+        if (valid.length > 0 && valid[valid.length - 1].role === role) continue;
+        valid.push({
+            role,
+            parts: [{ text: msg.text }],
+        });
+    }
+    return valid;
+};
+
+const withTimeout = (promise, ms, label) => {
+    let timer;
+    return Promise.race([
+        promise,
+        new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+        }),
+    ]).finally(() => clearTimeout(timer));
+};
+
+// Fallback to DeepSeek OpenAI-compatible Chat Completions API
+const sendViaDeepSeek = async (userMessage, conversationHistory = [], systemPrompt) => {
+    if (!DEEPSEEK_API_KEY) {
+        throw new Error('DeepSeek API key is not configured.');
+    }
+
+    const messages = [{ role: 'system', content: systemPrompt }];
+    for (const msg of conversationHistory) {
+        if (!msg?.text || msg.isError) continue;
+        messages.push({
+            role: msg.role === 'user' ? 'user' : 'assistant',
+            content: msg.text,
+        });
+    }
+    messages.push({ role: 'user', content: userMessage });
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    let res;
+    try {
+        res = await fetch('https://api.deepseek.com/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${DEEPSEEK_API_KEY}`,
+            },
+            body: JSON.stringify({
+                model: DEEPSEEK_MODEL_NAME,
+                messages,
+                temperature: 0.4,
+                max_tokens: 900,
+            }),
+            signal: controller.signal,
+        });
+    } finally {
+        clearTimeout(timer);
+    }
+
+    if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new Error(`DeepSeek error (${res.status}): ${errText}`);
+    }
+
+    const data = await res.json();
+    const content = data?.choices?.[0]?.message?.content;
+    if (!content) {
+        throw new Error('Empty response from DeepSeek.');
+    }
+    lastModelUsed = DEEPSEEK_MODEL_NAME;
+    return content;
+};
+
+// Send a message to Gemini (with automatic fallback to DeepSeek on busy/timeout/error)
+export const sendMessage = async (userMessage, conversationHistory = [], catalogContext = null) => {
+    const systemPrompt = buildSystemInstruction(catalogContext);
+
+    if ((!genAI || !defaultModel) && API_KEY && API_KEY !== 'your_api_key_here') {
+        initializeGemini();
+    }
+
+    if (genAI && defaultModel) {
+        try {
+            const activeModel =
+                catalogContext?.catalogText || catalogContext?.recentPostsText
+                    ? genAI.getGenerativeModel({
+                          model: MODEL_NAME,
+                          systemInstruction: systemPrompt,
+                      })
+                    : defaultModel;
+
+            const history = buildChatHistory(conversationHistory);
+            const chat = activeModel.startChat({ history });
+            const result = await withTimeout(chat.sendMessage(userMessage), 15000, 'Gemini');
+            const response = await result.response;
+            lastModelUsed = MODEL_NAME;
+            return response.text();
+        } catch (geminiError) {
+            console.warn('Gemini failed, attempting DeepSeek fallback:', geminiError?.message);
+            if (!DEEPSEEK_API_KEY) {
+                if (geminiError.message?.includes('API key')) {
+                    throw new Error('Invalid API key. Please check your configuration.');
+                } else if (geminiError.status === 429 || geminiError.message?.includes('quota')) {
+                    throw new Error('API quota exceeded. Please try again later.');
+                } else if (geminiError.status === 404 || geminiError.message?.includes('not found')) {
+                    throw new Error('Configured AI model is unavailable. Please contact support.');
+                } else if (geminiError.status === 503 || geminiError.message?.includes('high demand')) {
+                    throw new Error('AI service is temporarily busy. Please try again in a moment.');
+                } else {
+                    throw new Error('Failed to get response. Please check your internet connection and try again.');
+                }
+            }
         }
     }
 
+    // Fallback path: DeepSeek
     try {
-        // Build conversation context
-        const fullPrompt = conversationHistory.length > 0
-            ? `${SYSTEM_CONTEXT}\n\nConversation history:\n${conversationHistory.map(msg =>
-                `${msg.role === 'user' ? 'Student' : 'Assistant'}: ${msg.text}`
-            ).join('\n')}\n\nStudent: ${userMessage}\nAssistant:`
-            : `${SYSTEM_CONTEXT}\n\nStudent: ${userMessage}\nAssistant:`;
-
-        const result = await model.generateContent(fullPrompt);
-        const response = await result.response;
-        const text = response.text();
-
-        return text;
-    } catch (error) {
-        console.error('Error sending message to Gemini:', error);
-
-        // Provide user-friendly error messages
-        if (error.message?.includes('API key')) {
-            throw new Error('Invalid API key. Please check your configuration.');
-        } else if (error.message?.includes('quota')) {
-            throw new Error('API quota exceeded. Please try again later.');
-        } else {
-            throw new Error('Failed to get response. Please check your internet connection and try again.');
-        }
+        return await sendViaDeepSeek(userMessage, conversationHistory, systemPrompt);
+    } catch (dsError) {
+        console.error('DeepSeek fallback failed:', dsError);
+        throw new Error('AI service is temporarily busy. Please try again in a moment.');
     }
 };
 
 // Clear conversation (if needed for reset)
 export const clearConversation = () => {
-    // Can be extended to clear any cached data if needed
     return true;
 };

@@ -1,25 +1,107 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, FlatList, KeyboardAvoidingView, Platform, ActivityIndicator, Alert, Keyboard } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+    View,
+    Text,
+    TextInput,
+    TouchableOpacity,
+    FlatList,
+    ScrollView,
+    Image,
+    KeyboardAvoidingView,
+    Platform,
+    ActivityIndicator,
+    Alert,
+    Keyboard,
+} from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { sendMessage } from '../../lib/geminiService';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as Clipboard from 'expo-clipboard';
+import { sendMessage, parseRecommendations, getLastModelUsed } from '../../lib/geminiService';
+import {
+    fetchChatCatalogContext,
+    getProductImageUrl,
+    getEffectivePrice,
+    getOriginalPrice,
+} from '../../lib/catalogContextService';
+import {
+    logAiChatTurn,
+    submitAiChatFeedback,
+    trackAiProductClick,
+} from '../../lib/chatAnalyticsService';
+import FormattedChatText from '../../components/FormattedChatText';
+
+const CHAT_STORAGE_KEY = 'ai_chat_history_v1';
+const MAX_STORED_MESSAGES = 40;
+
+const SUGGESTED_PROMPTS = [
+    'Compaction vs Consolidation',
+    'Which course fits my exam?',
+    'Explain Terzaghi 1D consolidation',
+    'Give me a Civil Engg practice MCQ',
+    'Important IS 456:2000 limits',
+];
+
+const createWelcomeMessage = () => ({
+    id: '1',
+    text: "Hi! I'm your **AI Learning Assistant**. Ask me about Civil Engineering concepts, GATE/IES/AEE exam topics, formulas, or practice MCQs!",
+    role: 'ai',
+    timestamp: new Date().toISOString(),
+});
 
 export default function AIChat() {
     const router = useRouter();
-    const [messages, setMessages] = useState([
-        {
-            id: '1',
-            text: "Hi! I'm your AI learning assistant. I'm here to help you with your studies, answer questions, and provide guidance. How can I help you today?",
-            role: 'ai',
-            timestamp: new Date()
-        }
-    ]);
+    const insets = useSafeAreaInsets();
+    const [messages, setMessages] = useState([createWelcomeMessage()]);
+    const [isHydrated, setIsHydrated] = useState(false);
     const [inputText, setInputText] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [keyboardHeight, setKeyboardHeight] = useState(0);
+    const [copiedId, setCopiedId] = useState(null);
+    const [catalogContext, setCatalogContext] = useState(null);
     const flatListRef = useRef(null);
+
+    // Load store catalog & owned products for smart recommendations
+    useEffect(() => {
+        let mounted = true;
+        fetchChatCatalogContext().then((ctx) => {
+            if (mounted) setCatalogContext(ctx);
+        });
+        return () => {
+            mounted = false;
+        };
+    }, []);
+
+    // Load saved chat history on mount
+    useEffect(() => {
+        let mounted = true;
+        AsyncStorage.getItem(CHAT_STORAGE_KEY)
+            .then((raw) => {
+                if (!mounted || !raw) return;
+                const parsed = JSON.parse(raw);
+                if (Array.isArray(parsed) && parsed.length > 0) {
+                    setMessages(parsed);
+                }
+            })
+            .catch((err) => console.warn('Failed to load chat history:', err))
+            .finally(() => {
+                if (mounted) setIsHydrated(true);
+            });
+        return () => {
+            mounted = false;
+        };
+    }, []);
+
+    // Persist chat history when messages change
+    useEffect(() => {
+        if (!isHydrated) return;
+        const toSave = messages.slice(-MAX_STORED_MESSAGES);
+        AsyncStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(toSave)).catch((err) =>
+            console.warn('Failed to save chat history:', err)
+        );
+    }, [messages, isHydrated]);
 
     // Auto-scroll to bottom when new messages arrive
     useEffect(() => {
@@ -32,18 +114,12 @@ export default function AIChat() {
 
     // Handle keyboard show/hide
     useEffect(() => {
-        const keyboardDidShowListener = Keyboard.addListener(
-            'keyboardDidShow',
-            (e) => {
-                setKeyboardHeight(e.endCoordinates.height);
-            }
-        );
-        const keyboardDidHideListener = Keyboard.addListener(
-            'keyboardDidHide',
-            () => {
-                setKeyboardHeight(0);
-            }
-        );
+        const keyboardDidShowListener = Keyboard.addListener('keyboardDidShow', (e) => {
+            setKeyboardHeight(e.endCoordinates.height);
+        });
+        const keyboardDidHideListener = Keyboard.addListener('keyboardDidHide', () => {
+            setKeyboardHeight(0);
+        });
 
         return () => {
             keyboardDidShowListener.remove();
@@ -51,104 +127,287 @@ export default function AIChat() {
         };
     }, []);
 
-    const handleSend = async () => {
-        if (!inputText.trim() || isLoading) return;
+    const submitPrompt = async (rawText) => {
+        const userMessage = rawText.trim();
+        if (!userMessage || isLoading) return;
 
-        const userMessage = inputText.trim();
         setInputText('');
 
-        // Add user message
         const newUserMessage = {
             id: Date.now().toString(),
             text: userMessage,
             role: 'user',
-            timestamp: new Date()
+            timestamp: new Date().toISOString(),
         };
 
-        setMessages(prev => [...prev, newUserMessage]);
+        const historySnapshot = messages.slice(-10).map((msg) => ({
+            role: msg.role === 'user' ? 'user' : 'ai',
+            text: msg.text,
+            isError: !!msg.isError,
+        }));
+
+        setMessages((prev) => [...prev, newUserMessage]);
         setIsLoading(true);
 
         try {
-            // Get conversation history (last 10 messages for context)
-            const conversationHistory = messages.slice(-10).map(msg => ({
-                role: msg.role === 'user' ? 'user' : 'ai',
-                text: msg.text
-            }));
+            let activeCatalog = catalogContext;
+            if (!activeCatalog) {
+                activeCatalog = await fetchChatCatalogContext();
+                setCatalogContext(activeCatalog);
+            }
 
-            // Send to Gemini API
-            const aiResponse = await sendMessage(userMessage, conversationHistory);
+            const aiResponse = await sendMessage(userMessage, historySnapshot, activeCatalog);
+            const { cleanText, recommendations } = parseRecommendations(aiResponse);
 
-            // Add AI response
+            const resolvedRecs = recommendations
+                .map((rec) => {
+                    const product = activeCatalog?.productsById?.[String(rec.productId)];
+                    if (!product) return null;
+                    return {
+                        productId: product.id,
+                        title: product.title,
+                        price: product.price,
+                        strikethrough_price: product.strikethrough_price,
+                        image: product.image,
+                        reason: rec.reason,
+                    };
+                })
+                .filter(Boolean);
+
+            const aiMsgId = (Date.now() + 1).toString();
+            const finalText = cleanText || aiResponse;
             const newAIMessage = {
-                id: (Date.now() + 1).toString(),
-                text: aiResponse,
+                id: aiMsgId,
+                text: finalText,
+                recommendations: resolvedRecs,
+                feedback: null,
+                logId: null,
                 role: 'ai',
-                timestamp: new Date()
+                timestamp: new Date().toISOString(),
             };
 
-            setMessages(prev => [...prev, newAIMessage]);
+            setMessages((prev) => [...prev, newAIMessage]);
+
+            // Non-blocking log to Supabase for analytics & feedback
+            logAiChatTurn({
+                question: userMessage,
+                answer: finalText,
+                recommendedProductIds: resolvedRecs.map((r) => r.productId),
+                modelName: getLastModelUsed(),
+            }).then((logId) => {
+                if (!logId) return;
+                setMessages((prev) =>
+                    prev.map((m) => (m.id === aiMsgId ? { ...m, logId } : m))
+                );
+            });
         } catch (error) {
             console.error('Chat error:', error);
             Alert.alert('Error', error.message || 'Failed to get response. Please try again.');
 
-            // Add error message
             const errorMessage = {
                 id: (Date.now() + 1).toString(),
-                text: "I'm having trouble connecting right now. Please check your internet connection and try again.",
+                text: error.message || "I'm having trouble connecting right now. Please check your internet connection and try again.",
                 role: 'ai',
-                timestamp: new Date(),
-                isError: true
+                timestamp: new Date().toISOString(),
+                isError: true,
             };
-            setMessages(prev => [...prev, errorMessage]);
+            setMessages((prev) => [...prev, errorMessage]);
         } finally {
             setIsLoading(false);
         }
     };
 
-    const clearChat = () => {
-        Alert.alert(
-            'Clear Chat',
-            'Are you sure you want to clear the conversation?',
-            [
-                { text: 'Cancel', style: 'cancel' },
-                {
-                    text: 'Clear',
-                    style: 'destructive',
-                    onPress: () => {
-                        setMessages([{
-                            id: '1',
-                            text: "Hi! I'm your AI learning assistant. How can I help you today?",
-                            role: 'ai',
-                            timestamp: new Date()
-                        }]);
-                    }
-                }
-            ]
+    const handleSend = () => submitPrompt(inputText);
+
+    const handleCopy = async (item) => {
+        try {
+            await Clipboard.setStringAsync(item.text);
+            setCopiedId(item.id);
+            setTimeout(() => {
+                setCopiedId((prev) => (prev === item.id ? null : prev));
+            }, 1500);
+        } catch (err) {
+            console.warn('Copy failed:', err);
+        }
+    };
+
+    const handleFeedback = (item, value) => {
+        const nextFeedback = item.feedback === value ? null : value;
+        setMessages((prev) =>
+            prev.map((m) => (m.id === item.id ? { ...m, feedback: nextFeedback } : m))
         );
+        if (item.logId) {
+            submitAiChatFeedback({ logId: item.logId, feedback: nextFeedback });
+        }
+    };
+
+    const clearChat = () => {
+        Alert.alert('Clear Chat', 'Are you sure you want to clear the conversation?', [
+            { text: 'Cancel', style: 'cancel' },
+            {
+                text: 'Clear',
+                style: 'destructive',
+                onPress: async () => {
+                    const fresh = [createWelcomeMessage()];
+                    setMessages(fresh);
+                    try {
+                        await AsyncStorage.removeItem(CHAT_STORAGE_KEY);
+                    } catch (err) {
+                        console.warn('Failed to clear chat storage:', err);
+                    }
+                },
+            },
+        ]);
+    };
+
+    const formatTimestamp = (ts) => {
+        const d = ts instanceof Date ? ts : new Date(ts);
+        if (Number.isNaN(d.getTime())) return '';
+        return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     };
 
     const renderMessage = ({ item }) => {
         const isUser = item.role === 'user';
+        const isCopied = copiedId === item.id;
 
         return (
             <View className={`px-4 mb-3 ${isUser ? 'items-end' : 'items-start'}`}>
-                <View className={`max-w-[80%] rounded-2xl p-3 ${isUser
-                    ? 'bg-blue-600'
-                    : item.isError
-                        ? 'bg-red-50 border border-red-200'
-                        : 'bg-gray-100'
-                    }`}>
-                    <Text className={`text-sm ${isUser ? 'text-white' : item.isError ? 'text-red-700' : 'text-slate-800'
-                        }`}>
-                        {item.text}
-                    </Text>
+                <View
+                    className={`max-w-[85%] rounded-2xl p-3.5 ${
+                        isUser
+                            ? 'bg-blue-600'
+                            : item.isError
+                              ? 'bg-red-50 border border-red-200'
+                              : 'bg-white border border-gray-200'
+                    }`}
+                >
+                    <FormattedChatText text={item.text} isUser={isUser} isError={!!item.isError} />
                 </View>
-                <Text className="text-xs text-slate-400 mt-1">
-                    {item.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                </Text>
+
+                {!isUser && Array.isArray(item.recommendations) && item.recommendations.length > 0 && (
+                    <View className="w-[85%] mt-2">
+                        {item.recommendations.map((rec) => {
+                            const imgUrl = getProductImageUrl(rec.image);
+                            const effPrice = getEffectivePrice(rec);
+                            const origPrice = getOriginalPrice(rec);
+
+                            return (
+                                <TouchableOpacity
+                                    key={String(rec.productId)}
+                                    activeOpacity={0.85}
+                                    onPress={() => {
+                                        if (item.logId) {
+                                            trackAiProductClick({
+                                                logId: item.logId,
+                                                productId: rec.productId,
+                                            });
+                                        }
+                                        router.push({
+                                            pathname: `/product/${rec.productId}`,
+                                            params: { from: '/(drawer)/chat' },
+                                        });
+                                    }}
+                                    className="bg-white border border-blue-200 rounded-2xl p-3 mb-2 flex-row items-center"
+                                >
+                                    {imgUrl ? (
+                                        <Image
+                                            source={{ uri: imgUrl }}
+                                            className="w-14 h-14 rounded-xl bg-gray-100 mr-3"
+                                            resizeMode="cover"
+                                        />
+                                    ) : (
+                                        <View className="w-14 h-14 rounded-xl bg-blue-50 items-center justify-center mr-3">
+                                            <Ionicons name="book-outline" size={24} color="#2563eb" />
+                                        </View>
+                                    )}
+                                    <View className="flex-1 mr-2">
+                                        <Text className="text-[11px] font-semibold text-blue-600 uppercase">
+                                            Recommended for your exam
+                                        </Text>
+                                        <Text className="text-sm font-bold text-slate-900 mt-0.5" numberOfLines={2}>
+                                            {rec.title}
+                                        </Text>
+                                        {rec.reason ? (
+                                            <Text className="text-xs text-slate-500 mt-0.5" numberOfLines={2}>
+                                                {rec.reason}
+                                            </Text>
+                                        ) : null}
+                                        <View className="flex-row items-center mt-1">
+                                            <Text className="text-sm font-bold text-slate-900">
+                                                {effPrice === 0 ? 'Free' : effPrice != null ? `₹${effPrice}` : ''}
+                                            </Text>
+                                            {origPrice != null && (
+                                                <Text className="text-xs text-slate-400 line-through ml-1.5">
+                                                    ₹{origPrice}
+                                                </Text>
+                                            )}
+                                        </View>
+                                    </View>
+                                    <View className="bg-blue-600 px-3 py-1.5 rounded-full">
+                                        <Text className="text-xs font-semibold text-white">View</Text>
+                                    </View>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </View>
+                )}
+
+                <View className="flex-row items-center mt-1 px-1">
+                    <Text className="text-xs text-slate-400">{formatTimestamp(item.timestamp)}</Text>
+                    {!isUser && !item.isError && (
+                        <>
+                            <TouchableOpacity
+                                onPress={() => handleCopy(item)}
+                                className="flex-row items-center ml-3 py-0.5"
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            >
+                                <Ionicons
+                                    name={isCopied ? 'checkmark-outline' : 'copy-outline'}
+                                    size={13}
+                                    color={isCopied ? '#16a34a' : '#64748b'}
+                                />
+                                <Text
+                                    className={`text-xs ml-1 ${
+                                        isCopied ? 'text-green-600 font-medium' : 'text-slate-500'
+                                    }`}
+                                >
+                                    {isCopied ? 'Copied' : 'Copy'}
+                                </Text>
+                            </TouchableOpacity>
+                            {item.id !== '1' && (
+                                <View className="flex-row items-center ml-3">
+                                    <TouchableOpacity
+                                        onPress={() => handleFeedback(item, 'up')}
+                                        className="p-1 mr-1"
+                                        hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                                    >
+                                        <Ionicons
+                                            name={item.feedback === 'up' ? 'thumbs-up' : 'thumbs-up-outline'}
+                                            size={14}
+                                            color={item.feedback === 'up' ? '#16a34a' : '#64748b'}
+                                        />
+                                    </TouchableOpacity>
+                                    <TouchableOpacity
+                                        onPress={() => handleFeedback(item, 'down')}
+                                        className="p-1"
+                                        hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                                    >
+                                        <Ionicons
+                                            name={item.feedback === 'down' ? 'thumbs-down' : 'thumbs-down-outline'}
+                                            size={14}
+                                            color={item.feedback === 'down' ? '#dc2626' : '#64748b'}
+                                        />
+                                    </TouchableOpacity>
+                                </View>
+                            )}
+                        </>
+                    )}
+                </View>
             </View>
         );
     };
+
+    const showSuggestions = messages.length === 1 && !isLoading;
 
     return (
         <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
@@ -162,10 +421,7 @@ export default function AIChat() {
                 <View className="bg-white border-b border-gray-200 px-4 py-3">
                     <View className="flex-row items-center justify-between">
                         <View className="flex-row items-center flex-1">
-                            <TouchableOpacity
-                                onPress={() => router.back()}
-                                className="mr-3"
-                            >
+                            <TouchableOpacity onPress={() => router.back()} className="mr-3">
                                 <Ionicons name="arrow-back" size={24} color="#1e293b" />
                             </TouchableOpacity>
                             <View className="w-10 h-10 bg-blue-100 rounded-full items-center justify-center mr-3">
@@ -176,7 +432,7 @@ export default function AIChat() {
                                 <Text className="text-xs text-slate-500">Always here to help</Text>
                             </View>
                         </View>
-                        <TouchableOpacity onPress={clearChat}>
+                        <TouchableOpacity onPress={clearChat} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
                             <Ionicons name="trash-outline" size={20} color="#64748b" />
                         </TouchableOpacity>
                     </View>
@@ -187,15 +443,38 @@ export default function AIChat() {
                     ref={flatListRef}
                     data={messages}
                     renderItem={renderMessage}
-                    keyExtractor={item => item.id}
+                    keyExtractor={(item) => item.id}
                     contentContainerStyle={{ paddingVertical: 16, paddingBottom: 8 }}
                     showsVerticalScrollIndicator={false}
+                    keyboardShouldPersistTaps="handled"
                 />
+
+                {/* Suggested quick prompts on fresh chat */}
+                {showSuggestions && (
+                    <View className="pb-2">
+                        <ScrollView
+                            horizontal
+                            showsHorizontalScrollIndicator={false}
+                            contentContainerStyle={{ paddingHorizontal: 16 }}
+                            keyboardShouldPersistTaps="handled"
+                        >
+                            {SUGGESTED_PROMPTS.map((prompt) => (
+                                <TouchableOpacity
+                                    key={prompt}
+                                    onPress={() => submitPrompt(prompt)}
+                                    className="bg-white border border-blue-200 rounded-full px-3.5 py-2 mr-2"
+                                >
+                                    <Text className="text-xs font-medium text-blue-700">{prompt}</Text>
+                                </TouchableOpacity>
+                            ))}
+                        </ScrollView>
+                    </View>
+                )}
 
                 {/* Loading indicator */}
                 {isLoading && (
                     <View className="px-4 pb-2 flex-row items-center">
-                        <View className="bg-gray-100 rounded-2xl p-3 flex-row items-center">
+                        <View className="bg-white border border-gray-200 rounded-2xl p-3 flex-row items-center">
                             <ActivityIndicator size="small" color="#2563eb" />
                             <Text className="text-slate-600 text-sm ml-2">Thinking...</Text>
                         </View>
@@ -204,32 +483,31 @@ export default function AIChat() {
 
                 {/* Input */}
                 <View
-                    className="bg-white border-t border-gray-200 px-4 py-3"
-                    style={{ marginBottom: keyboardHeight }}
+                    className="bg-white border-t border-gray-200 px-4 pt-3"
+                    style={{
+                        marginBottom: keyboardHeight,
+                        paddingBottom: keyboardHeight > 0 ? 12 : Math.max(insets.bottom, 12),
+                    }}
                 >
-                    <View className="flex-row items-center">
+                    <View className="flex-row items-end">
                         <TextInput
-                            className="flex-1 bg-gray-100 rounded-full px-4 py-3 text-slate-800"
+                            className="flex-1 bg-gray-100 rounded-2xl px-4 py-3 text-slate-800 max-h-28"
                             placeholder="Ask me anything..."
                             placeholderTextColor="#94a3b8"
                             value={inputText}
                             onChangeText={setInputText}
                             multiline
-                            maxLength={500}
+                            maxLength={2000}
                             editable={!isLoading}
-                            onSubmitEditing={handleSend}
                         />
                         <TouchableOpacity
                             onPress={handleSend}
                             disabled={!inputText.trim() || isLoading}
-                            className={`ml-2 w-12 h-12 rounded-full items-center justify-center ${inputText.trim() && !isLoading ? 'bg-blue-600' : 'bg-gray-300'
-                                }`}
+                            className={`ml-2 w-12 h-12 rounded-full items-center justify-center ${
+                                inputText.trim() && !isLoading ? 'bg-blue-600' : 'bg-gray-300'
+                            }`}
                         >
-                            <Ionicons
-                                name="send"
-                                size={20}
-                                color="white"
-                            />
+                            <Ionicons name="send" size={20} color="white" />
                         </TouchableOpacity>
                     </View>
                 </View>

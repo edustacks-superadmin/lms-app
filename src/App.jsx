@@ -102,6 +102,7 @@ import SettingsQuotes from './components/SettingsQuotes';
 import SettingsSEO from './components/SettingsSEO';
 import SettingsIntegrations from './components/SettingsIntegrations';
 import SettingsMobileApp from './components/SettingsMobileApp';
+import AdminAIChatLogs from './components/AdminAIChatLogs';
 import ImportData from './components/ImportData';
 import SEO from './components/SEO';
 import RazorpayCheckoutTest from './components/RazorpayCheckoutTest';
@@ -752,6 +753,14 @@ function App() {
                                                       <SettingsSidebar />
                                                       <div className="content-area">
                                                         <SettingsMobileApp />
+                                                      </div>
+                                                    </AdminLayout>
+                                                  } />
+                                                  <Route path="/settings/ai-chats" element={
+                                                    <AdminLayout>
+                                                      <SettingsSidebar />
+                                                      <div className="content-area">
+                                                        <AdminAIChatLogs />
                                                       </div>
                                                     </AdminLayout>
                                                   } />
