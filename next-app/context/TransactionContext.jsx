@@ -284,7 +284,8 @@ export const TransactionProvider = ({ children }) => {
                 orderId: result.orderId,
                 amount: result.amount,
                 currency: result.currency,
-                dbOrderId: result.dbOrderId
+                dbOrderId: result.dbOrderId,
+                keyId: result.keyId
             };
         } catch (err) {
             console.error('Error creating Razorpay order:', err);
@@ -312,7 +313,12 @@ export const TransactionProvider = ({ children }) => {
             }
 
             await fetchTransactions(institute?.id); // Refresh transactions list
-            return { success: true, verified: result.verified };
+            return {
+                success: true,
+                verified: result.verified,
+                autoLoginToken: result.autoLoginToken || null,
+                isNewAccount: !!result.isNewAccount
+            };
         } catch (err) {
             console.error('Error verifying Razorpay payment:', err);
             return { success: false, error: err.message };

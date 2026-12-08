@@ -71,6 +71,7 @@ const LayoutWrapper = ({ children }) => {
         pathname === '/student/tnpsc-ae-analysis' ||
         pathname === '/student/tnpsc_diploma_iti_analysis' ||
         pathname === '/cart' ||
+        pathname.startsWith('/checkout') ||
         pathname.startsWith('/open') ||
         pathname.startsWith('/question-answer') ||
         pathname.startsWith('/questions-bank');

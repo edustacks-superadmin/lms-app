@@ -115,7 +115,7 @@ const PublicProductDetail = ({ productId }) => {
 
         const checkoutProductId = product?.id || productId;
         if (!user) {
-            router.push(`/login?redirect=${encodeURIComponent(`/student/checkout?productId=${checkoutProductId}`)}`);
+            router.push(`/checkout?productId=${checkoutProductId}`);
             return;
         }
         router.push(`/student/checkout?productId=${checkoutProductId}`);

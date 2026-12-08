@@ -13,6 +13,11 @@ export async function POST(request) {
         const paymentId = body.paymentId || body.razorpay_payment_id || body.payment_id;
         const signature = body.signature || body.razorpay_signature;
         const dbOrderId = body.dbOrderId || body.order_id;
+        const bodyUserName = body.userName || '';
+        const bodyUserPhone = body.userPhone || '';
+
+        let autoLoginToken = null;
+        let isNewAccount = false;
 
         if (!orderId || !paymentId || !signature) {
             return NextResponse.json(
@@ -66,20 +71,95 @@ export async function POST(request) {
 
             if (updatedOrders && updatedOrders.length > 0) {
                 const userEmail = updatedOrders[0].user_email;
+                let guestMeta = {};
+                try {
+                    if (updatedOrders[0].payment_notes) {
+                        guestMeta = JSON.parse(updatedOrders[0].payment_notes);
+                    }
+                } catch (_) {}
+                const guestName = (bodyUserName || guestMeta.guest_name || userEmail?.split('@')[0] || 'Student').trim();
+                const guestPhone = (bodyUserPhone || guestMeta.guest_phone || '').trim();
+
                 // Get member (using email from the first order)
-                const { data: member } = await supabaseAdmin
+                let { data: member } = await supabaseAdmin
                     .from('members')
                     .select('*')
                     .ilike('email', userEmail)
                     .maybeSingle();
 
+                // Auto-create member & auth user for guest checkout
+                if (!member && userEmail) {
+                    try {
+                        const cleanEmail = userEmail.trim().toLowerCase();
+                        const tempPassword = crypto.randomBytes(12).toString('base64url');
+                        let authUserId = null;
+
+                        const { data: authData, error: authErr } = await supabaseAdmin.auth.admin.createUser({
+                            email: cleanEmail,
+                            password: tempPassword,
+                            email_confirm: true,
+                            user_metadata: {
+                                full_name: guestName,
+                                phone_number: guestPhone
+                            }
+                        });
+
+                        if (!authErr && authData?.user) {
+                            authUserId = authData.user.id;
+                        }
+
+                        const nameParts = guestName.split(/\s+/);
+                        const firstName = nameParts[0] || guestName;
+                        const lastName = nameParts.slice(1).join(' ') || '';
+
+                        const { data: newMember, error: memberErr } = await supabaseAdmin
+                            .from('members')
+                            .insert({
+                                email: cleanEmail,
+                                display_name: guestName,
+                                first_name: firstName,
+                                last_name: lastName,
+                                phone_number: guestPhone || null,
+                                username: `${cleanEmail.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '')}_${Math.floor(1000 + Math.random() * 9000)}`,
+                                role: 'student',
+                                status: 'active',
+                                is_active: true,
+                                institute_id: updatedOrders[0]?.institute_id || 10,
+                                auth_user_id: authUserId
+                            })
+                            .select('*')
+                            .single();
+
+                        if (!memberErr && newMember) {
+                            member = newMember;
+                            isNewAccount = true;
+
+                            await supabaseAdmin
+                                .from('orders')
+                                .update({ member_id: member.id, user_id: member.id })
+                                .eq('razorpay_order_id', orderId);
+
+                            // Generate one-time magiclink token for instant browser sign-in
+                            const { data: linkData } = await supabaseAdmin.auth.admin.generateLink({
+                                type: 'magiclink',
+                                email: cleanEmail
+                            });
+                            autoLoginToken = linkData?.properties?.hashed_token || null;
+                        } else if (memberErr) {
+                            console.error('Guest member creation failed:', memberErr);
+                        }
+                    } catch (guestErr) {
+                        console.error('Guest account auto-provisioning failed:', guestErr);
+                    }
+                }
+
                 const productNames = updatedOrders.map(o => o.products?.title || 'Course').join(', ');
                 const totalAmount = updatedOrders.reduce((sum, o) => sum + parseFloat(o.amount || o.total_amount || 0), 0);
                 const memberName = member
                     ? ([member.first_name, member.last_name].filter(Boolean).join(' ') || member.display_name || member.username || 'Student')
-                    : (updatedOrders[0]?.billing_name || updatedOrders[0]?.name || userEmail?.split('@')[0] || 'Student');
+                    : guestName;
                 const studentEmail = member?.email || userEmail || 'N/A';
-                const studentPhone = member?.phone_number || updatedOrders[0]?.phone || updatedOrders[0]?.billing_phone || '';
+                const studentPhone = member?.phone_number || guestPhone || '';
                 const displayOrderId = updatedOrders[0]?.id || orderId;
 
                 if (member) {
@@ -226,7 +306,9 @@ export async function POST(request) {
 
         return NextResponse.json({
             success: true,
-            verified: isValid
+            verified: isValid,
+            autoLoginToken,
+            isNewAccount
         });
 
     } catch (error) {

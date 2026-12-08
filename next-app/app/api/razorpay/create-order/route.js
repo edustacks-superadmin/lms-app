@@ -5,7 +5,7 @@ export const runtime = 'nodejs';
 export async function POST(request) {
     try {
         const body = await request.json();
-        const { productId, productIds, userId, userEmail, couponCode } = body;
+        const { productId, productIds, userId, userEmail, userName, userPhone, couponCode } = body;
 
         // Normalize to array of product IDs
         const idsToProcess = productIds && Array.isArray(productIds) ? productIds : (productId ? [productId] : []);
@@ -41,6 +41,10 @@ export async function POST(request) {
                 .eq('auth_user_id', userId)
                 .maybeSingle();
             member = memberByAuth;
+        }
+
+        if (!member && !userEmail) {
+            return NextResponse.json({ success: false, error: 'Email address is required' }, { status: 400 });
         }
 
         let totalOriginalAmount = 0;
@@ -126,6 +130,10 @@ export async function POST(request) {
 
         const razorpayOrder = await razorpay.orders.create(options);
 
+        const guestNotes = (!member && (userName || userPhone))
+            ? JSON.stringify({ guest_name: userName || '', guest_phone: userPhone || '' })
+            : null;
+
         // Create Database Orders (one per product)
         // We'll calculate proportional discount if multiple items
         const orderPromises = products.map(product => {
@@ -149,6 +157,7 @@ export async function POST(request) {
                     status: 'pending',
                     payment_method: 'razorpay',
                     razorpay_order_id: razorpayOrder.id,
+                    payment_notes: guestNotes,
                     institute_id: 10
                 })
                 .select()
