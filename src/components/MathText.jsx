@@ -91,7 +91,7 @@ function preprocessLatex(latex) {
 // 3. \(...\) (Inline)
 // 4. $...$ (Inline)
 // 5. \text{...} (Explicit command - typically inline)
-const MATH_REGEX = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$[^$]+?\$|\\text\{[\s\S]+?\})/;
+const MATH_REGEX = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$(?:\\.|[^$\\\n])+?\$|\\text\{[\s\S]+?\})/;
 
 function sanitizeLatexInHTML(html) {
     if (!html) return html;
@@ -189,7 +189,7 @@ function processHTMLWithLatex(html) {
     let node;
     while ((node = walker.nextNode())) {
         if (node.parentElement && !node.parentElement.closest('.katex, .katex-container, script, style')) {
-            if (/(\\\[|\\\(|\$\$|\$[^$<>\n]+\$|\\text\{)/.test(node.nodeValue)) {
+            if (/(\\\[|\\\(|\$\$|(?<!\\)\$(?:\\.|[^$\\\n<>])+?\$|\\text\{)/.test(node.nodeValue)) {
                 textNodes.push(node);
             }
         }

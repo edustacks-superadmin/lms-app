@@ -55,7 +55,7 @@ export function renderMarkdownNotes(text) {
     try {
         const mathTokens = [];
         // Protect display and inline math from markdown parser mangling
-        const protectedText = raw.replace(/(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$[^$\n]+?\$)/g, (match) => {
+        const protectedText = raw.replace(/(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$(?:\\.|[^$\\\n])+?\$)/g, (match) => {
             const token = `%%ENOTES_MATH_${mathTokens.length}%%`;
             mathTokens.push(match);
             return token;

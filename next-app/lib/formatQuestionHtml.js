@@ -145,7 +145,7 @@ function shieldProtectedSegments(html) {
     out = out.replace(/\$\$[\s\S]+?\$\$/g, save);
     out = out.replace(/\\\[[\s\S]+?\\\]/g, save);
     out = out.replace(/\\\([\s\S]+?\\\)/g, save);
-    out = out.replace(/(?<!\\)\$[^$\n<>]+?\$/g, save);
+    out = out.replace(/(?<!\\)\$(?:\\.|[^$\\\n<>])+?\$/g, save);
 
     return { text: out, tokens };
 }

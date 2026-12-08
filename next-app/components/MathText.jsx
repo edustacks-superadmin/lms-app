@@ -159,7 +159,7 @@ function preprocessLatex(latex) {
 // 5. \text{...} (Explicit command - typically inline)
 // 6. Bare matrix environments (\begin{pmatrix}...\end{pmatrix})
 // 7. Bare fraction and sqrt commands
-const MATH_REGEX = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$[^$]+?\$|\\text\{[\s\S]+?\}|\\begin\{(?:p|b|v|V|small)?matrix\}[\s\S]+?\\end\{(?:p|b|v|V|small)?matrix\}|\\frac\{[^{}]*\}\{[^{}]*\}|\\sqrt\{[^{}]*\})/;
+const MATH_REGEX = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$(?:\\.|[^$\\\n])+?\$|\\text\{[\s\S]+?\}|\\begin\{(?:p|b|v|V|small)?matrix\}[\s\S]+?\\end\{(?:p|b|v|V|small)?matrix\}|\\frac\{[^{}]*\}\{[^{}]*\}|\\sqrt\{[^{}]*\})/;
 
 function sanitizeLatexInHTML(html) {
     if (!html) return html;
@@ -257,7 +257,7 @@ function processHTMLWithLatex(html, highlightQuery = '') {
     let node;
     while ((node = walker.nextNode())) {
         if (node.parentElement && !node.parentElement.closest('.katex, .katex-container, script, style')) {
-            if (/(\\\[|\\\(|\$\$|(?<!\\)\$[^$\n]+\$|\\text\{|\\begin\{(?:p|b|v|V|small)?matrix\}|\\frac\{|\\sqrt\{)/.test(node.nodeValue)) {
+            if (/(\\\[|\\\(|\$\$|(?<!\\)\$(?:\\.|[^$\\\n])+?\$|\\text\{|\\begin\{(?:p|b|v|V|small)?matrix\}|\\frac\{|\\sqrt\{)/.test(node.nodeValue)) {
                 textNodes.push(node);
             }
         }

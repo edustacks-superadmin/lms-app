@@ -17,7 +17,8 @@ import {
   ChevronRight,
   ChevronDown,
   Flag,
-  Pencil
+  Pencil,
+  Printer
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { supabase as browserSupabase } from '../supabaseClient';
@@ -143,8 +144,12 @@ export default function PYQEbookletViewer({
   const [isSubmittingReport, setIsSubmittingReport] = useState(false);
   const [reportFeedback, setReportFeedback] = useState(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isStrictAdmin, setIsStrictAdmin] = useState(false);
+  const [pendingPrint, setPendingPrint] = useState(false);
+  const printContentRef = useRef(null);
 
-  // Detect admin/staff role independently so Edit button shows only for authorized users
+  // Detect admin/staff role independently so Edit button shows only for authorized users,
+  // and Print/PDF option is restricted strictly to admin users
   useEffect(() => {
     (async () => {
       try {
@@ -156,7 +161,10 @@ export default function PYQEbookletViewer({
           .ilike('email', user.email.trim())
           .limit(1)
           .maybeSingle();
-        const r = (m?.role || '').toLowerCase();
+        const r = (m?.role || '').toLowerCase().trim();
+        if (r.includes('admin')) {
+          setIsStrictAdmin(true);
+        }
         if (r.includes('admin') || ['staff', 'teacher', 'instructor'].includes(r)) {
           setIsAdmin(true);
         }
@@ -606,6 +614,188 @@ export default function PYQEbookletViewer({
     }, 60);
   };
 
+  // Admin-only PDF / Print handler
+  const openPrintWindow = () => {
+    if (!isStrictAdmin || !printContentRef.current || typeof window === 'undefined') return;
+    const printWindow = window.open('', '_blank', 'width=1024,height=768');
+    if (!printWindow) {
+      alert('Please allow pop-ups to print or save as PDF.');
+      return;
+    }
+
+    const escapeHtml = (val) => String(val || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const docTitle = data?.title || 'Topicwise PYQ E-Booklet';
+    const contextParts = [
+      data?.course_name || courseTitle,
+      data?.chapter_name || chapterTitle
+    ].filter(Boolean);
+
+    const filterParts = [];
+    if (selectedFolder !== 'All') filterParts.push(selectedFolder);
+    if (selectedParentSubject !== 'All') filterParts.push(cleanSubjectTitle(selectedParentSubject));
+    if (selectedChildSubject !== 'All') filterParts.push(cleanSubjectTitle(selectedChildSubject));
+    if (showBookmarkedOnly) filterParts.push('Bookmarked Only');
+    if (searchQuery.trim()) filterParts.push(`Search: "${searchQuery.trim()}"`);
+    filterParts.push(`${filteredQuestions.length} Questions`);
+
+    const origin = window.location.origin;
+    const stylesHtml = Array.from(document.querySelectorAll('link[rel="stylesheet"], style'))
+      .map(el => {
+        if (el.tagName === 'LINK') {
+          const clone = el.cloneNode(true);
+          const href = el.getAttribute('href');
+          if (href && href.startsWith('/')) clone.setAttribute('href', `${origin}${href}`);
+          return clone.outerHTML;
+        }
+        return el.outerHTML;
+      })
+      .join('\n');
+
+    printWindow.document.open();
+    printWindow.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <base href="${origin}/" />
+  <title>${escapeHtml(docTitle)}</title>
+  ${stylesHtml}
+  <style>
+    @page { size: A4; margin: 12mm 14mm 18mm 14mm; }
+    html, body { background: #ffffff !important; color: #0f172a !important; overflow: visible !important; max-width: none !important; width: auto !important; }
+    .pyq-print-root { max-width: 100% !important; margin: 0 auto !important; padding: 0 !important; }
+    .pyq-print-body * { box-shadow: none !important; -webkit-user-select: text !important; user-select: text !important; }
+    .pyq-print-body .pyq-card-actions,
+    .pyq-print-body .print\\:hidden,
+    .pyq-print-body button { display: none !important; }
+    .pyq-print-body article {
+      break-inside: avoid;
+      page-break-inside: avoid;
+      border: 1px solid #cbd5e1 !important;
+      border-radius: 8px !important;
+      margin-bottom: 12px !important;
+      background: #ffffff !important;
+    }
+    .pyq-print-body .katex-container,
+    .pyq-print-body .katex-display-container,
+    .pyq-print-body .katex-display,
+    .pyq-print-body .katex,
+    .pyq-print-body .table-responsive-wrapper,
+    .pyq-print-body .overflow-x-auto {
+      overflow: visible !important;
+      overflow-x: visible !important;
+      overflow-y: visible !important;
+      max-width: none !important;
+    }
+    .pyq-print-body .katex,
+    .pyq-print-body .katex * {
+      color: #0f172a !important;
+      visibility: visible !important;
+      opacity: 1 !important;
+    }
+    .pyq-print-body table { width: 100% !important; border-collapse: collapse; margin: 8px 0; }
+    .pyq-print-body th, .pyq-print-body td { border: 1px solid #cbd5e1; padding: 5px 8px; }
+    .pyq-print-footer {
+      border-top: 1px solid #94a3b8;
+      padding: 6px 0 0 0;
+      margin-top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 11px;
+      color: #475569;
+      background: #ffffff;
+    }
+    @media print {
+      body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .pyq-print-footer {
+        position: fixed;
+        bottom: 0;
+        left: 0;
+        right: 0;
+        margin-top: 0;
+        padding: 6px 0;
+        background: #ffffff !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="pyq-print-root">
+    <div class="pyq-print-body">
+      <div style="border-bottom:2px solid #0f172a;padding-bottom:10px;margin-bottom:14px;">
+        ${contextParts.length > 0 ? `<div style="font-size:11px;font-weight:700;text-transform:uppercase;color:#64748b;letter-spacing:0.05em;">${escapeHtml(contextParts.join(' • '))}</div>` : ''}
+        <h1 style="font-size:19px;font-weight:800;margin:4px 0 0 0;color:#0f172a;">${escapeHtml(docTitle)}</h1>
+        <div style="font-size:11px;color:#475569;margin-top:4px;">${escapeHtml(filterParts.join('  •  '))}</div>
+      </div>
+      ${printContentRef.current.innerHTML}
+    </div>
+    <div class="pyq-print-footer">
+      <div><strong style="color:#0f172a;">Mahesh IES Academy</strong> <span style="color:#94a3b8;">&bull;</span> <span>Best Coaching Academy for Engineers</span></div>
+      <div style="font-weight:700;color:#0f172a;">Phone / WhatsApp: +91 7658951142</div>
+    </div>
+  </div>
+</body>
+</html>`);
+    printWindow.document.close();
+
+    const triggerPrint = () => {
+      try {
+        printWindow.focus();
+        printWindow.print();
+      } catch (_) {}
+    };
+
+    const waitForAssets = async () => {
+      try {
+        const links = Array.from(printWindow.document.querySelectorAll('link[rel="stylesheet"]'));
+        await Promise.all(
+          links.map(link => new Promise(resolve => {
+            if (link.sheet) return resolve();
+            link.addEventListener('load', resolve, { once: true });
+            link.addEventListener('error', resolve, { once: true });
+            setTimeout(resolve, 1500);
+          }))
+        );
+        if (printWindow.document.fonts && printWindow.document.fonts.ready) {
+          await Promise.race([
+            printWindow.document.fonts.ready,
+            new Promise(resolve => setTimeout(resolve, 1500)),
+          ]);
+        }
+      } catch (_) {}
+      setTimeout(triggerPrint, 120);
+    };
+
+    waitForAssets();
+  };
+
+  useEffect(() => {
+    if (!pendingPrint) return;
+    if (visibleCount < filteredQuestions.length) return;
+    const timer = setTimeout(() => {
+      setPendingPrint(false);
+      openPrintWindow();
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [pendingPrint, visibleCount, filteredQuestions.length]);
+
+  const handlePrintPdf = () => {
+    if (!isStrictAdmin || filteredQuestions.length === 0) return;
+    if (visibleCount < filteredQuestions.length) {
+      if (filteredQuestions.length > 500) {
+        const ok = window.confirm(
+          `All ${filteredQuestions.length} filtered questions will be rendered for printing (currently ${visibleCount} loaded). Continue?`
+        );
+        if (!ok) return;
+      }
+      setPendingPrint(true);
+      setVisibleCount(filteredQuestions.length);
+      return;
+    }
+    openPrintWindow();
+  };
+
   if (loading) {
     return (
       <div className="h-screen w-full flex flex-col items-center justify-center p-8 bg-slate-50 text-slate-500">
@@ -755,6 +945,18 @@ export default function PYQEbookletViewer({
               <span className="text-xs font-semibold px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full border border-slate-200">
                 {filteredQuestions.length} / {data?.total || 0} Qs
               </span>
+
+              {isStrictAdmin && (
+                <button
+                  onClick={handlePrintPdf}
+                  disabled={pendingPrint || filteredQuestions.length === 0}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 text-xs font-semibold transition-colors cursor-pointer"
+                  title="Print or Save PYQ Booklet as PDF (Admin only)"
+                >
+                  <Printer size={13} />
+                  <span>{pendingPrint ? 'Preparing...' : 'PDF / Print'}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -804,6 +1006,17 @@ export default function PYQEbookletViewer({
               >
                 <Bookmark size={13} fill={showBookmarkedOnly ? 'currentColor' : 'none'} />
               </button>
+
+              {isStrictAdmin && (
+                <button
+                  onClick={handlePrintPdf}
+                  disabled={pendingPrint || filteredQuestions.length === 0}
+                  className="sm:hidden p-1.5 rounded-md border border-slate-200 bg-slate-100 text-slate-700 hover:bg-slate-200 disabled:opacity-50 text-xs transition-colors shrink-0 cursor-pointer"
+                  title="Print or Save PYQ Booklet as PDF (Admin only)"
+                >
+                  <Printer size={13} />
+                </button>
+              )}
 
               {/* Clear active filters button */}
               {(selectedParentSubject !== 'All' || selectedChildSubject !== 'All' || selectedFolder !== 'All' || searchQuery || showBookmarkedOnly) && (
@@ -890,7 +1103,7 @@ export default function PYQEbookletViewer({
       </div>
 
       {/* Main Reading Container (Zero left/right padding on mobile for edge-to-edge unified card layout) */}
-      <div className="max-w-5xl mx-auto px-0 sm:px-4 mt-1 sm:mt-4 space-y-2 sm:space-y-3.5">
+      <div ref={printContentRef} className="max-w-5xl mx-auto px-0 sm:px-4 mt-1 sm:mt-4 space-y-2 sm:space-y-3.5">
         {filteredQuestions.length === 0 ? (
           <div className="text-center py-10 bg-white rounded-none sm:rounded-xl border-y sm:border border-slate-200 p-6">
             <BookOpen className="w-10 h-10 text-slate-300 mx-auto mb-2" />
@@ -980,7 +1193,7 @@ export default function PYQEbookletViewer({
                     </div>
 
                     {/* Google Search, Report & Bookmark Action Icons */}
-                    <div className="flex items-center gap-1 shrink-0">
+                    <div className="pyq-card-actions flex items-center gap-1 shrink-0 print:hidden">
                       {(() => {
                         const googleQuery = buildGoogleQuestionQuery(
                           q.question_text || q.question || '',
