@@ -375,8 +375,13 @@ const PostDetail = () => {
                                 }}
                                 enableExperimentalMarginCollapsing={true}
                                 renderersProps={{
-                                    ol: { markerBoxStyle: { paddingRight: 10 } },
-                                    ul: { markerBoxStyle: { paddingRight: 10 } },
+                                    ol: {
+                                        markerBoxStyle: { minWidth: 28, paddingRight: 6 },
+                                        markerTextStyle: { color: '#1e293b', fontWeight: '600' },
+                                    },
+                                    ul: {
+                                        markerBoxStyle: { minWidth: 20, paddingRight: 6 },
+                                    },
                                 }}
                                 renderers={{
                                     img: ({ TDefaultRenderer, ...props }) => {
@@ -394,8 +399,8 @@ const PostDetail = () => {
                                 tagsStyles={{
                                     body: { color: '#334155', fontSize: 16, lineHeight: 28, textAlign: 'left' },
                                     p: { marginBottom: 16, fontSize: 16, lineHeight: 28, textAlign: 'left' },
-                                    ul: { marginBottom: 16, paddingLeft: 14 },
-                                    ol: { marginBottom: 16, paddingLeft: 14 },
+                                    ul: { marginBottom: 16, paddingLeft: 6 },
+                                    ol: { marginBottom: 16, paddingLeft: 6 },
                                     li: { marginBottom: 8, fontSize: 16, lineHeight: 28 },
                                     h1: { fontSize: 26, fontWeight: 'bold', marginVertical: 18, color: '#1e293b', lineHeight: 32 },
                                     h2: { fontSize: 22, fontWeight: 'bold', marginTop: 16, marginBottom: 12, color: '#1e293b', lineHeight: 28 },
