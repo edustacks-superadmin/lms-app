@@ -18,6 +18,31 @@ const hasComplexHtml = (html) => {
     return /<table|<tbody|<tr|<th|<td|display:\s*(grid|flex)|linear-gradient|<iframe|<video/i.test(html);
 };
 
+const PostInlineImage = ({ src, width, onPress }) => {
+    const [aspectRatio, setAspectRatio] = useState(1.2);
+    if (!src) return null;
+    return (
+        <TouchableOpacity
+            activeOpacity={0.9}
+            onPress={() => onPress && onPress(src)}
+            style={{ width, marginVertical: 12, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: '#e2e8f0', backgroundColor: '#f8fafc' }}
+        >
+            <Image
+                source={{ uri: src }}
+                style={{ width: '100%', aspectRatio }}
+                resizeMode="contain"
+                onLoad={(e) => {
+                    const w = e?.nativeEvent?.source?.width;
+                    const h = e?.nativeEvent?.source?.height;
+                    if (w && h) {
+                        setAspectRatio(w / h);
+                    }
+                }}
+            />
+        </TouchableOpacity>
+    );
+};
+
 const PostDetail = () => {
     const { id } = useLocalSearchParams();
     const router = useRouter();
@@ -384,17 +409,13 @@ const PostDetail = () => {
                                     },
                                 }}
                                 renderers={{
-                                    img: ({ TDefaultRenderer, ...props }) => {
-                                        const src = props?.tnode?.attributes?.src;
-                                        return (
-                                            <TouchableOpacity
-                                                activeOpacity={0.9}
-                                                onPress={() => src && setZoomImage({ src })}
-                                            >
-                                                <TDefaultRenderer {...props} />
-                                            </TouchableOpacity>
-                                        );
-                                    },
+                                    img: ({ tnode }) => (
+                                        <PostInlineImage
+                                            src={tnode?.attributes?.src}
+                                            width={width - 40}
+                                            onPress={(src) => setZoomImage({ src })}
+                                        />
+                                    ),
                                 }}
                                 tagsStyles={{
                                     body: { color: '#334155', fontSize: 16, lineHeight: 28, textAlign: 'left' },
