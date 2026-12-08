@@ -1,0 +1,430 @@
+import { NextResponse } from 'next/server';
+import { GoogleGenerativeAI } from '@google/generative-ai';
+import { createServerClient } from '@supabase/ssr';
+import { createClient } from '@supabase/supabase-js';
+import { cookies } from 'next/headers';
+
+const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const DEEPSEEK_MODEL = 'deepseek-chat';
+const DEFAULT_INSTITUTE_ID = 10;
+
+async function getUserFromRequest(request) {
+    const authHeader = request.headers.get('Authorization');
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+        const token = authHeader.substring(7);
+        const supabase = createClient(
+            process.env.NEXT_PUBLIC_SUPABASE_URL,
+            process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+        );
+        const { data: { user }, error } = await supabase.auth.getUser(token);
+        if (!error && user) return user;
+    }
+
+    const cookieStore = await cookies();
+    const supabase = createServerClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL,
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
+        {
+            cookies: {
+                getAll() {
+                    return cookieStore.getAll();
+                },
+                setAll(cookiesToSet) {
+                    try {
+                        cookiesToSet.forEach(({ name, value, options }) =>
+                            cookieStore.set(name, value, options)
+                        );
+                    } catch {
+                        // Ignore in route handlers
+                    }
+                },
+            },
+        }
+    );
+    const { data: { user } } = await supabase.auth.getUser();
+    return user;
+}
+
+const getAdminClient = () =>
+    createClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL,
+        process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    );
+
+const stripHtmlExcerpt = (html, maxLen = 1800) => {
+    if (!html) return '';
+    return String(html)
+        .replace(/<[^>]+>/g, ' ')
+        .replace(/&nbsp;/g, ' ')
+        .replace(/&amp;/g, '&')
+        .replace(/&ndash;|&mdash;/g, '-')
+        .replace(/&#39;|&apos;/g, "'")
+        .replace(/&quot;/g, '"')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .slice(0, maxLen);
+};
+
+const buildWeakTopicSummary = async (admin, user, instituteId) => {
+    try {
+        const memberFilters = [];
+        if (user.email) memberFilters.push(`email.ilike.${user.email}`);
+        if (memberFilters.length === 0) return '';
+
+        const { data: member } = await admin
+            .from('members')
+            .select('id')
+            .eq('institute_id', instituteId)
+            .or(memberFilters.join(','))
+            .limit(1)
+            .maybeSingle();
+
+        if (!member?.id) return '';
+
+        const { data: attempts } = await admin
+            .from('exam_attempts')
+            .select('exam_id, score, total_marks, submitted_at')
+            .eq('member_id', member.id)
+            .eq('status', 'completed')
+            .gt('total_marks', 0)
+            .order('submitted_at', { ascending: false })
+            .limit(12);
+
+        if (!attempts || attempts.length === 0) return '';
+
+        const examIds = Array.from(new Set(attempts.map((a) => a.exam_id).filter(Boolean)));
+        const { data: exams } = await admin
+            .from('exams')
+            .select('id, title, subject')
+            .in('id', examIds);
+
+        const examMap = {};
+        for (const ex of exams || []) {
+            examMap[ex.id] = ex;
+        }
+
+        const scored = attempts.map((a) => {
+            const ex = examMap[a.exam_id] || {};
+            const pct = Math.round((Number(a.score) / Number(a.total_marks)) * 100);
+            return {
+                title: ex.title || `Exam #${a.exam_id}`,
+                subject: ex.subject || null,
+                pct,
+            };
+        });
+
+        const weak = scored.filter((s) => s.pct < 55).slice(0, 4);
+        const recent = scored.slice(0, 4);
+
+        const lines = [];
+        if (weak.length > 0) {
+            lines.push(
+                `Weak areas (<55%): ${weak
+                    .map((w) => `${w.title}${w.subject ? ` [${w.subject}]` : ''} (${w.pct}%)`)
+                    .join('; ')}`
+            );
+        }
+        lines.push(
+            `Recent completed tests: ${recent.map((r) => `${r.title} (${r.pct}%)`).join('; ')}`
+        );
+        return lines.join('\n');
+    } catch (err) {
+        console.warn('Weak-topic summary skipped:', err?.message);
+        return '';
+    }
+};
+
+const BASE_SYSTEM_CONTEXT = `You are the AI learning assistant for Mahesh IES Academy, helping students prepare for Civil Engineering competitive exams (GATE, IES/ESE, SSC JE, APPSC/TSPSC AEE, TNPSC, RRB JE, TRB).
+
+RESPONSE STYLE (MOBILE-FIRST):
+- Keep answers crisp and scannable (~120-180 words) unless the student asks for "in detail" or a full derivation.
+- Use **bold** for key terms and short bullet points. For comparisons, use a compact 3-4 row Markdown table.
+- Include a short **Exam Trap / Key Value** callout (common GATE/AEE mistakes, IS code limits, or must-memorize numbers).
+- Math formatting: Use clean Unicode for inline symbols (e.g., Tᵥ, cᵥ, d², H/2, 50%, π, ≤, ≥) instead of wrapping single variables in $...$. Use $$...$$ on its own line ONLY for multi-term fractions or major equations.
+- End with a brief 1-line offer (e.g., "Want a quick PYQ on this?").`;
+
+const buildSystemPrompt = ({ ownedTitles, recentPostsText, catalogText, performanceText }) => {
+    const ownedSection =
+        ownedTitles.length > 0
+            ? `\n\nPRODUCTS THIS STUDENT ALREADY OWNS (do NOT recommend these):\n- ${ownedTitles.join('\n- ')}`
+            : '';
+
+    const perfSection = performanceText
+        ? `\n\nSTUDENT PERFORMANCE SUMMARY (use this to personalize study plans, weak-area advice, and relevant product upsells):\n${performanceText}`
+        : '';
+
+    const postsSection = recentPostsText
+        ? `\n\nRECENT ACADEMY POSTS / ANNOUNCEMENTS (today's date: ${new Date().toISOString().slice(0, 10)}):\n${recentPostsText}`
+        : '';
+
+    const catalogSection = catalogText
+        ? `\n\nAVAILABLE STORE PRODUCTS (recommend ONLY from this exact list, using the exact ID):\n${catalogText}`
+        : '';
+
+    return `${BASE_SYSTEM_CONTEXT}${ownedSection}${perfSection}${postsSection}${catalogSection}
+
+BEHAVIOR & RECOMMENDATION RULES:
+1. **Academic doubts**: Answer thoroughly first, then optionally append 1 relevant [[RECOMMEND_PRODUCT: <exact_ID> | <reason>]] if the student mentioned their target exam or weak area.
+2. **Study Plans / Weak Areas**: If STUDENT PERFORMANCE SUMMARY shows weak areas (<55%), call them out specifically and prioritize them first, and recommend 1 matching unowned PYQ/Test Series/ENotes product if helpful.
+3. **Posts / Announcements / Exam Dates**: If the student asks about today's post, latest news, planner dates, or notifications, give the **exact dates, vacancy numbers, and schedule details** directly from RECENT ACADEMY POSTS (and mention they can read the full article in the **Posts** section). Do NOT attach a product card unless they explicitly ask for study material.
+4. **Personal Rank / Scores / Orders**: Students here are already logged into the mobile app. Never tell them to "log in" again; instead direct them to the **Ranking** tab, **Your Report** in the side menu, or **My Orders**. Do NOT attach a product card on rank-only questions.
+5. **Exam & Code Matching (STRICT — never mix boards!)**:
+   - **TNPSC CTS (Combined Technical Services)** covers BOTH **Degree-level AE** posts (e.g., TNPSC AE Civil = Code 398, Mech = 399, EEE = 400) AND **Diploma-level** posts (e.g., TNPSC JDO = Code 443 / 509, Draftsman = 388, Field Surveyor = 387).
+   - **TNPSC CTS Paper Pattern**: **Paper I** = Tamil Eligibility Test (qualifying) + General Studies + Aptitude & Mental Ability; **Paper II** = Technical Subject (e.g., Civil Code 398 / JDO 443). Never swap Paper I and Paper II. Any TNPSC CTS study plan must cover BOTH Paper I and Paper II.
+   - If a student says "CTS" without specifying AE/Degree vs JDO/Diploma, mention both levels, ask which post/branch they are targeting, and recommend **1 AE Civil product + 1 JDO product** (never ONLY JDO).
+   - If the student asks for **TNPSC General Studies**, recommend ONLY TNPSC GS products (e.g., TNPSC Tamil Eligibility, GS & Aptitude), NEVER APPSC GS products. If they ask for **APPSC General Studies**, recommend ONLY APPSC GS products.
+   - Understand common voice/typing typos: "General students" = "General Studies", "qrc" = "Quick Revision Chart", "planer" = "planner".
+6. **Course / Link / Purchase Requests**:
+   - List ONLY actual matching products from AVAILABLE STORE PRODUCTS (never invent generic "Classroom" or "Postal" courses, and NEVER tell them to visit an external website or WhatsApp to buy when the product is listed here).
+   - Tell them to tap the product card **below** (never say "above") to open it and buy directly inside the app.
+   - Output 1 to 3 matching recommendations on separate lines at the very end using this exact syntax:
+[[RECOMMEND_PRODUCT: <exact_ID> | <1-sentence reason why it fits their exam/request>]]
+7. Never invent product IDs or recommend products the student already owns. If no product matches, do not output any [[RECOMMEND_PRODUCT: ...]] tag.`;
+};
+
+const parseRecommendations = (responseText = '') => {
+    const recommendations = [];
+    const tagRegex = /\[\[RECOMMEND_PRODUCT:\s*([^|\]]+?)\s*\|\s*([^\]]+?)\s*\]\]/g;
+    const cleanText = String(responseText)
+        .replace(tagRegex, (_, id, reason) => {
+            recommendations.push({
+                productId: String(id).trim(),
+                reason: String(reason).trim(),
+            });
+            return '';
+        })
+        .replace(/\n{3,}/g, '\n\n')
+        .trim();
+    return { cleanText, recommendations };
+};
+
+const buildGeminiHistory = (conversationHistory = []) => {
+    const valid = [];
+    for (const msg of conversationHistory) {
+        if (!msg?.text || msg.isError) continue;
+        const role = msg.role === 'user' ? 'user' : 'model';
+        if (valid.length === 0 && role !== 'user') continue;
+        if (valid.length > 0 && valid[valid.length - 1].role === role) continue;
+        valid.push({ role, parts: [{ text: msg.text }] });
+    }
+    return valid;
+};
+
+const withTimeout = (promise, ms, label) => {
+    let timer;
+    return Promise.race([
+        promise,
+        new Promise((_, reject) => {
+            timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+        }),
+    ]).finally(() => clearTimeout(timer));
+};
+
+async function callDeepSeek(userMessage, conversationHistory, systemPrompt) {
+    const dsKey = process.env.DEEPSEEK_API_KEY;
+    if (!dsKey) throw new Error('DeepSeek API key is not configured.');
+
+    const messages = [{ role: 'system', content: systemPrompt }];
+    for (const msg of conversationHistory) {
+        if (!msg?.text || msg.isError) continue;
+        messages.push({
+            role: msg.role === 'user' ? 'user' : 'assistant',
+            content: msg.text,
+        });
+    }
+    messages.push({ role: 'user', content: userMessage });
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 20000);
+    let res;
+    try {
+        res = await fetch('https://api.deepseek.com/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${dsKey}`,
+            },
+            body: JSON.stringify({
+                model: DEEPSEEK_MODEL,
+                messages,
+                temperature: 0.4,
+                max_tokens: 900,
+            }),
+            signal: controller.signal,
+        });
+    } finally {
+        clearTimeout(timer);
+    }
+
+    if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        throw new Error(`DeepSeek error (${res.status}): ${errText}`);
+    }
+
+    const data = await res.json();
+    const content = data?.choices?.[0]?.message?.content;
+    if (!content) throw new Error('Empty response from DeepSeek.');
+    return content;
+}
+
+export async function POST(request) {
+    try {
+        const user = await getUserFromRequest(request);
+        if (!user) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        const body = await request.json();
+        const userMessage = String(body?.message || '').trim();
+        const conversationHistory = Array.isArray(body?.history) ? body.history.slice(-10) : [];
+        const instituteId = Number(body?.instituteId) || DEFAULT_INSTITUTE_ID;
+
+        if (!userMessage) {
+            return NextResponse.json({ error: 'Message is required' }, { status: 400 });
+        }
+
+        const admin = getAdminClient();
+        const nowIso = new Date().toISOString();
+
+        const orderFilters = [`user_id.eq.${user.id}`];
+        if (user.email) orderFilters.push(`user_email.ilike.${user.email}`);
+
+        const [
+            { data: productsData },
+            { data: ordersData },
+            { data: postsData },
+            performanceText,
+        ] = await Promise.all([
+            admin
+                .from('products')
+                .select('id, title, price, strikethrough_price, image')
+                .eq('is_active', true)
+                .eq('institute_id', instituteId)
+                .order('display_order', { ascending: true })
+                .limit(250),
+            admin
+                .from('orders')
+                .select('product_id')
+                .or(orderFilters.join(','))
+                .eq('status', 'completed'),
+            admin
+                .from('posts')
+                .select('id, title, description, content, publication_date, created_at')
+                .eq('is_deleted', false)
+                .eq('status', 'published')
+                .eq('institute_id', instituteId)
+                .eq('access_control', 'Public')
+                .lte('publication_date', nowIso)
+                .order('publication_date', { ascending: false })
+                .limit(5),
+            buildWeakTopicSummary(admin, user, instituteId),
+        ]);
+
+        const ownedIds = new Set((ordersData || []).map((o) => String(o.product_id)).filter(Boolean));
+        const productsById = {};
+        const unownedLines = [];
+        const ownedTitles = [];
+
+        for (const p of productsData || []) {
+            productsById[String(p.id)] = p;
+            if (ownedIds.has(String(p.id))) {
+                ownedTitles.push(p.title);
+            } else {
+                const priceNum = Number(p.price);
+                const priceLabel = priceNum === 0 ? 'Free' : !Number.isNaN(priceNum) ? `Rs.${priceNum}` : '';
+                unownedLines.push(`- ID:${p.id} | ${p.title}${priceLabel ? ` (${priceLabel})` : ''}`);
+            }
+        }
+
+        const recentPostsText = (postsData || [])
+            .map((post, idx) => {
+                const dateStr = (post.publication_date || post.created_at || '').slice(0, 10);
+                const excerpt = stripHtmlExcerpt(post.content || post.description, idx < 3 ? 1800 : 600);
+                return `- [${dateStr}] ${post.title}${excerpt ? ` — ${excerpt}` : ''}`;
+            })
+            .join('\n');
+
+        const systemPrompt = buildSystemPrompt({
+            ownedTitles,
+            recentPostsText,
+            catalogText: unownedLines.join('\n'),
+            performanceText,
+        });
+
+        let rawResponse = null;
+        let modelUsed = GEMINI_MODEL;
+
+        const geminiKey = process.env.GEMINI_API_KEY;
+        if (geminiKey) {
+            try {
+                const genAI = new GoogleGenerativeAI(geminiKey);
+                const model = genAI.getGenerativeModel({
+                    model: GEMINI_MODEL,
+                    systemInstruction: systemPrompt,
+                });
+                const chat = model.startChat({ history: buildGeminiHistory(conversationHistory) });
+                const result = await withTimeout(chat.sendMessage(userMessage), 15000, 'Gemini');
+                rawResponse = result.response.text();
+            } catch (geminiErr) {
+                console.warn('Backend Gemini failed, falling back to DeepSeek:', geminiErr?.message);
+            }
+        }
+
+        if (!rawResponse) {
+            rawResponse = await callDeepSeek(userMessage, conversationHistory, systemPrompt);
+            modelUsed = DEEPSEEK_MODEL;
+        }
+
+        const { cleanText, recommendations } = parseRecommendations(rawResponse);
+        const resolvedRecs = recommendations
+            .map((rec) => {
+                const product = productsById[String(rec.productId)];
+                if (!product) return null;
+                return {
+                    productId: product.id,
+                    title: product.title,
+                    price: product.price,
+                    strikethrough_price: product.strikethrough_price,
+                    image: product.image,
+                    reason: rec.reason,
+                };
+            })
+            .filter(Boolean);
+
+        const finalText = cleanText || rawResponse;
+
+        // Log to ai_chat_logs server-side and return logId
+        let logId = null;
+        try {
+            const { data: inserted } = await admin
+                .from('ai_chat_logs')
+                .insert({
+                    institute_id: instituteId,
+                    user_id: user.id,
+                    user_email: user.email || null,
+                    question: userMessage.slice(0, 2000),
+                    answer: String(finalText).slice(0, 8000),
+                    recommended_product_ids: resolvedRecs.map((r) => String(r.productId)),
+                    model_name: modelUsed,
+                })
+                .select('id')
+                .single();
+            logId = inserted?.id || null;
+        } catch (logErr) {
+            console.warn('Server chat log insert skipped:', logErr?.message);
+        }
+
+        return NextResponse.json({
+            text: finalText,
+            recommendations: resolvedRecs,
+            modelUsed,
+            logId,
+        });
+    } catch (error) {
+        console.error('Student AI chat API error:', error);
+        return NextResponse.json(
+            { error: 'AI service is temporarily busy. Please try again in a moment.' },
+            { status: 503 }
+        );
+    }
+}

@@ -11,6 +11,8 @@ import {
     MousePointerClick,
     ChevronDown,
     ChevronUp,
+    TrendingUp,
+    AlertTriangle,
 } from 'lucide-react';
 import { supabase } from '../../../supabaseClient';
 import { useInstitute } from '../../../context/InstituteContext';
@@ -19,6 +21,7 @@ export default function AIChatLogsPage() {
     const { institute } = useInstitute();
     const [logs, setLogs] = useState([]);
     const [productsMap, setProductsMap] = useState({});
+    const [purchasedSet, setPurchasedSet] = useState(new Set());
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
@@ -31,7 +34,7 @@ export default function AIChatLogsPage() {
         setLoading(true);
         setError(null);
         try {
-            const [{ data: logsData, error: logsErr }, { data: prodsData }] = await Promise.all([
+            const [{ data: logsData, error: logsErr }, { data: prodsData }, { data: ordersData }] = await Promise.all([
                 supabase
                     .from('ai_chat_logs')
                     .select('*')
@@ -42,6 +45,12 @@ export default function AIChatLogsPage() {
                     .from('products')
                     .select('id, title')
                     .eq('institute_id', institute.id),
+                supabase
+                    .from('orders')
+                    .select('user_id, user_email, product_id')
+                    .eq('status', 'completed')
+                    .order('created_at', { ascending: false })
+                    .limit(500),
             ]);
 
             if (logsErr) throw logsErr;
@@ -50,7 +59,14 @@ export default function AIChatLogsPage() {
             for (const p of prodsData || []) {
                 pMap[String(p.id)] = p.title;
             }
+            const pSet = new Set();
+            for (const o of ordersData || []) {
+                if (!o.product_id) continue;
+                if (o.user_id) pSet.add(`${o.user_id}:${o.product_id}`);
+                if (o.user_email) pSet.add(`${String(o.user_email).toLowerCase()}:${o.product_id}`);
+            }
             setProductsMap(pMap);
+            setPurchasedSet(pSet);
             setLogs(logsData || []);
         } catch (err) {
             console.error('Error loading AI chat logs:', err);
@@ -64,20 +80,60 @@ export default function AIChatLogsPage() {
         fetchLogs();
     }, [fetchLogs]);
 
+    const isRowPurchased = useCallback(
+        (row, pid) => {
+            if (!pid) return false;
+            if (row.user_id && purchasedSet.has(`${row.user_id}:${pid}`)) return true;
+            if (row.user_email && purchasedSet.has(`${String(row.user_email).toLowerCase()}:${pid}`)) return true;
+            return false;
+        },
+        [purchasedSet]
+    );
+
     const stats = useMemo(() => {
         let up = 0;
         let down = 0;
         let withRecs = 0;
         let clicked = 0;
+        let converted = 0;
         for (const row of logs) {
             if (row.feedback === 'up') up += 1;
             if (row.feedback === 'down') down += 1;
             if (Array.isArray(row.recommended_product_ids) && row.recommended_product_ids.length > 0) {
                 withRecs += 1;
             }
-            if (row.clicked_product_id) clicked += 1;
+            if (row.clicked_product_id) {
+                clicked += 1;
+                if (isRowPurchased(row, row.clicked_product_id)) {
+                    converted += 1;
+                }
+            }
         }
-        return { total: logs.length, up, down, withRecs, clicked };
+        const ctr = withRecs > 0 ? Math.round((clicked / withRecs) * 100) : 0;
+        return { total: logs.length, up, down, withRecs, clicked, converted, ctr };
+    }, [logs, isRowPurchased]);
+
+    const topDislikedTopics = useMemo(() => {
+        const stopWords = new Set([
+            'what', 'when', 'where', 'which', 'who', 'why', 'how', 'the', 'and', 'for', 'are', 'is',
+            'this', 'that', 'with', 'from', 'your', 'you', 'can', 'all', 'not', 'have', 'has',
+            'please', 'share', 'link', 'exam', 'mahesh', 'ies', 'academy', 'course', 'courses',
+        ]);
+        const counts = {};
+        for (const row of logs) {
+            if (row.feedback !== 'down' || !row.question) continue;
+            const words = String(row.question)
+                .toLowerCase()
+                .replace(/[^a-z0-9\s]/g, ' ')
+                .split(/\s+/)
+                .filter((w) => w.length >= 3 && !stopWords.has(w));
+            for (const w of new Set(words)) {
+                counts[w] = (counts[w] || 0) + 1;
+            }
+        }
+        return Object.entries(counts)
+            .sort((a, b) => b[1] - a[1])
+            .slice(0, 6);
     }, [logs]);
 
     const models = useMemo(() => {
@@ -144,7 +200,7 @@ export default function AIChatLogsPage() {
             </div>
 
             {/* Summary Stats */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
                 <div className="bg-white border border-slate-200 rounded-xl p-4">
                     <div className="text-xs font-medium text-slate-500">Total Chats (latest 200)</div>
                     <div className="text-2xl font-bold text-slate-900 mt-1">{stats.total}</div>
@@ -163,13 +219,40 @@ export default function AIChatLogsPage() {
                 </div>
                 <div className="bg-blue-50 border border-blue-200 rounded-xl p-4">
                     <div className="text-xs font-medium text-blue-700 flex items-center gap-1.5">
-                        <MousePointerClick className="w-3.5 h-3.5" /> Product Clicks / Recs
+                        <MousePointerClick className="w-3.5 h-3.5" /> Clicks / Recs ({stats.ctr}%)
                     </div>
                     <div className="text-2xl font-bold text-blue-700 mt-1">
                         {stats.clicked} / {stats.withRecs}
                     </div>
                 </div>
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                    <div className="text-xs font-medium text-amber-800 flex items-center gap-1.5">
+                        <TrendingUp className="w-3.5 h-3.5" /> AI-Assisted Orders
+                    </div>
+                    <div className="text-2xl font-bold text-amber-800 mt-1">{stats.converted}</div>
+                </div>
             </div>
+
+            {topDislikedTopics.length > 0 && (
+                <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 mb-5 flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-amber-900 inline-flex items-center gap-1.5 mr-1">
+                        <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                        Top Disliked Topics:
+                    </span>
+                    {topDislikedTopics.map(([word, count]) => (
+                        <button
+                            key={word}
+                            onClick={() => {
+                                setFeedbackFilter('down');
+                                setSearchQuery(word);
+                            }}
+                            className="text-xs bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 px-2.5 py-1 rounded-full font-medium cursor-pointer"
+                        >
+                            {word} ({count})
+                        </button>
+                    ))}
+                </div>
+            )}
 
             {/* Filters */}
             <div className="flex flex-wrap items-center gap-3 mb-5">
@@ -293,18 +376,21 @@ export default function AIChatLogsPage() {
                                         </span>
                                         {recIds.map((pid) => {
                                             const isClicked = String(row.clicked_product_id) === String(pid);
+                                            const isBought = isClicked && isRowPurchased(row, pid);
                                             const title = productsMap[String(pid)] || `Product #${pid}`;
                                             return (
                                                 <span
                                                     key={pid}
                                                     className={`text-xs px-2.5 py-0.5 rounded-md border ${
-                                                        isClicked
-                                                            ? 'bg-emerald-100 text-emerald-800 border-emerald-300 font-semibold'
-                                                            : 'bg-blue-50 text-blue-700 border-blue-200 font-medium'
+                                                        isBought
+                                                            ? 'bg-amber-100 text-amber-900 border-amber-300 font-semibold'
+                                                            : isClicked
+                                                              ? 'bg-emerald-100 text-emerald-800 border-emerald-300 font-semibold'
+                                                              : 'bg-blue-50 text-blue-700 border-blue-200 font-medium'
                                                     }`}
                                                 >
                                                     {title}
-                                                    {isClicked ? ' (Clicked)' : ''}
+                                                    {isBought ? ' (Clicked • Purchased)' : isClicked ? ' (Clicked)' : ''}
                                                 </span>
                                             );
                                         })}

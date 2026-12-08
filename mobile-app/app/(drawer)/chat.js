@@ -19,7 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
-import { sendMessage, parseRecommendations, getLastModelUsed } from '../../lib/geminiService';
+import { sendChatViaBackend, parseRecommendations, getLastModelUsed } from '../../lib/geminiService';
 import {
     fetchChatCatalogContext,
     getProductImageUrl,
@@ -158,56 +158,62 @@ export default function AIChat() {
         setIsLoading(true);
 
         try {
-            let activeCatalog = catalogContext;
-            if (!activeCatalog) {
-                activeCatalog = await fetchChatCatalogContext();
-                setCatalogContext(activeCatalog);
+            const backendRes = await sendChatViaBackend(userMessage, historySnapshot, catalogContext);
+
+            let finalText = backendRes.text;
+            let resolvedRecs = backendRes.recommendations || [];
+
+            if (!backendRes.fromBackend) {
+                let activeCatalog = catalogContext;
+                if (!activeCatalog) {
+                    activeCatalog = await fetchChatCatalogContext();
+                    setCatalogContext(activeCatalog);
+                }
+                const parsed = parseRecommendations(backendRes.text);
+                finalText = parsed.cleanText || backendRes.text;
+                resolvedRecs = parsed.recommendations
+                    .map((rec) => {
+                        const product = activeCatalog?.productsById?.[String(rec.productId)];
+                        if (!product) return null;
+                        return {
+                            productId: product.id,
+                            title: product.title,
+                            price: product.price,
+                            strikethrough_price: product.strikethrough_price,
+                            image: product.image,
+                            reason: rec.reason,
+                        };
+                    })
+                    .filter(Boolean);
             }
 
-            const aiResponse = await sendMessage(userMessage, historySnapshot, activeCatalog);
-            const { cleanText, recommendations } = parseRecommendations(aiResponse);
-
-            const resolvedRecs = recommendations
-                .map((rec) => {
-                    const product = activeCatalog?.productsById?.[String(rec.productId)];
-                    if (!product) return null;
-                    return {
-                        productId: product.id,
-                        title: product.title,
-                        price: product.price,
-                        strikethrough_price: product.strikethrough_price,
-                        image: product.image,
-                        reason: rec.reason,
-                    };
-                })
-                .filter(Boolean);
-
             const aiMsgId = (Date.now() + 1).toString();
-            const finalText = cleanText || aiResponse;
             const newAIMessage = {
                 id: aiMsgId,
                 text: finalText,
                 recommendations: resolvedRecs,
                 feedback: null,
-                logId: null,
+                logId: backendRes.logId || null,
                 role: 'ai',
                 timestamp: new Date().toISOString(),
             };
 
             setMessages((prev) => [...prev, newAIMessage]);
 
-            // Non-blocking log to Supabase for analytics & feedback
-            logAiChatTurn({
-                question: userMessage,
-                answer: finalText,
-                recommendedProductIds: resolvedRecs.map((r) => r.productId),
-                modelName: getLastModelUsed(),
-            }).then((logId) => {
-                if (!logId) return;
-                setMessages((prev) =>
-                    prev.map((m) => (m.id === aiMsgId ? { ...m, logId } : m))
-                );
-            });
+            // Only log client-side if the backend proxy didn't already log this turn
+            if (!backendRes.fromBackend) {
+                logAiChatTurn({
+                    question: userMessage,
+                    answer: finalText,
+                    recommendedProductIds: resolvedRecs.map((r) => r.productId),
+                    modelName: getLastModelUsed(),
+                }).then((logId) => {
+                    if (!logId) return;
+                    setMessages((prev) =>
+                        prev.map((m) => (m.id === aiMsgId ? { ...m, logId } : m))
+                    );
+                });
+            }
         } catch (error) {
             console.error('Chat error:', error);
             Alert.alert('Error', error.message || 'Failed to get response. Please try again.');

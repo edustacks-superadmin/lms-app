@@ -1,4 +1,6 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
+import { supabase } from './supabase';
+import { getApiUrl, ORG_CONFIG } from '../config/organization';
 
 // Initialize the AI APIs
 const API_KEY = process.env.EXPO_PUBLIC_GEMINI_API_KEY;
@@ -229,4 +231,75 @@ export const sendMessage = async (userMessage, conversationHistory = [], catalog
 // Clear conversation (if needed for reset)
 export const clearConversation = () => {
     return true;
+};
+
+/**
+ * Sends chat turn through the secure backend proxy (/api/student/chat).
+ * Keeps API keys server-side, injects weak-topic exam personalization, and logs to Supabase.
+ * Falls back to client-side only if the backend route returns 404 (pre-deploy).
+ */
+export const sendChatViaBackend = async (userMessage, conversationHistory = [], fallbackCatalog = null) => {
+    try {
+        const { data: { session } } = await supabase.auth.getSession();
+        const token = session?.access_token;
+
+        if (token) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 28000);
+            let res;
+            try {
+                res = await fetch(getApiUrl('/api/student/chat'), {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${token}`,
+                    },
+                    body: JSON.stringify({
+                        message: userMessage,
+                        history: conversationHistory,
+                        instituteId: ORG_CONFIG.id,
+                    }),
+                    signal: controller.signal,
+                });
+            } finally {
+                clearTimeout(timer);
+            }
+
+            if (res.ok) {
+                const data = await res.json();
+                lastModelUsed = data?.modelUsed || MODEL_NAME;
+                return {
+                    text: data?.text || '',
+                    recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [],
+                    modelUsed: lastModelUsed,
+                    logId: data?.logId || null,
+                    fromBackend: true,
+                };
+            }
+
+            // If backend route is live but returned an error (not 404), surface it
+            if (res.status !== 404) {
+                const errBody = await res.json().catch(() => ({}));
+                throw new Error(errBody?.error || 'AI service is temporarily busy. Please try again in a moment.');
+            }
+        }
+    } catch (err) {
+        if (err?.name === 'AbortError') {
+            throw new Error('AI service timed out. Please try again.');
+        }
+        // Only fall back to client-side if fetch failed with 404 / no route yet
+        if (!err?.message?.includes('404')) {
+            throw err;
+        }
+    }
+
+    // Fallback if backend route is not deployed yet
+    const rawText = await sendMessage(userMessage, conversationHistory, fallbackCatalog);
+    return {
+        text: rawText,
+        recommendations: null,
+        modelUsed: getLastModelUsed(),
+        logId: null,
+        fromBackend: false,
+    };
 };
