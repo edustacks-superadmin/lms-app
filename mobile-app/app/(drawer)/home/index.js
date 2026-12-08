@@ -11,9 +11,8 @@ import HorizontalScrollSection from '../../../components/HorizontalScrollSection
 import ContentCard from '../../../components/ContentCard';
 import BannerCard from '../../../components/BannerCard';
 import SoftUpdateBanner from '../../../components/SoftUpdateBanner';
-import DailyPracticeSection from '../../../components/DailyPracticeSection';
 import { ORG_CONFIG, getApiUrl } from '../../../config/organization';
-import { fetchAppConfig } from '../../../lib/configService';
+import { fetchAppConfig, isFeatureEnabled } from '../../../lib/configService';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { checkSessionValidity } from '../../../lib/sessionService';
@@ -23,7 +22,7 @@ const DASHBOARD_CACHE_KEY = '@dashboard_cache_v2';
 export default function Dashboard() {
     const router = useRouter();
     const navigation = useNavigation();
-    const { dailyTab, screen, tab } = useLocalSearchParams();
+    const { screen, tab } = useLocalSearchParams();
 
     useEffect(() => {
         const target = screen || tab;
@@ -427,9 +426,6 @@ export default function Dashboard() {
                     </View>
                 </View>
             )}
-
-            {/* Daily Practice & Current Affairs Section */}
-            <DailyPracticeSection initialTab={dailyTab === 'ca' ? 'current_affairs' : 'mcq'} />
 
             {/* Resume Your Study - Unified Section */}
             {pausedExams.length > 0 && (
@@ -1013,7 +1009,7 @@ export default function Dashboard() {
 
             {/* Scrollable Content */}
             <ScrollView
-                contentContainerStyle={{ paddingBottom: 40 }}
+                contentContainerStyle={{ paddingBottom: 88 }}
                 showsVerticalScrollIndicator={false}
                 refreshControl={
                     <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
@@ -1021,6 +1017,36 @@ export default function Dashboard() {
             >
                 {renderHeader()}
             </ScrollView>
+
+            {/* Floating AI Chat Button (Home Page Only) */}
+            {isFeatureEnabled(appConfig, 'aiChatEnabled') && (
+                <TouchableOpacity
+                    onPress={() => router.push('/(drawer)/chat')}
+                    activeOpacity={0.85}
+                    style={{
+                        position: 'absolute',
+                        right: 16,
+                        bottom: 16,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        backgroundColor: '#2563EB',
+                        paddingHorizontal: 16,
+                        height: 48,
+                        borderRadius: 999,
+                        shadowColor: '#1e3a8a',
+                        shadowOffset: { width: 0, height: 4 },
+                        shadowOpacity: 0.28,
+                        shadowRadius: 8,
+                        elevation: 6,
+                        zIndex: 30,
+                    }}
+                >
+                    <Ionicons name="sparkles" size={18} color="#ffffff" />
+                    <Text style={{ color: '#ffffff', fontWeight: '700', fontSize: 13.5, marginLeft: 7 }}>
+                        Ask AI
+                    </Text>
+                </TouchableOpacity>
+            )}
         </SafeAreaView>
     );
 }

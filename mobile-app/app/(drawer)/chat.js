@@ -32,8 +32,10 @@ import {
     trackAiProductClick,
 } from '../../lib/chatAnalyticsService';
 import FormattedChatText from '../../components/FormattedChatText';
+import AIChatSettingsModal, { DEFAULT_AI_PREFS } from '../../components/AIChatSettingsModal';
 
 const CHAT_STORAGE_KEY = 'ai_chat_history_v1';
+const PREFS_STORAGE_KEY = 'ai_chat_user_profile_v1';
 const MAX_STORED_MESSAGES = 40;
 
 const SUGGESTED_PROMPTS = [
@@ -62,7 +64,37 @@ export default function AIChat() {
     const [keyboardHeight, setKeyboardHeight] = useState(0);
     const [copiedId, setCopiedId] = useState(null);
     const [catalogContext, setCatalogContext] = useState(null);
+    const [userPrefs, setUserPrefs] = useState(DEFAULT_AI_PREFS);
+    const [showSettingsModal, setShowSettingsModal] = useState(false);
     const flatListRef = useRef(null);
+
+    // Load saved AI user preferences
+    useEffect(() => {
+        AsyncStorage.getItem(PREFS_STORAGE_KEY)
+            .then((raw) => {
+                if (!raw) return;
+                const parsed = JSON.parse(raw);
+                if (parsed && typeof parsed === 'object') {
+                    setUserPrefs({ ...DEFAULT_AI_PREFS, ...parsed });
+                }
+            })
+            .catch((err) => console.warn('Failed to load AI prefs:', err));
+    }, []);
+
+    const handleSavePrefs = async (nextPrefs) => {
+        setUserPrefs(nextPrefs);
+        try {
+            await AsyncStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify(nextPrefs));
+        } catch (err) {
+            console.warn('Failed to save AI prefs:', err);
+        }
+    };
+
+    const hasCustomPrefs =
+        (userPrefs?.targetExams?.length || 0) > 0 ||
+        Boolean(userPrefs?.qualification) ||
+        userPrefs?.responseStyle !== 'concise' ||
+        Boolean(userPrefs?.customInstructions);
 
     // Pre-fill input when opened via deep link (?q=...)
     useEffect(() => {
@@ -158,7 +190,7 @@ export default function AIChat() {
         setIsLoading(true);
 
         try {
-            const backendRes = await sendChatViaBackend(userMessage, historySnapshot, catalogContext);
+            const backendRes = await sendChatViaBackend(userMessage, historySnapshot, catalogContext, userPrefs);
 
             let finalText = backendRes.text;
             let resolvedRecs = backendRes.recommendations || [];
@@ -446,10 +478,40 @@ export default function AIChat() {
                                 <Text className="text-xs text-slate-500">Always here to help</Text>
                             </View>
                         </View>
-                        <TouchableOpacity onPress={clearChat} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                            <Ionicons name="trash-outline" size={20} color="#64748b" />
-                        </TouchableOpacity>
+                        <View className="flex-row items-center gap-3">
+                            <TouchableOpacity
+                                onPress={() => setShowSettingsModal(true)}
+                                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                                className="relative p-1"
+                            >
+                                <Ionicons name="settings-outline" size={21} color={hasCustomPrefs ? '#2563eb' : '#64748b'} />
+                                {hasCustomPrefs && (
+                                    <View className="w-2 h-2 rounded-full bg-blue-600 absolute top-0.5 right-0.5" />
+                                )}
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={clearChat} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                <Ionicons name="trash-outline" size={20} color="#64748b" />
+                            </TouchableOpacity>
+                        </View>
                     </View>
+                    {hasCustomPrefs && (
+                        <TouchableOpacity
+                            onPress={() => setShowSettingsModal(true)}
+                            className="mt-2 bg-blue-50 border border-blue-100 rounded-lg px-2.5 py-1 flex-row items-center justify-between"
+                        >
+                            <Text className="text-[11px] text-blue-700 font-medium flex-1" numberOfLines={1}>
+                                Personalized:{' '}
+                                {[
+                                    userPrefs.targetExams?.join(', '),
+                                    userPrefs.qualification,
+                                    userPrefs.customInstructions ? 'Custom instructions active' : '',
+                                ]
+                                    .filter(Boolean)
+                                    .join(' • ') || `Style: ${userPrefs.responseStyle}`}
+                            </Text>
+                            <Text className="text-[11px] text-blue-600 font-bold ml-2">Edit</Text>
+                        </TouchableOpacity>
+                    )}
                 </View>
 
                 {/* Messages */}
@@ -526,6 +588,13 @@ export default function AIChat() {
                     </View>
                 </View>
             </KeyboardAvoidingView>
+
+            <AIChatSettingsModal
+                visible={showSettingsModal}
+                onClose={() => setShowSettingsModal(false)}
+                initialPrefs={userPrefs}
+                onSave={handleSavePrefs}
+            />
         </SafeAreaView>
     );
 }

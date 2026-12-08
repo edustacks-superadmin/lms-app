@@ -24,23 +24,47 @@ RESPONSE STYLE (MOBILE-FIRST):
 - Math formatting: Use clean Unicode for inline symbols (e.g., Tᵥ, cᵥ, d², H/2, 50%, π, ≤, ≥) instead of wrapping single variables in $...$. Use $$...$$ on its own line ONLY for multi-term fractions or major equations.
 - End with a brief 1-line offer (e.g., "Want a quick PYQ on this?").`;
 
-const buildSystemInstruction = (catalogContext) => {
-    if (!catalogContext?.catalogText && !catalogContext?.recentPostsText) return SYSTEM_CONTEXT;
+const buildUserPrefsSection = (prefs) => {
+    if (!prefs || typeof prefs !== 'object') return '';
+    const lines = [];
+    if (Array.isArray(prefs.targetExams) && prefs.targetExams.length > 0) {
+        lines.push(`- Target Exam(s): ${prefs.targetExams.join(', ')}`);
+    }
+    if (prefs.qualification) {
+        lines.push(`- Qualification: ${prefs.qualification}`);
+    }
+    if (prefs.responseStyle === 'detailed') {
+        lines.push('- Preferred Style: Detailed step-by-step explanations (override default short length when helpful).');
+    } else if (prefs.responseStyle === 'formulas') {
+        lines.push('- Preferred Style: Prioritize formulas, units, and IS code clauses.');
+    }
+    if (prefs.customInstructions) {
+        lines.push(`- Student About/Instructions: ${String(prefs.customInstructions).slice(0, 600)}`);
+    }
+    if (lines.length === 0) return '';
+    return `\n\nSTUDENT PROFILE & CUSTOM INSTRUCTIONS (always follow these preferences):\n${lines.join('\n')}`;
+};
+
+const buildSystemInstruction = (catalogContext, userPrefs = null) => {
+    const prefsSection = buildUserPrefsSection(userPrefs);
+    if (!catalogContext?.catalogText && !catalogContext?.recentPostsText && !prefsSection) {
+        return SYSTEM_CONTEXT;
+    }
 
     const ownedSection =
-        catalogContext.ownedTitles?.length > 0
+        catalogContext?.ownedTitles?.length > 0
             ? `\n\nPRODUCTS THIS STUDENT ALREADY OWNS (do NOT recommend these):\n- ${catalogContext.ownedTitles.join('\n- ')}`
             : '';
 
-    const postsSection = catalogContext.recentPostsText
+    const postsSection = catalogContext?.recentPostsText
         ? `\n\nRECENT ACADEMY POSTS / ANNOUNCEMENTS (today's date: ${new Date().toISOString().slice(0, 10)}):\n${catalogContext.recentPostsText}`
         : '';
 
-    const catalogSection = catalogContext.catalogText
+    const catalogSection = catalogContext?.catalogText
         ? `\n\nAVAILABLE STORE PRODUCTS (recommend ONLY from this exact list, using the exact ID):\n${catalogContext.catalogText}`
         : '';
 
-    return `${SYSTEM_CONTEXT}${ownedSection}${postsSection}${catalogSection}
+    return `${SYSTEM_CONTEXT}${prefsSection}${ownedSection}${postsSection}${catalogSection}
 
 BEHAVIOR & RECOMMENDATION RULES:
 1. **Academic doubts**: Answer thoroughly first, then optionally append 1 relevant [[RECOMMEND_PRODUCT: <exact_ID> | <reason>]] if the student mentioned their target exam.
@@ -178,8 +202,8 @@ const sendViaDeepSeek = async (userMessage, conversationHistory = [], systemProm
 };
 
 // Send a message to Gemini (with automatic fallback to DeepSeek on busy/timeout/error)
-export const sendMessage = async (userMessage, conversationHistory = [], catalogContext = null) => {
-    const systemPrompt = buildSystemInstruction(catalogContext);
+export const sendMessage = async (userMessage, conversationHistory = [], catalogContext = null, userPrefs = null) => {
+    const systemPrompt = buildSystemInstruction(catalogContext, userPrefs);
 
     if ((!genAI || !defaultModel) && API_KEY && API_KEY !== 'your_api_key_here') {
         initializeGemini();
@@ -187,13 +211,16 @@ export const sendMessage = async (userMessage, conversationHistory = [], catalog
 
     if (genAI && defaultModel) {
         try {
-            const activeModel =
-                catalogContext?.catalogText || catalogContext?.recentPostsText
-                    ? genAI.getGenerativeModel({
-                          model: MODEL_NAME,
-                          systemInstruction: systemPrompt,
-                      })
-                    : defaultModel;
+            const hasCustomContext =
+                catalogContext?.catalogText ||
+                catalogContext?.recentPostsText ||
+                buildUserPrefsSection(userPrefs);
+            const activeModel = hasCustomContext
+                ? genAI.getGenerativeModel({
+                      model: MODEL_NAME,
+                      systemInstruction: systemPrompt,
+                  })
+                : defaultModel;
 
             const history = buildChatHistory(conversationHistory);
             const chat = activeModel.startChat({ history });
@@ -238,7 +265,7 @@ export const clearConversation = () => {
  * Keeps API keys server-side, injects weak-topic exam personalization, and logs to Supabase.
  * Falls back to client-side only if the backend route returns 404 (pre-deploy).
  */
-export const sendChatViaBackend = async (userMessage, conversationHistory = [], fallbackCatalog = null) => {
+export const sendChatViaBackend = async (userMessage, conversationHistory = [], fallbackCatalog = null, userPrefs = null) => {
     try {
         const { data: { session } } = await supabase.auth.getSession();
         const token = session?.access_token;
@@ -258,6 +285,7 @@ export const sendChatViaBackend = async (userMessage, conversationHistory = [], 
                         message: userMessage,
                         history: conversationHistory,
                         instituteId: ORG_CONFIG.id,
+                        userPreferences: userPrefs,
                     }),
                     signal: controller.signal,
                 });
@@ -294,7 +322,7 @@ export const sendChatViaBackend = async (userMessage, conversationHistory = [], 
     }
 
     // Fallback if backend route is not deployed yet
-    const rawText = await sendMessage(userMessage, conversationHistory, fallbackCatalog);
+    const rawText = await sendMessage(userMessage, conversationHistory, fallbackCatalog, userPrefs);
     return {
         text: rawText,
         recommendations: null,

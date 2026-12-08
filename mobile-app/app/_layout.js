@@ -11,7 +11,9 @@ import UpdateRequiredScreen from '../components/UpdateRequiredScreen';
 import { supabase } from '../lib/supabase';
 import { fetchAppConfig, isMaintenanceMode, needsForceUpdate } from '../lib/configService';
 import { checkSessionValidity } from '../lib/sessionService';
+import { MobilePresenceMonitor } from '../lib/presenceService';
 import * as SplashScreen from 'expo-splash-screen';
+import * as Notifications from 'expo-notifications';
 import {
     requestNotificationPermissions,
     registerPushToken,
@@ -75,17 +77,31 @@ export default function RootLayout() {
                     console.log('Notification received:', notification);
                 });
 
+                const handleNotificationData = (data) => {
+                    if (!data) return;
+                    if (data?.type === 'daily_current_affairs') {
+                        router.push('/(drawer)/daily-practice?dailyTab=ca');
+                    } else if (data?.type === 'daily_mcq') {
+                        router.push('/(drawer)/daily-practice?dailyTab=mcq');
+                    } else if (data?.url) {
+                        const normalizedUrl = String(data.url).replace('/(drawer)/home?dailyTab=', '/(drawer)/daily-practice?dailyTab=');
+                        router.push(normalizedUrl);
+                    }
+                };
+
                 responseListener.current = addNotificationResponseListener(response => {
                     console.log('Notification tapped:', response);
-                    const data = response.notification.request.content.data;
-                    if (data?.url) {
-                        router.push(data.url);
-                    } else if (data?.type === 'daily_current_affairs') {
-                        router.push('/(drawer)/home?dailyTab=ca');
-                    } else if (data?.type === 'daily_mcq') {
-                        router.push('/(drawer)/home?dailyTab=mcq');
-                    }
+                    handleNotificationData(response?.notification?.request?.content?.data);
                 });
+
+                // Handle cold-start notification tap (when app was closed)
+                Notifications.getLastNotificationResponseAsync().then(response => {
+                    if (response?.notification?.request?.content?.data) {
+                        setTimeout(() => {
+                            handleNotificationData(response.notification.request.content.data);
+                        }, 400);
+                    }
+                }).catch(() => {});
 
                 // Fetch app config from server
                 const config = await fetchAppConfig(true);
@@ -258,6 +274,7 @@ export default function RootLayout() {
     // Normal app flow
     return (
         <ErrorBoundary>
+            <MobilePresenceMonitor />
             <Stack screenOptions={{ headerShown: false }} />
         </ErrorBoundary>
     );

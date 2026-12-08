@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { WebView } from 'react-native-webview';
 import { View, Text, TouchableOpacity, Platform, useWindowDimensions, ScrollView } from 'react-native';
 import { formatQuestionHtml } from '../utils/formatQuestionHtml';
+import { KATEX_CSS, KATEX_JS, KATEX_AUTO_RENDER_JS } from '../utils/katexBundle';
 
 // Fast check to see if content requires KaTeX or rich WebView rendering
 const requiresWebView = (str) => {
@@ -62,7 +63,7 @@ const stripSimpleHtml = (html) => {
         .trim();
 };
 
-const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, fontSize, isQuestion = false, isOption = false, align = 'left', fontWeight, color, pointerEvents = 'none', deferWebView = false }) => {
+const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, onImagePress, fontSize, isQuestion = false, isOption = false, align = 'left', fontWeight, color, pointerEvents = 'none', deferWebView = false }) => {
     const { width: winWidth, height: winHeight } = useWindowDimensions();
     const isTablet = Math.min(winWidth, winHeight) >= 600 || winWidth >= 768;
     const defaultFontSize = isTablet ? 20 : 16;
@@ -74,6 +75,10 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
         [content, isQuestion]
     );
     const needsWebView = useMemo(() => requiresWebView(processedContent), [processedContent]);
+    const hasInteractiveMedia = useMemo(
+        () => Boolean(onImagePress) && /<(img|svg)\b/i.test(processedContent || ''),
+        [onImagePress, processedContent]
+    );
     const plainText = useMemo(() => {
         if (needsWebView) return '';
         return stripSimpleHtml(processedContent);
@@ -100,7 +105,8 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
         try {
             const data = JSON.parse(event.nativeEvent.data);
             if (data.type === 'height' && typeof data.height === 'number') {
-                setHeight(Math.max(data.height, minHeight));
+                const nextH = Math.max(data.height, minHeight);
+                setHeight((prev) => (Math.abs(nextH - prev) > 2 ? nextH : prev));
             } else if (data.type === 'scrollRects' && Array.isArray(data.rects)) {
                 setScrollRects(data.rects);
             } else if (data.type === 'mathScroll' && typeof data.active === 'boolean') {
@@ -110,6 +116,10 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
             } else if (data.type === 'tap') {
                 if (onOptionPress) {
                     onOptionPress();
+                }
+            } else if (data.type === 'openImage' && data.payload) {
+                if (onImagePress) {
+                    onImagePress(data.payload);
                 }
             }
         } catch (e) { }
@@ -131,12 +141,20 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
         // Always enable KaTeX when WebView is rendered for rich math equations
         const hasMath = true;
 
+        // Repair mismatched LaTeX delimiters (e.g. "\[ ... )", "\( ... \]") without crossing valid \] or \)
+        safeContent = safeContent
+            .replace(/\\\[((?:(?!\\\]|\n|<).)*?)\\\)/g, '\\($1\\)')
+            .replace(/\\\[([^\n<\]]{1,160}?)\)(?=\s*[,.;:<]|\s*$)/g, '\\($1\\)')
+            .replace(/\\\(((?:(?!\\\)|\n|<).){1,200}?)\\\]/g, '\\($1\\)');
+
         // Promote standalone paragraph formulas (<p>\( ... \)</p> or <div>\( ... \)</div>)
-        // to display equations (\[ ... \]) so they get proper block display and dedicated horizontal scrolling.
+        // to display equations (\[ ... \]) ONLY when the paragraph contains a single formula (no nested \( or \)).
         safeContent = safeContent.replace(/<p(\s*[^>]*)>\s*(?:<span[^>]*class=["']math-tex["'][^>]*>)?\s*\\\(([\s\S]*?)\\\)\s*(?:<\/span>)?\s*<\/p>/gi, (match, attrs, formula) => {
+            if (/\\\(|\\\)/.test(formula)) return match;
             return `<p${attrs}>\\[ ${formula.trim()} \\]</p>`;
         });
         safeContent = safeContent.replace(/<div(\s*[^>]*)>\s*(?:<span[^>]*class=["']math-tex["'][^>]*>)?\s*\\\(([\s\S]*?)\\\)\s*(?:<\/span>)?\s*<\/div>/gi, (match, attrs, formula) => {
+            if (/\\\(|\\\)/.test(formula)) return match;
             return `<div${attrs}>\\[ ${formula.trim()} \\]</div>`;
         });
 
@@ -149,12 +167,10 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
           <meta name="color-scheme" content="light">
           
           ${hasMath ? `
-          <!-- KaTeX CSS -->
-          <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" crossorigin="anonymous">
-          
-          <!-- KaTeX JS & Auto-render extension -->
-          <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js" crossorigin="anonymous"></script>
-          <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" crossorigin="anonymous"></script>
+          <!-- Bundled KaTeX CSS & JS (Zero CDN Wait) -->
+          <style>${KATEX_CSS}</style>
+          <script>${KATEX_JS}</script>
+          <script>${KATEX_AUTO_RENDER_JS}</script>
           ` : ''}
 
           <style>
@@ -210,6 +226,12 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
             img {
               max-width: 100% !important;
               height: auto !important;
+            }
+            #content svg:not(.katex svg) {
+              display: block;
+              max-width: 100% !important;
+              height: auto !important;
+              margin: 6px auto;
             }
             p {
               margin: 0 0 6px 0;
@@ -561,10 +583,32 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
               renderKaTeX();
             }
 
+            function normalizeSvgs() {
+              document.querySelectorAll('#content svg').forEach(function(svg) {
+                if (svg.closest && svg.closest('.katex')) return;
+                if (!svg.getAttribute('viewBox')) {
+                  var w = parseFloat(svg.getAttribute('width'));
+                  var h = parseFloat(svg.getAttribute('height'));
+                  if (w > 0 && h > 0) {
+                    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+                  }
+                }
+                svg.removeAttribute('width');
+                svg.removeAttribute('height');
+                svg.style.width = '100%';
+                svg.style.maxWidth = '100%';
+                svg.style.height = 'auto';
+              });
+            }
+
             if (document.readyState === 'interactive' || document.readyState === 'complete') {
+              normalizeSvgs();
               startKaTeX();
             } else {
-              document.addEventListener('DOMContentLoaded', startKaTeX);
+              document.addEventListener('DOMContentLoaded', function() {
+                normalizeSvgs();
+                startKaTeX();
+              });
             }
 
             window.addEventListener('load', function() {
@@ -583,6 +627,32 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
               startKaTeX();
               postHeight();
             }, 100);
+
+            document.addEventListener('click', function(e) {
+              var img = e.target && e.target.closest ? e.target.closest('img') : null;
+              if (img && img.src) {
+                var r = img.getBoundingClientRect();
+                if (r.width >= 24 && r.height >= 24 && window.ReactNativeWebView) {
+                  e.preventDefault();
+                  window.ReactNativeWebView.postMessage(JSON.stringify({
+                    type: 'openImage',
+                    payload: { src: img.src, alt: img.alt || '' }
+                  }));
+                  return;
+                }
+              }
+              var svg = e.target && e.target.closest ? e.target.closest('svg') : null;
+              if (svg && (!svg.closest || !svg.closest('.katex'))) {
+                var sr = svg.getBoundingClientRect();
+                if (sr.width >= 36 && sr.height >= 36 && window.ReactNativeWebView) {
+                  e.preventDefault();
+                  window.ReactNativeWebView.postMessage(JSON.stringify({
+                    type: 'openImage',
+                    payload: { svgHtml: svg.outerHTML, alt: 'Diagram' }
+                  }));
+                }
+              }
+            });
             setTimeout(postHeight, 300);
             setTimeout(postHeight, 800);
             setTimeout(postHeight, 1500);
@@ -653,7 +723,7 @@ const MathWebView = ({ content, style, onScrollStatusChange, onOptionPress, font
             pointerEvents="box-none"
             style={{ width: '100%', overflow: 'hidden', position: 'relative' }}
         >
-            <View pointerEvents="none" style={{ width: '100%' }}>
+            <View pointerEvents={hasInteractiveMedia ? 'auto' : 'none'} style={{ width: '100%' }}>
                 <WebView
                     key={`wv-${renderKey}`}
                     ref={webViewRef}

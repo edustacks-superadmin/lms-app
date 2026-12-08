@@ -143,7 +143,29 @@ RESPONSE STYLE (MOBILE-FIRST):
 - Math formatting: Use clean Unicode for inline symbols (e.g., Tᵥ, cᵥ, d², H/2, 50%, π, ≤, ≥) instead of wrapping single variables in $...$. Use $$...$$ on its own line ONLY for multi-term fractions or major equations.
 - End with a brief 1-line offer (e.g., "Want a quick PYQ on this?").`;
 
-const buildSystemPrompt = ({ ownedTitles, recentPostsText, catalogText, performanceText }) => {
+const buildUserPrefsSection = (prefs) => {
+    if (!prefs || typeof prefs !== 'object') return '';
+    const lines = [];
+    if (Array.isArray(prefs.targetExams) && prefs.targetExams.length > 0) {
+        lines.push(`- Target Exam(s): ${prefs.targetExams.join(', ')}`);
+    }
+    if (prefs.qualification) {
+        lines.push(`- Qualification: ${prefs.qualification}`);
+    }
+    if (prefs.responseStyle === 'detailed') {
+        lines.push('- Preferred Style: Detailed step-by-step explanations (override default short length when helpful).');
+    } else if (prefs.responseStyle === 'formulas') {
+        lines.push('- Preferred Style: Prioritize formulas, units, and IS code clauses.');
+    }
+    if (prefs.customInstructions) {
+        lines.push(`- Student About/Instructions: ${String(prefs.customInstructions).slice(0, 600)}`);
+    }
+    if (lines.length === 0) return '';
+    return `\n\nSTUDENT PROFILE & CUSTOM INSTRUCTIONS (always follow these preferences):\n${lines.join('\n')}`;
+};
+
+const buildSystemPrompt = ({ ownedTitles, recentPostsText, catalogText, performanceText, userPreferences }) => {
+    const prefsSection = buildUserPrefsSection(userPreferences);
     const ownedSection =
         ownedTitles.length > 0
             ? `\n\nPRODUCTS THIS STUDENT ALREADY OWNS (do NOT recommend these):\n- ${ownedTitles.join('\n- ')}`
@@ -161,7 +183,7 @@ const buildSystemPrompt = ({ ownedTitles, recentPostsText, catalogText, performa
         ? `\n\nAVAILABLE STORE PRODUCTS (recommend ONLY from this exact list, using the exact ID):\n${catalogText}`
         : '';
 
-    return `${BASE_SYSTEM_CONTEXT}${ownedSection}${perfSection}${postsSection}${catalogSection}
+    return `${BASE_SYSTEM_CONTEXT}${prefsSection}${ownedSection}${perfSection}${postsSection}${catalogSection}
 
 BEHAVIOR & RECOMMENDATION RULES:
 1. **Academic doubts**: Answer thoroughly first, then optionally append 1 relevant [[RECOMMEND_PRODUCT: <exact_ID> | <reason>]] if the student mentioned their target exam or weak area.
@@ -278,6 +300,7 @@ export async function POST(request) {
         const userMessage = String(body?.message || '').trim();
         const conversationHistory = Array.isArray(body?.history) ? body.history.slice(-10) : [];
         const instituteId = Number(body?.instituteId) || DEFAULT_INSTITUTE_ID;
+        const userPreferences = body?.userPreferences || null;
 
         if (!userMessage) {
             return NextResponse.json({ error: 'Message is required' }, { status: 400 });
@@ -349,6 +372,7 @@ export async function POST(request) {
             recentPostsText,
             catalogText: unownedLines.join('\n'),
             performanceText,
+            userPreferences,
         });
 
         let rawResponse = null;
