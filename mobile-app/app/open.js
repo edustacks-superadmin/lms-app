@@ -9,8 +9,15 @@ export default function OpenRedirect() {
     useEffect(() => {
         const productId = params.product || (params.type === 'product' ? params.id : null);
         const courseId = params.course || (params.type === 'course' ? params.id : null);
+        const screen = params.screen || params.type;
 
-        if (productId) {
+        if (screen === 'chat') {
+            if (params.q) {
+                router.replace({ pathname: '/(drawer)/chat', params: { q: String(params.q) } });
+            } else {
+                router.replace('/(drawer)/chat');
+            }
+        } else if (productId) {
             router.replace(`/product/${productId}`);
         } else if (courseId) {
             router.replace(`/course/${courseId}`);

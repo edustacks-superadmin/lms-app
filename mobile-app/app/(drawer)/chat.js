@@ -16,7 +16,7 @@ import {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
+import { useRouter, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
 import { sendMessage, parseRecommendations, getLastModelUsed } from '../../lib/geminiService';
@@ -53,6 +53,7 @@ const createWelcomeMessage = () => ({
 
 export default function AIChat() {
     const router = useRouter();
+    const { q } = useLocalSearchParams();
     const insets = useSafeAreaInsets();
     const [messages, setMessages] = useState([createWelcomeMessage()]);
     const [isHydrated, setIsHydrated] = useState(false);
@@ -62,6 +63,13 @@ export default function AIChat() {
     const [copiedId, setCopiedId] = useState(null);
     const [catalogContext, setCatalogContext] = useState(null);
     const flatListRef = useRef(null);
+
+    // Pre-fill input when opened via deep link (?q=...)
+    useEffect(() => {
+        if (q && typeof q === 'string' && q.trim()) {
+            setInputText(q.trim());
+        }
+    }, [q]);
 
     // Load store catalog & owned products for smart recommendations
     useEffect(() => {

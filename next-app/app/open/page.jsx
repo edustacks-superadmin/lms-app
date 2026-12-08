@@ -10,6 +10,9 @@ function OpenBridgeContent() {
 
     const productId = searchParams.get('product') || (searchParams.get('type') === 'product' ? searchParams.get('id') : null);
     const courseId = searchParams.get('course') || (searchParams.get('type') === 'course' ? searchParams.get('id') : null);
+    const screen = searchParams.get('screen') || searchParams.get('type');
+    const qParam = searchParams.get('q');
+    const isChat = screen === 'chat';
 
     const type = courseId ? 'course' : 'product';
     const targetId = courseId || productId;
@@ -17,7 +20,10 @@ function OpenBridgeContent() {
     const [isAndroid, setIsAndroid] = useState(false);
 
     const origin = typeof window !== 'undefined' ? window.location.origin : 'https://maheshiesacademy.com';
-    const webFallbackUrl = courseId
+    const chatQuery = qParam ? `?q=${encodeURIComponent(qParam)}` : '';
+    const webFallbackUrl = isChat
+        ? `${origin}/student/chat${chatQuery}`
+        : courseId
         ? `${origin}/courses/${courseId}`
         : productId
         ? `${origin}/store/product/${productId}`
@@ -26,12 +32,16 @@ function OpenBridgeContent() {
     const playStoreUrl = 'https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile';
     
     // Direct custom scheme for mobile app
-    const directSchemeUrl = targetId
+    const directSchemeUrl = isChat
+        ? `maheshiesacademy://chat${chatQuery}`
+        : targetId
         ? `maheshiesacademy://${type}/${targetId}`
         : `maheshiesacademy://`;
 
     // Android Intent URL (NO browser_fallback_url so Chrome doesn't bounce away on load)
-    const intentUrl = targetId
+    const intentUrl = isChat
+        ? `intent://chat${chatQuery}#Intent;scheme=maheshiesacademy;package=com.maheshiesacademy.mobile;end`
+        : targetId
         ? `intent://${type}/${targetId}#Intent;scheme=maheshiesacademy;package=com.maheshiesacademy.mobile;end`
         : `intent://#Intent;scheme=maheshiesacademy;package=com.maheshiesacademy.mobile;end`;
 
