@@ -95,7 +95,7 @@ const buildWeakTopicSummary = async (admin, user, instituteId) => {
         const examIds = Array.from(new Set(attempts.map((a) => a.exam_id).filter(Boolean)));
         const { data: exams } = await admin
             .from('exams')
-            .select('id, title, subject')
+            .select('id, title')
             .in('id', examIds);
 
         const examMap = {};
@@ -103,15 +103,18 @@ const buildWeakTopicSummary = async (admin, user, instituteId) => {
             examMap[ex.id] = ex;
         }
 
-        const scored = attempts.map((a) => {
-            const ex = examMap[a.exam_id] || {};
-            const pct = Math.round((Number(a.score) / Number(a.total_marks)) * 100);
-            return {
-                title: ex.title || `Exam #${a.exam_id}`,
-                subject: ex.subject || null,
-                pct,
-            };
-        });
+        const scored = attempts
+            .filter((a) => examMap[a.exam_id]?.title)
+            .map((a) => {
+                const ex = examMap[a.exam_id];
+                const pct = Math.round((Number(a.score) / Number(a.total_marks)) * 100);
+                return {
+                    title: ex.title,
+                    pct,
+                };
+            });
+
+        if (scored.length === 0) return '';
 
         const weak = scored.filter((s) => s.pct < 55).slice(0, 4);
         const recent = scored.slice(0, 4);
@@ -119,9 +122,7 @@ const buildWeakTopicSummary = async (admin, user, instituteId) => {
         const lines = [];
         if (weak.length > 0) {
             lines.push(
-                `Weak areas (<55%): ${weak
-                    .map((w) => `${w.title}${w.subject ? ` [${w.subject}]` : ''} (${w.pct}%)`)
-                    .join('; ')}`
+                `Weak areas (<55%): ${weak.map((w) => `${w.title} (${w.pct}%)`).join('; ')}`
             );
         }
         lines.push(
@@ -187,7 +188,7 @@ const buildSystemPrompt = ({ ownedTitles, recentPostsText, catalogText, performa
 
 BEHAVIOR & RECOMMENDATION RULES:
 1. **Academic doubts**: Answer thoroughly first, then optionally append 1 relevant [[RECOMMEND_PRODUCT: <exact_ID> | <reason>]] if the student mentioned their target exam or weak area.
-2. **Study Plans / Weak Areas**: If STUDENT PERFORMANCE SUMMARY shows weak areas (<55%), call them out specifically and prioritize them first, and recommend 1 matching unowned PYQ/Test Series/ENotes product if helpful.
+2. **Study Plans / Weak Areas**: If STUDENT PERFORMANCE SUMMARY shows weak areas (<55%), call them out by their **exact exam/topic title** (never use numeric IDs like "Exam #5096") and prioritize them first, and recommend 1 matching unowned PYQ/Test Series/ENotes product if helpful.
 3. **Posts / Announcements / Exam Dates**: If the student asks about today's post, latest news, planner dates, or notifications, give the **exact dates, vacancy numbers, and schedule details** directly from RECENT ACADEMY POSTS (and mention they can read the full article in the **Posts** section). Do NOT attach a product card unless they explicitly ask for study material.
 4. **Personal Rank / Scores / Orders**: Students here are already logged into the mobile app. Never tell them to "log in" again; instead direct them to the **Ranking** tab, **Your Report** in the side menu, or **My Orders**. Do NOT attach a product card on rank-only questions.
 5. **Exam & Code Matching (STRICT — never mix boards!)**:
