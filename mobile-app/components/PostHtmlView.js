@@ -7,7 +7,7 @@ import { WebView } from 'react-native-webview';
  * Renders rich HTML articles/posts (tables, gradients, grid cards, images, KaTeX)
  * with auto-calculated height and smooth responsive table scrolling on mobile.
  */
-const PostHtmlView = ({ content, style, onLinkPress }) => {
+const PostHtmlView = ({ content, style, onLinkPress, onImagePress }) => {
     const { width: winWidth } = useWindowDimensions();
     const [height, setHeight] = useState(300);
 
@@ -17,6 +17,10 @@ const PostHtmlView = ({ content, style, onLinkPress }) => {
             if (data.type === 'height' && typeof data.height === 'number') {
                 // Add a small safety padding to avoid clipping
                 setHeight(Math.max(data.height + 15, 80));
+            } else if (data.type === 'image' && data.src) {
+                if (onImagePress) {
+                    onImagePress(data.src);
+                }
             } else if (data.type === 'link' && data.url) {
                 if (onLinkPress) {
                     onLinkPress(data.url);
@@ -110,12 +114,13 @@ const PostHtmlView = ({ content, style, onLinkPress }) => {
     }
     ul, ol {
       margin: 0 0 16px 0;
-      padding-left: 20px;
+      padding-left: 24px;
       line-height: 1.75;
       color: #334155;
     }
     li {
       margin-bottom: 6px;
+      padding-left: 4px;
     }
 
     /* Responsive Table Wrapper */
@@ -213,7 +218,7 @@ const PostHtmlView = ({ content, style, onLinkPress }) => {
       }
     } catch (e) {}
 
-    // 2. Intercept link clicks to send to React Native
+    // 2. Intercept link & image clicks to send to React Native
     try {
       var links = document.querySelectorAll('a');
       for (var j = 0; j < links.length; j++) {
@@ -224,6 +229,18 @@ const PostHtmlView = ({ content, style, onLinkPress }) => {
             if (window.ReactNativeWebView) {
               window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'link', url: href }));
             }
+          }
+        });
+      }
+      var imgs = document.querySelectorAll('img');
+      for (var k = 0; k < imgs.length; k++) {
+        imgs[k].style.cursor = 'pointer';
+        imgs[k].addEventListener('click', function(e) {
+          if (this.closest && this.closest('a')) return;
+          var src = this.getAttribute('src') || this.src;
+          if (src && window.ReactNativeWebView) {
+            e.preventDefault();
+            window.ReactNativeWebView.postMessage(JSON.stringify({ type: 'image', src: src }));
           }
         });
       }
@@ -267,7 +284,7 @@ const PostHtmlView = ({ content, style, onLinkPress }) => {
             <WebView
                 source={{ html: htmlDocument }}
                 onMessage={onMessage}
-                style={{ width: '100%', height, backgroundColor: 'transparent' }}
+                style={{ width: '100%', height, backgroundColor: '#ffffff' }}
                 scrollEnabled={false}
                 nestedScrollEnabled={false}
                 overScrollMode="never"
@@ -276,7 +293,7 @@ const PostHtmlView = ({ content, style, onLinkPress }) => {
                 originWhitelist={['*']}
                 javaScriptEnabled={true}
                 domStorageEnabled={true}
-                androidLayerType={Platform.OS === 'android' ? 'software' : 'hardware'}
+                androidLayerType="hardware"
                 onShouldStartLoadWithRequest={(request) => {
                     if (request.url && request.url !== 'about:blank' && !request.url.startsWith('data:')) {
                         if (onLinkPress) {

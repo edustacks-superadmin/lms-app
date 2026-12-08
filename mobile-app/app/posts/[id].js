@@ -9,6 +9,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from '../../lib/supabase';
 import { ORG_CONFIG } from '../../config/organization';
 import PostHtmlView from '../../components/PostHtmlView';
+import ImageZoomModal from '../../components/ImageZoomModal';
 
 const VIEW_EXPIRY_HOURS = 12; // Match web (12 hours)
 
@@ -26,6 +27,7 @@ const PostDetail = () => {
     const [loading, setLoading] = useState(true);
     const [hasLiked, setHasLiked] = useState(false);
     const [hasViewed, setHasViewed] = useState(false);
+    const [zoomImage, setZoomImage] = useState(null);
     const { width } = useWindowDimensions();
 
     // Check if already liked on mount
@@ -252,11 +254,17 @@ const PostDetail = () => {
                 {/* Cover Image - Auto Height */}
                 <View style={{ width: '100%', aspectRatio: 16 / 9, backgroundColor: '#f1f5f9' }}>
                     {post.cover_image || (post.icon && post.icon.startsWith('http')) ? (
-                        <Image
-                            source={{ uri: post.cover_image || post.icon }}
+                        <TouchableOpacity
+                            activeOpacity={0.9}
+                            onPress={() => setZoomImage({ src: post.cover_image || post.icon })}
                             style={{ width: '100%', height: '100%' }}
-                            resizeMode="contain"
-                        />
+                        >
+                            <Image
+                                source={{ uri: post.cover_image || post.icon }}
+                                style={{ width: '100%', height: '100%' }}
+                                resizeMode="contain"
+                            />
+                        </TouchableOpacity>
                     ) : (
                         <View style={{ width: '100%', height: '100%', alignItems: 'center', justifyContent: 'center', backgroundColor: '#f1f5f9' }}>
                             <Ionicons name="image-outline" size={48} color="#cbd5e1" />
@@ -338,6 +346,7 @@ const PostDetail = () => {
                         hasComplexHtml(post.content) ? (
                             <PostHtmlView
                                 content={post.content}
+                                onImagePress={(src) => setZoomImage({ src })}
                                 onLinkPress={(url) => {
                                     if (url && url.includes('/store')) {
                                         try {
@@ -365,11 +374,28 @@ const PostDetail = () => {
                                         .replace(/<\/li>\s*<li>\s*(\([A-Da-d]\)|Answer:)/gi, '<br/>$1')
                                 }}
                                 enableExperimentalMarginCollapsing={true}
+                                renderersProps={{
+                                    ol: { markerBoxStyle: { paddingRight: 10 } },
+                                    ul: { markerBoxStyle: { paddingRight: 10 } },
+                                }}
+                                renderers={{
+                                    img: ({ TDefaultRenderer, ...props }) => {
+                                        const src = props?.tnode?.attributes?.src;
+                                        return (
+                                            <TouchableOpacity
+                                                activeOpacity={0.9}
+                                                onPress={() => src && setZoomImage({ src })}
+                                            >
+                                                <TDefaultRenderer {...props} />
+                                            </TouchableOpacity>
+                                        );
+                                    },
+                                }}
                                 tagsStyles={{
                                     body: { color: '#334155', fontSize: 16, lineHeight: 28, textAlign: 'left' },
                                     p: { marginBottom: 16, fontSize: 16, lineHeight: 28, textAlign: 'left' },
-                                    ul: { marginBottom: 16, paddingLeft: 10 },
-                                    ol: { marginBottom: 16, paddingLeft: 10 },
+                                    ul: { marginBottom: 16, paddingLeft: 14 },
+                                    ol: { marginBottom: 16, paddingLeft: 14 },
                                     li: { marginBottom: 8, fontSize: 16, lineHeight: 28 },
                                     h1: { fontSize: 26, fontWeight: 'bold', marginVertical: 18, color: '#1e293b', lineHeight: 32 },
                                     h2: { fontSize: 22, fontWeight: 'bold', marginTop: 16, marginBottom: 12, color: '#1e293b', lineHeight: 28 },
@@ -456,6 +482,12 @@ const PostDetail = () => {
                     )}
                 </View>
             </ScrollView>
+
+            <ImageZoomModal
+                visible={!!zoomImage}
+                imageData={zoomImage}
+                onClose={() => setZoomImage(null)}
+            />
         </SafeAreaView>
     );
 };
