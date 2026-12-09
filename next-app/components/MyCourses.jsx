@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
@@ -37,9 +37,10 @@ const MyCourses = () => {
     const { user } = useAuth();
     const router = useRouter();
     const [courses, setCourses] = useState([]);
+    const [allTags, setAllTags] = useState([]);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
-    const [filterStatus, setFilterStatus] = useState('all');
+    const [activeFilter, setActiveFilter] = useState('all');
     const [sortBy, setSortBy] = useState('newest');
     const [debugInfo, setDebugInfo] = useState({ studentBatches: [], allCourses: [] });
 
@@ -71,6 +72,11 @@ const MyCourses = () => {
         try {
             console.log('🎓 ===== FETCHING ENROLLED COURSES START ===== 🎓');
             console.log('Fetching courses for student:', user.email);
+
+            const { data: tagsData } = await supabase
+                .from('tags')
+                .select('id, name, color');
+            if (tagsData) setAllTags(tagsData);
 
             const { data: member, error: memberError } = await supabase
                 .from('members')
@@ -400,38 +406,118 @@ const MyCourses = () => {
         });
     };
 
-    const filteredCourses = courses
-        .filter(enrollment => {
-            const searchLower = searchTerm.toLowerCase();
-            const title = enrollment.courses?.title?.toLowerCase() || '';
-            const instructor = enrollment.courses?.instructor_name?.toLowerCase() || '';
-            const matchesSearch = title.includes(searchLower) || instructor.includes(searchLower);
+    const allTagsMap = useMemo(() => {
+        return new Map((allTags || []).map(t => [Number(t.id), t]));
+    }, [allTags]);
 
-            let matchesStatus = true;
-            if (filterStatus === 'in_progress') {
-                matchesStatus = enrollment.progress > 0 && enrollment.progress < 100;
-            } else if (filterStatus === 'completed') {
-                matchesStatus = enrollment.progress === 100;
-            } else if (filterStatus === 'not_started') {
-                matchesStatus = enrollment.progress === 0;
-            }
+    const getCourseTags = useCallback((course) => {
+        if (!course) return [];
+        if (Array.isArray(course.tags) && course.tags.length > 0) {
+            return course.tags
+                .map(id => allTagsMap.get(Number(id)))
+                .filter(Boolean);
+        }
+        return [];
+    }, [allTagsMap]);
 
-            return matchesSearch && matchesStatus;
-        })
-        .sort((a, b) => {
-            if (sortBy === 'newest') {
-                return new Date(b.enrolled_at || 0) - new Date(a.enrolled_at || 0);
-            } else if (sortBy === 'oldest') {
-                return new Date(a.enrolled_at || 0) - new Date(b.enrolled_at || 0);
-            } else if (sortBy === 'alphabetical') {
-                return (a.courses?.title || '').localeCompare(b.courses?.title || '');
-            } else if (sortBy === 'progress_high') {
-                return (b.progress || 0) - (a.progress || 0);
-            } else if (sortBy === 'progress_low') {
-                return (a.progress || 0) - (b.progress || 0);
-            }
-            return 0;
+    const dynamicTags = useMemo(() => {
+        const tagMap = new Map();
+        courses.forEach(item => {
+            const course = item.courses || item;
+            getCourseTags(course).forEach(tag => {
+                if (!tag?.name) return;
+                const existing = tagMap.get(tag.id);
+                if (existing) {
+                    existing.count++;
+                } else {
+                    tagMap.set(tag.id, {
+                        id: tag.id,
+                        name: tag.name.trim(),
+                        color: tag.color || '#2563EB',
+                        count: 1
+                    });
+                }
+            });
         });
+        return Array.from(tagMap.values())
+            .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+            .map(tag => ({
+                key: `tag:${tag.id}`,
+                label: tag.name,
+                color: tag.color,
+                count: tag.count
+            }));
+    }, [courses, getCourseTags]);
+
+    const categories = useMemo(() => {
+        const catMap = new Map();
+        courses.forEach(item => {
+            const course = item.courses || item;
+            const cat = course?.category?.trim();
+            if (cat && cat.toLowerCase() !== 'general') {
+                catMap.set(cat, (catMap.get(cat) || 0) + 1);
+            }
+        });
+        return Array.from(catMap.entries()).map(([name, count]) => ({
+            key: `cat:${name}`,
+            label: name,
+            count,
+        }));
+    }, [courses]);
+
+    const filterTabs = useMemo(() => {
+        const tabs = [
+            { key: 'all', label: 'All', count: courses.length },
+            { key: 'in_progress', label: 'In Progress', count: courses.filter(e => (e.progress || 0) > 0 && (e.progress || 0) < 100).length },
+            { key: 'completed', label: 'Completed', count: courses.filter(e => (e.progress || 0) === 100).length },
+        ].filter(t => t.key === 'all' || t.count > 0);
+        return [...tabs, ...dynamicTags, ...categories];
+    }, [courses, dynamicTags, categories]);
+
+    const filteredCourses = useMemo(() => {
+        return courses
+            .filter(enrollment => {
+                const c = enrollment.courses || {};
+                const tags = getCourseTags(c);
+                const searchLower = searchTerm.trim().toLowerCase();
+                const matchesSearch = !searchLower || (
+                    (c.title || '').toLowerCase().includes(searchLower) ||
+                    (c.instructor_name || '').toLowerCase().includes(searchLower) ||
+                    (c.category || '').toLowerCase().includes(searchLower) ||
+                    (c.description || '').toLowerCase().includes(searchLower) ||
+                    tags.some(t => (t.name || '').toLowerCase().includes(searchLower))
+                );
+
+                let matchesFilter = true;
+                if (activeFilter === 'in_progress') {
+                    matchesFilter = (enrollment.progress || 0) > 0 && (enrollment.progress || 0) < 100;
+                } else if (activeFilter === 'completed') {
+                    matchesFilter = (enrollment.progress || 0) === 100;
+                } else if (activeFilter.startsWith('tag:')) {
+                    const targetTagId = Number(activeFilter.slice(4));
+                    matchesFilter = tags.some(t => Number(t.id) === targetTagId);
+                } else if (activeFilter.startsWith('cat:')) {
+                    const targetCat = activeFilter.slice(4).toLowerCase();
+                    matchesFilter = (c.category || '').trim().toLowerCase() === targetCat;
+                }
+
+                return matchesSearch && matchesFilter;
+            })
+            .sort((a, b) => {
+                if (sortBy === 'newest') {
+                    return new Date(b.enrolled_at || 0) - new Date(a.enrolled_at || 0);
+                } else if (sortBy === 'oldest') {
+                    return new Date(a.enrolled_at || 0) - new Date(b.enrolled_at || 0);
+                } else if (sortBy === 'alphabetical') {
+                    return (a.courses?.title || '').localeCompare(b.courses?.title || '');
+                } else if (sortBy === 'progress_high') {
+                    return (b.progress || 0) - (a.progress || 0);
+                } else if (sortBy === 'progress_low') {
+                    return (a.progress || 0) - (b.progress || 0);
+                }
+                return 0;
+            });
+    }, [courses, searchTerm, activeFilter, sortBy, getCourseTags]);
 
     if (loading) {
         return (
@@ -458,28 +544,76 @@ const MyCourses = () => {
                         </p>
                     </div>
 
-                    {/* Search Bar */}
-                    <div className="relative min-w-[320px] flex-1 max-w-[400px]">
-                        <input
-                            type="text"
-                            placeholder="Search your courses..."
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="w-full py-3.5 px-5 pl-12 rounded-xl border-2 border-gray-200 text-[15px] outline-none transition-all bg-white shadow-sm focus:border-[var(--primary-color)] focus:shadow-lg"
-                        />
-                        <div className="absolute left-4 top-1/2 -translate-y-1/2 text-gray-400">
-                            <Search size={20} />
+                    {/* Search & Sort Controls */}
+                    <div className="flex items-center gap-3 flex-wrap">
+                        <div className="relative min-w-[260px] flex-1 max-w-[360px]">
+                            <input
+                                type="text"
+                                placeholder="Search courses, tags, categories..."
+                                value={searchTerm}
+                                onChange={(e) => setSearchTerm(e.target.value)}
+                                className="w-full py-3 px-4 pl-11 rounded-xl border border-gray-200 text-sm outline-none transition-all bg-white shadow-xs focus:border-blue-500"
+                            />
+                            <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400">
+                                <Search size={18} />
+                            </div>
+                            {searchTerm && (
+                                <button
+                                    onClick={() => setSearchTerm('')}
+                                    className="absolute right-3 top-1/2 -translate-y-1/2 bg-gray-100 border-none rounded-md text-gray-500 cursor-pointer p-1 flex items-center justify-center transition-colors hover:bg-gray-200"
+                                >
+                                    <X size={15} />
+                                </button>
+                            )}
                         </div>
-                        {searchTerm && (
-                            <button
-                                onClick={() => setSearchTerm('')}
-                                className="absolute right-3 top-1/2 -translate-y-1/2 bg-gray-100 border-none rounded-md text-gray-500 cursor-pointer p-1.5 flex items-center justify-center transition-colors hover:bg-gray-200"
+
+                        <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-3 py-2.5 shadow-xs">
+                            <ArrowUpDown size={15} className="text-gray-400" />
+                            <select
+                                value={sortBy}
+                                onChange={(e) => setSortBy(e.target.value)}
+                                aria-label="Sort courses"
+                                className="text-sm font-medium text-gray-700 bg-transparent border-none outline-none cursor-pointer"
                             >
-                                <X size={16} />
-                            </button>
-                        )}
+                                <option value="newest">Newest Enrolled</option>
+                                <option value="alphabetical">A – Z</option>
+                                <option value="progress_high">Highest Progress</option>
+                                <option value="progress_low">Lowest Progress</option>
+                                <option value="oldest">Oldest Enrolled</option>
+                            </select>
+                        </div>
                     </div>
                 </div>
+
+                {/* Filter Chips (All, Progress, Tags, Categories — matching Mobile App) */}
+                {filterTabs.length > 1 && (
+                    <div className="flex items-center gap-2 flex-wrap pt-2">
+                        {filterTabs.map((tab) => {
+                            const isActive = activeFilter === tab.key;
+                            return (
+                                <button
+                                    key={tab.key}
+                                    type="button"
+                                    onClick={() => setActiveFilter(tab.key)}
+                                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
+                                        isActive
+                                            ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
+                                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                                    }`}
+                                >
+                                    <span>{tab.label}</span>
+                                    <span
+                                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
+                                            isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
+                                        }`}
+                                    >
+                                        {tab.count}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
             </div>
 
             {/* Course Grid/List */}
@@ -505,10 +639,13 @@ const MyCourses = () => {
                         We couldn't find any courses matching "{searchTerm}".
                     </p>
                     <button
-                        onClick={() => setSearchTerm('')}
+                        onClick={() => {
+                            setSearchTerm('');
+                            setActiveFilter('all');
+                        }}
                         className="py-3 px-6 bg-[var(--primary-color)] border-none rounded-lg text-white text-[15px] font-semibold cursor-pointer transition-all hover:-translate-y-0.5 hover:shadow-lg"
                     >
-                        Clear Search
+                        Reset Filters
                     </button>
                 </div>
             ) : (
