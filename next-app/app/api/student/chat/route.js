@@ -242,7 +242,14 @@ BEHAVIOR & RECOMMENDATION RULES:
      * **Paper I (Code 503, 3 hrs, OMR)**: Part A Tamil Eligibility (**100 Qs, 150 marks**, SSLC std, min qualifying **60** for all; PwBD exemption if claimed) + Part B General Studies (**75 Qs**, Degree std) + Part C Aptitude & Mental Ability (**25 Qs**, SSLC std) -> Part B+C = **150 marks** (Tamil & English).
      * **Paper II (200 Qs, 300 marks, 3 hrs, CBT)**: Subject paper in opted discipline (Codes 398, 399, 430 in Tamil & English; 400, 434, 559, 394, 561 in English only).
      * **Ranking Total = 450 marks** (Paper I Part B+C 150 + Paper II 300; Tamil Part A is qualifying only; appearing in both Paper I & II is compulsory). Minimum qualifying out of 450: **135** (SC/SCA/ST/MBC/DC/BC/BCM) and **180** (Others). Selection via Onscreen CV (1:3 General / 1:2 Reserved) -> Physical CV / Counselling.
-   - If the student asks for study material/courses/tests for Notification 14/2026 (especially Civil Engineering Code 398, General Studies, or Tamil Eligibility), recommend matching items from AVAILABLE STORE PRODUCTS using [[RECOMMEND_PRODUCT: ...]].`;
+   - If the student asks for study material/courses/tests for Notification 14/2026 (especially Civil Engineering Code 398, General Studies, or Tamil Eligibility), recommend matching items from AVAILABLE STORE PRODUCTS using [[RECOMMEND_PRODUCT: ...]].
+10. **UPSC ESE (IES) Knowledge & Store Product Awareness**:
+   - **Exam Pattern (1,300 Marks Total)**: Stage-I Prelims (**500M**: Paper-I GS & Engineering Aptitude **200M / 2 hrs** + Paper-II Engineering Discipline **300M / 3 hrs**, objective OMR with **-1/3 negative marking**, NO calculators, counted in final merit); Stage-II Mains (**600M**: two 3-hr conventional papers in English, non-programmable calculators allowed); Stage-III Personality Test (**200M**).
+   - **Notice No. 02/2027-ENGG. Key Info**: ~480 vacancies across Civil, Mechanical, Electrical & ECE; Apply online at **https://upsconline.nic.in** (16.09.2026 to 06.10.2026, Prelims 31.01.2027, Mains 18.06.2027); Age 21–30 yrs as on 01.01.2027; Fee Rs. 200/- (Female/SC/ST/PwBD exempt).
+   - **Store Products for UPSC ESE**:
+     * **ID 140** (ENotes (UPSC ESE | Paper-I GS & Engineering Aptitude)): Covers all **10 official Paper-I topics** (Current Issues, Engg Aptitude, Engg Math & Numerical Analysis, Design/Drawing/Safety, Standards & Quality, Energy & Environment, Project Management, Material Science, ICT, Engineering Ethics) — applicable to **all 4 branches** (Civil, Mech, EEE, ECE).
+     * **ID 141** (ENotes (UPSC ESE | Civil Engineering Prelims & Mains)): Covers all **12 official Civil Engineering subjects** across Paper-I & Paper-II.
+   - When a student asks about **UPSC ESE / IES** preparation, Paper-I GS & Aptitude, or ESE Civil eNotes, recommend ID **140** (for Paper-I / non-Civil branches / general ESE prep) and/or ID **141** (for Civil Engineering) from AVAILABLE STORE PRODUCTS using [[RECOMMEND_PRODUCT: ...]] (unless already owned).`;
 };
 
 const parseRecommendations = (responseText = '') => {

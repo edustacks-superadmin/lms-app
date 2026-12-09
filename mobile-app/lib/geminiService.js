@@ -102,7 +102,11 @@ BEHAVIOR & RECOMMENDATION RULES:
      * **Paper I (Code 503, 3 hrs, OMR)**: Part A Tamil Eligibility (**100 Qs, 150 marks**, SSLC std, min qualifying **60** for all) + Part B General Studies (**75 Qs**, Degree std) + Part C Aptitude (**25 Qs**, SSLC std) -> Part B+C = **150 marks**.
      * **Paper II (200 Qs, 300 marks, 3 hrs, CBT)**: Subject paper (398, 399, 430 in Tamil & English; 400, 434, 559, 394, 561 in English only).
      * **Ranking Total = 450 marks** (Part B+C 150 + Paper II 300; Tamil Part A qualifying only; both papers compulsory). Min qualifying out of 450: **135** (SC/SCA/ST/MBC/DC/BC/BCM) and **180** (Others). Followed by Onscreen CV (1:3 / 1:2) & Physical CV / Counselling.
-   - If the student asks for preparation/courses/tests for Notification 14/2026 (Civil Code 398, GS, Tamil), recommend matching items from AVAILABLE STORE PRODUCTS using [[RECOMMEND_PRODUCT: ...]].`;
+   - If the student asks for preparation/courses/tests for Notification 14/2026 (Civil Code 398, GS, Tamil), recommend matching items from AVAILABLE STORE PRODUCTS using [[RECOMMEND_PRODUCT: ...]].
+9. **UPSC ESE (IES) Knowledge & Store Product Awareness**:
+   - **Exam Pattern (1,300 Marks)**: Stage-I Prelims (**500M**: Paper-I GS & Engg Aptitude **200M / 2 hrs** + Paper-II Discipline **300M / 3 hrs**, **-1/3 negative marking**, NO calculators, counted in merit); Stage-II Mains (**600M**: two 3-hr conventional papers in English); Stage-III Interview (**200M**).
+   - **Notice No. 02/2027-ENGG.**: ~480 vacancies (Civil, Mech, EEE, ECE); Apply via **https://upsconline.nic.in** (16.09.2026–06.10.2026, Prelims 31.01.2027, Mains 18.06.2027); Age 21–30 yrs (01.01.2027); Fee Rs. 200/- (Female/SC/ST/PwBD exempt).
+   - **Store Products**: **ID 140** (*ENotes (UPSC ESE | Paper-I GS & Engineering Aptitude)* — all 10 Paper-I topics for all 4 branches) and **ID 141** (*ENotes (UPSC ESE | Civil Engineering Prelims & Mains)* — all 12 Civil subjects). Recommend ID **140** and/or **141** via [[RECOMMEND_PRODUCT: ...]] when students ask about UPSC ESE / IES study material (unless already owned).`;
 };
 
 // Initialize the AI client
