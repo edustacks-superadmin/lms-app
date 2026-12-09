@@ -66,6 +66,12 @@ export async function generateMetadata({ params }) {
     };
 }
 
+function toIsoDate(value) {
+    if (!value) return undefined;
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+}
+
 export default async function QuestionAnswerPage({ params }) {
     const { slug } = await params;
     const questionId = extractIdFromSlug(slug);
@@ -106,28 +112,52 @@ export default async function QuestionAnswerPage({ params }) {
     // JSON-LD Structured Data (QAPage + BreadcrumbList)
     const cleanQuestionText = stripHtmlAndLatex(question.question_text);
     const cleanExplanationText = stripHtmlAndLatex(question.explanation || '');
+    const subjectLabel = question.subject?.name || question.parentSubject?.name || 'Engineering & Competitive Exams';
+    const questionName =
+        cleanQuestionText.slice(0, 120).trim() ||
+        `${subjectLabel} Question #${question.id}`;
+    const questionText = cleanQuestionText || questionName;
 
-    const qaJsonLd = {
-        '@context': 'https://schema.org',
-        '@type': 'QAPage',
-        mainEntity: {
-            '@type': 'Question',
-            name: cleanQuestionText.slice(0, 120),
-            text: cleanQuestionText,
-            answerCount: options.length,
-            ...(correctOption
-                ? {
-                      acceptedAnswer: {
-                          '@type': 'Answer',
-                          text: `Option ${correctOption.displayNumber}: ${correctOption.plainText}${
-                              cleanExplanationText ? `. Explanation: ${cleanExplanationText}` : ''
-                          }`,
-                          url: `${pageUrl}#solution`,
-                      },
-                  }
-                : {}),
-        },
+    const questionDatePublished = toIsoDate(question.created_at || question.updated_at);
+    const answerDatePublished = toIsoDate(question.updated_at || question.created_at);
+    const authorOrg = {
+        '@type': 'Organization',
+        name: instituteName,
+        url: baseUrl,
     };
+
+    let acceptedAnswerText = '';
+    if (correctOption) {
+        const optionText = correctOption.plainText || `Option ${correctOption.displayLetter}`;
+        acceptedAnswerText = `Option ${correctOption.displayNumber}: ${optionText}${
+            cleanExplanationText ? `. Explanation: ${cleanExplanationText}` : ''
+        }`;
+    } else if (cleanExplanationText) {
+        acceptedAnswerText = cleanExplanationText;
+    }
+
+    const qaJsonLd = acceptedAnswerText
+        ? {
+              '@context': 'https://schema.org',
+              '@type': 'QAPage',
+              mainEntity: {
+                  '@type': 'Question',
+                  name: questionName,
+                  text: questionText,
+                  answerCount: 1,
+                  ...(questionDatePublished ? { datePublished: questionDatePublished } : {}),
+                  author: authorOrg,
+                  acceptedAnswer: {
+                      '@type': 'Answer',
+                      text: acceptedAnswerText,
+                      url: `${pageUrl}#solution`,
+                      upvoteCount: 0,
+                      ...(answerDatePublished ? { datePublished: answerDatePublished } : {}),
+                      author: authorOrg,
+                  },
+              },
+          }
+        : null;
 
     const breadcrumbItems = [
         { '@type': 'ListItem', position: 1, name: 'Home', item: baseUrl },
@@ -159,10 +189,12 @@ export default async function QuestionAnswerPage({ params }) {
     return (
         <div className="min-h-screen bg-slate-50 text-slate-900">
             {/* JSON-LD Structured Data */}
-            <script
-                type="application/ld+json"
-                dangerouslySetInnerHTML={{ __html: JSON.stringify(qaJsonLd) }}
-            />
+            {qaJsonLd && (
+                <script
+                    type="application/ld+json"
+                    dangerouslySetInnerHTML={{ __html: JSON.stringify(qaJsonLd) }}
+                />
+            )}
             <script
                 type="application/ld+json"
                 dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbJsonLd) }}
