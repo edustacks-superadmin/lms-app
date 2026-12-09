@@ -214,7 +214,8 @@ export default function PYQEbookletViewer({
   const containerRef = useRef(null);
 
   useEffect(() => {
-    setVisibleCount(50);
+    if (!viewStateHydrated) return;
+    setCurrentPage(1);
   }, [searchQuery, selectedParentSubject, selectedChildSubject, selectedFolder, showBookmarkedOnly]);
 
   // Track scroll position for Back to Top button
