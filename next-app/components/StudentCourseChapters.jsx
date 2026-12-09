@@ -4,6 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '../supabaseClient';
 import { Book, ChevronRight, FileText, Folder, ArrowLeft, ShieldAlert } from 'lucide-react';
+import { isDesktopClient, isCourseAccessibleOnClient } from '../lib/platformAccess';
 
 const StudentCourseChapters = ({ courseId }) => {
     const router = useRouter();
@@ -11,6 +12,7 @@ const StudentCourseChapters = ({ courseId }) => {
     const [loading, setLoading] = useState(true);
     const [course, setCourse] = useState(null);
     const [accessDenied, setAccessDenied] = useState(false);
+    const isDesktop = isDesktopClient();
 
     useEffect(() => {
         const fetchChapters = async () => {
@@ -27,7 +29,8 @@ const StudentCourseChapters = ({ courseId }) => {
 
                 const platformAvailability = courseData?.platform_availability || {};
 
-                if (platformAvailability && platformAvailability.web === false) {
+                if (!isCourseAccessibleOnClient(platformAvailability)) {
+                    setCourse(courseData);
                     setAccessDenied(true);
                     setLoading(false);
                     return;
@@ -102,7 +105,9 @@ const StudentCourseChapters = ({ courseId }) => {
                         Access Restricted
                     </h2>
                     <p className="text-red-900 text-base mb-6 leading-relaxed">
-                        This course is not available on web browsers. Please access it using the mobile app.
+                        {isDesktop
+                            ? 'This course is not available on the Desktop App. Please access it using an enabled platform.'
+                            : 'This course is not available on web browsers. Please access it using the Desktop App or Mobile App.'}
                     </p>
                     <button
                         onClick={() => router.push('/student/courses')}

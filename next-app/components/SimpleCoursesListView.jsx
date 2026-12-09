@@ -2,10 +2,12 @@
 
 import React from 'react';
 import { useRouter } from 'next/navigation';
-import { BookOpen, ChevronRight, Monitor, Smartphone, Laptop, ShieldAlert } from 'lucide-react';
+import { BookOpen, ChevronRight, Globe, Smartphone, Laptop } from 'lucide-react';
+import { isDesktopClient, isCourseAccessibleOnClient } from '../lib/platformAccess';
 
 const SimpleCoursesListView = ({ courses }) => {
     const router = useRouter();
+    const isDesktop = isDesktopClient();
 
     if (!courses || courses.length === 0) {
         return (
@@ -38,9 +40,9 @@ const SimpleCoursesListView = ({ courses }) => {
                     }, 0);
                 }
 
-                // Check platform availability (for web browser)
+                // Check platform availability (Desktop App vs. Web Browser)
                 const platformAvailability = course.platform_availability || { web: true, mobile: true, desktop: true };
-                const isAccessibleOnWeb = platformAvailability.web !== false;
+                const isAccessible = isCourseAccessibleOnClient(platformAvailability);
                 const availablePlatforms = [
                     platformAvailability.web !== false ? 'web' : null,
                     platformAvailability.mobile !== false ? 'mobile' : null,
@@ -50,8 +52,8 @@ const SimpleCoursesListView = ({ courses }) => {
                 return (
                     <div
                         key={enrollment.id}
-                        onClick={isAccessibleOnWeb ? () => router.push(`/student/course/${enrollment.course_id}`) : undefined}
-                        className={`p-4 flex items-center gap-4 transition-colors ${index < courses.length - 1 ? 'border-b border-gray-100' : ''} ${isAccessibleOnWeb ? 'cursor-pointer hover:bg-gray-50' : 'cursor-not-allowed opacity-60'}`}
+                        onClick={isAccessible ? () => router.push(`/student/course/${enrollment.course_id}`) : undefined}
+                        className={`p-4 flex items-center gap-4 transition-colors ${index < courses.length - 1 ? 'border-b border-gray-100' : ''} ${isAccessible ? 'cursor-pointer hover:bg-gray-50' : 'cursor-not-allowed opacity-60'}`}
                     >
                         {/* Left Image/Icon */}
                         <div className="w-12 h-12 rounded-lg overflow-hidden bg-blue-50 flex items-center justify-center flex-shrink-0">
@@ -68,19 +70,20 @@ const SimpleCoursesListView = ({ courses }) => {
 
                         {/* Right Info */}
                         <div className="flex-1 min-w-0 flex flex-col gap-1">
-                            <h3 className={`text-base font-semibold m-0 overflow-hidden text-ellipsis whitespace-nowrap leading-tight ${isAccessibleOnWeb ? 'text-gray-900' : 'text-gray-400'}`}>
+                            <h3 className={`text-base font-semibold m-0 overflow-hidden text-ellipsis whitespace-nowrap leading-tight ${isAccessible ? 'text-gray-900' : 'text-gray-400'}`}>
                                 {course?.title || 'Untitled Course'}
-                                {!isAccessibleOnWeb && (
+                                {!isAccessible && (
                                     <span className="inline-block ml-2 py-0.5 px-2 bg-red-50 border border-red-200 rounded text-[11px] font-semibold text-red-600">
-                                        ⚠ Web Restricted
+                                        {isDesktop ? '⚠ Desktop Restricted' : '⚠ Web Restricted'}
                                     </span>
                                 )}
                             </h3>
                             <div className="text-[13px] text-gray-500 flex items-center gap-2 flex-wrap">
                                 <span>{chaptersCount} Chapters • {contentsCount} Contents</span>
-                                {!isAccessibleOnWeb && availablePlatforms.length > 0 && (
+                                {!isAccessible && availablePlatforms.length > 0 && (
                                     <span className="text-[11px] text-blue-500 flex items-center gap-1">
                                         • Available on:
+                                        {availablePlatforms.includes('web') && <Globe size={12} />}
                                         {availablePlatforms.includes('mobile') && <Smartphone size={12} />}
                                         {availablePlatforms.includes('desktop') && <Laptop size={12} />}
                                     </span>
