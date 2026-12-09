@@ -21,7 +21,9 @@ import {
     Award,
     TrendingUp,
     ChevronRight,
-    Loader2
+    Loader2,
+    X,
+    BookOpen
 } from 'lucide-react';
 import MathText from './MathText';
 import { supabase } from '../supabaseClient';
@@ -84,12 +86,17 @@ export default function DailyPracticeSection({ initialTab = 'mcq' }) {
     const [streak, setStreak] = useState({ current: 0, activeToday: false });
     const [isBookmarked, setIsBookmarked] = useState(false);
     const [bookmarkLoading, setBookmarkLoading] = useState(false);
+    const [showBookmarksModal, setShowBookmarksModal] = useState(false);
+    const [savedBookmarks, setSavedBookmarks] = useState([]);
+    const [bookmarksLoading, setBookmarksLoading] = useState(false);
 
     // Audio / Speech State for News
     const [isPlaying, setIsPlaying] = useState(false);
+    const [audioLoading, setAudioLoading] = useState(false);
     const [playbackRate, setPlaybackRate] = useState(1.0);
     const [activePointIndex, setActivePointIndex] = useState(-1);
     const [copied, setCopied] = useState(false);
+    const audioRef = useRef(null);
 
     const instituteId = institute?.id || 10;
 
@@ -264,56 +271,110 @@ export default function DailyPracticeSection({ initialTab = 'mcq' }) {
         }
     };
 
-    // Text to Speech for News
+    const openBookmarksModal = async () => {
+        setShowBookmarksModal(true);
+        setBookmarksLoading(true);
+        try {
+            const instId = institute?.id || 10;
+            const res = await fetch(`/api/daily-content/bookmark?memberId=${memberId || ''}&instituteId=${instId}`);
+            if (res.ok) {
+                const data = await res.json();
+                setSavedBookmarks(data.bookmarks || []);
+            }
+        } catch (err) {
+            console.error('Fetch bookmarks error:', err);
+        } finally {
+            setBookmarksLoading(false);
+        }
+    };
+
+    // High-quality TTS Audio Player (/api/daily-content/audio) with speechSynthesis fallback
     const stopSpeech = () => {
+        if (audioRef.current) {
+            try {
+                audioRef.current.pause();
+                audioRef.current.currentTime = 0;
+            } catch {}
+            audioRef.current = null;
+        }
         if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
             window.speechSynthesis.cancel();
         }
         setIsPlaying(false);
+        setAudioLoading(false);
         setActivePointIndex(-1);
     };
 
-    const togglePlayNews = () => {
+    const startSpeechFallback = () => {
         if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
             showToast('Audio reading not supported in this browser', 'error');
+            setIsPlaying(false);
             return;
         }
-
-        if (isPlaying) {
-            stopSpeech();
-            return;
-        }
-
         const points = dailyData.current_affairs?.content_data?.points || [];
         if (points.length === 0) return;
 
         window.speechSynthesis.cancel();
         setIsPlaying(true);
 
-        const fullText = points.join('. ');
-        const utterance = new SpeechSynthesisUtterance(fullText);
+        const utterance = new SpeechSynthesisUtterance(points.join('. '));
         utterance.rate = playbackRate;
         utterance.pitch = 1.0;
         utterance.lang = 'en-IN';
-
         utterance.onend = () => {
             setIsPlaying(false);
             setActivePointIndex(-1);
         };
-
         utterance.onerror = () => {
             setIsPlaying(false);
             setActivePointIndex(-1);
         };
-
         window.speechSynthesis.speak(utterance);
+    };
+
+    const togglePlayNews = async () => {
+        const caItem = dailyData.current_affairs;
+        if (!caItem) return;
+
+        if (isPlaying) {
+            stopSpeech();
+            return;
+        }
+
+        const audioUrl = `/api/daily-content/audio?id=${caItem.id}`;
+        setAudioLoading(true);
+        try {
+            const audio = new Audio(audioUrl);
+            audio.playbackRate = playbackRate;
+            audioRef.current = audio;
+
+            audio.onended = () => {
+                setIsPlaying(false);
+                setActivePointIndex(-1);
+            };
+            audio.onerror = () => {
+                audioRef.current = null;
+                setAudioLoading(false);
+                startSpeechFallback();
+            };
+
+            await audio.play();
+            setAudioLoading(false);
+            setIsPlaying(true);
+        } catch {
+            audioRef.current = null;
+            setAudioLoading(false);
+            startSpeechFallback();
+        }
     };
 
     const cyclePlaybackRate = () => {
         const rates = [1.0, 1.25, 1.5];
         const nextRate = rates[(rates.indexOf(playbackRate) + 1) % rates.length];
         setPlaybackRate(nextRate);
-        if (isPlaying) {
+        if (audioRef.current) {
+            audioRef.current.playbackRate = nextRate;
+        } else if (isPlaying) {
             stopSpeech();
             setTimeout(togglePlayNews, 100);
         }
@@ -364,6 +425,17 @@ export default function DailyPracticeSection({ initialTab = 'mcq' }) {
                             <Flame size={15} className="text-orange-500 fill-orange-500 animate-pulse" />
                             <span>{streak.current > 0 ? `${streak.current} Days Streak` : '1 Day Streak'}</span>
                         </div>
+
+                        {/* Saved Notes / Revision Notebook Button */}
+                        <button
+                            type="button"
+                            onClick={openBookmarksModal}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-amber-800 text-xs font-bold transition-colors cursor-pointer"
+                            title="Open My Revision Notebook (Saved Bookmarks)"
+                        >
+                            <BookOpen size={14} className="text-amber-600" />
+                            <span className="hidden md:inline">Saved Notes</span>
+                        </button>
                     </div>
 
                     {/* Right: Past 7 Days Selector & Actions */}
@@ -561,14 +633,21 @@ export default function DailyPracticeSection({ initialTab = 'mcq' }) {
                                 <div className="flex items-center gap-2 self-start sm:self-center">
                                     <button
                                         onClick={togglePlayNews}
-                                        className={`px-4 py-2 rounded-xl font-bold text-xs flex items-center gap-2 transition-all shadow-sm ${
+                                        disabled={audioLoading}
+                                        className={`px-4 py-2 rounded-xl font-bold text-xs flex items-center gap-2 transition-all shadow-sm cursor-pointer disabled:opacity-60 ${
                                             isPlaying
                                                 ? 'bg-amber-600 text-white hover:bg-amber-700'
                                                 : 'bg-emerald-600 text-white hover:bg-emerald-700'
                                         }`}
                                     >
-                                        {isPlaying ? <Pause size={15} /> : <Play size={15} className="fill-white" />}
-                                        <span>{isPlaying ? 'Pause Audio' : 'Listen to News'}</span>
+                                        {audioLoading ? (
+                                            <Loader2 size={15} className="animate-spin" />
+                                        ) : isPlaying ? (
+                                            <Pause size={15} />
+                                        ) : (
+                                            <Play size={15} className="fill-white" />
+                                        )}
+                                        <span>{audioLoading ? 'Loading Audio...' : isPlaying ? 'Pause Audio' : 'Listen to News'}</span>
                                     </button>
 
                                     {isPlaying && (
@@ -625,6 +704,109 @@ export default function DailyPracticeSection({ initialTab = 'mcq' }) {
                     )
                 )}
             </div>
+
+            {/* My Revision Notebook (Saved Bookmarks Modal) */}
+            {showBookmarksModal && (
+                <div
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4"
+                    onClick={() => setShowBookmarksModal(false)}
+                >
+                    <div
+                        className="w-full max-w-2xl bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]"
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100 bg-amber-50/60">
+                            <div className="flex items-center gap-2.5">
+                                <div className="p-2 rounded-lg bg-amber-100 text-amber-700">
+                                    <Bookmark size={16} />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-slate-900">My Revision Notebook</h3>
+                                    <p className="text-xs text-slate-500">Your bookmarked Daily MCQs &amp; Daily News</p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowBookmarksModal(false)}
+                                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <div className="p-5 overflow-y-auto space-y-3">
+                            {bookmarksLoading ? (
+                                <div className="py-12 flex flex-col items-center justify-center text-slate-400">
+                                    <Loader2 className="w-7 h-7 animate-spin text-amber-600 mb-2" />
+                                    <p className="text-xs font-medium">Loading your bookmarks...</p>
+                                </div>
+                            ) : savedBookmarks.length === 0 ? (
+                                <div className="py-12 text-center text-slate-400">
+                                    <Bookmark size={32} className="mx-auto mb-2 text-slate-300" />
+                                    <p className="text-sm font-semibold text-slate-600">No saved bookmarks yet</p>
+                                    <p className="text-xs text-slate-400 mt-1">
+                                        Click the bookmark icon on any Daily MCQ or Daily News card to save it here for quick revision.
+                                    </p>
+                                </div>
+                            ) : (
+                                savedBookmarks.map((item, idx) => {
+                                    const isMcq = item.type === 'daily_mcq' || item.content_type === 'daily_mcq';
+                                    const cd = item.content_data || {};
+                                    return (
+                                        <div
+                                            key={item.bookmarkId || item.id || idx}
+                                            className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-2"
+                                        >
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span
+                                                    className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase ${
+                                                        isMcq
+                                                            ? 'bg-blue-100 text-blue-700'
+                                                            : 'bg-emerald-100 text-emerald-700'
+                                                    }`}
+                                                >
+                                                    {isMcq ? 'Daily MCQ' : 'Daily News'}
+                                                </span>
+                                                {item.publish_date && (
+                                                    <span className="text-[11px] font-medium text-slate-400">
+                                                        {item.publish_date}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            {isMcq ? (
+                                                <div className="space-y-1.5 text-sm text-slate-800">
+                                                    <div className="font-semibold">
+                                                        <MathText>{cd.question || item.title || ''}</MathText>
+                                                    </div>
+                                                    {cd.answer && (
+                                                        <p className="text-xs font-bold text-emerald-700">
+                                                            Answer: Option {cd.answer}
+                                                        </p>
+                                                    )}
+                                                    {cd.explanation && (
+                                                        <div className="text-xs text-slate-600 pt-1 border-t border-slate-200/70">
+                                                            <MathText>{cd.explanation}</MathText>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            ) : (
+                                                <div className="space-y-1 text-xs text-slate-700">
+                                                    {(cd.points || []).map((pt, pIdx) => (
+                                                        <p key={pIdx} className="leading-relaxed">
+                                                            <span className="font-bold text-emerald-700 mr-1">{pIdx + 1}.</span>
+                                                            {pt}
+                                                        </p>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+                                    );
+                                })
+                            )}
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 }
