@@ -1528,7 +1528,7 @@ export default function PYQEbookletViewer({
       </div>
 
       {/* Floating Quick Action Navigator & Back to Top (Bottom Right) */}
-      <div className="fixed bottom-5 right-5 z-40 flex flex-col items-end gap-2 print:hidden">
+      <div className="fixed bottom-5 md:bottom-20 right-5 md:right-6 z-40 flex flex-col items-end gap-2 print:hidden">
         {showScrollTop && (
           <button
             onClick={() => containerRef.current?.scrollTo({ top: 0, behavior: 'smooth' })}
