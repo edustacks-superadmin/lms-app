@@ -1,23 +1,32 @@
 'use client';
 
 import React, { Suspense } from 'react';
-import { useParams, useSearchParams } from 'next/navigation';
+import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import PYQEbookletViewer from '@/components/PYQEbookletViewer';
+import StudentHeader from '@/components/StudentHeader';
 
 function EbookletView() {
   const params = useParams();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const contentId = params?.id;
   const memberId = searchParams.get('memberId') || searchParams.get('member_id');
+  const isMobileEmbed =
+    searchParams.get('mobile') === 'true' ||
+    (typeof navigator !== 'undefined' && navigator.userAgent.includes('MaheshIESMobileApp'));
 
   if (!contentId) return null;
 
   return (
     <div className="min-h-screen w-full bg-slate-50 text-slate-900" style={{ colorScheme: 'light' }}>
-      <head>
-        <meta name="color-scheme" content="light" />
-      </head>
-      <PYQEbookletViewer contentId={contentId} memberId={memberId} />
+      {!isMobileEmbed && <StudentHeader />}
+      <div className={!isMobileEmbed ? 'pt-[72px]' : ''}>
+        <PYQEbookletViewer
+          contentId={contentId}
+          memberId={memberId}
+          onClose={() => router.back()}
+        />
+      </div>
     </div>
   );
 }

@@ -601,7 +601,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
 
                 {/* Topicwise PYQ E-Booklet Viewer */}
                 {activeEbookletContent && (
-                    <div className="fixed inset-0 z-50 bg-white overflow-y-auto">
+                    <div className="fixed inset-0 md:top-[72px] z-50 md:z-[35] bg-white overflow-y-auto">
                         <PYQEbookletViewer
                             contentId={activeEbookletContent.id}
                             memberId={memberId}
