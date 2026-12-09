@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, Filter, Download, Calendar, DollarSign, ShoppingBag, X } from 'lucide-react';
+import { Search, Filter, Download, Calendar, DollarSign, ShoppingBag, X, RefreshCw, CheckCircle2 } from 'lucide-react';
 import { useProducts } from '../../../context/ProductContext';
 import { useTransactions } from '../../../context/TransactionContext';
 import { useInstitute } from '../../../context/InstituteContext';
@@ -40,6 +40,39 @@ const SettingsSales = () => {
     const [sortBy, setSortBy] = useState('Latest');
     const [perPage, setPerPage] = useState(20);
     const [processingId, setProcessingId] = useState(null);
+    const [reconciling, setReconciling] = useState(false);
+    const [paymentIdInput, setPaymentIdInput] = useState('');
+    const [reconcileNotice, setReconcileNotice] = useState(null);
+
+    const handleReconcileRazorpay = async (specificPaymentId = '') => {
+        if (reconciling) return;
+        setReconciling(true);
+        setReconcileNotice(null);
+        try {
+            const res = await fetch('/api/admin/razorpay/reconcile', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    instituteId: institute?.id || 10,
+                    ...(specificPaymentId ? { paymentId: specificPaymentId.trim() } : {}),
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) {
+                setReconcileNotice({ type: 'error', text: data?.error || 'Failed to check Razorpay.' });
+            } else {
+                setReconcileNotice({ type: 'success', text: data.message });
+                if (specificPaymentId) setPaymentIdInput('');
+                if (data.activatedCount > 0 && fetchTransactions) {
+                    await fetchTransactions(institute?.id);
+                }
+            }
+        } catch (err) {
+            setReconcileNotice({ type: 'error', text: err?.message || 'Network error checking Razorpay.' });
+        } finally {
+            setReconciling(false);
+        }
+    };
 
     // Filter Logic
     const filteredTransactions = useMemo(() => {
@@ -311,6 +344,60 @@ const SettingsSales = () => {
                     </div>
                 </div>
             )}
+
+            {/* Razorpay Missing Order Reconcile Bar */}
+            <div className="bg-white p-4 sm:p-5 rounded-2xl border border-blue-100 shadow-xs space-y-3">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                    <div>
+                        <h3 className="text-sm font-extrabold text-slate-900 flex items-center gap-2">
+                            <CheckCircle2 size={16} className="text-blue-600" />
+                            <span>Check &amp; Activate Missing Razorpay Orders</span>
+                        </h3>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                            Sync all pending Razorpay orders from the last 14 days, or paste a Razorpay Payment ID (e.g. <span className="font-mono">pay_...</span>) to verify and enroll immediately.
+                        </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                        <input
+                            type="text"
+                            value={paymentIdInput}
+                            onChange={(e) => setPaymentIdInput(e.target.value)}
+                            placeholder="Paste Payment ID (pay_...)"
+                            className="px-3 py-2 text-xs font-mono rounded-xl border border-slate-200 bg-slate-50 focus:bg-white focus:outline-none focus:border-blue-500 w-52"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => handleReconcileRazorpay(paymentIdInput)}
+                            disabled={reconciling || !paymentIdInput.trim()}
+                            className="px-3.5 py-2 text-xs font-bold rounded-xl bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50 transition-colors cursor-pointer"
+                        >
+                            Verify &amp; Activate ID
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => handleReconcileRazorpay('')}
+                            disabled={reconciling}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-xl bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-50 transition-colors cursor-pointer"
+                        >
+                            <RefreshCw size={13} className={reconciling ? 'animate-spin' : ''} />
+                            <span>{reconciling ? 'Checking Razorpay...' : 'Sync Pending Orders'}</span>
+                        </button>
+                    </div>
+                </div>
+
+                {reconcileNotice && (
+                    <div
+                        className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold border ${
+                            reconcileNotice.type === 'success'
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                : 'bg-red-50 text-red-700 border-red-200'
+                        }`}
+                    >
+                        {reconcileNotice.text}
+                    </div>
+                )}
+            </div>
 
             {/* Summary Stat Cards */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
