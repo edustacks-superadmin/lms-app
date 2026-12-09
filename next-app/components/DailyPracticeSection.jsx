@@ -390,39 +390,39 @@ export default function DailyPracticeSection({ initialTab = 'mcq' }) {
         <div className="bg-white rounded-3xl border border-slate-200 shadow-sm overflow-hidden mb-8 transition-all hover:shadow-md">
             {/* Header: Segment Toggle + Date Selector + Streak + Actions */}
             <div className="p-4 sm:p-6 border-b border-slate-100 bg-gradient-to-r from-slate-50/80 via-white to-blue-50/30">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
                     {/* Left: Tab Switcher & Title */}
-                    <div className="flex items-center gap-3">
-                        <div className="bg-slate-100/90 p-1 rounded-2xl flex items-center border border-slate-200/80">
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                        <div className="bg-slate-100/90 p-1 rounded-2xl flex items-center border border-slate-200/80 shrink-0">
                             <button
                                 onClick={() => setActiveTab('mcq')}
-                                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                                     activeTab === 'mcq'
                                         ? 'bg-white text-blue-700 shadow-sm'
                                         : 'text-slate-600 hover:text-slate-900'
                                 }`}
                             >
-                                <HelpCircle size={16} className={activeTab === 'mcq' ? 'text-blue-600' : 'text-slate-400'} />
+                                <HelpCircle size={16} className={activeTab === 'mcq' ? 'text-blue-600 shrink-0' : 'text-slate-400 shrink-0'} />
                                 <span>Daily MCQ</span>
                                 <span className="bg-blue-100 text-blue-700 text-[10px] font-extrabold px-1.5 py-0.5 rounded-full">New</span>
                             </button>
                             <button
                                 onClick={() => setActiveTab('news')}
-                                className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-all ${
+                                className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
                                     activeTab === 'news'
                                         ? 'bg-white text-emerald-700 shadow-sm'
                                         : 'text-slate-600 hover:text-slate-900'
                                 }`}
                             >
-                                <Newspaper size={16} className={activeTab === 'news' ? 'text-emerald-600' : 'text-slate-400'} />
+                                <Newspaper size={16} className={activeTab === 'news' ? 'text-emerald-600 shrink-0' : 'text-slate-400 shrink-0'} />
                                 <span>Daily News</span>
                                 <span className="bg-emerald-100 text-emerald-700 text-[10px] font-extrabold px-1.5 py-0.5 rounded-full">CA</span>
                             </button>
                         </div>
 
                         {/* Streak Pill */}
-                        <div className="hidden sm:flex items-center gap-1.5 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 text-amber-800 px-3 py-1.5 rounded-xl text-xs font-black shadow-xs">
-                            <Flame size={15} className="text-orange-500 fill-orange-500 animate-pulse" />
+                        <div className="hidden sm:flex items-center gap-1.5 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 text-amber-800 px-3 py-2 rounded-xl text-xs font-black shadow-xs whitespace-nowrap shrink-0">
+                            <Flame size={15} className="text-orange-500 fill-orange-500 animate-pulse shrink-0" />
                             <span>{streak.current > 0 ? `${streak.current} Days Streak` : '1 Day Streak'}</span>
                         </div>
 
@@ -430,10 +430,10 @@ export default function DailyPracticeSection({ initialTab = 'mcq' }) {
                         <button
                             type="button"
                             onClick={openBookmarksModal}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-amber-800 text-xs font-bold transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl border border-amber-200 bg-amber-50/70 hover:bg-amber-100 text-amber-800 text-xs font-bold whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                             title="Open My Revision Notebook (Saved Bookmarks)"
                         >
-                            <BookOpen size={14} className="text-amber-600" />
+                            <BookOpen size={14} className="text-amber-600 shrink-0" />
                             <span className="hidden md:inline">Saved Notes</span>
                         </button>
                     </div>
