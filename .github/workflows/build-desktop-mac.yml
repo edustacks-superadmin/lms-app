@@ -34,9 +34,12 @@ jobs:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: npm run build:mac
 
-      - name: Upload macOS DMG Artifact
+      - name: Upload macOS DMG & Auto-Update Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: mahesh-ies-academy-macos-dmg
-          path: desktop-app/dist/*.dmg
+          path: |
+            desktop-app/dist/*.dmg
+            desktop-app/dist/*.zip
+            desktop-app/dist/latest-mac.yml
           if-no-files-found: error

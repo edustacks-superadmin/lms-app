@@ -1,4 +1,5 @@
-const { app, BrowserWindow, Menu, shell } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog } = require('electron');
+const { autoUpdater } = require('electron-updater');
 const path = require('path');
 
 const APP_URL = process.env.LMS_APP_URL || 'https://maheshiesacademy.edustacks.co.in';
@@ -144,6 +145,7 @@ if (!gotLock) {
   app.whenReady().then(() => {
     buildAppMenu();
     createWindow();
+    setupAutoUpdater();
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
@@ -151,6 +153,43 @@ if (!gotLock) {
       }
     });
   });
+
+  function setupAutoUpdater() {
+    if (!app.isPackaged) return;
+
+    autoUpdater.autoDownload = true;
+    autoUpdater.autoInstallOnAppQuit = true;
+
+    autoUpdater.on('error', (err) => {
+      // Fail silently in production if offline or update manifest is unavailable
+      console.error('Auto-updater error:', err?.message || err);
+    });
+
+    autoUpdater.on('update-downloaded', (info) => {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      dialog
+        .showMessageBox(mainWindow, {
+          type: 'info',
+          buttons: ['Restart Now', 'Later'],
+          defaultId: 0,
+          cancelId: 1,
+          title: 'Update Ready',
+          message: `Mahesh IES Academy v${info.version} has been downloaded.`,
+          detail: 'Restart the app now to apply the update, or it will install automatically when you quit.',
+        })
+        .then(({ response }) => {
+          if (response === 0) {
+            autoUpdater.quitAndInstall();
+          }
+        })
+        .catch(() => {});
+    });
+
+    // Delay initial check slightly so the window renders first
+    setTimeout(() => {
+      autoUpdater.checkForUpdates().catch(() => {});
+    }, 5000);
+  }
 
   app.on('window-all-closed', () => {
     if (process.platform !== 'darwin') {
