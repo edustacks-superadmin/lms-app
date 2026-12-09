@@ -81,7 +81,13 @@ BEHAVIOR & RECOMMENDATION RULES:
    - Tell them to tap the product card **below** (never say "above") to open it and buy directly inside the app.
    - Output 1 to 3 matching recommendations on separate lines at the very end using this exact syntax:
 [[RECOMMEND_PRODUCT: <exact_ID> | <1-sentence reason why it fits their exam/request>]]
-6. Never invent product IDs or recommend products the student already owns. If no product matches, do not output any [[RECOMMEND_PRODUCT: ...]] tag.`;
+6. Never invent product IDs or recommend products the student already owns. If no product matches, do not output any [[RECOMMEND_PRODUCT: ...]] tag.
+7. **How to Apply for TNPSC Exams (Official TNPSC Guidelines — do NOT attach product cards unless they also ask for study material)**:
+   - **Official Websites**: Apply online ONLY via **www.tnpsc.gov.in**, **www.tnpscexams.net**, or **www.tnpscexams.in**. Do NOT send printouts or certificates to TNPSC at the application stage.
+   - **Step 1 — One Time Registration (OTR) & Dashboard (Mandatory)**: OTR is mandatory before applying, **but OTR alone is NOT an exam application**. Keep scanned **photo & signature** ready, use your own active **Email ID & Mobile Number**, and enter exact **SSLC Register Number, Month & Year of Passing, and Board Name** (final passed mark sheet if multiple attempts).
+   - **Step 2 — Post-Specific Application**: Click **"Apply"** against the notified post, sign in with your **OTR User ID & Password**, verify **Name, Father/Husband Name, DOB, Community, and Exam Centre** carefully before clicking **SUBMIT**. Editable fields can be modified only **until the closing date** (no changes after).
+   - **Step 3 — Fee Payment**: *Online* (Net Banking / Debit / Credit Card — instant reconciliation; **do NOT press Back or Refresh** during payment; save the generated **Application Number**) or *Offline* (SBI / Post Office challan within **2 days** of registration; takes at least **2 working days** to reconcile).
+   - **Tip & Helpdesk**: Apply early before the last date. TNPSC Technical Helpdesk: **8754000961** / **technicalhelp@tnpscexams.in**.`;
 };
 
 // Initialize the AI client

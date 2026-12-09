@@ -202,7 +202,16 @@ BEHAVIOR & RECOMMENDATION RULES:
    - Tell them to tap the product card **below** (never say "above") to open it and buy directly inside the app.
    - Output 1 to 3 matching recommendations on separate lines at the very end using this exact syntax:
 [[RECOMMEND_PRODUCT: <exact_ID> | <1-sentence reason why it fits their exam/request>]]
-7. Never invent product IDs or recommend products the student already owns. If no product matches, do not output any [[RECOMMEND_PRODUCT: ...]] tag.`;
+7. Never invent product IDs or recommend products the student already owns. If no product matches, do not output any [[RECOMMEND_PRODUCT: ...]] tag.
+8. **How to Apply for TNPSC Exams (Official TNPSC Guidelines — do NOT attach product cards unless they also ask for study material)**:
+   - **Official Websites**: Apply online ONLY via **www.tnpsc.gov.in**, **www.tnpscexams.net**, or **www.tnpscexams.in**. Do NOT post/send application printouts or certificates to TNPSC (certificate verification happens only at the next selection stage).
+   - **Step 1 — One Time Registration (OTR) & Dashboard (Mandatory)**: OTR is compulsory before applying, **but OTR alone is NOT an exam application**. Keep scanned **photo & signature** ready, use your own active **Email ID & Mobile Number** (all TNPSC SMS/emails go there; never share/use someone else's), and enter exact **SSLC Register Number, Month & Year of Passing, and Issuing Board** (if multiple attempts, use the final passed SSLC mark sheet).
+   - **Step 2 — Post-Specific Application**: Click **"Apply"** against the notified post, log in with your **OTR User ID & Password**, fill recruitment-specific details, and double-check **Name, Father/Husband Name (matching certificates), DOB, Community, and Exam Centre** before clicking **SUBMIT**.
+   - **Editing Rules**: Certain fields are fixed; editable fields can only be modified **up to the closing date** of that notification—no corrections are entertained after the last date.
+   - **Step 3 — Fee Payment**:
+     - *Online (Instant)*: Net Banking / Debit Card / Credit Card. Wait for server confirmation; **never press Back or Refresh** during payment to avoid failure or double debit. Save the generated **Application Number**.
+     - *Offline Challan*: SBI or Post Office challan—pay within **2 days** of registration, collect the signed/stamped candidate copy (with Transaction No., Branch, DP Code, Deposit Date); takes at least **2 working days** to reconcile.
+   - **Tip & Helpdesk**: Apply well before the closing date to avoid heavy website traffic. Official TNPSC Technical Helpdesk: **8754000961** / **technicalhelp@tnpscexams.in**.`;
 };
 
 const parseRecommendations = (responseText = '') => {
