@@ -453,3 +453,49 @@ export async function POST(request) {
         );
     }
 }
+
+export async function PATCH(request) {
+    try {
+        const user = await getUserFromRequest(request);
+        if (!user) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+
+        const body = await request.json();
+        const logId = body?.logId;
+        const feedback = body?.feedback;
+        const clickedProductId = body?.clickedProductId;
+
+        if (!logId) {
+            return NextResponse.json({ error: 'logId is required' }, { status: 400 });
+        }
+
+        const admin = getAdminClient();
+        const updates = {};
+        if (feedback === 'up' || feedback === 'down' || feedback === null) {
+            updates.feedback = feedback;
+        }
+        if (clickedProductId !== undefined) {
+            updates.clicked_product_id = String(clickedProductId);
+        }
+
+        if (Object.keys(updates).length === 0) {
+            return NextResponse.json({ ok: true });
+        }
+
+        const { error } = await admin
+            .from('ai_chat_logs')
+            .update(updates)
+            .eq('id', logId)
+            .eq('user_id', user.id);
+
+        if (error) {
+            return NextResponse.json({ error: error.message }, { status: 500 });
+        }
+
+        return NextResponse.json({ ok: true });
+    } catch (error) {
+        console.error('Student AI chat feedback error:', error);
+        return NextResponse.json({ error: 'Failed to update feedback' }, { status: 500 });
+    }
+}

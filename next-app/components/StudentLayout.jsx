@@ -5,6 +5,7 @@ import { SidebarProvider } from '../context/SidebarContext';
 import MobileBottomNav from './MobileBottomNav';
 import StudentSidebar from './StudentSidebar';
 import PageTransition from './PageTransition';
+import FloatingAiChatButton from './FloatingAiChatButton';
 
 const StudentLayout = ({ children }) => {
     return (
@@ -16,6 +17,7 @@ const StudentLayout = ({ children }) => {
                         {children}
                         <div className="h-24 md:hidden" />
                     </PageTransition>
+                    <FloatingAiChatButton />
                     <MobileBottomNav />
                 </ToastProvider>
             </ProtectedLayout>
