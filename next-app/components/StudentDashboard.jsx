@@ -5,9 +5,8 @@ import { useAuth } from '../context/AuthContext';
 import { useInstitute } from '../context/InstituteContext';
 import { useFeatureFlags } from '../context/FeatureFlagsContext';
 import { supabase } from '../supabaseClient';
-import { BookOpen, CheckCircle, Clock, Award, PlayCircle, Trophy, ShoppingCart, MessageSquare, ArrowRight, Star, Medal, FileText, Video, Sparkles } from 'lucide-react';
+import { BookOpen, CheckCircle, Clock, Award, PlayCircle, Trophy, ShoppingCart, MessageSquare, ArrowRight, Star, Medal, FileText, Video, Sparkles, ClipboardList } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import DailyPracticeSection from './DailyPracticeSection';
 import TodayStudyTargetsCard from './student/TodayStudyTargetsCard';
 
 const StudentDashboard = () => {
@@ -340,6 +339,7 @@ const StudentDashboard = () => {
                             id: item.id,
                             title: item.title,
                             type: item.type,
+                            courseId: item.chapters?.courses?.id,
                             courseTitle: item.chapters?.courses?.title,
                             courseImage: item.chapters?.courses?.image,
                             createdAt: item.created_at
@@ -497,14 +497,19 @@ const StudentDashboard = () => {
                                         }}
                                         className="min-w-[280px] bg-slate-50 hover:bg-white hover:shadow-md transition-all duration-200 rounded-2xl p-4 border border-gray-100 cursor-pointer flex items-center gap-3.5 group"
                                     >
-                                        <div className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors ${item.type === 'exam' ? 'bg-red-50 text-red-500' :
-                                            item.type === 'video' ? 'bg-blue-50 text-blue-500' :
-                                                'bg-amber-50 text-amber-500'
-                                            }`}>
+                                        <div className={`w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors ${
+                                            item.type === 'exam' ? 'bg-red-100 text-red-600' :
+                                            item.type === 'video' ? 'bg-blue-100 text-blue-600' :
+                                            item.type === 'enotes' ? 'bg-indigo-100 text-indigo-600' :
+                                            item.type === 'ebooklet' ? 'bg-purple-100 text-purple-600' :
+                                            'bg-amber-100 text-amber-700'
+                                        }`}>
                                             {item.type === 'exam' ? (
-                                                <BookOpen size={22} />
+                                                <ClipboardList size={22} />
                                             ) : item.type === 'video' ? (
                                                 <Video size={22} />
+                                            ) : item.type === 'enotes' || item.type === 'ebooklet' ? (
+                                                <BookOpen size={22} />
                                             ) : (
                                                 <FileText size={22} />
                                             )}
@@ -539,37 +544,60 @@ const StudentDashboard = () => {
                                 <h3 className="text-lg font-bold text-slate-800">Recently Added</h3>
                             </div>
                             <div className="flex gap-4 overflow-x-auto pb-4 scrollbar-hide">
-                                {recentlyAdded.map((item) => (
-                                    <div
-                                        key={item.id}
-                                        onClick={() => router.push(`/student/course/${item.id}`)}
-                                        className="min-w-[240px] bg-slate-50 hover:bg-white hover:shadow-md transition-all duration-200 rounded-2xl p-3.5 border border-gray-100 cursor-pointer flex items-center gap-3.5 group"
-                                    >
-                                        <div className={`w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 shadow-sm transition-colors ${item.type === 'video' ? 'bg-blue-100 text-blue-600' : 'bg-amber-100 text-amber-600'
-                                            }`}>
-                                            {item.type === 'video' ? (
-                                                <Video size={18} strokeWidth={2.5} />
-                                            ) : (
-                                                <BookOpen size={18} strokeWidth={2.5} />
-                                            )}
-                                        </div>
-                                        <div className="flex-1 min-w-0">
-                                            <p className="text-sm font-bold text-slate-800 mb-0.5 truncate group-hover:text-blue-600 transition-colors">
-                                                {item.title}
-                                            </p>
-                                            <div className="flex items-center gap-2">
-                                                <span className={`text-[10px] font-extrabold uppercase tracking-wider ${item.type === 'video' ? 'text-blue-500' : 'text-amber-500'
-                                                    }`}>
-                                                    {item.type === 'video' ? 'Video' : 'Exam'}
-                                                </span>
-                                                <span className="w-1 h-1 rounded-full bg-slate-300"></span>
-                                                <span className="text-[10px] font-medium text-slate-400">
-                                                    {new Date(item.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
-                                                </span>
+                                {recentlyAdded.map((item) => {
+                                    const typeLabel =
+                                        item.type === 'video' ? 'Video' :
+                                        item.type === 'exam' ? 'Exam' :
+                                        item.type === 'enotes' ? 'eNotes' :
+                                        item.type === 'ebooklet' ? 'PYQ Booklet' :
+                                        'PDF';
+                                    const iconStyle =
+                                        item.type === 'video' ? 'bg-blue-100 text-blue-600' :
+                                        item.type === 'exam' ? 'bg-red-100 text-red-600' :
+                                        item.type === 'enotes' ? 'bg-indigo-100 text-indigo-600' :
+                                        item.type === 'ebooklet' ? 'bg-purple-100 text-purple-600' :
+                                        'bg-amber-100 text-amber-700';
+                                    const labelColor =
+                                        item.type === 'video' ? 'text-blue-600' :
+                                        item.type === 'exam' ? 'text-red-600' :
+                                        item.type === 'enotes' ? 'text-indigo-600' :
+                                        item.type === 'ebooklet' ? 'text-purple-600' :
+                                        'text-amber-700';
+
+                                    return (
+                                        <div
+                                            key={item.id}
+                                            onClick={() => router.push(item.courseId ? `/student/course/${item.courseId}` : '/student/courses')}
+                                            className="min-w-[240px] bg-slate-50 hover:bg-white hover:shadow-md transition-all duration-200 rounded-2xl p-3.5 border border-gray-100 cursor-pointer flex items-center gap-3.5 group"
+                                        >
+                                            <div className={`w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 shadow-sm transition-colors ${iconStyle}`}>
+                                                {item.type === 'video' ? (
+                                                    <Video size={18} strokeWidth={2.5} />
+                                                ) : item.type === 'exam' ? (
+                                                    <ClipboardList size={18} strokeWidth={2.5} />
+                                                ) : item.type === 'enotes' || item.type === 'ebooklet' ? (
+                                                    <BookOpen size={18} strokeWidth={2.5} />
+                                                ) : (
+                                                    <FileText size={18} strokeWidth={2.5} />
+                                                )}
+                                            </div>
+                                            <div className="flex-1 min-w-0">
+                                                <p className="text-sm font-bold text-slate-800 mb-0.5 truncate group-hover:text-blue-600 transition-colors">
+                                                    {item.title}
+                                                </p>
+                                                <div className="flex items-center gap-2">
+                                                    <span className={`text-[10px] font-extrabold uppercase tracking-wider ${labelColor}`}>
+                                                        {typeLabel}
+                                                    </span>
+                                                    <span className="w-1 h-1 rounded-full bg-slate-300"></span>
+                                                    <span className="text-[10px] font-medium text-slate-400">
+                                                        {new Date(item.createdAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                                    </span>
+                                                </div>
                                             </div>
                                         </div>
-                                    </div>
-                                ))}
+                                    );
+                                })}
                             </div>
                         </div>
                     )}
@@ -626,28 +654,6 @@ const StudentDashboard = () => {
                             </button>
                         </div>
                     )}
-
-                    {/* TNPSC AE Analysis Promotional Card */}
-                    <div className="bg-white rounded-2xl border border-blue-100 shadow-sm overflow-hidden hover:shadow-md transition-shadow group cursor-pointer" onClick={() => router.push('/student/tnpsc-ae-analysis')}>
-                        <div className="flex flex-col md:flex-row">
-                            <div className="md:w-1/3 bg-blue-50 flex items-center justify-center p-6 border-b md:border-b-0 md:border-r border-blue-100">
-                                <Trophy size={64} className="text-blue-500 group-hover:scale-110 transition-transform" />
-                            </div>
-                            <div className="p-6 md:w-2/3 flex flex-col justify-center">
-                                <div className="flex items-center gap-2 mb-2">
-                                    <span className="px-2 py-0.5 bg-blue-100 text-blue-600 text-[10px] font-extrabold uppercase tracking-widest rounded-md">New Feature</span>
-                                    <span className="text-xs text-slate-400 font-medium">Limited Time Analysis</span>
-                                </div>
-                                <h3 className="text-xl font-black text-slate-800 mb-2">TNPSC AE Result Analysis {examConfig?.year || new Date().getFullYear()}</h3>
-                                <p className="text-sm text-slate-500 mb-4 leading-relaxed line-clamp-2">
-                                    {examConfig?.exam_name || 'Submit your marks and rank to get a community-wise vacancy analysis.'}
-                                </p>
-                                <div className="flex items-center text-blue-600 font-bold text-sm gap-2">
-                                    Analyze My Result <ArrowRight size={16} />
-                                </div>
-                            </div>
-                        </div>
-                    </div>
 
                     {/* All Courses Section */}
                     <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
