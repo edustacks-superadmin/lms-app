@@ -475,9 +475,6 @@ const StudentDashboard = () => {
                     {/* Study Planner Today's Targets */}
                     <TodayStudyTargetsCard />
 
-                    {/* Daily Practice (MCQ & Current Affairs/News) */}
-                    <DailyPracticeSection />
-
                     {/* Resume Your Study Section */}
                     {resumeContent.length > 0 && (
                         <div className="bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
