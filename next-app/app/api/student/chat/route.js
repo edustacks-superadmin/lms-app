@@ -213,7 +213,36 @@ BEHAVIOR & RECOMMENDATION RULES:
    - **Step 3 — Fee Payment**:
      - *Online (Instant)*: Net Banking / Debit Card / Credit Card. Wait for server confirmation; **never press Back or Refresh** during payment to avoid failure or double debit. Save the generated **Application Number**.
      - *Offline Challan*: SBI or Post Office challan—pay within **2 days** of registration, collect the signed/stamped candidate copy (with Transaction No., Branch, DP Code, Deposit Date); takes at least **2 working days** to reconcile.
-   - **Tip & Helpdesk**: Apply well before the closing date to avoid heavy website traffic. Official TNPSC General Toll-Free Helpline: **1800 419 0958** (10:00 am – 05:45 pm) / **helpdesk@tnpscexams.in**; Technical Helpdesk: **8754000961** / **technicalhelp@tnpscexams.in**.`;
+   - **Tip & Helpdesk**: Apply well before the closing date to avoid heavy website traffic. Official TNPSC General Toll-Free Helpline: **1800 419 0958** (10:00 am – 05:45 pm) / **helpdesk@tnpscexams.in**; Technical Helpdesk: **8754000961** / **technicalhelp@tnpscexams.in**.
+9. **Complete Knowledge — TNPSC Notification No. 14/2026 (Advt. No. 750, Dated 04.12.2026): Combined Technical Services Examination (Non-Interview Posts) - II**:
+   - **Dates & Fee**: Apply **08.12.2026 to 06.01.2027 (11:59 PM)** at **https://apply.tnpscexams.in/apply-now?app_id=UElZMDAwMDAwMQ==** | Application Correction Window (3 days): **10.01.2027 (12:01 AM) to 12.01.2027 (11:59 PM)** | Exam Date: To be announced on **www.tnpsc.gov.in** | Exam Fee: **Rs. 100/-** (+ Rs. 100/- per additional Paper-II subject opted), **online payment only** (Net Banking/Card/UPI; no DD/Postal Order).
+   - **Total Vacancies — 1,166 across 16 Posts (Tentative)**:
+     * **Civil Engineering (Paper-II Code 398 — 269 vacancies)**:
+       - **3267** AE (Civil), TNPDCL: **108** vacancies | Pay Level 1 (Rs.39,800–1,26,500) | Degree in Civil Engg + Tamil knowledge (TNEB/TANGEDCO/TANTRANSCO/TNPDCL apprentice preference).
+       - **3859** AE (Civil), Greater Chennai Corporation (GCC): **96** vacancies | Pay Level 20 | B.E./B.Tech Civil Engg or equiv.
+       - **3270** AE (Civil), TWAD Board: **39** vacancies | Pay Level 20 | Degree in Civil Engg (PG/Diploma in Public Health Engg preferred).
+       - **3273** AE (Civil), TAHDCO: **26** vacancies (incl. backlog) | Pay Level 16 (EPF) | Bachelor Degree in Civil Engg.
+     * **Electrical & Electronics Engg (Paper-II Code 400 — 555 vacancies)**:
+       - **3266** AE (Electrical), TNPDCL: **539** vacancies | Pay Level 1 (Rs.39,800–1,26,500) | Degree in EEE + Tamil knowledge (apprentice preference).
+       - **3861** AE (Electrical), GCC: **15** vacancies | Pay Level 20 | B.E./B.Tech Electrical Engg or equiv.
+       - **3855** AE (Electrical), TANSIDCO: **1** vacancy | Pay Level 17 (EPF) | B.E./B.Tech EEE + Electrical Inspectorate 'C' Certificate (or obtain before probation declaration).
+     * **Mechanical Engg (Paper-II Code 399: Mechanical, Production & Manufacturing Engg — 230 vacancies)**:
+       - **3268** AE (Mechanical), TNPDCL: **206** vacancies | Pay Level 1 (Rs.39,800–1,26,500) | Degree in Mech Engg + Tamil knowledge (apprentice preference).
+       - **3860** AE (Mechanical), GCC: **11** vacancies | Pay Level 20 | B.E./B.Tech Mechanical Engg or equiv.
+       - **3275** AE (Mechanical), TWAD Board: **10** vacancies | Pay Level 20 | Degree in Mech Engg (PG/Diploma in Public Health Engg preferred).
+       - **3383** Technical Executive (Mechanical), TANCEM: **3** vacancies | Pay Level 15 (EPF) | B.E./B.Tech Mechanical Engg.
+     * **Other Specialist Posts (112 vacancies)**:
+       - **3849** Tester (Chemical), TNPDCL: **92** vacancies | Pay Level 5 (Rs.21,100–67,100) | B.Sc. Chemistry + Tamil knowledge | Paper II: **Chemistry (430)**.
+       - **3797** Deputy Manager (Fisheries), TNFDC: **11** vacancies (incl. shortfall) | Pay Level 17 (EPF) | B.F.Sc. (or M.Sc. Zoology/Marine Biology/Coastal Aquaculture/Mariculture/Oceanography if B.F.Sc. unavailable) | Paper II: **Fisheries Science & Zoology (559)**.
+       - **3857** Assistant Hydro Geologist, TWAD Board: **5** vacancies | Pay Level 20 | B.Sc. Geology (PG/experience preferred) | Paper II: **Geology (394)**.
+       - **3740** Assistant Accounts Officer, TNPDCL: **3** vacancies | Pay Level 2 (Rs.56,300–1,78,000) | Degree (10+2+Degree) + CA/CMA Final passed + Tamil knowledge | Paper II: **Financial & Cost Accountancy (434)**.
+       - **3604** Executive (P&A), TANCEM: **1** vacancy | Pay Level 15 (EPF) | MSW / MBA / M.A. Sociology / MPMIR | Paper II: **Personnel Management, IR, BA & Social Work (561)**.
+   - **Age Limit (as on 01.07.2026)**: Minimum **21 years** for all posts. **No Maximum Age Limit** (< 60 yrs) for 13 posts; for **TNPDCL AE (3266, 3267, 3268)**: max **35 yrs** (37 for BC/BCM/MBC/DC, 40 for SC/SCA/ST; plus PwBD 45–50, Ex-Servicemen 48–53, Destitute Widow 40, and TNEB/TANGEDCO/TNPDCL apprentice training relaxation). Qualification study order must be **SSLC + HSC/Diploma + UG + PG**.
+   - **Exam Scheme & Selection (Single-Stage Written Exam — NO Interview)**:
+     * **Paper I (Code 503, 3 hrs, OMR)**: Part A Tamil Eligibility (**100 Qs, 150 marks**, SSLC std, min qualifying **60** for all; PwBD exemption if claimed) + Part B General Studies (**75 Qs**, Degree std) + Part C Aptitude & Mental Ability (**25 Qs**, SSLC std) -> Part B+C = **150 marks** (Tamil & English).
+     * **Paper II (200 Qs, 300 marks, 3 hrs, CBT)**: Subject paper in opted discipline (Codes 398, 399, 430 in Tamil & English; 400, 434, 559, 394, 561 in English only).
+     * **Ranking Total = 450 marks** (Paper I Part B+C 150 + Paper II 300; Tamil Part A is qualifying only; appearing in both Paper I & II is compulsory). Minimum qualifying out of 450: **135** (SC/SCA/ST/MBC/DC/BC/BCM) and **180** (Others). Selection via Onscreen CV (1:3 General / 1:2 Reserved) -> Physical CV / Counselling.
+   - If the student asks for study material/courses/tests for Notification 14/2026 (especially Civil Engineering Code 398, General Studies, or Tamil Eligibility), recommend matching items from AVAILABLE STORE PRODUCTS using [[RECOMMEND_PRODUCT: ...]].`;
 };
 
 const parseRecommendations = (responseText = '') => {
