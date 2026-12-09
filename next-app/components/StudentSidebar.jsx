@@ -1,11 +1,12 @@
 'use client';
 
 import React from 'react';
-import { User, LogOut, Bookmark, BarChart2, MessageSquare, X, Sparkles, Shield, LayoutDashboard, BookOpen, FileText, ShoppingCart, ShoppingBag, Trophy, Users, Wallet, Gift, CalendarCheck } from 'lucide-react';
+import { User, LogOut, Bookmark, BarChart2, MessageSquare, X, Sparkles, Shield, LayoutDashboard, BookOpen, FileText, ShoppingCart, ShoppingBag, Trophy, Users, Wallet, Gift, CalendarCheck, Flame } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '../context/AuthContext';
 import { useSidebar } from '../context/SidebarContext';
 import { useFeatureFlags } from '../context/FeatureFlagsContext';
+import { useCart } from '../context/CartContext';
 
 const StudentSidebar = () => {
     const router = useRouter();
@@ -13,6 +14,7 @@ const StudentSidebar = () => {
     const { signOut } = useAuth();
     const { isSidebarOpen, closeSidebar } = useSidebar();
     const { isFeatureEnabled } = useFeatureFlags();
+    const { cartCount } = useCart();
 
     // Check feature flag for analytics
     const showAnalytics = isFeatureEnabled('studentAnalytics');
@@ -83,16 +85,34 @@ const StudentSidebar = () => {
                             <CalendarCheck size={18} /> Study Planner
                         </button>
                         <button
+                            className={`${getButtonClass('/student/daily-practice')} justify-between`}
+                            onClick={() => handleNavigate('/student/daily-practice')}
+                        >
+                            <span className="flex items-center gap-2">
+                                <Flame size={18} /> Daily MCQs &amp; News
+                            </span>
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isActive('/student/daily-practice') ? 'bg-white/20 text-white' : 'bg-orange-500 text-white'}`}>
+                                Daily
+                            </span>
+                        </button>
+                        <button
                             className={getButtonClass('/student/store')}
                             onClick={() => handleNavigate('/student/store')}
                         >
                             <ShoppingCart size={18} /> Store
                         </button>
                         <button
-                            className={getButtonClass('/student/cart')}
+                            className={`${getButtonClass('/student/cart')} justify-between`}
                             onClick={() => handleNavigate('/student/cart')}
                         >
-                            <ShoppingCart size={18} /> Cart
+                            <span className="flex items-center gap-2">
+                                <ShoppingCart size={18} /> Cart
+                            </span>
+                            {cartCount > 0 && (
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isActive('/student/cart') ? 'bg-white/20 text-white' : 'bg-amber-500 text-white'}`}>
+                                    {cartCount}
+                                </span>
+                            )}
                         </button>
                         <button
                             className={getButtonClass('/student/orders')}
@@ -107,10 +127,15 @@ const StudentSidebar = () => {
                             <Wallet size={18} /> My Wallet
                         </button>
                         <button
-                            className={getButtonClass('/student/refer')}
+                            className={`${getButtonClass('/student/refer')} justify-between`}
                             onClick={() => handleNavigate('/student/refer')}
                         >
-                            <Gift size={18} /> Refer & Earn
+                            <span className="flex items-center gap-2">
+                                <Gift size={18} /> Refer &amp; Earn
+                            </span>
+                            <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${isActive('/student/refer') ? 'bg-white/20 text-white' : 'bg-violet-600 text-white'}`}>
+                                ₹100
+                            </span>
                         </button>
                         {isFeatureEnabled('leaderboard') && (
                             <button
