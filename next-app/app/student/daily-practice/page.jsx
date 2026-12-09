@@ -6,8 +6,8 @@ import DailyPracticeSection from '../../../components/DailyPracticeSection';
 
 export default function DailyPracticePage() {
     return (
-        <div className="min-h-screen bg-slate-50/70 p-4 sm:p-6 lg:p-8">
-            <div className="max-w-5xl mx-auto space-y-5">
+        <div className="min-h-screen bg-slate-50/70 p-4 sm:p-6">
+            <div className="w-full max-w-7xl mx-auto space-y-5">
                 <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center shrink-0">
                         <Flame className="w-5 h-5" />
