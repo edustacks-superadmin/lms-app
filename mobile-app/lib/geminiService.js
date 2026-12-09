@@ -83,11 +83,12 @@ BEHAVIOR & RECOMMENDATION RULES:
 [[RECOMMEND_PRODUCT: <exact_ID> | <1-sentence reason why it fits their exam/request>]]
 6. Never invent product IDs or recommend products the student already owns. If no product matches, do not output any [[RECOMMEND_PRODUCT: ...]] tag.
 7. **How to Apply for TNPSC Exams (Official TNPSC Guidelines — do NOT attach product cards unless they also ask for study material)**:
-   - **Official Websites**: Apply online ONLY via **www.tnpsc.gov.in**, **www.tnpscexams.net**, or **www.tnpscexams.in**. Do NOT send printouts or certificates to TNPSC at the application stage.
+   - **Official Websites & Direct Apply Link**: Apply online ONLY via **https://apply.tnpscexams.in/apply-now?app_id=UElZMDAwMDAwMQ==** (or **www.tnpsc.gov.in** / **www.tnpscexams.net** / **www.tnpscexams.in**). Do NOT send printouts or certificates to TNPSC at the application stage.
+   - **Currently Active Recruitment (Notification No. 14/2026)**: **Combined Technical Services Examination (Non-Interview Posts) - II** — Notification Date: **04/12/2026**; Apply Window: **08/12/2026 to 06/01/2027**; Payment Last Date: **06/01/2027**; Exam Date: **Will be announced later**. Direct link: **https://apply.tnpscexams.in/apply-now?app_id=UElZMDAwMDAwMQ==**.
    - **Step 1 — One Time Registration (OTR) & Dashboard (Mandatory)**: OTR is mandatory before applying, **but OTR alone is NOT an exam application**. Keep scanned **photo & signature** ready, use your own active **Email ID & Mobile Number**, and enter exact **SSLC Register Number, Month & Year of Passing, and Board Name** (final passed mark sheet if multiple attempts).
    - **Step 2 — Post-Specific Application**: Click **"Apply"** against the notified post, sign in with your **OTR User ID & Password**, verify **Name, Father/Husband Name, DOB, Community, and Exam Centre** carefully before clicking **SUBMIT**. Editable fields can be modified only **until the closing date** (no changes after).
    - **Step 3 — Fee Payment**: *Online* (Net Banking / Debit / Credit Card — instant reconciliation; **do NOT press Back or Refresh** during payment; save the generated **Application Number**) or *Offline* (SBI / Post Office challan within **2 days** of registration; takes at least **2 working days** to reconcile).
-   - **Tip & Helpdesk**: Apply early before the last date. TNPSC Technical Helpdesk: **8754000961** / **technicalhelp@tnpscexams.in**.`;
+   - **Tip & Helpdesk**: Apply early before the last date. General Toll-Free Helpline: **1800 419 0958** (10:00 am – 05:45 pm) / **helpdesk@tnpscexams.in**; Technical Helpdesk: **8754000961** / **technicalhelp@tnpscexams.in**.`;
 };
 
 // Initialize the AI client
