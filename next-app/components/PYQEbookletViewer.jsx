@@ -14,6 +14,7 @@ import {
   ArrowUp,
   Hash,
   X,
+  ChevronLeft,
   ChevronRight,
   ChevronDown,
   Flag,
@@ -130,7 +131,9 @@ export default function PYQEbookletViewer({
   const [selectedChildSubject, setSelectedChildSubject] = useState('All');
   const [selectedFolder, setSelectedFolder] = useState('All');
   const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
-  const [visibleCount, setVisibleCount] = useState(50);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [viewStateHydrated, setViewStateHydrated] = useState(false);
   const [jumpInput, setJumpInput] = useState('');
   const [isJumpModalOpen, setIsJumpModalOpen] = useState(false);
   const [showScrollTop, setShowScrollTop] = useState(false);
@@ -587,31 +590,84 @@ export default function PYQEbookletViewer({
     });
   }, [data, searchQuery, selectedParentSubject, selectedChildSubject, selectedFolder, showBookmarkedOnly, isSingleParentCourse]);
 
+  // Load saved pagination state (lastPage, pageSize) per booklet
+  useEffect(() => {
+    if (!contentId || typeof window === 'undefined') {
+      setViewStateHydrated(true);
+      return;
+    }
+    try {
+      const raw = localStorage.getItem(`ebooklet_view_${contentId}`);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (typeof parsed?.pageSize === 'number' && [10, 20, 50].includes(parsed.pageSize)) {
+          setPageSize(parsed.pageSize);
+        }
+        if (typeof parsed?.lastPage === 'number' && parsed.lastPage >= 1) {
+          setCurrentPage(parsed.lastPage);
+        }
+      }
+    } catch (_) {}
+    setViewStateHydrated(true);
+  }, [contentId]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredQuestions.length / pageSize));
+  const safePage = Math.max(1, Math.min(currentPage, totalPages));
+  const pageStartIdx = (safePage - 1) * pageSize;
+  const rangeStart = filteredQuestions.length === 0 ? 0 : pageStartIdx + 1;
+  const rangeEnd = Math.min(pageStartIdx + pageSize, filteredQuestions.length);
+
+  const displayedQuestions = useMemo(() => {
+    if (pendingPrint) return filteredQuestions;
+    return filteredQuestions.slice(pageStartIdx, pageStartIdx + pageSize);
+  }, [filteredQuestions, pageStartIdx, pageSize, pendingPrint]);
+
+  // Persist pagination state
+  useEffect(() => {
+    if (!viewStateHydrated || !contentId || typeof window === 'undefined') return;
+    try {
+      localStorage.setItem(
+        `ebooklet_view_${contentId}`,
+        JSON.stringify({ lastPage: safePage, pageSize })
+      );
+    } catch (_) {}
+  }, [contentId, viewStateHydrated, safePage, pageSize]);
+
+  const goToPage = (page) => {
+    const clamped = Math.max(1, Math.min(page, totalPages));
+    setCurrentPage(clamped);
+    setTimeout(() => {
+      containerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 30);
+  };
+
   // Handle direct jump to question number
   const handleJumpTo = (targetNum) => {
     const num = parseInt(targetNum, 10);
-    if (isNaN(num) || num < 1 || num > filteredQuestions.length) return;
+    if (isNaN(num) || num < 1 || filteredQuestions.length === 0) return;
 
-    // Ensure the question item is rendered in DOM
-    if (num > visibleCount) {
-      setVisibleCount(Math.min(filteredQuestions.length, num + 25));
-    }
+    const matchIdx = filteredQuestions.findIndex((q) => q.position === num);
+    const resolvedIdx = matchIdx !== -1 ? matchIdx : (num <= filteredQuestions.length ? num - 1 : -1);
+    if (resolvedIdx === -1) return;
+
+    const targetPage = Math.floor(resolvedIdx / pageSize) + 1;
+    const targetCardId = `q-card-${filteredQuestions[resolvedIdx].position}`;
+    setCurrentPage(targetPage);
 
     setJumpInput('');
     setIsJumpModalOpen(false);
 
-    // Scroll into view
+    // Scroll into view after page renders
     setTimeout(() => {
-      const el = document.getElementById(`q-card-${num}`);
+      const el = document.getElementById(targetCardId);
       if (el) {
         el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        // Flash subtle focus animation
         el.classList.add('ring-2', 'ring-indigo-500', 'ring-offset-2');
         setTimeout(() => {
           el.classList.remove('ring-2', 'ring-indigo-500', 'ring-offset-2');
         }, 2200);
       }
-    }, 60);
+    }, 80);
   };
 
   // Admin-only PDF / Print handler
@@ -772,28 +828,22 @@ export default function PYQEbookletViewer({
 
   useEffect(() => {
     if (!pendingPrint) return;
-    if (visibleCount < filteredQuestions.length) return;
     const timer = setTimeout(() => {
       setPendingPrint(false);
       openPrintWindow();
     }, 200);
     return () => clearTimeout(timer);
-  }, [pendingPrint, visibleCount, filteredQuestions.length]);
+  }, [pendingPrint, filteredQuestions.length]);
 
   const handlePrintPdf = () => {
     if (!isStrictAdmin || filteredQuestions.length === 0) return;
-    if (visibleCount < filteredQuestions.length) {
-      if (filteredQuestions.length > 500) {
-        const ok = window.confirm(
-          `All ${filteredQuestions.length} filtered questions will be rendered for printing (currently ${visibleCount} loaded). Continue?`
-        );
-        if (!ok) return;
-      }
-      setPendingPrint(true);
-      setVisibleCount(filteredQuestions.length);
-      return;
+    if (filteredQuestions.length > 500 && pageSize < filteredQuestions.length) {
+      const ok = window.confirm(
+        `All ${filteredQuestions.length} filtered questions will be rendered for printing. Continue?`
+      );
+      if (!ok) return;
     }
-    openPrintWindow();
+    setPendingPrint(true);
   };
 
   if (loading) {
@@ -942,9 +992,24 @@ export default function PYQEbookletViewer({
                 </button>
               </div>
 
-              <span className="text-xs font-semibold px-2 py-0.5 bg-slate-100 text-slate-600 rounded-full border border-slate-200">
-                {filteredQuestions.length} / {data?.total || 0} Qs
+              <span className="text-xs font-semibold px-2.5 py-0.5 bg-slate-100 text-slate-600 rounded-full border border-slate-200">
+                Page {safePage}/{totalPages} • Q{rangeStart}–{rangeEnd} ({filteredQuestions.length})
               </span>
+
+              <select
+                value={pageSize}
+                onChange={(e) => {
+                  const nextSize = Number(e.target.value);
+                  setPageSize(nextSize);
+                  setCurrentPage(1);
+                }}
+                aria-label="Questions per page"
+                className="text-xs font-semibold bg-white border border-slate-200 rounded-md px-2 py-1 text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+              >
+                <option value={10}>10 / page</option>
+                <option value={20}>20 / page</option>
+                <option value={50}>50 / page</option>
+              </select>
 
               {isStrictAdmin && (
                 <button
@@ -1137,7 +1202,7 @@ export default function PYQEbookletViewer({
             </div>
           </div>
         ) : (
-          filteredQuestions.slice(0, visibleCount).map((q) => {
+          displayedQuestions.map((q) => {
             // Filter out non-functional Option E placeholder unless marked correct
             const cleanedOptions = (q.options || []).filter(
               opt => !(opt.label?.toLowerCase() === 'e' && /answer not known/i.test(opt.text || '') && !opt.is_correct)
@@ -1392,18 +1457,71 @@ export default function PYQEbookletViewer({
           })
         )}
 
-        {/* Load More Button for Progressive Infinite Scroll */}
-        {visibleCount < filteredQuestions.length && (
-          <div className="text-center pt-4 pb-8 print:hidden">
-            <button
-              onClick={() => setVisibleCount(prev => Math.min(filteredQuestions.length, prev + 50))}
-              className="inline-flex items-center gap-2 px-5 py-2.5 bg-white border border-slate-300 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 shadow-2xs transition-all cursor-pointer"
-            >
-              <span>Load Next 50 Questions</span>
-              <span className="text-[11px] text-slate-400">
-                ({visibleCount} of {filteredQuestions.length} shown)
-              </span>
-            </button>
+        {/* Pagination Controls */}
+        {filteredQuestions.length > 0 && (
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 pb-10 px-3 sm:px-0 print:hidden">
+            <div className="text-xs font-medium text-slate-500">
+              Showing <span className="font-bold text-slate-800">Q{rangeStart}–{rangeEnd}</span> of{' '}
+              <span className="font-bold text-slate-800">{filteredQuestions.length}</span> questions
+              {' '}(Page {safePage} of {totalPages})
+            </div>
+
+            <div className="flex items-center gap-1.5 flex-wrap justify-center">
+              <button
+                type="button"
+                onClick={() => goToPage(safePage - 1)}
+                disabled={safePage <= 1}
+                className="inline-flex items-center gap-1 px-3 py-1.5 bg-white border border-slate-200 text-slate-700 rounded-lg text-xs font-semibold hover:bg-slate-50 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <ChevronLeft size={14} />
+                <span>Prev</span>
+              </button>
+
+              {(() => {
+                const pages = [];
+                for (let p = 1; p <= totalPages; p++) {
+                  if (
+                    p === 1 ||
+                    p === totalPages ||
+                    Math.abs(p - safePage) <= 1
+                  ) {
+                    pages.push(p);
+                  } else if (pages[pages.length - 1] !== '...') {
+                    pages.push('...');
+                  }
+                }
+                return pages.map((item, idx) =>
+                  item === '...' ? (
+                    <span key={`ellipsis-${idx}`} className="px-1.5 text-xs text-slate-400">
+                      ...
+                    </span>
+                  ) : (
+                    <button
+                      key={item}
+                      type="button"
+                      onClick={() => goToPage(item)}
+                      className={`min-w-[32px] h-8 px-2 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
+                        item === safePage
+                          ? 'bg-indigo-600 text-white shadow-xs'
+                          : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {item}
+                    </button>
+                  )
+                );
+              })()}
+
+              <button
+                type="button"
+                onClick={() => goToPage(safePage + 1)}
+                disabled={safePage >= totalPages}
+                className="inline-flex items-center gap-1 px-3 py-1.5 bg-indigo-50 border border-indigo-200 text-indigo-700 rounded-lg text-xs font-semibold hover:bg-indigo-100 disabled:opacity-45 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              >
+                <span>Next</span>
+                <ChevronRight size={14} />
+              </button>
+            </div>
           </div>
         )}
       </div>
