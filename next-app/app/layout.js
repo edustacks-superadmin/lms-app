@@ -4,6 +4,7 @@ import "./globals.css";
 import "katex/dist/katex.min.css";
 import { Providers } from "./Providers";
 import LayoutWrapper from "../components/LayoutWrapper";
+import PwaInstallManager from "../components/PwaInstallManager";
 import { supabaseAdmin } from "../lib/supabase";
 
 const geistSans = Geist({
@@ -89,6 +90,7 @@ export default async function RootLayout({ children }) {
           <LayoutWrapper>
             {children}
           </LayoutWrapper>
+          <PwaInstallManager />
         </Providers>
       </body>
     </html>

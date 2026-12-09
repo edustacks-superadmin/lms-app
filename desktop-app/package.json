@@ -1,39 +1,57 @@
 {
-    "name": "mahesh-ies-academy-desktop",
+  "name": "mahesh-ies-academy-desktop",
+  "version": "1.0.0",
+  "description": "Mahesh IES Academy Desktop App for Windows and macOS",
+  "main": "main.js",
+  "author": "Mahesh IES Academy",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "build:win": "electron-builder --win",
+    "build:mac": "electron-builder --mac",
+    "build:all": "electron-builder -mw"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "in.co.edustacks.maheshiesacademy.desktop",
     "productName": "Mahesh IES Academy",
-    "version": "1.0.0",
-    "description": "Official Desktop App for Mahesh IES Academy",
-    "main": "main.js",
-    "scripts": {
-        "start": "electron .",
-        "dist": "electron-builder"
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
     },
-    "author": {
-        "name": "Mahesh IES Academy",
-        "email": "support@maheshiesacademy.com"
-    },
-    "build": {
-        "appId": "com.maheshiesacademy.desktop",
-        "productName": "Mahesh IES Academy",
-        "copyright": "Copyright © 2025 Mahesh IES Academy",
-        "directories": {
-            "output": "dist"
-        },
-        "win": {
-            "target": "nsis",
-            "icon": "icon.ico"
-        },
-        "nsis": {
-            "oneClick": false,
-            "allowToChangeInstallationDirectory": true,
-            "createDesktopShortcut": true,
-            "createStartMenuShortcut": true,
-            "shortcutName": "Mahesh IES Academy",
-            "runAfterFinish": true
+    "files": [
+      "main.js",
+      "preload.js",
+      "offline.html",
+      "build/**/*"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
         }
+      ],
+      "icon": "build/icon.ico"
     },
-    "devDependencies": {
-        "electron": "^28.0.0",
-        "electron-builder": "^24.9.0"
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Mahesh IES Academy"
+    },
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "icon": "build/icon.png",
+      "category": "public.app-category.education"
     }
+  }
 }
