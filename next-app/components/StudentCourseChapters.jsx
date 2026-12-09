@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '../supabaseClient';
 import { Book, ChevronRight, FileText, Folder, ArrowLeft, ShieldAlert, MonitorDown } from 'lucide-react';
-import { isDesktopClient, isCourseAccessibleOnClient, DESKTOP_APP_DOWNLOAD_URL } from '../lib/platformAccess';
+import { isDesktopClient, isCourseAccessibleOnClient, DESKTOP_APP_DOWNLOAD_URL, DESKTOP_MAC_DOWNLOAD_URL } from '../lib/platformAccess';
 
 const StudentCourseChapters = ({ courseId }) => {
     const router = useRouter();
@@ -111,15 +111,26 @@ const StudentCourseChapters = ({ courseId }) => {
                     </p>
                     <div className="flex flex-wrap items-center justify-center gap-3">
                         {!isDesktop && (
-                            <a
-                                href={DESKTOP_APP_DOWNLOAD_URL}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-2 py-3 px-6 bg-blue-600 text-white rounded-lg text-sm font-semibold transition-colors hover:bg-blue-700"
-                            >
-                                <MonitorDown size={16} />
-                                Download Windows App
-                            </a>
+                            <>
+                                <a
+                                    href={DESKTOP_APP_DOWNLOAD_URL}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-2 py-3 px-6 bg-blue-600 text-white rounded-lg text-sm font-semibold transition-colors hover:bg-blue-700"
+                                >
+                                    <MonitorDown size={16} />
+                                    Download for Windows
+                                </a>
+                                <a
+                                    href={DESKTOP_MAC_DOWNLOAD_URL}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-2 py-3 px-6 bg-slate-800 text-white rounded-lg text-sm font-semibold transition-colors hover:bg-slate-900"
+                                >
+                                    <MonitorDown size={16} />
+                                    Download for Mac
+                                </a>
+                            </>
                         )}
                         <button
                             onClick={() => router.push('/student/courses')}
