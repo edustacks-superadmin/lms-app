@@ -4,7 +4,8 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useHomeSettings } from '../context/HomeSettingsContext';
 import { useInstitute } from '../context/InstituteContext';
-import { Facebook, Instagram, Linkedin, Youtube, Mail, Phone, MapPin, Send, Globe, MessageCircle, Radio, Loader, CheckCircle } from 'lucide-react';
+import { Facebook, Instagram, Linkedin, Youtube, Mail, Phone, MapPin, Send, Globe, MessageCircle, Radio, Loader, CheckCircle, MonitorDown } from 'lucide-react';
+import { DESKTOP_APP_DOWNLOAD_URL } from '../lib/platformAccess';
 
 const PublicFooter = () => {
     const { settings } = useHomeSettings(); // For copyright, privacy, terms
@@ -214,6 +215,18 @@ const PublicFooter = () => {
                                 </div>
                             </div>
                         )}
+
+                        <div className="pt-2">
+                            <a
+                                href={DESKTOP_APP_DOWNLOAD_URL}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-slate-800 hover:bg-blue-600 text-slate-200 hover:text-white text-xs font-semibold border border-slate-700 transition-colors"
+                            >
+                                <MonitorDown size={15} />
+                                Download Desktop App (Windows)
+                            </a>
+                        </div>
                     </div>
                 </div>
             </div>

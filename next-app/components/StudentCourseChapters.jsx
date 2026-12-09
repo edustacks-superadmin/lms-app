@@ -3,8 +3,8 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '../supabaseClient';
-import { Book, ChevronRight, FileText, Folder, ArrowLeft, ShieldAlert } from 'lucide-react';
-import { isDesktopClient, isCourseAccessibleOnClient } from '../lib/platformAccess';
+import { Book, ChevronRight, FileText, Folder, ArrowLeft, ShieldAlert, MonitorDown } from 'lucide-react';
+import { isDesktopClient, isCourseAccessibleOnClient, DESKTOP_APP_DOWNLOAD_URL } from '../lib/platformAccess';
 
 const StudentCourseChapters = ({ courseId }) => {
     const router = useRouter();
@@ -109,12 +109,25 @@ const StudentCourseChapters = ({ courseId }) => {
                             ? 'This course is not available on the Desktop App. Please access it using an enabled platform.'
                             : 'This course is not available on web browsers. Please access it using the Desktop App or Mobile App.'}
                     </p>
-                    <button
-                        onClick={() => router.push('/student/courses')}
-                        className="py-3 px-6 bg-red-600 text-white border-none rounded-lg text-sm font-semibold cursor-pointer transition-colors hover:bg-red-700"
-                    >
-                        Back to My Courses
-                    </button>
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                        {!isDesktop && (
+                            <a
+                                href={DESKTOP_APP_DOWNLOAD_URL}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-2 py-3 px-6 bg-blue-600 text-white rounded-lg text-sm font-semibold transition-colors hover:bg-blue-700"
+                            >
+                                <MonitorDown size={16} />
+                                Download Windows App
+                            </a>
+                        )}
+                        <button
+                            onClick={() => router.push('/student/courses')}
+                            className="py-3 px-6 bg-red-600 text-white border-none rounded-lg text-sm font-semibold cursor-pointer transition-colors hover:bg-red-700"
+                        >
+                            Back to My Courses
+                        </button>
+                    </div>
                 </div>
             </div>
         );
