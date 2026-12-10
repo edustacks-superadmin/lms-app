@@ -8,6 +8,7 @@ import { supabase } from '../supabaseClient';
 import { BookOpen, CheckCircle, Clock, Award, PlayCircle, Trophy, ShoppingCart, MessageSquare, ArrowRight, Star, Medal, FileText, Video, Sparkles, ClipboardList } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import TodayStudyTargetsCard from './student/TodayStudyTargetsCard';
+import { getRestrictedExamIds } from '../lib/platformAccess';
 
 const StudentDashboard = () => {
     const router = useRouter();
@@ -318,9 +319,16 @@ const StudentDashboard = () => {
                     console.log('Error fetching recent content:', e);
                 }
 
+                // Filter out exams from platform-restricted courses (e.g., Web Browser disabled)
+                const resumeExamIds = resumeItems.filter(i => i.type === 'exam').map(i => i.contentId);
+                const restrictedResumeExamIds = await getRestrictedExamIds(supabase, resumeExamIds);
+                const accessibleResumeItems = resumeItems.filter(
+                    i => i.type !== 'exam' || !restrictedResumeExamIds.has(i.contentId)
+                );
+
                 // Sort by most recent and set
-                resumeItems.sort((a, b) => new Date(b.lastAccessedAt) - new Date(a.lastAccessedAt));
-                setResumeContent(resumeItems.slice(0, 10));
+                accessibleResumeItems.sort((a, b) => new Date(b.lastAccessedAt) - new Date(a.lastAccessedAt));
+                setResumeContent(accessibleResumeItems.slice(0, 10));
 
                 // 3. Fetch Recently Added Content (new content in last 7 days)
                 try {

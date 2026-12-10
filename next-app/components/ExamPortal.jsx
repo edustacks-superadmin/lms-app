@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../context/AuthContext';
 import { useInstitute } from '../context/InstituteContext';
+import { getRestrictedExamIds } from '../lib/platformAccess';
 import {
     Search,
     Filter,
@@ -303,7 +304,9 @@ const ExamPortal = () => {
                 }
             }
 
-            const targetExamIds = Array.from(linkedExamIds);
+            const rawTargetExamIds = Array.from(linkedExamIds);
+            const restrictedExamIds = await getRestrictedExamIds(supabase, rawTargetExamIds);
+            const targetExamIds = rawTargetExamIds.filter(eid => !restrictedExamIds.has(eid));
             console.log('Target exam IDs for student courses:', targetExamIds.length);
 
             let examsData = [];

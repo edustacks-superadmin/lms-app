@@ -14,6 +14,8 @@ import { isNatQuestion, evaluateNatAnswer, formatNatAnswerDisplay } from '../uti
 import { useAuth } from '../context/AuthContext';
 import { useExams } from '../context/ExamContext';
 import { orderExamItems } from '../lib/examQuestionOrder';
+import { checkExamPlatformAccess } from '../lib/platformAccess';
+import PlatformAccessDenied from './PlatformAccessDenied';
 
 const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
     const params = useParams();
@@ -31,6 +33,7 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
     const isAdmin = isStaffOrAdmin;
 
     const [loading, setLoading] = useState(true);
+    const [platformAccessDenied, setPlatformAccessDenied] = useState(null);
     const [exam, setExam] = useState(null);
     const [resultData, setResultData] = useState(null);
     const [questions, setQuestions] = useState([]);
@@ -124,6 +127,13 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                         .single();
 
                     if (!examData) throw new Error("Exam not found");
+
+                    const platformAccess = await checkExamPlatformAccess(supabase, id, examData.course_id);
+                    if (!platformAccess.accessible) {
+                        setPlatformAccessDenied(platformAccess);
+                        setLoading(false);
+                        return;
+                    }
 
                     // Resolve member_id
                     const { data: memberData, error: memberError } = await supabase
@@ -739,6 +749,14 @@ ${reviewUrl}`;
     });
 
     if (loading) return <div className="p-5 text-center">Loading Results...</div>;
+    if (platformAccessDenied) {
+        return (
+            <PlatformAccessDenied
+                courseTitle={platformAccessDenied.courseTitle}
+                onBack={() => router.push(courseId ? `/student/course/${courseId}` : '/student/exams')}
+            />
+        );
+    }
     if (!resultData) return <div className="p-5 text-center">No results found.</div>;
 
     return (

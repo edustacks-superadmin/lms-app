@@ -31,6 +31,8 @@ import {
 import { getExamById, getExamSections, getStudentExamQuestions } from '../app/actions/exam';
 import { isNatQuestion, evaluateNatAnswer, formatNatAnswerDisplay } from '../utils/natEvaluator';
 import { getRegionalLanguageLabel, filterBilingualQuestion, filterBilingualOption, filterBilingualExplanation } from '../utils/bilingualHelper';
+import { checkExamPlatformAccess } from '../lib/platformAccess';
+import PlatformAccessDenied from './PlatformAccessDenied';
 
 const TakeExam = () => {
     const { id } = useParams();
@@ -48,6 +50,7 @@ const TakeExam = () => {
     const [questions, setQuestions] = useState([]);
     const [loading, setLoading] = useState(true);
     const [canAttempt, setCanAttempt] = useState(null); // null = checking, true = can take, false = blocked
+    const [platformAccessDenied, setPlatformAccessDenied] = useState(null);
     const [attemptError, setAttemptError] = useState('');
     const [previousAttempts, setPreviousAttempts] = useState([]);
     const [timeLeft, setTimeLeft] = useState(0);
@@ -159,6 +162,13 @@ const TakeExam = () => {
                     throw new Error(`Exam with ID ${id} not found`);
                 }
                 setExam(examData);
+
+                const platformAccess = await checkExamPlatformAccess(supabase, id, examData.course_id);
+                if (!platformAccess.accessible) {
+                    setPlatformAccessDenied(platformAccess);
+                    setLoading(false);
+                    return;
+                }
                 const now = new Date();
                 let initialSeconds = examData.duration_minutes * 60;
                 if (examData.end_date) {
@@ -851,6 +861,15 @@ const TakeExam = () => {
             <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-blue-600"></div>
         </div>
     );
+
+    if (platformAccessDenied) {
+        return (
+            <PlatformAccessDenied
+                courseTitle={platformAccessDenied.courseTitle}
+                onBack={() => router.push(courseId ? `/student/course/${courseId}` : '/student/exams')}
+            />
+        );
+    }
 
     if (!exam) return (
         <div className="flex flex-col items-center justify-center h-screen bg-slate-50 text-slate-500">

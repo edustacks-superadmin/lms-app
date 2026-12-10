@@ -5,6 +5,8 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../../../../supabaseClient';
 import { Clock, HelpCircle, AlertCircle, ArrowRight, ArrowLeft, History, Eye } from 'lucide-react';
 import { useAuth } from '../../../../context/AuthContext';
+import { checkExamPlatformAccess } from '../../../../lib/platformAccess';
+import PlatformAccessDenied from '../../../../components/PlatformAccessDenied';
 
 const ExamInstructionsPage = () => {
     const params = useParams();
@@ -19,6 +21,7 @@ const ExamInstructionsPage = () => {
     const [loading, setLoading] = useState(true);
     const [attempts, setAttempts] = useState([]);
     const [selectedMode, setSelectedMode] = useState('exam');
+    const [platformAccessDenied, setPlatformAccessDenied] = useState(null);
 
     useEffect(() => {
         const fetchData = async () => {
@@ -33,6 +36,13 @@ const ExamInstructionsPage = () => {
 
                 if (examError) throw examError;
                 setExam(examData);
+
+                const platformAccess = await checkExamPlatformAccess(supabase, id, examData?.course_id);
+                if (!platformAccess.accessible) {
+                    setPlatformAccessDenied(platformAccess);
+                    setLoading(false);
+                    return;
+                }
 
                 // 2. Fetch Member ID
                 const { data: memberData } = await supabase
@@ -75,6 +85,15 @@ const ExamInstructionsPage = () => {
             <p className="text-lg font-medium">Exam not found</p>
         </div>
     );
+
+    if (platformAccessDenied) {
+        return (
+            <PlatformAccessDenied
+                courseTitle={platformAccessDenied.courseTitle}
+                onBack={() => (courseId ? router.push(`/student/course/${courseId}`) : router.back())}
+            />
+        );
+    }
 
     return (
         <div className="max-w-3xl mx-auto p-6 md:p-8">
