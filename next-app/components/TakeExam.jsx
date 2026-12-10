@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { getExamById, getExamSections, getStudentExamQuestions } from '../app/actions/exam';
 import { isNatQuestion, evaluateNatAnswer, formatNatAnswerDisplay } from '../utils/natEvaluator';
+import { getRegionalLanguageLabel, filterBilingualQuestion, filterBilingualOption, filterBilingualExplanation } from '../utils/bilingualHelper';
 
 const TakeExam = () => {
     const { id } = useParams();
@@ -78,8 +79,31 @@ const TakeExam = () => {
     const [showSidebar, setShowSidebar] = useState(false);
     const [isPaused, setIsPaused] = useState(false);
 
-    // Text Resizer State
-    const [fontSize, setFontSize] = useState('medium'); // small, medium, large
+    // Text Resizer & Bilingual Language Mode State
+    const [fontSize, setFontSize] = useState(() => {
+        if (typeof window !== 'undefined') {
+            const saved = localStorage.getItem('exam_font_size');
+            if (saved === 'small' || saved === 'medium' || saved === 'large') return saved;
+        }
+        return 'medium';
+    });
+    const updateFontSize = (sz) => {
+        setFontSize(sz);
+        if (typeof window !== 'undefined') localStorage.setItem('exam_font_size', sz);
+    };
+
+    const [bilingualMode, setBilingualMode] = useState(() => {
+        if (typeof window !== 'undefined') {
+            const saved = localStorage.getItem('exam_bilingual_mode_web');
+            if (saved === 'both' || saved === 'en' || saved === 'regional') return saved;
+        }
+        return 'both';
+    });
+    const updateBilingualMode = (modeVal) => {
+        setBilingualMode(modeVal);
+        if (typeof window !== 'undefined') localStorage.setItem('exam_bilingual_mode_web', modeVal);
+    };
+    const regionalLangLabel = React.useMemo(() => getRegionalLanguageLabel(questions), [questions]);
 
     // Exam Session Save & Resume State
     const [pendingSession, setPendingSession] = useState(null);
@@ -842,7 +866,7 @@ const TakeExam = () => {
         switch (fontSize) {
             case 'small': return 'text-sm';
             case 'large': return 'text-xl';
-            default: return 'text-base';
+            default: return 'text-[16px]';
         }
     };
 
@@ -898,6 +922,40 @@ const TakeExam = () => {
             </div>
         );
     }
+
+    // Desktop keyboard shortcuts: 1-4 / A-D to select option, Left/Right/Enter to navigate
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const handleKeyDown = (e) => {
+            if (isMobile || loading || isPaused || showReportModal || showSubmitModal || pendingSession) return;
+            const tag = (e.target?.tagName || '').toLowerCase();
+            if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+            const curQ = questions[currentQuestionIndex];
+            if (!curQ) return;
+
+            if (!isNatQuestion(curQ) && curQ.options?.length) {
+                const keyMap = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
+                const optIdx = keyMap[e.key.toLowerCase()];
+                if (optIdx !== undefined && optIdx < curQ.options.length) {
+                    e.preventDefault();
+                    handleAnswer(optIdx);
+                    return;
+                }
+            }
+
+            if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                const prev = Math.max(0, currentQuestionIndex - 1);
+                setCurrentQuestionIndex(prev);
+                setVisited(s => new Set(s).add(prev));
+            } else if (e.key === 'ArrowRight' || e.key === 'Enter') {
+                e.preventDefault();
+                handleNext(true);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    });
 
     // Mode Selection Modal if allow_mode_toggle is enabled and mode was not chosen yet
     if (exam?.allow_mode_toggle && !chosenMode && !isMistakeMode) {
@@ -1001,12 +1059,36 @@ const TakeExam = () => {
             {/* Top Bar */}
             <header className="bg-slate-900 text-white px-6 h-16 flex justify-between items-center shadow-md shrink-0 z-20">
                 <div className="font-bold text-lg truncate max-w-md">{exam.title}</div>
-                <div className="flex items-center gap-6">
+                <div className="flex items-center gap-4">
+                    {/* Bilingual Language Toggle */}
+                    {regionalLangLabel && (
+                        <div className="flex items-center gap-1 bg-slate-800 rounded-lg p-1 border border-slate-700" title="Switch display language">
+                            {[
+                                { key: 'both', label: 'Both' },
+                                { key: 'en', label: 'EN' },
+                                { key: 'regional', label: regionalLangLabel },
+                            ].map((opt) => (
+                                <button
+                                    key={opt.key}
+                                    type="button"
+                                    onClick={() => updateBilingualMode(opt.key)}
+                                    className={`px-2.5 py-1 rounded text-xs font-bold transition-all cursor-pointer ${
+                                        bilingualMode === opt.key
+                                            ? 'bg-emerald-600 text-white shadow-sm'
+                                            : 'text-slate-400 hover:text-white hover:bg-slate-700'
+                                    }`}
+                                >
+                                    {opt.label}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+
                     {/* Text Resizer */}
                     <div className="flex items-center gap-1 bg-slate-800 rounded-lg p-1 border border-slate-700">
-                        <button onClick={() => setFontSize('small')} className={`px-3 py-1 rounded text-xs font-bold transition-all ${fontSize === 'small' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-slate-700'}`}>A-</button>
-                        <button onClick={() => setFontSize('medium')} className={`px-3 py-1 rounded text-sm font-bold transition-all ${fontSize === 'medium' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-slate-700'}`}>A</button>
-                        <button onClick={() => setFontSize('large')} className={`px-3 py-1 rounded text-base font-bold transition-all ${fontSize === 'large' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-slate-700'}`}>A+</button>
+                        <button onClick={() => updateFontSize('small')} className={`px-3 py-1 rounded text-xs font-bold transition-all cursor-pointer ${fontSize === 'small' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-slate-700'}`}>A-</button>
+                        <button onClick={() => updateFontSize('medium')} className={`px-3 py-1 rounded text-sm font-bold transition-all cursor-pointer ${fontSize === 'medium' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-slate-700'}`}>A</button>
+                        <button onClick={() => updateFontSize('large')} className={`px-3 py-1 rounded text-base font-bold transition-all cursor-pointer ${fontSize === 'large' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white hover:bg-slate-700'}`}>A+</button>
                     </div>
 
                     <div className="h-6 w-px bg-slate-700"></div>
@@ -1084,23 +1166,25 @@ const TakeExam = () => {
                         </div>
                     )}
 
-                    <div className="flex-1 overflow-y-auto p-8 lg:px-12 lg:py-10">
-                        <div className="border-b border-slate-100 pb-4 mb-8 flex justify-between items-start">
+                    <div className="flex-1 overflow-y-auto p-6 lg:px-10 lg:py-8">
+                        <div className="border-b border-slate-100 pb-4 mb-6 flex justify-between items-start">
                             <h3 className="text-lg font-bold text-slate-900 flex items-center gap-3">
                                 Question {currentQuestionIndex + 1}
                                 <span className="text-sm font-medium text-slate-500 bg-slate-100 px-2 py-0.5 rounded">{questions[currentQuestionIndex].marks || 1} Marks</span>
                             </h3>
                             <div className="flex items-center gap-3">
-                                <button onClick={toggleBookmark} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors ${bookmarks.has(questions[currentQuestionIndex]?.id) ? 'bg-amber-50 text-amber-600 border border-amber-200' : 'text-slate-400 hover:text-slate-600 hover:bg-slate-50'}`}>
+                                <button onClick={toggleBookmark} className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium transition-colors cursor-pointer ${bookmarks.has(questions[currentQuestionIndex]?.id) ? 'bg-amber-50 text-amber-600 border border-amber-200' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-50 border border-slate-200'}`}>
                                     <Bookmark size={16} className={bookmarks.has(questions[currentQuestionIndex]?.id) ? 'fill-amber-500' : ''} /> {bookmarks.has(questions[currentQuestionIndex]?.id) ? 'Bookmarked' : 'Bookmark'}
                                 </button>
-                                <button onClick={() => setShowReportModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors"><Flag size={16} /> Report</button>
+                                <button onClick={() => setShowReportModal(true)} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-slate-500 hover:text-rose-600 hover:bg-rose-50 border border-slate-200 transition-colors cursor-pointer"><Flag size={16} /> Report</button>
                             </div>
                         </div>
 
-                        <div className={`mb-8 leading-relaxed text-slate-800 ${getDataTextSizeClass()}`}>
-                            <MathText formatQuestion>{questions[currentQuestionIndex].question}</MathText>
-                        </div>
+                        <div className={isQuizMode && answers[questions[currentQuestionIndex].id] !== undefined ? 'grid grid-cols-1 lg:grid-cols-12 gap-6 items-start' : 'max-w-4xl'}>
+                            <div className={isQuizMode && answers[questions[currentQuestionIndex].id] !== undefined ? 'lg:col-span-7' : ''}>
+                                <div className={`mb-6 leading-relaxed text-slate-800 ${getDataTextSizeClass()}`}>
+                                    <MathText formatQuestion>{filterBilingualQuestion(questions[currentQuestionIndex].question, bilingualMode)}</MathText>
+                                </div>
 
                         {isNatQuestion(questions[currentQuestionIndex]) ? (
                             <div className="max-w-xl p-6 bg-slate-50 border border-slate-200 rounded-2xl shadow-sm space-y-4">
@@ -1163,7 +1247,7 @@ const TakeExam = () => {
                                 )}
                             </div>
                         ) : (
-                            <div className="space-y-3 max-w-3xl">
+                            <div className="space-y-3">
                                 {questions[currentQuestionIndex].options && questions[currentQuestionIndex].options.map((option, idx) => {
                                     const qId = questions[currentQuestionIndex].id;
                                     const isSelected = answers[qId] === idx;
@@ -1203,44 +1287,26 @@ const TakeExam = () => {
                                                     onChange={() => handleAnswer(idx)}
                                                 />
                                             </div>
-                                            <span className={`${getDataTextSizeClass()} ${textColor}`}><MathText>{option}</MathText></span>
+                                            <span className={`${getDataTextSizeClass()} ${textColor}`}><MathText>{filterBilingualOption(option, bilingualMode)}</MathText></span>
                                         </label>
                                     );
                                 })}
                             </div>
                         )}
+                            </div>
 
-                        {/* Quiz Mode Explanation in Desktop View */}
+                        {/* Quiz Mode Explanation Side-by-Side on Desktop */}
                         {isQuizMode && answers[questions[currentQuestionIndex].id] !== undefined && (
-                            <div className="mt-6 max-w-3xl p-5 bg-amber-50 rounded-xl border border-amber-200 animate-in fade-in duration-200">
-                                <div className="flex items-center justify-between gap-2 mb-2">
-                                    <h4 className="flex items-center gap-2 font-bold text-amber-800 text-sm uppercase tracking-wide">
-                                        <HelpCircle size={16} /> Explanation:
-                                    </h4>
-                                    <div className="flex items-center gap-2">
-                                        <button
-                                            type="button"
-                                            onClick={toggleBookmark}
-                                            className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-bold transition-colors ${bookmarks.has(questions[currentQuestionIndex].id) ? 'bg-amber-100 border-amber-400 text-amber-800' : 'bg-white border-amber-300 text-slate-600 hover:bg-amber-100/50'}`}
-                                        >
-                                            <Bookmark size={13} fill={bookmarks.has(questions[currentQuestionIndex].id) ? 'currentColor' : 'none'} />
-                                            {bookmarks.has(questions[currentQuestionIndex].id) ? 'Saved' : 'Save'}
-                                        </button>
-                                        <button
-                                            type="button"
-                                            onClick={() => setShowReportModal(true)}
-                                            className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-bold transition-colors ${reportedQuestions.has(questions[currentQuestionIndex].id) ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-white border-rose-300 text-rose-600 hover:bg-rose-50'}`}
-                                        >
-                                            {reportedQuestions.has(questions[currentQuestionIndex].id) ? <Check size={13} /> : <Flag size={13} />}
-                                            {reportedQuestions.has(questions[currentQuestionIndex].id) ? 'Reported' : 'Report Issue'}
-                                        </button>
-                                    </div>
-                                </div>
-                                <div className="text-sm text-amber-950/80 leading-relaxed">
-                                    <MathText>{questions[currentQuestionIndex].explanation || "No explanation provided for this question."}</MathText>
+                            <div className="lg:col-span-5 lg:sticky lg:top-2 p-5 bg-amber-50/90 rounded-xl border border-amber-200 animate-in fade-in duration-200 max-h-[calc(100vh-250px)] overflow-y-auto">
+                                <h4 className="flex items-center gap-2 font-bold text-amber-800 text-sm uppercase tracking-wide mb-3">
+                                    <HelpCircle size={16} /> Explanation
+                                </h4>
+                                <div className={`${getDataTextSizeClass()} text-amber-950/90 leading-relaxed`}>
+                                    <MathText>{filterBilingualExplanation(questions[currentQuestionIndex].explanation || "No explanation provided for this question.", bilingualMode)}</MathText>
                                 </div>
                             </div>
                         )}
+                        </div>
                     </div>
 
                     <div className="border-t border-gray-200 bg-slate-50 p-4 px-8 flex justify-between items-center shrink-0">
