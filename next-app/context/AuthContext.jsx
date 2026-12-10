@@ -26,6 +26,7 @@ export const AuthProvider = ({ children }) => {
     // Use refs to track current values (avoids stale closure in auth listener)
     const currentUserIdRef = useRef(null);
     const currentRoleRef = useRef(null);
+    const isRecordingSessionRef = useRef(false);
 
     // Update refs when state changes
     useEffect(() => {
@@ -283,7 +284,11 @@ export const AuthProvider = ({ children }) => {
                         });
                         if (!retry.error && retry.data) {
                             if (retry.data.user?.id) {
-                                recordWebSession(retry.data.user.id).catch(() => {});
+                                isRecordingSessionRef.current = true;
+                                try {
+                                    await recordWebSession(retry.data.user.id);
+                                } catch {}
+                                isRecordingSessionRef.current = false;
                             }
                             return { data: retry.data, error: null };
                         }
@@ -295,7 +300,11 @@ export const AuthProvider = ({ children }) => {
             }
 
             if (data?.user?.id) {
-                recordWebSession(data.user.id).catch(() => {});
+                isRecordingSessionRef.current = true;
+                try {
+                    await recordWebSession(data.user.id);
+                } catch {}
+                isRecordingSessionRef.current = false;
             }
 
             return { data, error: null };
@@ -312,7 +321,7 @@ export const AuthProvider = ({ children }) => {
         let isKickingOut = false;
 
         const enforceSingleDevice = async () => {
-            if (isKickingOut || !currentUserIdRef.current) return;
+            if (isKickingOut || isRecordingSessionRef.current || !currentUserIdRef.current) return;
             const isValid = await checkWebSessionValidity(currentUserIdRef.current);
             if (!isValid && !isKickingOut) {
                 isKickingOut = true;

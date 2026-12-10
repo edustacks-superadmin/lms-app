@@ -67,12 +67,16 @@ export const getDeviceInfo = () => {
     }
 };
 
-// Get IP address and location
+// Get IP address and location (with short timeout so login never stalls)
 export const getIPInfo = async () => {
     try {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 1500) : null;
         const response = await fetch('https://ipapi.co/json/', {
-            headers: { 'Accept': 'application/json' }
+            headers: { 'Accept': 'application/json' },
+            ...(controller ? { signal: controller.signal } : {})
         });
+        if (timer) clearTimeout(timer);
 
         if (!response.ok) {
             throw new Error('API request failed');
@@ -167,6 +171,9 @@ export const deleteSession = async (sessionId) => {
 export const recordWebSession = async (userId) => {
     try {
         if (!userId || typeof window === 'undefined') return null;
+
+        // Clear any stale session ID before invalidating old rows so concurrent validity checks don't false-positive
+        localStorage.removeItem('web_active_session_id');
 
         const deviceInfo = getDeviceInfo();
         const isElectron = navigator.userAgent.toLowerCase().includes('electron');
