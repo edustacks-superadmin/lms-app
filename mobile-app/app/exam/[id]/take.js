@@ -1,9 +1,10 @@
 
 import React, { useEffect, useState, useRef, useCallback, useMemo } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { View, Text, ActivityIndicator, Alert, SafeAreaView, TouchableOpacity, ScrollView, useWindowDimensions, Modal, BackHandler } from 'react-native';
+import { View, Text, ActivityIndicator, Alert, SafeAreaView, TouchableOpacity, ScrollView, useWindowDimensions, Modal, BackHandler, TextInput } from 'react-native';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { supabase } from '../../../lib/supabase';
+import { getApiUrl } from '../../../config/organization';
 import { Ionicons } from '@expo/vector-icons';
 import MathWebView from '../../../components/MathWebView';
 import QuestionPager from '../../../components/QuestionPager';
@@ -262,6 +263,8 @@ export default function NativeExamScreen() {
     const questionsRef = useRef([]);
     const examRef = useRef(null);
     const memberDataRef = useRef(null);
+    const sessionReadyRef = useRef(false);
+    const pendingRestoreIndexRef = useRef(null);
     const userRef = useRef(null);
     const handleSubmitRef = useRef(null);
 
@@ -293,6 +296,23 @@ export default function NativeExamScreen() {
     }, []);
     const [quizMode, setQuizMode] = useState(quizModeParam === 'true'); // Initialize from param
     const [showModeSelect, setShowModeSelect] = useState(false);
+
+    // Quiz Mode Instant Bookmark & Report State
+    const [bookmarks, setBookmarks] = useState(new Set());
+    const [reportedQuestions, setReportedQuestions] = useState(new Set());
+    const [reportModalVisible, setReportModalVisible] = useState(false);
+    const [reportQuestionId, setReportQuestionId] = useState(null);
+    const [reportText, setReportText] = useState('');
+    const reportOptions = [
+        'Wrong Answer Key',
+        'Incorrect / Unclear Explanation',
+        'Typo / Wrong Question or Options',
+        'Missing / Broken Image',
+        'Other Issue'
+    ];
+    const [reportType, setReportType] = useState(reportOptions[0]);
+    const [showReportTypeDropdown, setShowReportTypeDropdown] = useState(false);
+    const [submittingReport, setSubmittingReport] = useState(false);
 
     // Result Modal State
     const [showSuccessModal, setShowSuccessModal] = useState(false);
@@ -487,7 +507,8 @@ export default function NativeExamScreen() {
                             onPress: async () => {
                                 await deleteSession(member.id);
                                 const shouldSkip = quizModeParam !== undefined;
-                                fetchExamData(shouldSkip, currentUser, member);
+                                await fetchExamData(shouldSkip, currentUser, member);
+                                sessionReadyRef.current = true;
                             },
                             style: 'destructive'
                         },
@@ -500,17 +521,19 @@ export default function NativeExamScreen() {
                 );
             } else {
                 const shouldSkip = quizModeParam !== undefined;
-                fetchExamData(shouldSkip, currentUser, member);
+                await fetchExamData(shouldSkip, currentUser, member);
+                sessionReadyRef.current = true;
             }
         } catch (error) {
             console.error('Error checking session:', error);
             const shouldSkip = quizModeParam !== undefined;
-            fetchExamData(shouldSkip);
+            await fetchExamData(shouldSkip);
+            sessionReadyRef.current = true;
         }
     };
 
     const saveSession = async () => {
-        if (!exam || !memberData || submitting || loading || showSuccessModal) return;
+        if (!sessionReadyRef.current || !exam || !memberData || submitting || loading || showSuccessModal) return;
 
         try {
             // Check if attempt has already been submitted (by admin End Session or auto-submit)
@@ -537,7 +560,8 @@ export default function NativeExamScreen() {
                 time_left: timeLeft,
                 is_paused: isPaused,
                 is_quiz_mode: quizMode,
-                last_saved_at: new Date().toISOString()
+                last_saved_at: new Date().toISOString(),
+                expires_at: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
             };
 
             const { error } = await supabase
@@ -560,7 +584,9 @@ export default function NativeExamScreen() {
             setAnswers(restoredAnswers);
             answersRef.current = restoredAnswers;
             setMarked(new Set(session.marked_questions || []));
-            setCurrentIndex(session.current_question_index || 0);
+            const restoredIdx = Number(session.current_question_index || 0);
+            pendingRestoreIndexRef.current = restoredIdx;
+            setCurrentIndex(restoredIdx);
             setTimeLeft(session.time_left);
             setIsPaused(session.is_paused);
             setQuizMode(session.is_quiz_mode || false);
@@ -572,6 +598,7 @@ export default function NativeExamScreen() {
 
             // Fetch exam data
             await fetchExamData(true, existingUser, existingMember, session.question_order || null);
+            sessionReadyRef.current = true;
 
             console.log('✅ Session restored');
         } catch (error) {
@@ -595,6 +622,18 @@ export default function NativeExamScreen() {
             console.error('Error deleting session:', error);
         }
     };
+
+    // Jump QuestionPager to restored index once questions finish loading
+    useEffect(() => {
+        if (!loading && questions.length > 0 && pendingRestoreIndexRef.current !== null) {
+            const targetIdx = Math.min(Math.max(0, pendingRestoreIndexRef.current), questions.length - 1);
+            pendingRestoreIndexRef.current = null;
+            setCurrentIndex(targetIdx);
+            requestAnimationFrame(() => {
+                pagerRef.current?.goToPage(targetIdx, false);
+            });
+        }
+    }, [loading, questions.length]);
 
     // Auto-save on state changes (debounced)
     const saveTimeoutRef = useRef(null);
@@ -1309,6 +1348,144 @@ export default function NativeExamScreen() {
 
     const isTimeExpired = timeLeft <= 0;
 
+    // Fetch existing bookmarks for Quiz Mode instant bookmarking
+    useEffect(() => {
+        if (!quizMode || questions.length === 0) return;
+        let active = true;
+        (async () => {
+            try {
+                const { data: { user } } = await supabase.auth.getUser();
+                if (!user) return;
+                let { data: memberData } = await supabase.from('members').select('id').eq('auth_user_id', user.id).maybeSingle();
+                if (!memberData && user.email) {
+                    const { data: emailMember } = await supabase.from('members').select('id').eq('email', user.email).maybeSingle();
+                    memberData = emailMember;
+                }
+                if (!memberData) return;
+                const qIds = questions.map(q => q.id);
+                const { data } = await supabase
+                    .from('bookmarks')
+                    .select('question_id')
+                    .eq('member_id', memberData.id)
+                    .in('question_id', qIds);
+                if (active && data) {
+                    setBookmarks(new Set(data.map(b => b.question_id)));
+                }
+            } catch (err) {
+                console.warn('[QuizMode] Bookmark load error:', err?.message);
+            }
+        })();
+        return () => { active = false; };
+    }, [quizMode, questions]);
+
+    const toggleBookmark = useCallback(async (questionId) => {
+        const wasBookmarked = bookmarks.has(questionId);
+        setBookmarks(prev => {
+            const next = new Set(prev);
+            if (wasBookmarked) next.delete(questionId);
+            else next.add(questionId);
+            return next;
+        });
+        try {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) return;
+            let { data: memberData } = await supabase.from('members').select('id, institute_id').eq('auth_user_id', user.id).maybeSingle();
+            if (!memberData && user.email) {
+                const { data: emailMember } = await supabase.from('members').select('id, institute_id').eq('email', user.email).maybeSingle();
+                memberData = emailMember;
+            }
+            if (!memberData) return;
+            if (wasBookmarked) {
+                const { error } = await supabase
+                    .from('bookmarks')
+                    .delete()
+                    .eq('member_id', memberData.id)
+                    .eq('question_id', questionId);
+                if (error) throw error;
+            } else {
+                const { error } = await supabase
+                    .from('bookmarks')
+                    .insert({
+                        member_id: memberData.id,
+                        question_id: questionId,
+                        institute_id: memberData.institute_id
+                    });
+                if (error) throw error;
+            }
+        } catch (err) {
+            console.error('[QuizMode] Bookmark toggle error:', err);
+            Alert.alert('Error', 'Failed to update bookmark.');
+            setBookmarks(prev => {
+                const next = new Set(prev);
+                if (wasBookmarked) next.add(questionId);
+                else next.delete(questionId);
+                return next;
+            });
+        }
+    }, [bookmarks]);
+
+    const openReportModal = useCallback((questionId) => {
+        setReportQuestionId(questionId);
+        setReportText('');
+        setReportType(reportOptions[0]);
+        setShowReportTypeDropdown(false);
+        setReportModalVisible(true);
+    }, []);
+
+    const submitReport = async () => {
+        if (!reportQuestionId) return;
+        try {
+            setSubmittingReport(true);
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) throw new Error('Please log in to submit a report.');
+            let { data: memberData } = await supabase.from('members').select('id, institute_id').eq('auth_user_id', user.id).maybeSingle();
+            if (!memberData && user.email) {
+                const { data: emailMember } = await supabase.from('members').select('id, institute_id').eq('email', user.email).maybeSingle();
+                memberData = emailMember;
+            }
+            if (!memberData) throw new Error('Member profile not found.');
+
+            let apiSuccess = false;
+            try {
+                const response = await fetch(getApiUrl('/api/student/questions/report'), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        questionId: reportQuestionId,
+                        reportType: reportType,
+                        comment: reportText,
+                        memberId: memberData.id,
+                        userId: user.id,
+                        email: user.email
+                    })
+                });
+                if (response.ok) apiSuccess = true;
+            } catch (_) {}
+
+            if (!apiSuccess) {
+                const { error } = await supabase.from('question_reports').insert({
+                    user_id: memberData.id,
+                    question_id: reportQuestionId,
+                    report_type: reportType,
+                    comment: reportText,
+                    status: 'open',
+                    institute_id: memberData.institute_id
+                });
+                if (error) throw error;
+            }
+
+            setReportedQuestions(prev => new Set(prev).add(reportQuestionId));
+            Alert.alert('Reported', 'Thank you! Your report has been submitted for review.');
+            setReportModalVisible(false);
+            setReportText('');
+        } catch (err) {
+            console.error('[QuizMode] Report error:', err);
+            Alert.alert('Error', err.message || 'Failed to submit report.');
+        } finally {
+            setSubmittingReport(false);
+        }
+    };
+
     const renderQuestionItem = useCallback(({ item, index, deferWebView = false }) => {
         const isSelectedOption = answers[item.id];
         const effectiveMode = questionLanguageOverrides[item.id] || bilingualMode;
@@ -1326,12 +1503,27 @@ export default function NativeExamScreen() {
                         <Text className="text-gray-500 text-xs font-bold">Question {index + 1} of {questions.length}</Text>
 
                     </View>
-                    <View className="flex-row items-center gap-1.5">
+                    <View className="flex-row items-center gap-2">
                         <Text className="text-green-600 text-xs font-bold">+{item.marks} {item.marks === 1 ? 'Mark' : 'Marks'}</Text>
                         {exam?.negative_marking_enabled && (
                             <View className="bg-rose-50 px-1.5 py-0.5 rounded border border-rose-200">
                                 <Text className="text-rose-600 text-[10px] font-bold">-{exam.negative_marks_per_question} Neg</Text>
                             </View>
+                        )}
+                        {quizMode && (
+                            <TouchableOpacity
+                                onPress={() => toggleBookmark(item.id)}
+                                className={`flex-row items-center px-2 py-1 rounded-full border ${bookmarks.has(item.id) ? 'bg-amber-50 border-amber-300' : 'bg-white border-slate-200'}`}
+                            >
+                                <Ionicons
+                                    name={bookmarks.has(item.id) ? 'bookmark' : 'bookmark-outline'}
+                                    size={13}
+                                    color={bookmarks.has(item.id) ? '#d97706' : '#64748b'}
+                                />
+                                <Text className={`text-[11px] font-bold ml-1 ${bookmarks.has(item.id) ? 'text-amber-700' : 'text-slate-600'}`}>
+                                    {bookmarks.has(item.id) ? 'Saved' : 'Save'}
+                                </Text>
+                            </TouchableOpacity>
                         )}
                     </View>
                 </View>
@@ -1356,7 +1548,7 @@ export default function NativeExamScreen() {
                     {/* Options list with line between each */}
                     <View>
                         {item.options.map((opt, idx) => {
-                            const hasExplanationBelow = quizMode && isSelectedOption !== undefined && !!item.explanation;
+                            const hasExplanationBelow = quizMode && isSelectedOption !== undefined;
                             return (
                                 <OptionCard
                                     key={idx}
@@ -1376,20 +1568,41 @@ export default function NativeExamScreen() {
                         })}
                     </View>
 
-                    {/* Explanation Box (Quiz Mode Only) - seamlessly attached inside container */}
-                    {quizMode && isSelectedOption !== undefined && item.explanation && (
+                    {/* Explanation & Instant Report Box (Quiz Mode Only) - seamlessly attached inside container */}
+                    {quizMode && isSelectedOption !== undefined && (
                         <View className="bg-blue-50/60 px-4 py-3 border-t border-slate-100">
-                            <View className="flex-row items-center mb-1">
-                                <Ionicons name="information-circle" size={16} color="#2563EB" />
-                                <Text className="text-blue-700 font-bold ml-1.5 text-xs uppercase tracking-wider">Explanation</Text>
+                            <View className="flex-row items-center justify-between mb-1.5">
+                                <View className="flex-row items-center">
+                                    <Ionicons name="information-circle" size={16} color="#2563EB" />
+                                    <Text className="text-blue-700 font-bold ml-1.5 text-xs uppercase tracking-wider">Explanation</Text>
+                                </View>
+                                <View className="flex-row items-center gap-2">
+                                    <TouchableOpacity
+                                        onPress={() => openReportModal(item.id)}
+                                        className={`flex-row items-center px-2.5 py-1 rounded-full border ${reportedQuestions.has(item.id) ? 'bg-emerald-50 border-emerald-300' : 'bg-white border-rose-200'}`}
+                                    >
+                                        <Ionicons
+                                            name={reportedQuestions.has(item.id) ? 'checkmark-circle' : 'flag-outline'}
+                                            size={12}
+                                            color={reportedQuestions.has(item.id) ? '#059669' : '#e11d48'}
+                                        />
+                                        <Text className={`text-[11px] font-bold ml-1 ${reportedQuestions.has(item.id) ? 'text-emerald-700' : 'text-rose-600'}`}>
+                                            {reportedQuestions.has(item.id) ? 'Reported' : 'Report Issue'}
+                                        </Text>
+                                    </TouchableOpacity>
+                                </View>
                             </View>
-                            <MathWebView
-                                content={filterBilingualExplanation(item.explanation, effectiveMode)}
-                                fontSize={fontSizes.explanation}
-                                style={{ minHeight: 20, backgroundColor: 'transparent' }}
-                                onScrollStatusChange={handleMathScrollStatusChange}
-                                deferWebView={deferWebView}
-                            />
+                            {item.explanation ? (
+                                <MathWebView
+                                    content={filterBilingualExplanation(item.explanation, effectiveMode)}
+                                    fontSize={fontSizes.explanation}
+                                    style={{ minHeight: 20, backgroundColor: 'transparent' }}
+                                    onScrollStatusChange={handleMathScrollStatusChange}
+                                    deferWebView={deferWebView}
+                                />
+                            ) : (
+                                <Text className="text-slate-500 text-xs italic">No explanation provided for this question.</Text>
+                            )}
                         </View>
                     )}
                 </View>
@@ -1405,7 +1618,7 @@ export default function NativeExamScreen() {
                 )}
             </ScrollView>
         );
-    }, [answers, questionLanguageOverrides, bilingualMode, fontSizes, quizMode, isTablet, exam, questions.length, isTimeExpired, submitting, handleOptionSelect, handleMathScrollStatusChange]);
+    }, [answers, questionLanguageOverrides, bilingualMode, fontSizes, quizMode, isTablet, exam, questions.length, isTimeExpired, submitting, handleOptionSelect, handleMathScrollStatusChange, bookmarks, reportedQuestions, toggleBookmark, openReportModal]);
 
     if (loading) {
         return (
@@ -1879,6 +2092,85 @@ export default function NativeExamScreen() {
                     router.back();
                 }}
             />
+            {/* Instant Report Issue Modal (Quiz Mode) */}
+            <Modal
+                visible={reportModalVisible}
+                transparent={true}
+                animationType="fade"
+                onRequestClose={() => setReportModalVisible(false)}
+            >
+                <View className="flex-1 justify-center items-center bg-black/50 px-4">
+                    <View className="bg-white rounded-2xl p-6 w-full max-w-sm">
+                        <View className="flex-row justify-between items-center mb-4">
+                            <Text className="text-lg font-bold text-slate-800">Report Issue</Text>
+                            <TouchableOpacity onPress={() => setReportModalVisible(false)}>
+                                <Ionicons name="close" size={24} color="#94a3b8" />
+                            </TouchableOpacity>
+                        </View>
+
+                        <Text className="text-sm font-bold text-slate-800 mb-2">Issue Type</Text>
+                        <View className="relative z-10 mb-4">
+                            <TouchableOpacity
+                                onPress={() => setShowReportTypeDropdown(!showReportTypeDropdown)}
+                                className="flex-row justify-between items-center border border-gray-300 rounded-lg p-3 bg-white"
+                            >
+                                <Text className="text-slate-700 text-sm" numberOfLines={1}>{reportType}</Text>
+                                <Ionicons name={showReportTypeDropdown ? 'chevron-up' : 'chevron-down'} size={16} color="#64748b" />
+                            </TouchableOpacity>
+
+                            {showReportTypeDropdown && (
+                                <View className="absolute top-full left-0 right-0 bg-white border border-gray-200 rounded-lg mt-1 shadow-lg overflow-hidden">
+                                    {reportOptions.map((option, idx) => (
+                                        <TouchableOpacity
+                                            key={idx}
+                                            onPress={() => {
+                                                setReportType(option);
+                                                setShowReportTypeDropdown(false);
+                                            }}
+                                            className={`p-3 border-b border-gray-100 ${option === reportType ? 'bg-blue-50' : 'bg-white'}`}
+                                        >
+                                            <Text className={`text-sm ${option === reportType ? 'text-blue-700 font-medium' : 'text-slate-700'}`}>
+                                                {option}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    ))}
+                                </View>
+                            )}
+                        </View>
+
+                        <Text className="text-sm font-bold text-slate-800 mb-2">Details</Text>
+                        <TextInput
+                            className="bg-white border border-gray-300 rounded-lg p-3 h-24 text-start mb-6"
+                            multiline
+                            textAlignVertical="top"
+                            placeholder="Describe the issue..."
+                            value={reportText}
+                            onChangeText={setReportText}
+                        />
+
+                        <View className="flex-row justify-end gap-3">
+                            <TouchableOpacity
+                                disabled={submittingReport}
+                                onPress={() => setReportModalVisible(false)}
+                                className="px-5 py-2.5 rounded-lg border border-gray-300 bg-white"
+                            >
+                                <Text className="text-slate-700 font-medium">Cancel</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                disabled={submittingReport}
+                                onPress={submitReport}
+                                className="px-5 py-2.5 rounded-lg bg-red-500"
+                            >
+                                {submittingReport ? (
+                                    <ActivityIndicator size="small" color="white" />
+                                ) : (
+                                    <Text className="text-white font-bold">Submit Report</Text>
+                                )}
+                            </TouchableOpacity>
+                        </View>
+                    </View>
+                </View>
+            </Modal>
         </SafeAreaView>
     );
 }

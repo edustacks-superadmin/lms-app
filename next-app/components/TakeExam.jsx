@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../context/AuthContext';
@@ -78,6 +78,13 @@ const TakeExam = () => {
 
     // Text Resizer State
     const [fontSize, setFontSize] = useState('medium'); // small, medium, large
+
+    // Exam Session Save & Resume State
+    const [pendingSession, setPendingSession] = useState(null);
+    const sessionReadyRef = useRef(false);
+    const hasCheckedSessionRef = useRef(false);
+    const saveTimerRef = useRef(null);
+    const latestSessionStateRef = useRef({});
 
     useEffect(() => {
         if (typeof window !== 'undefined') {
@@ -315,6 +322,122 @@ const TakeExam = () => {
         checkEligibility();
     }, [exam, user, id]);
 
+    // Check for existing paused/in-progress exam session (cross-device resume)
+    useEffect(() => {
+        if (hasCheckedSessionRef.current) return;
+        if (loading || !exam || !user || questions.length === 0) return;
+        if (isMistakeMode) {
+            hasCheckedSessionRef.current = true;
+            sessionReadyRef.current = true;
+            return;
+        }
+        if (canAttempt === false) return;
+        if (canAttempt === null) return;
+
+        hasCheckedSessionRef.current = true;
+
+        (async () => {
+            try {
+                const res = await fetch(`/api/student/exam/session?examId=${id}`);
+                if (!res.ok) {
+                    sessionReadyRef.current = true;
+                    return;
+                }
+                const data = await res.json();
+                const s = data?.session;
+                if (s) {
+                    const ansCount = s.answers && typeof s.answers === 'object' ? Object.keys(s.answers).length : 0;
+                    const qIdx = Number(s.current_question_index || 0);
+                    const fullDuration = (exam.duration_minutes || 60) * 60;
+                    const hasProgress = ansCount > 0 || qIdx > 0 || (Number(s.time_left || 0) > 0 && Number(s.time_left) < fullDuration - 5);
+                    if (hasProgress) {
+                        setPendingSession(s);
+                        setIsPaused(true);
+                        return;
+                    }
+                }
+            } catch (err) {
+                console.error('Error checking exam session:', err);
+            }
+            sessionReadyRef.current = true;
+        })();
+    }, [loading, exam, user, questions.length, isMistakeMode, canAttempt, id]);
+
+    const handleResumeSession = () => {
+        if (!pendingSession) return;
+        const s = pendingSession;
+
+        // Reorder questions to match saved question_order if present
+        let restoredQuestions = questions;
+        if (Array.isArray(s.question_order) && s.question_order.length > 0) {
+            const qMap = new Map(questions.map(q => [q.id, q]));
+            const ordered = s.question_order.map(qId => qMap.get(qId)).filter(Boolean);
+            const remaining = questions.filter(q => !s.question_order.includes(q.id));
+            if (ordered.length > 0) {
+                restoredQuestions = [...ordered, ...remaining];
+                setQuestions(restoredQuestions);
+            }
+        }
+
+        const restoredAnswers = s.answers && typeof s.answers === 'object' ? s.answers : {};
+        const restoredMarked = new Set(Array.isArray(s.marked_questions) ? s.marked_questions : []);
+        const targetIdx = Math.min(Math.max(0, Number(s.current_question_index || 0)), Math.max(0, restoredQuestions.length - 1));
+
+        setAnswers(restoredAnswers);
+        setMarkedForReview(restoredMarked);
+        setCurrentQuestionIndex(targetIdx);
+        setVisited(prev => {
+            const next = new Set(prev);
+            next.add(targetIdx);
+            restoredQuestions.forEach((q, idx) => {
+                if (restoredAnswers[q.id] !== undefined) next.add(idx);
+            });
+            return next;
+        });
+        if (typeof s.time_left === 'number' && s.time_left > 0) {
+            setTimeLeft(s.time_left);
+        }
+        if (typeof s.is_quiz_mode === 'boolean' && exam?.allow_mode_toggle) {
+            setChosenMode(s.is_quiz_mode ? 'quiz' : 'exam');
+        }
+
+        setIsPaused(false);
+        setPendingSession(null);
+        sessionReadyRef.current = true;
+    };
+
+    const handleStartFreshSession = async () => {
+        setPendingSession(null);
+        setIsPaused(false);
+        sessionReadyRef.current = true;
+        try {
+            await fetch(`/api/student/exam/session?examId=${id}`, { method: 'DELETE' });
+        } catch {}
+    };
+
+    const saveExamSession = useCallback(async (keepalive = false) => {
+        if (!sessionReadyRef.current || isMistakeMode || submitting || loading || pendingSession || canAttempt === false) return;
+        const st = latestSessionStateRef.current;
+        if (!st || !st.questionOrder || st.questionOrder.length === 0) return;
+        try {
+            await fetch('/api/student/exam/session', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    examId: Number(id),
+                    answers: st.answers,
+                    questionOrder: st.questionOrder,
+                    markedQuestions: st.markedQuestions,
+                    currentQuestionIndex: st.currentQuestionIndex,
+                    timeLeft: st.timeLeft,
+                    isPaused: st.isPaused,
+                    isQuizMode: st.isQuizMode,
+                }),
+                keepalive,
+            });
+        } catch {}
+    }, [id, isMistakeMode, submitting, loading, pendingSession, canAttempt]);
+
     // Fetch Bookmarks
     useEffect(() => {
         const fetchBookmarks = async () => {
@@ -544,6 +667,9 @@ const TakeExam = () => {
                 throw new Error(result?.error || 'Failed to submit exam');
             }
 
+            sessionReadyRef.current = false;
+            fetch(`/api/student/exam/session?examId=${id}`, { method: 'DELETE', keepalive: true }).catch(() => {});
+
             router.push(`/student/exam/${id}/results?courseId=${courseId || ''}`);
         } catch (error) {
             console.error("Submission error:", error);
@@ -563,6 +689,53 @@ const TakeExam = () => {
 
     // Quiz Mode Logic (declared before quiz stats / render checks to avoid TDZ)
     const isQuizMode = chosenMode === 'quiz' || (!chosenMode && !exam?.allow_mode_toggle && (exam?.enable_instant_feedback || exam?.type === 'practice' || exam?.settings?.show_answers_immediately));
+
+    // Keep latest session snapshot for debounced, periodic, and pagehide saves
+    useEffect(() => {
+        latestSessionStateRef.current = {
+            answers,
+            questionOrder: questions.map(q => q.id),
+            markedQuestions: Array.from(markedForReview),
+            currentQuestionIndex,
+            timeLeft,
+            isPaused,
+            isQuizMode,
+        };
+    }, [answers, questions, markedForReview, currentQuestionIndex, timeLeft, isPaused, isQuizMode]);
+
+    // Debounced save whenever student answers, navigates, or marks a question
+    useEffect(() => {
+        if (!sessionReadyRef.current || loading || pendingSession || isMistakeMode || submitting) return;
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        saveTimerRef.current = setTimeout(() => {
+            saveExamSession(false);
+        }, 2000);
+        return () => {
+            if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        };
+    }, [answers, markedForReview, currentQuestionIndex, isPaused, chosenMode, loading, pendingSession, isMistakeMode, submitting, saveExamSession]);
+
+    // Periodic 15s save + flush on tab hide / close
+    useEffect(() => {
+        const interval = setInterval(() => {
+            if (!isPaused) saveExamSession(false);
+        }, 15000);
+        const handleVisibility = () => {
+            if (document.visibilityState === 'hidden') {
+                saveExamSession(true);
+            }
+        };
+        const handleBeforeUnload = () => {
+            saveExamSession(true);
+        };
+        document.addEventListener('visibilitychange', handleVisibility);
+        window.addEventListener('beforeunload', handleBeforeUnload);
+        return () => {
+            clearInterval(interval);
+            document.removeEventListener('visibilitychange', handleVisibility);
+            window.removeEventListener('beforeunload', handleBeforeUnload);
+        };
+    }, [isPaused, saveExamSession]);
     const handleCheckAnswer = () => setShowAnswer(true);
 
     let quizCorrectCount = 0;
@@ -661,6 +834,59 @@ const TakeExam = () => {
             default: return 'text-base';
         }
     };
+
+    // Resume Exam Modal if an active paused/in-progress session exists
+    if (pendingSession) {
+        const ansCount = pendingSession.answers && typeof pendingSession.answers === 'object' ? Object.keys(pendingSession.answers).length : 0;
+        const lastQNum = Number(pendingSession.current_question_index || 0) + 1;
+        return (
+            <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+                <div className="bg-white rounded-2xl max-w-md w-full p-6 sm:p-7 shadow-2xl border border-slate-100">
+                    <div className="w-12 h-12 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center mb-4">
+                        <Clock size={24} />
+                    </div>
+                    <h2 className="text-xl font-bold text-slate-900 mb-1">Resume Exam?</h2>
+                    <p className="text-sm text-slate-500 mb-4">
+                        You have an unfinished attempt saved for this exam.
+                    </p>
+                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2 text-sm mb-6">
+                        <div className="flex justify-between">
+                            <span className="text-slate-500">Started</span>
+                            <span className="font-semibold text-slate-800">{new Date(pendingSession.started_at).toLocaleString()}</span>
+                        </div>
+                        <div className="flex justify-between">
+                            <span className="text-slate-500">Last Question</span>
+                            <span className="font-semibold text-blue-700">Question #{lastQNum}</span>
+                        </div>
+                        <div className="flex justify-between">
+                            <span className="text-slate-500">Answered</span>
+                            <span className="font-semibold text-slate-800">{ansCount} / {questions.length}</span>
+                        </div>
+                        <div className="flex justify-between">
+                            <span className="text-slate-500">Time Left</span>
+                            <span className="font-semibold text-emerald-700">{formatTime(pendingSession.time_left || 0)}</span>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-3">
+                        <button
+                            type="button"
+                            onClick={handleStartFreshSession}
+                            className="flex-1 px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 font-semibold text-sm hover:bg-slate-50 cursor-pointer"
+                        >
+                            Start Fresh
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleResumeSession}
+                            className="flex-1 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm cursor-pointer shadow-sm"
+                        >
+                            Resume
+                        </button>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     // Mode Selection Modal if allow_mode_toggle is enabled and mode was not chosen yet
     if (exam?.allow_mode_toggle && !chosenMode && !isMistakeMode) {
