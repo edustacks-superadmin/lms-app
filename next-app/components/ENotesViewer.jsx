@@ -22,7 +22,8 @@ import {
     Type,
     Zap,
     Printer,
-    RefreshCw
+    RefreshCw,
+    Flag
 } from 'lucide-react';
 import { marked } from 'marked';
 import MathText from './MathText';
@@ -46,10 +47,13 @@ export function renderMarkdownNotes(text) {
     if (!text) return '';
     const raw = String(text);
 
-    // If it's already pure HTML and has no markdown block indicators, return as is
+    // If it's already pure HTML and has no markdown block indicators, convert any stray ![alt](url) and return
     const hasMarkdown = /(^#{1,6}\s|^\s*[-*+]\s|^\s*\d+\.\s|\|.*?\||```)/m.test(raw);
     if (!hasMarkdown && /<[a-z][\s\S]*>/i.test(raw)) {
-        return raw;
+        return raw.replace(/!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g, (_, alt, url) => {
+            const safeAlt = String(alt || 'Diagram').replace(/"/g, '&quot;');
+            return `<figure style="margin:16px 0;padding:12px;background:#ffffff;border:1px solid #cbd5e1;border-radius:10px;text-align:center;"><img src="${url}" alt="${safeAlt}" style="max-width:100%;height:auto;display:block;margin:12px auto;border-radius:10px;" />${alt ? `<figcaption style="margin-top:8px;font-size:12px;font-weight:600;color:#475569;">${safeAlt}</figcaption>` : ''}</figure>`;
+        });
     }
 
     try {
@@ -221,6 +225,62 @@ export default function ENotesViewer({
     const [bookmarkedHeadings, setBookmarkedHeadings] = useState(new Set());
     const [completedHeadings, setCompletedHeadings] = useState(new Set());
     const [hasHydratedState, setHasHydratedState] = useState(false);
+
+    // Student eNotes feedback / report modal state
+    const [reportModalTarget, setReportModalTarget] = useState(null);
+    const [reportType, setReportType] = useState('missing_topic');
+    const [reportSubheading, setReportSubheading] = useState('');
+    const [reportComment, setReportComment] = useState('');
+    const [reportSubmitting, setReportSubmitting] = useState(false);
+    const [reportError, setReportError] = useState('');
+    const [reportSuccess, setReportSuccess] = useState(false);
+
+    const openReportModal = (h) => {
+        setReportModalTarget({
+            headingIndex: h.index,
+            headingTitle: h.heading,
+            subHeadings: Array.isArray(h.subHeadings) ? h.subHeadings : [],
+        });
+        setReportType('missing_topic');
+        setReportSubheading('');
+        setReportComment('');
+        setReportError('');
+        setReportSuccess(false);
+    };
+
+    const submitENotesReport = async (e) => {
+        e.preventDefault();
+        if (!reportModalTarget || !content?.id) return;
+        setReportSubmitting(true);
+        setReportError('');
+        try {
+            const res = await fetch('/api/student/enotes/report', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contentId: content.id,
+                    headingIndex: reportModalTarget.headingIndex,
+                    headingTitle: reportModalTarget.headingTitle,
+                    subheading: reportSubheading || null,
+                    reportType,
+                    comment: reportComment.trim() || null,
+                }),
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(data.error || 'Failed to submit feedback.');
+            }
+            setReportSuccess(true);
+            setTimeout(() => {
+                setReportModalTarget(null);
+                setReportSuccess(false);
+            }, 1400);
+        } catch (err) {
+            setReportError(err.message || 'Could not submit feedback.');
+        } finally {
+            setReportSubmitting(false);
+        }
+    };
 
     const contentScrollRef = useRef(null);
     const containerRef = useRef(null);
@@ -1473,6 +1533,15 @@ export default function ENotesViewer({
                                                     >
                                                         <Bookmark size={14} className={isSaved ? 'fill-current' : ''} />
                                                     </button>
+                                                    {content?.id && (
+                                                        <button
+                                                            onClick={() => openReportModal(h)}
+                                                            className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${theme.mutedBg} opacity-60 hover:opacity-100 hover:text-amber-600`}
+                                                            title="Report missing topic, figure, or formatting issue"
+                                                        >
+                                                            <Flag size={14} />
+                                                        </button>
+                                                    )}
                                                 </div>
                                             </div>
 
@@ -1595,6 +1664,140 @@ export default function ENotesViewer({
                     </div>
                 </main>
             </div>
+
+            {reportModalTarget && (
+                <div
+                    className="fixed inset-0 z-[120] bg-black/50 backdrop-blur-xs flex items-center justify-center p-4"
+                    onClick={() => !reportSubmitting && setReportModalTarget(null)}
+                >
+                    <div
+                        className={`w-full max-w-md rounded-2xl border shadow-2xl overflow-hidden ${theme.popover}`}
+                        onClick={(e) => e.stopPropagation()}
+                    >
+                        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200/70">
+                            <div className="flex items-center gap-2">
+                                <span className="p-1.5 rounded-lg bg-amber-500/15 text-amber-600">
+                                    <Flag size={16} />
+                                </span>
+                                <div>
+                                    <h3 className="text-sm font-bold">Improve This E-Notes Topic</h3>
+                                    <p className={`text-[11px] truncate max-w-[260px] ${theme.subtext}`}>
+                                        {reportModalTarget.headingTitle}
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => !reportSubmitting && setReportModalTarget(null)}
+                                className="p-1 rounded-lg opacity-60 hover:opacity-100 cursor-pointer"
+                            >
+                                <X size={16} />
+                            </button>
+                        </div>
+
+                        {reportSuccess ? (
+                            <div className="p-8 text-center">
+                                <div className="w-12 h-12 rounded-full bg-emerald-500/15 text-emerald-600 flex items-center justify-center mx-auto mb-3">
+                                    <Check size={24} />
+                                </div>
+                                <p className="text-sm font-bold">Thank you! Feedback submitted.</p>
+                                <p className={`text-xs mt-1 ${theme.subtext}`}>
+                                    Our team will review and update this section shortly.
+                                </p>
+                            </div>
+                        ) : (
+                            <form onSubmit={submitENotesReport} className="p-5 space-y-4">
+                                <div>
+                                    <label className="block text-xs font-bold mb-2">What needs improvement?</label>
+                                    <div className="grid grid-cols-1 gap-1.5">
+                                        {[
+                                            { id: 'missing_topic', label: 'Missing Topic / Formula / Concept' },
+                                            { id: 'needs_diagram', label: 'Needs Diagram / Figure (PNG)' },
+                                            { id: 'formatting_issue', label: 'Formatting / Math (LaTeX) Broken' },
+                                            { id: 'factual_error', label: 'Incorrect Formula / Value / Typo' },
+                                            { id: 'other', label: 'Other Suggestion' },
+                                        ].map((opt) => (
+                                            <label
+                                                key={opt.id}
+                                                className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-xs font-medium cursor-pointer transition-colors ${
+                                                    reportType === opt.id
+                                                        ? 'border-indigo-500 bg-indigo-500/10 text-indigo-700 font-semibold'
+                                                        : 'border-slate-200/80 hover:bg-slate-500/5'
+                                                }`}
+                                            >
+                                                <input
+                                                    type="radio"
+                                                    name="enotesReportType"
+                                                    value={opt.id}
+                                                    checked={reportType === opt.id}
+                                                    onChange={() => setReportType(opt.id)}
+                                                    className="accent-indigo-600"
+                                                />
+                                                <span>{opt.label}</span>
+                                            </label>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {reportModalTarget.subHeadings.length > 0 && (
+                                    <div>
+                                        <label className="block text-xs font-bold mb-1.5">
+                                            Sub-section (optional)
+                                        </label>
+                                        <select
+                                            value={reportSubheading}
+                                            onChange={(e) => setReportSubheading(e.target.value)}
+                                            className="w-full px-3 py-2 rounded-xl border border-slate-300/80 bg-transparent text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                                        >
+                                            <option value="">Entire topic / General</option>
+                                            {reportModalTarget.subHeadings.map((sh) => (
+                                                <option key={sh.id} value={sh.title}>
+                                                    {sh.title}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                )}
+
+                                <div>
+                                    <label className="block text-xs font-bold mb-1.5">
+                                        Details (optional)
+                                    </label>
+                                    <textarea
+                                        rows={3}
+                                        value={reportComment}
+                                        onChange={(e) => setReportComment(e.target.value)}
+                                        placeholder="e.g., Circular channel section is missing, or figure needed for Couette flow..."
+                                        className="w-full px-3 py-2 rounded-xl border border-slate-300/80 bg-transparent text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-none"
+                                    />
+                                </div>
+
+                                {reportError && (
+                                    <p className="text-xs text-red-600 font-medium">{reportError}</p>
+                                )}
+
+                                <div className="flex items-center justify-end gap-2 pt-1">
+                                    <button
+                                        type="button"
+                                        disabled={reportSubmitting}
+                                        onClick={() => setReportModalTarget(null)}
+                                        className={`px-3.5 py-2 rounded-xl text-xs font-semibold border cursor-pointer ${theme.mutedBg}`}
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={reportSubmitting}
+                                        className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white disabled:opacity-50 cursor-pointer"
+                                    >
+                                        {reportSubmitting ? 'Submitting...' : 'Submit Feedback'}
+                                    </button>
+                                </div>
+                            </form>
+                        )}
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

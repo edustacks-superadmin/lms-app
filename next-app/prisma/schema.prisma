@@ -546,6 +546,7 @@ model chapter_contents {
   exams              exams?              @relation(fields: [exam_id], references: [id], onUpdate: NoAction, map: "fk_chapter_contents_exam")
   content_progress   content_progress[]
   enrollments        enrollments[]
+  enotes_reports     enotes_reports[]
   notification_logs  notification_logs[]
 
   @@index([chapter_id], map: "idx_chapter_contents_chapter_id")
@@ -1395,6 +1396,30 @@ model question_reports {
   institute_id BigInt?   @default(10)
   questions    questions @relation(fields: [question_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
+  @@schema("public")
+}
+
+model enotes_reports {
+  id               Int              @id @default(autoincrement())
+  user_id          Int
+  content_id       Int
+  course_id        Int?
+  chapter_id       Int?
+  heading_index    Int
+  heading_title    String
+  subheading       String?
+  report_type      String
+  comment          String?
+  status           String           @default("open")
+  resolution_note  String?
+  institute_id     BigInt?          @default(10)
+  created_at       DateTime         @default(dbgenerated("timezone('utc'::text, now())")) @db.Timestamptz(6)
+  resolved_at      DateTime?        @db.Timestamptz(6)
+  chapter_contents chapter_contents @relation(fields: [content_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([status], map: "idx_enotes_reports_status")
+  @@index([content_id, heading_index], map: "idx_enotes_reports_content_heading")
+  @@index([created_at(sort: Desc)], map: "idx_enotes_reports_created_at")
   @@schema("public")
 }
 
