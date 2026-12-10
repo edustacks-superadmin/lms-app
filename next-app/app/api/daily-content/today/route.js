@@ -50,13 +50,44 @@ export async function GET(req) {
             }
         }
 
-        // If no daily MCQ exists for today, automatically pick one so students always have a Question of the Day
+        // If no daily MCQ exists for today, automatically pick one from Common Subjects
+        // (General Studies, Aptitude & Mental Ability, Engineering Mathematics) so Civil, Mechanical,
+        // and Electrical students all receive a shared relevant question.
         if (!dailyMcq && date === getTodayIST()) {
-            const { data: candidates } = await supabaseAdmin
-                .from('questions')
-                .select('id, question_text, explanation, answer, subject_id, subjects(name), question_options(id, option_label, option_text, is_correct)')
-                .order('id', { ascending: false })
-                .limit(100);
+            const { data: allSubjects } = await supabaseAdmin
+                .from('subjects')
+                .select('id, name, parent_id');
+
+            const commonRootRegex = /general studies|aptitude|mental ability|engineering mathematics|general science|current affairs/i;
+            const commonIds = new Set(
+                (allSubjects || [])
+                    .filter(s => commonRootRegex.test(s.name || ''))
+                    .map(s => s.id)
+            );
+
+            // Include child/descendant units under any common parent subject
+            let added = true;
+            while (added) {
+                added = false;
+                for (const s of (allSubjects || [])) {
+                    if (s.parent_id && commonIds.has(s.parent_id) && !commonIds.has(s.id)) {
+                        commonIds.add(s.id);
+                        added = true;
+                    }
+                }
+            }
+
+            const commonSubjectIds = Array.from(commonIds);
+            let candidates = [];
+            if (commonSubjectIds.length > 0) {
+                const { data: commonCandidates } = await supabaseAdmin
+                    .from('questions')
+                    .select('id, question_text, explanation, answer, subject_id, subjects(name), question_options(id, option_label, option_text, is_correct)')
+                    .in('subject_id', commonSubjectIds)
+                    .order('id', { ascending: false })
+                    .limit(100);
+                candidates = commonCandidates || [];
+            }
 
             const validCandidates = (candidates || []).filter(q => 
                 q.question_options && q.question_options.length >= 2
