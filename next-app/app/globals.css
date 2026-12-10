@@ -1875,12 +1875,19 @@ html.dark .bg-white\/90 {
 
 html.dark .bg-slate-50\/50,
 html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/70,
 html.dark .bg-slate-50\/80,
+html.dark .bg-slate-50\/90,
 html.dark .bg-gray-50\/50,
+html.dark .bg-gray-50\/70,
 html.dark .bg-gray-50\/80,
+html.dark .bg-slate-100\/50,
 html.dark .bg-slate-100\/70,
 html.dark .bg-slate-100\/80,
-html.dark .bg-gray-100\/80 {
+html.dark .bg-slate-100\/90,
+html.dark .bg-gray-100\/70,
+html.dark .bg-gray-100\/80,
+html.dark .bg-gray-100\/90 {
   background-color: #1e293b !important;
 }
 
@@ -1901,7 +1908,11 @@ html.dark .bg-green-100 {
 }
 html.dark .bg-amber-50,
 html.dark .bg-amber-50\/50,
-html.dark .bg-yellow-50 {
+html.dark .bg-amber-100,
+html.dark .bg-orange-50,
+html.dark .bg-orange-100,
+html.dark .bg-yellow-50,
+html.dark .bg-yellow-100 {
   background-color: rgba(245, 158, 11, 0.18) !important;
 }
 html.dark .bg-purple-50,
@@ -1924,7 +1935,8 @@ html.dark .text-blue-800,
 html.dark .text-blue-900,
 html.dark .text-indigo-600,
 html.dark .text-indigo-700,
-html.dark .text-indigo-800 {
+html.dark .text-indigo-800,
+html.dark .text-indigo-900 {
   color: #93c5fd !important;
 }
 html.dark .text-emerald-700,
@@ -1943,7 +1955,8 @@ html.dark .text-rose-800 {
 }
 html.dark .text-purple-600,
 html.dark .text-purple-700,
-html.dark .text-purple-800 {
+html.dark .text-purple-800,
+html.dark .text-purple-900 {
   color: #c4b5fd !important;
 }
 html.dark .text-amber-700,

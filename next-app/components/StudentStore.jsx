@@ -254,7 +254,7 @@ const StudentStore = () => {
                             <div className="relative group">
                                 {/* Left Scroll Button */}
                                 {canScrollLeft && (
-                                    <div className="absolute left-0 top-0 bottom-0 z-10 flex items-center pr-4 bg-gradient-to-r from-white via-white/95 to-transparent">
+                                    <div className="absolute left-0 top-0 bottom-0 z-10 flex items-center pr-4 bg-gradient-to-r from-white via-white/95 to-transparent dark:from-slate-900 dark:via-slate-900/95">
                                         <button
                                             onClick={() => scrollCategories('left')}
                                             className="w-8 h-8 rounded-full bg-white border border-slate-200 shadow-md flex items-center justify-center text-slate-700 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition-all active:scale-95 cursor-pointer"
@@ -324,7 +324,7 @@ const StudentStore = () => {
 
                                 {/* Right Scroll Button */}
                                 {canScrollRight && (
-                                    <div className="absolute right-0 top-0 bottom-0 z-10 flex items-center pl-4 bg-gradient-to-l from-white via-white/95 to-transparent">
+                                    <div className="absolute right-0 top-0 bottom-0 z-10 flex items-center pl-4 bg-gradient-to-l from-white via-white/95 to-transparent dark:from-slate-900 dark:via-slate-900/95">
                                         <button
                                             onClick={() => scrollCategories('right')}
                                             className="w-8 h-8 rounded-full bg-white border border-slate-200 shadow-md flex items-center justify-center text-slate-700 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition-all active:scale-95 cursor-pointer"
