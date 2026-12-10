@@ -2098,6 +2098,13 @@ html.dark .exam-pagination-footer {
 html.dark .exam-portal-main-card button {
   color: #cbd5e1;
 }
+html.dark .exam-portal-main-card table thead tr {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
+}
+html.dark .exam-portal-main-card table th {
+  color: #cbd5e1 !important;
+}
 html.dark .exam-portal-main-card table tbody tr {
   background-color: #0f172a !important;
   border-color: #1e293b !important;
@@ -2108,7 +2115,15 @@ html.dark .exam-portal-main-card table tbody tr:hover {
 html.dark .exam-portal-main-card table td,
 html.dark .exam-portal-main-card table td span,
 html.dark .exam-portal-main-card table td div {
-  color: #e2e8f0;
+  color: #e2e8f0 !important;
+}
+html.dark .exam-portal-main-card table td > div:nth-child(2) {
+  color: #94a3b8 !important;
+}
+html.dark .exam-portal-main-card table td button[style*="background-color: white"],
+html.dark .exam-portal-main-card table td button[style*="background-color: rgb(248, 250, 252)"],
+html.dark .exam-portal-main-card table td button[style*="background-color: rgb(241, 245, 249)"] {
+  background-color: #1e293b !important;
 }
 html.dark .exam-portal-main-card .exam-desktop-table-view {
   overflow-x: auto;

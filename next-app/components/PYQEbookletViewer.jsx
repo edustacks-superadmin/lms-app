@@ -1320,15 +1320,15 @@ export default function PYQEbookletViewer({
                     const subInfo = formatSubjectDisplay(q.subject, q.parent_subject, q.folder_name);
                     if (!subInfo?.title) return null;
                     return (
-                      <div className="flex items-start gap-1.5 text-[11px] sm:text-[11.5px] font-medium text-indigo-900 bg-indigo-50/70 border border-indigo-100/90 px-2.5 py-1 rounded-md leading-snug w-full">
-                        <BookOpen size={12} className="text-indigo-500 shrink-0 mt-0.5" />
+                      <div className="flex items-start gap-1.5 text-[11px] sm:text-[11.5px] font-medium text-indigo-900 bg-indigo-50/70 border border-indigo-100/90 dark:bg-indigo-950/60 dark:border-indigo-700/60 dark:text-indigo-200 px-2.5 py-1 rounded-md leading-snug w-full">
+                        <BookOpen size={12} className="text-indigo-500 dark:text-indigo-400 shrink-0 mt-0.5" />
                         <div className="flex-1 min-w-0">
                           {subInfo.breadcrumb && (
-                            <span className="text-slate-500 text-[10.5px] font-normal mr-1.5">
+                            <span className="text-slate-500 dark:text-slate-300 text-[10.5px] font-normal mr-1.5">
                               {subInfo.breadcrumb} ›
                             </span>
                           )}
-                          <span className="font-semibold text-indigo-950">{subInfo.title}</span>
+                          <span className="font-semibold text-indigo-950 dark:text-indigo-100">{subInfo.title}</span>
                         </div>
                       </div>
                     );
