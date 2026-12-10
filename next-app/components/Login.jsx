@@ -46,19 +46,6 @@ const Login = () => {
                 return;
             }
 
-            // -------------------------------------------------------------
-            // ENFORCE SINGLE DEVICE POLICY
-            // Invalidate all previous sessions for this user
-            // -------------------------------------------------------------
-            try {
-                await supabase
-                    .from('user_sessions')
-                    .update({ is_current: false })
-                    .eq('user_id', user.id);
-            } catch (sessionErr) {
-                console.error('Error invalidating previous sessions:', sessionErr);
-            }
-
             if (memberData?.role === 'student') {
                 const redirectUrl = searchParams.get('redirect');
                 if (redirectUrl) {
