@@ -23,11 +23,12 @@ import { OfferProvider } from '../context/OfferContext';
 import { SidebarProvider } from '../context/SidebarContext';
 import { FeatureFlagsProvider } from '../context/FeatureFlagsContext';
 import { CartProvider } from '../context/CartContext';
+import { ThemeProvider } from '../context/ThemeContext';
 import StudentPresenceTracker from '../components/StudentPresenceTracker';
 
 export function Providers({ children, initialInstitute }) {
     return (
-        <AuthProvider>
+        <ThemeProvider><AuthProvider>
             <InstituteProvider initialInstitute={initialInstitute}>
                 <FeatureFlagsProvider>
                     <UserProvider>
@@ -74,6 +75,6 @@ export function Providers({ children, initialInstitute }) {
                     </UserProvider>
                 </FeatureFlagsProvider>
             </InstituteProvider>
-        </AuthProvider>
+        </AuthProvider></ThemeProvider>
     );
 }

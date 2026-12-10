@@ -3,18 +3,20 @@
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
-import { LogOut, User, BookOpen, FileText, ShoppingCart, LayoutDashboard, Trophy, Menu } from 'lucide-react';
+import { LogOut, User, BookOpen, FileText, ShoppingCart, LayoutDashboard, Trophy, Menu, Moon, Sun } from 'lucide-react';
 import { useInstitute } from '../context/InstituteContext';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 import { useSidebar } from '../context/SidebarContext';
 import { useCart } from '../context/CartContext';
+import { useTheme } from '../context/ThemeContext';
 
 const StudentHeader = () => {
     const { institute } = useInstitute();
     const { signOut, user: authUser } = useAuth();
     const { toggleSidebar } = useSidebar();
     const { cartCount } = useCart();
+    const { isDark, toggleTheme } = useTheme();
     const router = useRouter();
     const pathname = usePathname();
     const [currentUser, setCurrentUser] = useState(null);
@@ -174,6 +176,7 @@ const StudentHeader = () => {
                         {currentUser?.name || 'Student'}
                     </span>
 
+                    <button type="button" onClick={toggleTheme} className="bg-transparent border-none cursor-pointer text-[var(--text-light)] flex items-center p-1.5 rounded-lg hover:bg-slate-100" title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'} aria-label={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}>{isDark ? <Sun size={18} className="text-amber-400" /> : <Moon size={18} />}</button>
                     {/* Profile Container */}
                     <div
                         className="relative cursor-pointer"

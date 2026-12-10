@@ -1,12 +1,13 @@
 'use client';
 
 import React from 'react';
-import { User, LogOut, Bookmark, BarChart2, MessageSquare, X, Sparkles, Shield, LayoutDashboard, BookOpen, FileText, ShoppingCart, ShoppingBag, Trophy, Users, Wallet, Gift, CalendarCheck, Flame } from 'lucide-react';
+import { User, LogOut, Bookmark, BarChart2, MessageSquare, X, Sparkles, Shield, LayoutDashboard, BookOpen, FileText, ShoppingCart, ShoppingBag, Trophy, Users, Wallet, Gift, CalendarCheck, Flame, Moon, Sun } from 'lucide-react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '../context/AuthContext';
 import { useSidebar } from '../context/SidebarContext';
 import { useFeatureFlags } from '../context/FeatureFlagsContext';
 import { useCart } from '../context/CartContext';
+import { useTheme } from '../context/ThemeContext';
 
 const StudentSidebar = () => {
     const router = useRouter();
@@ -15,6 +16,7 @@ const StudentSidebar = () => {
     const { isSidebarOpen, closeSidebar } = useSidebar();
     const { isFeatureEnabled } = useFeatureFlags();
     const { cartCount } = useCart();
+    const { isDark, toggleTheme } = useTheme();
 
     // Check feature flag for analytics
     const showAnalytics = isFeatureEnabled('studentAnalytics');
@@ -213,6 +215,21 @@ const StudentSidebar = () => {
 
                     {/* Divider */}
                     <div className="h-px bg-gray-200 my-2" />
+
+                    <button
+                        type="button"
+                        onClick={toggleTheme}
+                        className="flex items-center justify-between w-full px-3 py-2.5 rounded-lg text-left text-sm font-medium transition-colors text-slate-700 bg-transparent hover:bg-gray-100 cursor-pointer"
+                        title={isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+                    >
+                        <span className="flex items-center gap-2">
+                            {isDark ? <Sun size={18} className="text-amber-400" /> : <Moon size={18} className="text-slate-600" />}
+                            <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>
+                        </span>
+                        <span className={`w-9 h-5 rounded-full p-0.5 transition-colors flex items-center ${isDark ? 'bg-blue-600 justify-end' : 'bg-slate-300 justify-start'}`}>
+                            <span className="w-4 h-4 rounded-full bg-white shadow-sm" />
+                        </span>
+                    </button>
 
                     <button
                         className="flex items-center gap-2 w-full px-3 py-2.5 rounded-lg text-left text-sm font-medium transition-colors text-red-500 bg-transparent hover:bg-red-50"
