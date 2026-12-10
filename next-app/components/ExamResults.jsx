@@ -50,6 +50,21 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
     const [showDeleteModal, setShowDeleteModal] = useState(false);
     const [isRegrading, setIsRegrading] = useState(false);
     const [regradeNotice, setRegradeNotice] = useState(null);
+    const [mcqZoom, setMcqZoom] = useState(() => {
+        if (typeof window !== 'undefined') {
+            const saved = parseInt(localStorage.getItem('exam_results_mcq_zoom') || '100', 10);
+            if (!isNaN(saved) && saved >= 80 && saved <= 160) return saved;
+        }
+        return 100;
+    });
+
+    const updateMcqZoom = (next) => {
+        const clamped = Math.min(160, Math.max(80, next));
+        setMcqZoom(clamped);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('exam_results_mcq_zoom', String(clamped));
+        }
+    };
 
     // Disable copy/paste and right-click
     useEffect(() => {
@@ -984,7 +999,35 @@ ${reviewUrl}`;
                         <span>🎯 Re-Attempt Mistakes ({resultData.totalWrong})</span>
                     </button>
                 )}
-                <div className="flex gap-2 ml-auto flex-wrap">
+                <div className="flex gap-2 ml-auto flex-wrap items-center">
+                    <div className="inline-flex items-center border border-gray-300 rounded bg-white overflow-hidden mr-1" title="Zoom MCQs">
+                        <button
+                            type="button"
+                            onClick={() => updateMcqZoom(mcqZoom - 10)}
+                            disabled={mcqZoom <= 80}
+                            className="px-2 py-1.5 text-xs font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-40 cursor-pointer"
+                            title="Zoom Out"
+                        >
+                            A-
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => updateMcqZoom(100)}
+                            className="px-2 py-1.5 text-[11px] font-semibold text-gray-600 border-x border-gray-200 hover:bg-gray-100 cursor-pointer min-w-[44px]"
+                            title="Reset Zoom"
+                        >
+                            {mcqZoom}%
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => updateMcqZoom(mcqZoom + 10)}
+                            disabled={mcqZoom >= 160}
+                            className="px-2 py-1.5 text-xs font-bold text-gray-700 hover:bg-gray-100 disabled:opacity-40 cursor-pointer"
+                            title="Zoom In"
+                        >
+                            A+
+                        </button>
+                    </div>
                     <button
                         className={`px-3 py-1.5 border rounded text-xs cursor-pointer flex items-center gap-1.5 transition-colors
                             ${filter === 'all'
@@ -1024,7 +1067,7 @@ ${reviewUrl}`;
                 </div>
             </div>
 
-            <div>
+            <div style={mcqZoom !== 100 ? { zoom: mcqZoom / 100 } : undefined}>
                 {filteredQuestions.map((q, idx) => (
                     <div key={q.id} className="bg-white p-5 border border-gray-200 rounded mb-4 shadow-sm">
                         <div className="flex justify-between items-start mb-3">
