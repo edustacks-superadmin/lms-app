@@ -147,6 +147,9 @@ export const logoutAllDevices = async () => {
 // Delete a specific session
 export const deleteSession = async (sessionId) => {
     try {
+        if (typeof window !== 'undefined' && localStorage.getItem('web_active_session_id') === String(sessionId)) {
+            localStorage.removeItem('web_active_session_id');
+        }
         const { error } = await supabase
             .from('user_sessions')
             .delete()
@@ -157,5 +160,104 @@ export const deleteSession = async (sessionId) => {
     } catch (error) {
         console.error('Error deleting session:', error);
         return false;
+    }
+};
+
+// Record a web/desktop session on explicit login and mark other sessions as not current
+export const recordWebSession = async (userId) => {
+    try {
+        if (!userId || typeof window === 'undefined') return null;
+
+        const deviceInfo = getDeviceInfo();
+        const isElectron = navigator.userAgent.toLowerCase().includes('electron');
+        const browserName = isElectron ? 'Desktop App' : (deviceInfo?.browserName || 'Web Browser');
+        const deviceName = isElectron
+            ? `Desktop App (${deviceInfo?.systemName || 'Windows'})`
+            : `${deviceInfo?.brand || 'Browser'} ${deviceInfo?.model || 'Desktop'}`;
+
+        // Mark all other sessions for this user as not current
+        await supabase
+            .from('user_sessions')
+            .update({ is_current: false })
+            .eq('user_id', userId);
+
+        let ipInfo = { ip: 'Unknown', city: null, region: null, country: null, country_code: null };
+        try {
+            ipInfo = await getIPInfo();
+        } catch {}
+
+        const sessionData = {
+            user_id: userId,
+            device_info: deviceInfo,
+            ip_address: ipInfo.ip,
+            device_name: deviceName,
+            os_name: deviceInfo?.systemName || 'Unknown',
+            os_version: deviceInfo?.systemVersion || '',
+            browser_name: browserName,
+            location: {
+                city: ipInfo.city,
+                region: ipInfo.region,
+                country: ipInfo.country,
+                country_code: ipInfo.country_code,
+            },
+            is_current: true,
+            login_time: new Date().toISOString(),
+            last_active: new Date().toISOString(),
+        };
+
+        const { data, error } = await supabase
+            .from('user_sessions')
+            .insert([sessionData])
+            .select('id')
+            .single();
+
+        if (error) throw error;
+        if (data?.id) {
+            localStorage.setItem('web_active_session_id', String(data.id));
+        }
+        return data;
+    } catch (error) {
+        console.error('Error recording web session:', error);
+        return null;
+    }
+};
+
+// Check whether this web/desktop session is still current (Single device policy)
+export const checkWebSessionValidity = async (userId) => {
+    try {
+        if (!userId || typeof window === 'undefined') return true;
+
+        const savedSessionId = localStorage.getItem('web_active_session_id');
+        if (savedSessionId) {
+            const { data: session, error } = await supabase
+                .from('user_sessions')
+                .select('is_current')
+                .eq('id', savedSessionId)
+                .maybeSingle();
+
+            if (!error && session) {
+                return session.is_current !== false;
+            }
+        }
+
+        // Fallback for pre-existing desktop sessions without web_active_session_id:
+        // If the most recent active session is Mobile App, this desktop session has been superseded
+        const { data: latest, error: latestErr } = await supabase
+            .from('user_sessions')
+            .select('is_current, browser_name')
+            .eq('user_id', userId)
+            .eq('is_current', true)
+            .order('login_time', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+        if (!latestErr && latest && latest.browser_name === 'Mobile App') {
+            return false;
+        }
+
+        return true;
+    } catch (error) {
+        console.error('Error checking web session validity:', error);
+        return true;
     }
 };

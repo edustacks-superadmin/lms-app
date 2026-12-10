@@ -2,6 +2,7 @@
 'use client';
 import React, { createContext, useContext, useState, useEffect, useRef } from 'react';
 import { supabase } from '../supabaseClient';
+import { recordWebSession, checkWebSessionValidity } from '../lib/sessionService';
 
 // Create the Auth context
 const AuthContext = createContext();
@@ -281,6 +282,9 @@ export const AuthProvider = ({ children }) => {
                             password: cleanPassword,
                         });
                         if (!retry.error && retry.data) {
+                            if (retry.data.user?.id) {
+                                recordWebSession(retry.data.user.id).catch(() => {});
+                            }
                             return { data: retry.data, error: null };
                         }
                     }
@@ -290,6 +294,10 @@ export const AuthProvider = ({ children }) => {
                 throw error;
             }
 
+            if (data?.user?.id) {
+                recordWebSession(data.user.id).catch(() => {});
+            }
+
             return { data, error: null };
         } catch (error) {
             return { data: null, error };
@@ -297,10 +305,61 @@ export const AuthProvider = ({ children }) => {
     };
 
     // -------------------------------------------------------------
+    // Single-device policy enforcement (logout desktop/web if mobile logs in)
+    // -------------------------------------------------------------
+    useEffect(() => {
+        if (!user?.id) return;
+        let isKickingOut = false;
+
+        const enforceSingleDevice = async () => {
+            if (isKickingOut || !currentUserIdRef.current) return;
+            const isValid = await checkWebSessionValidity(currentUserIdRef.current);
+            if (!isValid && !isKickingOut) {
+                isKickingOut = true;
+                try {
+                    if (typeof window !== 'undefined') {
+                        localStorage.removeItem('web_active_session_id');
+                    }
+                    await supabase.auth.signOut();
+                } catch (err) {
+                    console.error('Single-device signOut error:', err);
+                }
+                setSession(null);
+                setUser(null);
+                setRole(null);
+                setPermissions({});
+                if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+                    window.location.href = '/login?reason=session_expired';
+                }
+            }
+        };
+
+        enforceSingleDevice();
+
+        const handleFocusOrVisible = () => {
+            if (document.visibilityState === 'visible') {
+                enforceSingleDevice();
+            }
+        };
+        window.addEventListener('focus', enforceSingleDevice);
+        document.addEventListener('visibilitychange', handleFocusOrVisible);
+        const interval = setInterval(enforceSingleDevice, 15000);
+
+        return () => {
+            window.removeEventListener('focus', enforceSingleDevice);
+            document.removeEventListener('visibilitychange', handleFocusOrVisible);
+            clearInterval(interval);
+        };
+    }, [user?.id]);
+
+    // -------------------------------------------------------------
     // Sign‑out helper
     // -------------------------------------------------------------
     const signOut = async () => {
         try {
+            if (typeof window !== 'undefined') {
+                localStorage.removeItem('web_active_session_id');
+            }
             const { error } = await supabase.auth.signOut();
             if (error) throw error;
             // onAuthStateChange will clear user/role
