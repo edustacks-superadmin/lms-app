@@ -17,7 +17,7 @@ const nextConfig = {
     return [
       {
         source: '/home',
-        destination: 'http://maheshiesacademy.edustacks.co.in/',
+        destination: '/',
         permanent: true,
       },
       {

@@ -35,9 +35,6 @@ export async function generateMetadata() {
 
   return {
     metadataBase: new URL(baseUrl),
-    alternates: {
-      canonical: './',
-    },
     title: {
       default: institute?.name || "Edustacks",
       template: `%s | ${institute?.name || "Edustacks"}`,
