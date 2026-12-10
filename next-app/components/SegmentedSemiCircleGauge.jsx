@@ -41,7 +41,7 @@ export default function SegmentedSemiCircleGauge({
     ];
 
     const activeSegments = rawSegments.filter((s) => s.value > 0);
-    const GAP_DEG = activeSegments.length > 1 ? 14 : 0;
+    const GAP_DEG = activeSegments.length > 1 ? 8 : 0;
     const totalGap = GAP_DEG * Math.max(0, activeSegments.length - 1);
     const usableDeg = Math.max(20, 180 - totalGap);
 
@@ -83,7 +83,7 @@ export default function SegmentedSemiCircleGauge({
                         d={describeArc(cx, cy, r, -180, 0)}
                         fill="none"
                         stroke="#f1f5f9"
-                        strokeWidth="22"
+                        strokeWidth="11"
                         strokeLinecap="round"
                     />
 
@@ -94,7 +94,7 @@ export default function SegmentedSemiCircleGauge({
                             d={arc.path}
                             fill="none"
                             stroke={arc.color}
-                            strokeWidth="22"
+                            strokeWidth="11"
                             strokeLinecap="round"
                             className="transition-all duration-500 cursor-pointer hover:opacity-85"
                             onClick={() => onSelectFilter && onSelectFilter(activeFilter === arc.key ? 'all' : arc.key)}
