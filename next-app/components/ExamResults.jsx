@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import MathText from './MathText';
 import ReviewPdfModal from './ReviewPdfModal';
+import SegmentedSemiCircleGauge from './SegmentedSemiCircleGauge';
 import { supabase } from '../supabaseClient';
 import { isNatQuestion, evaluateNatAnswer, formatNatAnswerDisplay } from '../utils/natEvaluator';
 import { useAuth } from '../context/AuthContext';
@@ -885,8 +886,9 @@ ${reviewUrl}`;
                 </div>
             </div>
 
-            <div className="bg-white border border-gray-200 rounded mb-5 p-0 overflow-hidden max-w-3xl">
-                <table className="w-full border-collapse">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-5 items-stretch">
+                <div className="lg:col-span-7 bg-white border border-gray-200 rounded-xl p-0 overflow-hidden">
+                    <table className="w-full border-collapse">
                     <tbody>
                         <tr className="border-b border-gray-100">
                             <td className="text-left px-4 py-3 text-gray-800 font-bold w-2/5 text-sm">Name</td>
@@ -938,8 +940,22 @@ ${reviewUrl}`;
                                 <CheckCircle size={20} className="text-green-500" /> {resultData.gradingStatus}
                             </td>
                         </tr>
-                    </tbody>
-                </table>
+                        </tbody>
+                    </table>
+                </div>
+
+                <div className="lg:col-span-5 no-print">
+                    <SegmentedSemiCircleGauge
+                        totalQuestions={resultData.totalQuestions}
+                        totalCorrect={resultData.totalCorrect}
+                        totalWrong={resultData.totalWrong}
+                        score={resultData.score}
+                        totalMarks={resultData.totalMarks}
+                        percentage={resultData.percentage}
+                        activeFilter={filter}
+                        onSelectFilter={setFilter}
+                    />
+                </div>
             </div>
 
             {!isStaffOrAdmin && exam?.show_answers === false ? (
