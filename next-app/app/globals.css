@@ -1856,3 +1856,118 @@ html.dark .prose p,
 html.dark .prose li {
   color: #e2e8f0 !important;
 }
+
+/* Opacity-suffixed light surfaces (Quote banner, Empty states, Table headers) */
+html.dark .bg-white\/50,
+html.dark .bg-white\/60,
+html.dark .bg-white\/70,
+html.dark .bg-white\/80,
+html.dark .bg-white\/90 {
+  background-color: #0f172a !important;
+}
+
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/80,
+html.dark .bg-gray-50\/50,
+html.dark .bg-gray-50\/80,
+html.dark .bg-slate-100\/70,
+html.dark .bg-slate-100\/80,
+html.dark .bg-gray-100\/80 {
+  background-color: #1e293b !important;
+}
+
+/* Pastel badges & icon tiles */
+html.dark .bg-blue-50,
+html.dark .bg-indigo-50 {
+  background-color: rgba(37, 99, 235, 0.18) !important;
+}
+html.dark .bg-emerald-50,
+html.dark .bg-green-50 {
+  background-color: rgba(16, 185, 129, 0.18) !important;
+}
+html.dark .bg-amber-50,
+html.dark .bg-yellow-50 {
+  background-color: rgba(245, 158, 11, 0.18) !important;
+}
+html.dark .bg-purple-50,
+html.dark .bg-violet-50 {
+  background-color: rgba(139, 92, 246, 0.18) !important;
+}
+html.dark .bg-rose-50,
+html.dark .bg-red-50 {
+  background-color: rgba(244, 63, 94, 0.18) !important;
+}
+
+/* Improve contrast of medium-dark blue/indigo text on dark surfaces */
+html.dark .text-blue-600,
+html.dark .text-blue-700,
+html.dark .text-indigo-600,
+html.dark .text-indigo-700 {
+  color: #60a5fa !important;
+}
+html.dark .text-emerald-700,
+html.dark .text-green-700 {
+  color: #34d399 !important;
+}
+html.dark .text-amber-700,
+html.dark .text-amber-800 {
+  color: #fbbf24 !important;
+}
+
+/* Table headers across Student Dashboard & Portal */
+html.dark thead,
+html.dark thead tr,
+html.dark thead th {
+  background-color: #1e293b !important;
+  color: #cbd5e1 !important;
+  border-color: #334155 !important;
+}
+
+/* ExamPortal (/student/exams) inline-styled surfaces */
+html.dark .exam-portal-title {
+  color: #f8fafc !important;
+}
+
+html.dark .exam-metric-card {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
+}
+html.dark .exam-metric-title {
+  color: #94a3b8 !important;
+}
+html.dark .exam-metric-val {
+  color: #f8fafc !important;
+}
+html.dark .exam-metric-sub {
+  color: #60a5fa !important;
+}
+html.dark .exam-metric-icon-box {
+  background-color: #1e293b !important;
+}
+
+html.dark .exam-portal-main-card,
+html.dark .exam-pagination-footer {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .exam-portal-main-card button {
+  color: #cbd5e1;
+}
+html.dark .exam-portal-main-card table tbody tr {
+  background-color: #0f172a !important;
+  border-color: #1e293b !important;
+}
+html.dark .exam-portal-main-card table tbody tr:hover {
+  background-color: #1e293b !important;
+}
+html.dark .exam-portal-main-card table td,
+html.dark .exam-portal-main-card table td span,
+html.dark .exam-portal-main-card table td div {
+  color: #e2e8f0;
+}
+html.dark .exam-portal-main-card .exam-desktop-table-view {
+  overflow-x: auto;
+}
