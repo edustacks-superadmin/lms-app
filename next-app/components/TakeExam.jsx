@@ -647,15 +647,19 @@ const TakeExam = () => {
     };
 
     const getQuestionStatus = (qId, index) => {
-        const isAnswered = answers[qId] !== undefined;
+        const isAnswered = answers[qId] !== undefined && answers[qId] !== null && String(answers[qId]).trim() !== '';
         const isMarked = markedForReview.has(qId);
         const isVisited = visited.has(index);
 
-        if (isQuizMode && isAnswered) {
-            const q = questions[index];
-            const isCorrect = q && answers[qId] === q.correctAnswerIndex;
-            if (isMarked) return isCorrect ? 'quiz-correct-marked' : 'quiz-incorrect-marked';
-            return isCorrect ? 'quiz-correct' : 'quiz-incorrect';
+        if (isQuizMode) {
+            if (isAnswered) {
+                const q = questions[index];
+                const isCorrect = q && (isNatQuestion(q) ? evaluateNatAnswer(answers[qId], q) : answers[qId] === q.correctAnswerIndex);
+                if (isMarked) return isCorrect ? 'quiz-correct-marked' : 'quiz-incorrect-marked';
+                return isCorrect ? 'quiz-correct' : 'quiz-incorrect';
+            }
+            if (isMarked) return 'marked';
+            return 'not-visited';
         }
 
         if (isAnswered && isMarked) return 'answered-marked';
