@@ -264,7 +264,7 @@ export default function AnalyticsPage() {
                             </div>
 
                             {/* Tips */}
-                            <div className="bg-gradient-to-br from-indigo-50 to-blue-50 p-6 md:p-8 rounded-3xl border border-blue-100/50">
+                            <div className="bg-gradient-to-br from-indigo-50 to-blue-50 dark:from-slate-900 dark:to-slate-900/95 p-6 md:p-8 rounded-3xl border border-blue-100/50 dark:border-slate-800">
                                 <h4 className="flex items-center gap-3 font-bold text-indigo-900 text-lg mb-4">
                                     <div className="p-1.5 bg-white rounded-lg shadow-sm">
                                         <HelpCircle className="w-5 h-5 text-indigo-600" />
@@ -319,7 +319,7 @@ export default function AnalyticsPage() {
                                                     {subject.tag && (
                                                         <span
                                                             className="px-3 py-1 rounded-lg text-xs font-bold tracking-wide shadow-sm"
-                                                            style={{ backgroundColor: subject.tag.bgColor, color: subject.tag.color }}
+                                                            style={{ backgroundColor: subject.tag.bgColor, color: subject.tag.color || '#1e293b' }}
                                                         >
                                                             {subject.tag.label}
                                                         </span>
@@ -350,7 +350,7 @@ export default function AnalyticsPage() {
                                                                     {child.tag && (
                                                                         <span
                                                                             className="px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wide opacity-80"
-                                                                            style={{ backgroundColor: child.tag.bgColor, color: child.tag.color }}
+                                                                            style={{ backgroundColor: child.tag.bgColor, color: child.tag.color || '#1e293b' }}
                                                                         >
                                                                             {child.tag.label}
                                                                         </span>

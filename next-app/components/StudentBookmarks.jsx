@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient';
 import { Bookmark, Trash2, Check, Filter, Calendar as CalendarIcon, X } from 'lucide-react';
 import MathText from './MathText';
 import { useToast } from '../context/ToastContext';
+import { useTheme } from '../context/ThemeContext';
 import ConfirmModal from './ConfirmModal';
 import EmptyState from './EmptyState';
 import { SkeletonList } from './SkeletonLoader';
@@ -12,6 +13,7 @@ import { getUserBookmarksWithOptions } from '../app/actions/bookmark';
 const StudentBookmarks = () => {
     const { user } = useAuth();
     const { showToast } = useToast();
+    const { isDark } = useTheme();
     const [bookmarks, setBookmarks] = useState([]);
     const [loading, setLoading] = useState(true);
     const [confirmModal, setConfirmModal] = useState({ open: false, questionId: null });
@@ -329,8 +331,8 @@ const StudentBookmarks = () => {
                                                 style={{
                                                     padding: '10px 12px',
                                                     borderRadius: '6px',
-                                                    border: option.is_correct ? '2px solid #10b981' : '1px solid #e5e7eb',
-                                                    backgroundColor: option.is_correct ? '#ecfdf5' : '#f9fafb',
+                                                    border: option.is_correct ? '2px solid #10b981' : (isDark ? '1px solid #334155' : '1px solid #e5e7eb'),
+                                                    backgroundColor: option.is_correct ? (isDark ? 'rgba(16, 185, 129, 0.18)' : '#ecfdf5') : (isDark ? '#1e293b' : '#f9fafb'),
                                                     display: 'flex',
                                                     alignItems: 'flex-start',
                                                     gap: '10px'
@@ -340,8 +342,8 @@ const StudentBookmarks = () => {
                                                     minWidth: '24px',
                                                     height: '24px',
                                                     borderRadius: '50%',
-                                                    backgroundColor: option.is_correct ? '#10b981' : 'white',
-                                                    border: option.is_correct ? 'none' : '2px solid #d1d5db',
+                                                    backgroundColor: option.is_correct ? '#10b981' : (isDark ? '#0f172a' : 'white'),
+                                                    border: option.is_correct ? 'none' : (isDark ? '2px solid #475569' : '2px solid #d1d5db'),
                                                     display: 'flex',
                                                     alignItems: 'center',
                                                     justifyContent: 'center',

@@ -7,12 +7,14 @@ import { useInstitute } from '../context/InstituteContext';
 import { supabase } from '../supabaseClient';
 import { User, Mail, Phone, Save, Loader, Calendar, LogOut, Camera, AlertTriangle } from 'lucide-react';
 import { useToast } from '../context/ToastContext';
+import { useTheme } from '../context/ThemeContext';
 
 const StudentProfile = () => {
     const { user } = useAuth();
     const { institute } = useInstitute();
     const router = useRouter();
     const { showToast } = useToast();
+    const { isDark } = useTheme();
     const [loading, setLoading] = useState(true);
     const [showPhotoModal, setShowPhotoModal] = useState(false);
 
@@ -237,14 +239,14 @@ const StudentProfile = () => {
                 </div>
             )}
 
-            <h2 style={{ fontSize: '24px', fontWeight: 'bold', marginBottom: '24px', color: '#1a1a1a' }}>
+            <h2 style={{ fontSize: '24px', fontWeight: 'bold', marginBottom: '24px', color: isDark ? '#f8fafc' : '#1a1a1a' }}>
                 My Profile
             </h2>
 
             {/* Profile Editing Disabled Banner */}
             {!canEditProfile && (
                 <div style={{
-                    backgroundColor: '#FEF3C7',
+                    backgroundColor: isDark ? 'rgba(245, 158, 11, 0.16)' : '#FEF3C7',
                     border: '1px solid #F59E0B',
                     borderRadius: '8px',
                     padding: '12px 16px',
@@ -253,7 +255,7 @@ const StudentProfile = () => {
                     alignItems: 'center',
                     gap: '8px',
                     fontSize: '14px',
-                    color: '#92400E'
+                    color: isDark ? '#fbbf24' : '#92400E'
                 }}>
                     <AlertTriangle size={18} />
                     Profile editing is disabled by your institute. Contact admin to make changes.
@@ -261,10 +263,10 @@ const StudentProfile = () => {
             )}
 
             <div style={{
-                backgroundColor: 'white',
+                backgroundColor: isDark ? '#0f172a' : 'white',
                 borderRadius: '12px',
                 boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
-                border: '1px solid #e5e7eb',
+                border: isDark ? '1px solid #1e293b' : '1px solid #e5e7eb',
                 overflow: 'hidden'
             }}>
                 {/* Header / Avatar Section */}
