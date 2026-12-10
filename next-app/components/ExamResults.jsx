@@ -606,11 +606,22 @@ ${reviewUrl}`;
                 marksMap[q.question_id] = q.marks || 1;
             });
 
-            const { data: optionsData, error: optErr } = await supabase
-                .from('question_options')
-                .select('question_id, option_label, is_correct')
-                .in('question_id', questionIds);
-            if (optErr) throw optErr;
+            const optChunks = [];
+            for (let i = 0; i < questionIds.length; i += 150) {
+                optChunks.push(questionIds.slice(i, i + 150));
+            }
+            const optResults = await Promise.all(
+                optChunks.map(async (chunkIds) => {
+                    const { data, error: optErr } = await supabase
+                        .from('question_options')
+                        .select('question_id, option_label, is_correct')
+                        .in('question_id', chunkIds)
+                        .range(0, 999);
+                    if (optErr) throw optErr;
+                    return data || [];
+                })
+            );
+            const optionsData = optResults.flat();
 
             // Group options by question_id and find correct index (alphabetically sorted by option_label)
             const correctIdxMap = {};

@@ -899,40 +899,64 @@ export default function NativeExamScreen() {
 
 
             // 3. Fetch Questions (Application-side Join)
-            // A. Get links (select only required columns)
-            const { data: qLinks, error: linkError } = await supabase
-                .from('exam_questions')
-                .select('question_id, marks, section_id, is_mandatory')
-                .eq('exam_id', id)
-                .order('order', { ascending: true })
-                .order('id', { ascending: true });
+            // A. Get links with range pagination (avoids 1,000-row PostgREST cap)
+            let qLinks = [];
+            let linkOffset = 0;
+            while (true) {
+                const { data: linkBatch, error: linkError } = await supabase
+                    .from('exam_questions')
+                    .select('question_id, marks, section_id, is_mandatory')
+                    .eq('exam_id', id)
+                    .order('order', { ascending: true })
+                    .order('id', { ascending: true })
+                    .range(linkOffset, linkOffset + 999);
 
-            if (linkError) throw linkError;
+                if (linkError) throw linkError;
+                if (!linkBatch || linkBatch.length === 0) break;
+                qLinks = qLinks.concat(linkBatch);
+                if (linkBatch.length < 1000) break;
+                linkOffset += 1000;
+            }
 
-            if (!qLinks || qLinks.length === 0) {
+            if (qLinks.length === 0) {
                 setQuestions([]);
                 setLoading(false);
                 return;
             }
 
-            // B & C. Fetch actual questions & options IN PARALLEL
+            // B & C. Fetch questions & options in parallel chunks of 150 IDs
+            // (prevents Supabase 1,000-row truncation on question_options after 250 questions)
             const questionIds = qLinks.map(link => link.question_id);
-            const [questionsRes, optionsRes] = await Promise.all([
-                supabase
-                    .from('questions')
-                    .select('id, question_text, question_type, explanation')
-                    .in('id', questionIds),
-                supabase
-                    .from('question_options')
-                    .select('id, question_id, option_text, option_label, is_correct')
-                    .in('question_id', questionIds)
-            ]);
+            const CHUNK_SIZE = 150;
+            const idChunks = [];
+            for (let i = 0; i < questionIds.length; i += CHUNK_SIZE) {
+                idChunks.push(questionIds.slice(i, i + CHUNK_SIZE));
+            }
 
-            if (questionsRes.error) throw questionsRes.error;
-            if (optionsRes.error) throw optionsRes.error;
+            const chunkResults = await Promise.all(
+                idChunks.map(async (chunkIds) => {
+                    const [questionsRes, optionsRes] = await Promise.all([
+                        supabase
+                            .from('questions')
+                            .select('id, question_text, question_type, explanation')
+                            .in('id', chunkIds),
+                        supabase
+                            .from('question_options')
+                            .select('id, question_id, option_text, option_label, is_correct')
+                            .in('question_id', chunkIds)
+                            .range(0, 999)
+                    ]);
+                    if (questionsRes.error) throw questionsRes.error;
+                    if (optionsRes.error) throw optionsRes.error;
+                    return {
+                        questions: questionsRes.data || [],
+                        options: optionsRes.data || []
+                    };
+                })
+            );
 
-            const questionsData = questionsRes.data || [];
-            const optionsData = optionsRes.data || [];
+            const questionsData = chunkResults.flatMap(r => r.questions);
+            const optionsData = chunkResults.flatMap(r => r.options);
 
             // D. Map options to questions
             const optionsMap = {}; // question_id -> [options]
