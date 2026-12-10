@@ -762,6 +762,7 @@ ${reviewUrl}`;
                 <h1 className="text-2xl text-gray-800 m-0 font-bold">{resultData.examTitle}</h1>
                 
                 {/* Actions Dropdown */}
+                {isStaffOrAdmin && (
                 <div className="relative inline-block text-left no-print">
                     <button
                         onClick={() => setShowActionsDropdown(!showActionsDropdown)}
@@ -884,6 +885,7 @@ ${reviewUrl}`;
                         </>
                     )}
                 </div>
+                )}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 mb-5 items-stretch">
