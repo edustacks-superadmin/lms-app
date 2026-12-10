@@ -50,13 +50,14 @@ export const filterBilingualOption = (optionText, mode = 'both') => {
         return optionText;
     }
 
-    if (optionText.includes('/')) {
-        const parts = optionText.split(/\s*\/\s*/);
+    const cleaned = optionText.replace(/<\/?p[^>]*>/gi, '').trim();
+    if (cleaned.includes('/')) {
+        const parts = cleaned.split(/(?<!<)\s*\/\s*(?![a-z0-9]+>)/i);
         const enParts = [];
         const regParts = [];
         parts.forEach((p) => {
             if (REGIONAL_REGEX.test(p)) regParts.push(p);
-            else enParts.push(p);
+            else if (p.trim()) enParts.push(p);
         });
         if (mode === 'en' && enParts.length > 0) return enParts.join(' / ').trim();
         if (mode === 'regional' && regParts.length > 0) return regParts.join(' / ').trim();
