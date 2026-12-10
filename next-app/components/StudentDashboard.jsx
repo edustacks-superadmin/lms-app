@@ -8,7 +8,7 @@ import { supabase } from '../supabaseClient';
 import { BookOpen, CheckCircle, Clock, Award, PlayCircle, Trophy, ShoppingCart, MessageSquare, ArrowRight, Star, Medal, FileText, Video, Sparkles, ClipboardList } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import TodayStudyTargetsCard from './student/TodayStudyTargetsCard';
-import { getRestrictedExamIds } from '../lib/platformAccess';
+import { getRestrictedExamIds, isCourseAccessibleOnClient } from '../lib/platformAccess';
 
 const StudentDashboard = () => {
     const router = useRouter();
@@ -330,28 +330,99 @@ const StudentDashboard = () => {
                 accessibleResumeItems.sort((a, b) => new Date(b.lastAccessedAt) - new Date(a.lastAccessedAt));
                 setResumeContent(accessibleResumeItems.slice(0, 10));
 
-                // 3. Fetch Recently Added Content (new content in last 7 days)
+                // 3. Fetch Recently Added Content (last 7 days, strictly from enrolled or public accessible courses)
                 try {
-                    const weekAgo = new Date();
-                    weekAgo.setDate(weekAgo.getDate() - 7);
+                    const allowedCourseIds = new Set();
 
-                    const { data: newContent } = await supabase
-                        .from('chapter_contents')
-                        .select('id, title, type, created_at, chapters(courses(id, title, image))')
-                        .gte('created_at', weekAgo.toISOString())
-                        .order('created_at', { ascending: false })
-                        .limit(10);
+                    // 3a. Direct active enrollments
+                    const { data: activeEnrollments } = await supabase
+                        .from('enrollments')
+                        .select('course_id')
+                        .eq('member_id', member.id)
+                        .eq('status', 'active');
+                    (activeEnrollments || []).forEach(e => {
+                        if (e.course_id) allowedCourseIds.add(e.course_id);
+                    });
 
-                    if (newContent) {
-                        setRecentlyAdded(newContent.map(item => ({
-                            id: item.id,
-                            title: item.title,
-                            type: item.type,
-                            courseId: item.chapters?.courses?.id,
-                            courseTitle: item.chapters?.courses?.title,
-                            courseImage: item.chapters?.courses?.image,
-                            createdAt: item.created_at
-                        })));
+                    // 3b. Batch enrollments (batch_courses + allowed_batches)
+                    const { data: memberBatches } = await supabase
+                        .from('batch_members')
+                        .select('batch_id')
+                        .eq('member_id', member.id);
+                    const batchIds = (memberBatches || []).map(b => b.batch_id).filter(Boolean);
+                    if (batchIds.length > 0) {
+                        const [{ data: batchCourses }, { data: privateCourses }] = await Promise.all([
+                            supabase.from('batch_courses').select('course_id').in('batch_id', batchIds),
+                            supabase.from('courses').select('id, allowed_batches').eq('is_public', false)
+                        ]);
+                        (batchCourses || []).forEach(bc => {
+                            if (bc.course_id) allowedCourseIds.add(bc.course_id);
+                        });
+                        (privateCourses || []).forEach(c => {
+                            if (Array.isArray(c.allowed_batches) && c.allowed_batches.some(b => batchIds.includes(b))) {
+                                allowedCourseIds.add(c.id);
+                            }
+                        });
+                    }
+
+                    // 3c. Public courses
+                    const { data: publicCourses } = await supabase
+                        .from('courses')
+                        .select('id')
+                        .eq('is_public', true);
+                    (publicCourses || []).forEach(c => {
+                        if (c.id) allowedCourseIds.add(c.id);
+                    });
+
+                    const candidateCourseIds = Array.from(allowedCourseIds);
+                    if (candidateCourseIds.length === 0) {
+                        setRecentlyAdded([]);
+                    } else {
+                        const { data: courseMeta } = await supabase
+                            .from('courses')
+                            .select('id, platform_availability')
+                            .in('id', candidateCourseIds);
+
+                        const accessibleCourseIds = (courseMeta || [])
+                            .filter(c => isCourseAccessibleOnClient(c.platform_availability))
+                            .map(c => c.id);
+
+                        if (accessibleCourseIds.length === 0) {
+                            setRecentlyAdded([]);
+                        } else {
+                            const { data: accessibleChapters } = await supabase
+                                .from('chapters')
+                                .select('id')
+                                .in('course_id', accessibleCourseIds);
+
+                            const chapterIds = (accessibleChapters || []).map(ch => ch.id).filter(Boolean);
+                            if (chapterIds.length === 0) {
+                                setRecentlyAdded([]);
+                            } else {
+                                const weekAgo = new Date();
+                                weekAgo.setDate(weekAgo.getDate() - 7);
+
+                                const { data: newContent } = await supabase
+                                    .from('chapter_contents')
+                                    .select('id, title, type, created_at, chapters(courses(id, title, image))')
+                                    .in('chapter_id', chapterIds)
+                                    .gte('created_at', weekAgo.toISOString())
+                                    .order('created_at', { ascending: false })
+                                    .limit(10);
+
+                                if (newContent) {
+                                    setRecentlyAdded(newContent.map(item => ({
+                                        id: item.id,
+                                        title: item.title,
+                                        type: item.type,
+                                        courseId: item.chapters?.courses?.id,
+                                        courseTitle: item.chapters?.courses?.title,
+                                        courseImage: item.chapters?.courses?.image,
+                                        createdAt: item.created_at
+                                    })));
+                                }
+                            }
+                        }
                     }
                 } catch (e) {
                     console.log('Error fetching recently added:', e);
