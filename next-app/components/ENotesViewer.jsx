@@ -23,7 +23,9 @@ import {
     Zap,
     Printer,
     RefreshCw,
-    Flag
+    Flag,
+    ChevronDown,
+    ZoomIn
 } from 'lucide-react';
 import { marked } from 'marked';
 import MathText from './MathText';
@@ -38,6 +40,33 @@ import {
     stripHtmlTags,
     cleanAndParseJson,
 } from '@/lib/eNotesFormat';
+
+function formatOutlineText(raw) {
+    if (!raw) return '';
+    return String(raw)
+        .replace(/\$+/g, '')
+        .replace(/\\sigma/g, 'σ')
+        .replace(/\\theta/g, 'θ')
+        .replace(/\\alpha/g, 'α')
+        .replace(/\\beta/g, 'β')
+        .replace(/\\gamma/g, 'γ')
+        .replace(/\\rho/g, 'ρ')
+        .replace(/\\mu/g, 'μ')
+        .replace(/\\tau/g, 'τ')
+        .replace(/\\Delta/g, 'Δ')
+        .replace(/\\pi/g, 'π')
+        .replace(/\\circ/g, '°')
+        .replace(/\^\\circ/g, '°')
+        .replace(/\\times/g, '×')
+        .replace(/\\le/g, '≤')
+        .replace(/\\ge/g, '≥')
+        .replace(/\\text\{([^}]*)\}/g, '$1')
+        .replace(/_\{([^}]*)\}/g, '$1')
+        .replace(/_([a-zA-Z0-9])/g, '$1')
+        .replace(/\\([a-zA-Z]+)/g, '$1')
+        .replace(/[{}]/g, '')
+        .trim();
+}
 
 /**
  * Converts Markdown text containing LaTeX math equations into clean HTML
@@ -225,6 +254,27 @@ export default function ENotesViewer({
     const [bookmarkedHeadings, setBookmarkedHeadings] = useState(new Set());
     const [completedHeadings, setCompletedHeadings] = useState(new Set());
     const [hasHydratedState, setHasHydratedState] = useState(false);
+
+    // UI/UX enhancements: subheading scroll-spy, collapsible takeaways, revision mode, figure lightbox
+    const [activeSubheadingId, setActiveSubheadingId] = useState(null);
+    const [takeawaysCollapsed, setTakeawaysCollapsed] = useState(() => {
+        if (typeof window !== 'undefined') {
+            return localStorage.getItem('enotes_takeaways_collapsed') === 'true';
+        }
+        return false;
+    });
+    const [onlyTakeawaysMode, setOnlyTakeawaysMode] = useState(false);
+    const [zoomImage, setZoomImage] = useState(null);
+
+    const toggleTakeawaysCollapsed = () => {
+        setTakeawaysCollapsed((prev) => {
+            const next = !prev;
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('enotes_takeaways_collapsed', String(next));
+            }
+            return next;
+        });
+    };
 
     // Student eNotes feedback / report modal state
     const [reportModalTarget, setReportModalTarget] = useState(null);
@@ -500,6 +550,24 @@ export default function ENotesViewer({
         }
         if (currentIdx !== activeHeadingIndex) {
             setActiveHeadingIndex(currentIdx);
+        }
+
+        // Subheading scroll-spy within the active topic
+        const subs = renderedHeadings[currentIdx]?.subHeadings || [];
+        let currentSubId = null;
+        for (let s = 0; s < subs.length; s++) {
+            const subEl = document.getElementById(subs[s].id);
+            if (subEl) {
+                const sRect = subEl.getBoundingClientRect();
+                if (sRect.top <= threshold + 25) {
+                    currentSubId = subs[s].id;
+                } else {
+                    break;
+                }
+            }
+        }
+        if (currentSubId !== activeSubheadingId) {
+            setActiveSubheadingId(currentSubId);
         }
     };
 
@@ -933,6 +1001,20 @@ export default function ENotesViewer({
                             </button>
                         );
                     })}
+                    <button
+                        onClick={() => {
+                            setOnlyTakeawaysMode(v => !v);
+                            if (takeawaysCollapsed) setTakeawaysCollapsed(false);
+                        }}
+                        className={`px-2 py-0.5 text-[11px] font-semibold rounded-full border transition-colors cursor-pointer ${
+                            onlyTakeawaysMode
+                                ? 'bg-rose-600 border-rose-600 text-white'
+                                : `${theme.mutedBg} hover:opacity-90`
+                        }`}
+                        title="Show only High-Yield Exam Takeaways for rapid revision"
+                    >
+                        Revision Mode
+                    </button>
                 </div>
 
                 {tocFilter !== 'all' && (
@@ -1014,7 +1096,7 @@ export default function ENotesViewer({
                                                 ? 'text-xs'
                                                 : 'text-[11.5px] leading-snug'
                                     }`}>
-                                        {h.tocTitle.label}
+                                        {formatOutlineText(h.tocTitle.label)}
                                     </span>
                                     <span className="flex items-center gap-1 shrink-0 mt-0.5">
                                         {h.pyqCount > 0 && (
@@ -1033,29 +1115,39 @@ export default function ENotesViewer({
                                     }`}>
                                         {matchingSubs.map((sub) => {
                                             const isH4 = sub.level === 4;
+                                            const isSubActive = activeSubheadingId === sub.id;
                                             return (
                                                 <button
                                                     key={sub.id}
-                                                    onClick={() => scrollToTopic(h.index, sub.id)}
+                                                    onClick={() => {
+                                                        setActiveSubheadingId(sub.id);
+                                                        scrollToTopic(h.index, sub.id);
+                                                    }}
                                                     className={`w-full text-left py-1 rounded-md leading-snug transition-colors cursor-pointer line-clamp-2 ${
                                                         isH4
                                                             ? 'pl-4 pr-2 text-[10.5px] font-normal'
                                                             : 'px-2 mt-0.5 first:mt-0 text-[11px] font-semibold'
                                                     } ${
-                                                        readingTheme === 'dark'
-                                                            ? isH4
-                                                                ? 'text-slate-400 hover:text-blue-300 hover:bg-slate-800/60'
-                                                                : 'text-slate-300 hover:text-blue-300 hover:bg-slate-800/60'
-                                                            : readingTheme === 'sepia'
+                                                        isSubActive
+                                                            ? readingTheme === 'dark'
+                                                                ? 'bg-blue-900/40 text-blue-300 font-bold'
+                                                                : readingTheme === 'sepia'
+                                                                    ? 'bg-amber-200/70 text-[#1e40af] font-bold'
+                                                                    : 'bg-blue-50 text-blue-700 font-bold'
+                                                            : readingTheme === 'dark'
                                                                 ? isH4
-                                                                    ? 'text-[#7c6951] hover:text-[#1e40af] hover:bg-[#f1e5d0]'
-                                                                    : 'text-[#554430] hover:text-[#1e40af] hover:bg-[#f1e5d0]'
-                                                                : isH4
-                                                                    ? 'text-slate-500 hover:text-blue-700 hover:bg-slate-100'
-                                                                    : 'text-slate-700 hover:text-blue-700 hover:bg-slate-100'
+                                                                    ? 'text-slate-400 hover:text-blue-300 hover:bg-slate-800/60'
+                                                                    : 'text-slate-300 hover:text-blue-300 hover:bg-slate-800/60'
+                                                                : readingTheme === 'sepia'
+                                                                    ? isH4
+                                                                        ? 'text-[#7c6951] hover:text-[#1e40af] hover:bg-[#f1e5d0]'
+                                                                        : 'text-[#554430] hover:text-[#1e40af] hover:bg-[#f1e5d0]'
+                                                                    : isH4
+                                                                        ? 'text-slate-500 hover:text-blue-700 hover:bg-slate-100'
+                                                                        : 'text-slate-700 hover:text-blue-700 hover:bg-slate-100'
                                                     }`}
                                                 >
-                                                    {isH4 ? `· ${sub.title}` : sub.title}
+                                                    {formatOutlineText(isH4 ? `· ${sub.title}` : sub.title)}
                                                 </button>
                                             );
                                         })}
@@ -1147,7 +1239,7 @@ export default function ENotesViewer({
                             >
                                 {renderedHeadings.map((h, idx) => (
                                     <option key={h.topicKey} value={idx}>
-                                        ({idx + 1}/{totalHeadings}) {h.tocTitle.full}
+                                        ({idx + 1}/{totalHeadings}) {formatOutlineText(h.tocTitle.full)}
                                     </option>
                                 ))}
                             </select>
@@ -1297,11 +1389,10 @@ export default function ENotesViewer({
                             <button
                                 onClick={handleSyncFromMaster}
                                 disabled={syncingMaster}
-                                className={`flex items-center gap-1 px-2 py-1 rounded-md border text-xs font-semibold cursor-pointer transition-colors ${theme.mutedBg} hover:text-emerald-600 disabled:opacity-50`}
+                                className={`p-1.5 rounded-md border text-xs font-semibold cursor-pointer transition-colors ${theme.mutedBg} hover:text-emerald-600 disabled:opacity-50`}
                                 title="Sync this Master eNote to all linked exam courses (Admin Only)"
                             >
-                                <RefreshCw size={13} className={syncingMaster ? 'animate-spin' : ''} />
-                                <span className="hidden md:inline">{syncingMaster ? 'Syncing...' : 'Sync All'}</span>
+                                <RefreshCw size={14} className={syncingMaster ? 'animate-spin' : ''} />
                             </button>
                         )}
 
@@ -1312,7 +1403,7 @@ export default function ENotesViewer({
                                 title="Print or Save as PDF (Admin Only)"
                             >
                                 <Printer size={14} />
-                                <span className="hidden md:inline">PDF / Print</span>
+                                <span className="hidden xl:inline">PDF</span>
                             </button>
                         )}
 
@@ -1560,7 +1651,7 @@ export default function ENotesViewer({
                                             )}
                                         </div>
 
-                                        {/* High-Yield Exam Takeaways inside same card */}
+                                        {/* High-Yield Exam Takeaways inside same card (collapsible) */}
                                         {h.hasTakeaways && (
                                             <div className={`enotes-takeaways-box mt-3.5 sm:mt-4 rounded-xl border border-l-4 p-2 sm:p-4 ${
                                                 isQrc
@@ -1571,28 +1662,41 @@ export default function ENotesViewer({
                                                             ? 'border-l-red-600 bg-[#f8ecda] border-[#e2c9a6]'
                                                             : 'border-l-red-600 bg-red-50/55 border-red-200/80'
                                             }`}>
-                                                <div className="flex items-center gap-1.5 mb-2">
-                                                    <div className={`w-5 h-5 rounded-md text-white flex items-center justify-center shrink-0 ${
-                                                        isQrc ? 'bg-amber-500' : 'bg-red-600'
-                                                    }`}>
-                                                        {isQrc ? <Zap size={11} className="fill-white" /> : <Sparkles size={11} />}
+                                                <button
+                                                    type="button"
+                                                    onClick={toggleTakeawaysCollapsed}
+                                                    className="w-full flex items-center justify-between gap-2 cursor-pointer text-left"
+                                                >
+                                                    <div className="flex items-center gap-1.5">
+                                                        <div className={`w-5 h-5 rounded-md text-white flex items-center justify-center shrink-0 ${
+                                                            isQrc ? 'bg-amber-500' : 'bg-red-600'
+                                                        }`}>
+                                                            {isQrc ? <Zap size={11} className="fill-white" /> : <Sparkles size={11} />}
+                                                        </div>
+                                                        <h3 className={`text-[11px] font-extrabold uppercase tracking-wider ${
+                                                            isQrc ? 'text-amber-800 dark:text-amber-300' : 'text-red-600'
+                                                        }`}>
+                                                            {isQrc ? '⚡ Rapid Formula & Fact Matrix' : 'High-Yield Exam Takeaways'}
+                                                            {takeawaysCollapsed ? ` (${h.keyTakeaways.length})` : ''}
+                                                        </h3>
                                                     </div>
-                                                    <h3 className={`text-[11px] font-extrabold uppercase tracking-wider ${
-                                                        isQrc ? 'text-amber-800 dark:text-amber-300' : 'text-red-600'
-                                                    }`}>
-                                                        {isQrc ? '⚡ Rapid Formula & Fact Matrix' : 'High-Yield Exam Takeaways'}
-                                                    </h3>
-                                                </div>
-                                                <ul className="space-y-1.5">
-                                                    {h.keyTakeaways.map((takeaway, tIdx) => (
-                                                        <li key={tIdx} className="flex items-start gap-2 text-xs sm:text-sm leading-relaxed font-medium">
-                                                            <span className={`w-1.5 h-1.5 rounded-full mt-2 shrink-0 ${
-                                                                isQrc ? 'bg-amber-500' : 'bg-blue-600'
-                                                            }`} />
-                                                            <div className="flex-1"><MathText>{renderMarkdownNotes(takeaway)}</MathText></div>
-                                                        </li>
-                                                    ))}
-                                                </ul>
+                                                    <ChevronDown
+                                                        size={14}
+                                                        className={`transition-transform duration-200 ${theme.subtext} ${takeawaysCollapsed ? '-rotate-90' : ''}`}
+                                                    />
+                                                </button>
+                                                {!takeawaysCollapsed && (
+                                                    <ul className="space-y-1.5 mt-2">
+                                                        {h.keyTakeaways.map((takeaway, tIdx) => (
+                                                            <li key={tIdx} className="flex items-start gap-2 text-xs sm:text-sm leading-relaxed font-medium">
+                                                                <span className={`w-1.5 h-1.5 rounded-full mt-2 shrink-0 ${
+                                                                    isQrc ? 'bg-amber-500' : 'bg-blue-600'
+                                                                }`} />
+                                                                <div className="flex-1"><MathText>{renderMarkdownNotes(takeaway)}</MathText></div>
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                )}
                                             </div>
                                         )}
 
@@ -1615,7 +1719,7 @@ export default function ENotesViewer({
                                         )}
 
                                         {/* Body Prose integrated cleanly in the same card */}
-                                        {h.hasBodyContent && (
+                                        {!onlyTakeawaysMode && h.hasBodyContent && (
                                             <div className={`mt-4 pt-3.5 border-t ${
                                                 readingTheme === 'dark'
                                                     ? 'border-slate-800'
@@ -1623,7 +1727,17 @@ export default function ENotesViewer({
                                                         ? 'border-[#ecdec6]'
                                                         : 'border-slate-100'
                                             }`}>
-                                                <div className={`enotes-prose max-w-none ${getFontSizeClass()} ${getFontFamilyClass()}`}>
+                                                <div
+                                                    className={`enotes-prose max-w-none [&_img]:cursor-zoom-in ${getFontSizeClass()} ${getFontFamilyClass()}`}
+                                                    onClick={(e) => {
+                                                        if (e.target && e.target.tagName === 'IMG') {
+                                                            setZoomImage({
+                                                                src: e.target.src,
+                                                                alt: e.target.alt || 'Diagram',
+                                                            });
+                                                        }
+                                                    }}
+                                                >
                                                     <MathText>{h.html}</MathText>
                                                 </div>
                                             </div>
@@ -1664,6 +1778,33 @@ export default function ENotesViewer({
                     </div>
                 </main>
             </div>
+
+            {zoomImage && (
+                <div
+                    className="fixed inset-0 z-[130] bg-black/80 backdrop-blur-xs flex flex-col items-center justify-center p-4"
+                    onClick={() => setZoomImage(null)}
+                >
+                    <button
+                        type="button"
+                        onClick={() => setZoomImage(null)}
+                        className="absolute top-4 right-4 p-2 rounded-full bg-white/15 hover:bg-white/25 text-white cursor-pointer"
+                        title="Close"
+                    >
+                        <X size={20} />
+                    </button>
+                    <img
+                        src={zoomImage.src}
+                        alt={zoomImage.alt}
+                        className="max-w-[95vw] max-h-[85vh] object-contain rounded-xl bg-white p-2 shadow-2xl"
+                        onClick={(e) => e.stopPropagation()}
+                    />
+                    {zoomImage.alt && (
+                        <p className="mt-3 text-xs sm:text-sm font-semibold text-white/90 text-center max-w-2xl">
+                            {zoomImage.alt}
+                        </p>
+                    )}
+                </div>
+            )}
 
             {reportModalTarget && (
                 <div
@@ -1752,7 +1893,7 @@ export default function ENotesViewer({
                                             <option value="">Entire topic / General</option>
                                             {reportModalTarget.subHeadings.map((sh) => (
                                                 <option key={sh.id} value={sh.title}>
-                                                    {sh.title}
+                                                    {formatOutlineText(sh.title)}
                                                 </option>
                                             ))}
                                         </select>
