@@ -1856,11 +1856,32 @@ html.dark .enotes-prose img {
   border-radius: 8px;
 }
 
-/* Normalize inline black text from pasted Word/HTML questions in dark mode */
+/* Normalize inline black / dark-gray text from pasted Word/HTML & Tamil questions in dark mode */
 html.dark .MsoNormal,
 html.dark .MsoNormal span,
 html.dark .prose p,
-html.dark .prose li {
+html.dark .prose li,
+html.dark p[style*="color: #374151"],
+html.dark p[style*="color:#374151"],
+html.dark p[style*="color: #4b5563"],
+html.dark p[style*="color:#4b5563"],
+html.dark p[style*="color: #1f2937"],
+html.dark p[style*="color: #111827"],
+html.dark p[style*="color: #000"],
+html.dark p[style*="color:#000"],
+html.dark p[style*="color: #333"],
+html.dark p[style*="color: black"],
+html.dark p[style*="color: rgb(55"],
+html.dark p[style*="color: rgb(31"],
+html.dark p[style*="color: rgb(0"],
+html.dark span[style*="color: #374151"],
+html.dark span[style*="color:#374151"],
+html.dark span[style*="color: #4b5563"],
+html.dark span[style*="color: #1f2937"],
+html.dark span[style*="color: #111827"],
+html.dark span[style*="color: #000"],
+html.dark span[style*="color: black"],
+html.dark font[color] {
   color: #e2e8f0 !important;
 }
 
