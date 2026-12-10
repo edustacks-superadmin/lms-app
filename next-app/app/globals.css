@@ -1885,6 +1885,54 @@ html.dark font[color] {
   color: #e2e8f0 !important;
 }
 
+/* Structured Question Formatters (Match the Following, Assertion/Reason, Statements) */
+html.dark .math-text-content .q-match-lead,
+html.dark .math-text-content .q-stmt-lead,
+html.dark .math-text-content .q-prompt,
+html.dark .math-text-content .q-trailing-prompt {
+  color: #f1f5f9 !important;
+}
+
+html.dark .math-text-content table.q-match-table {
+  background-color: #0f172a !important;
+  border-color: #334155 !important;
+}
+
+html.dark .math-text-content table.q-match-table tbody tr td {
+  background-color: #0f172a !important;
+  color: #e2e8f0 !important;
+  border-color: #334155 !important;
+}
+
+html.dark .math-text-content table.q-match-table tbody tr:nth-child(even) td {
+  background-color: #1e293b !important;
+}
+
+html.dark .math-text-content .q-match-key {
+  color: #93c5fd !important;
+}
+
+html.dark .math-text-content .q-ar-item {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .math-text-content .q-ar-item.q-ar-reason {
+  background-color: rgba(37, 99, 235, 0.16) !important;
+  border-color: #1d4ed8 !important;
+}
+
+html.dark .math-text-content .q-stmt-item {
+  background-color: #1e293b !important;
+  border-color: #334155 !important;
+  color: #e2e8f0 !important;
+}
+
+html.dark .math-text-content .q-stmt-marker {
+  color: #60a5fa !important;
+}
+
 /* Opacity-suffixed & light-gradient surfaces (Quote banner, Refer card, Test Mode box, etc.) */
 html.dark [class*="bg-white/"] {
   background-color: #0f172a !important;
