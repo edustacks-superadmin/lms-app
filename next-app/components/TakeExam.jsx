@@ -28,7 +28,7 @@ import {
     AlertTriangle,
     Zap
 } from 'lucide-react';
-import { getExamById, getExamSections, getStudentExamQuestions, submitExamAttemptAction } from '../app/actions/exam';
+import { getExamById, getExamSections, getStudentExamQuestions } from '../app/actions/exam';
 import { isNatQuestion, evaluateNatAnswer, formatNatAnswerDisplay } from '../utils/natEvaluator';
 
 const TakeExam = () => {
@@ -61,6 +61,8 @@ const TakeExam = () => {
     const [reportType, setReportType] = useState('flag');
     const [reportComment, setReportComment] = useState('');
     const [reporting, setReporting] = useState(false);
+    const [reportFeedback, setReportFeedback] = useState(null);
+    const [submitError, setSubmitError] = useState('');
 
     // Enhancement features state
     const [tabSwitchCount, setTabSwitchCount] = useState(0);
@@ -587,8 +589,8 @@ const TakeExam = () => {
     };
 
     const handleReportSubmit = async () => {
-        if (!reportComment.trim()) return alert('Please enter a comment.');
         setReporting(true);
+        setReportFeedback(null);
         try {
             const res = await fetch('/api/student/questions/report', {
                 method: 'POST',
@@ -596,7 +598,7 @@ const TakeExam = () => {
                 body: JSON.stringify({
                     questionId: questions[currentQuestionIndex].id,
                     reportType: reportType,
-                    comment: reportComment,
+                    comment: reportComment.trim(),
                     memberId: user?.member_id || (typeof user?.id === 'number' ? user.id : undefined),
                     userId: user?.id,
                     email: user?.email
@@ -606,12 +608,15 @@ const TakeExam = () => {
             if (!res.ok) throw new Error(data.error || 'Failed to submit report');
 
             setReportedQuestions(prev => new Set(prev).add(questions[currentQuestionIndex].id));
-            setShowReportModal(false);
             setReportComment('');
-            alert('Report submitted. Our automated system will review and resolve it.');
+            setReportFeedback({ ok: true, text: 'Report submitted! Our team will review it.' });
+            setTimeout(() => {
+                setShowReportModal(false);
+                setReportFeedback(null);
+            }, 1000);
         } catch (err) {
             console.error(err);
-            alert('Failed to submit report: ' + err.message);
+            setReportFeedback({ ok: false, text: err.message || 'Failed to submit report' });
         } finally {
             setReporting(false);
         }
@@ -639,6 +644,7 @@ const TakeExam = () => {
     const handleSubmit = async () => {
         if (submitting) return;
         setSubmitting(true);
+        setSubmitError('');
         try {
             // Map student selections back to the original option order (if options were shuffled)
             const submittedAnswers = {};
@@ -653,30 +659,35 @@ const TakeExam = () => {
                 }
             });
 
-            // Submit attempt and calculate score securely on the server
-            const result = await submitExamAttemptAction({
-                examId: id,
-                answers: submittedAnswers,
-                tabSwitches: tabSwitchCount,
-                isAutoSubmitted: isAutoSubmitted,
-                courseId: courseId || null,
-                questionOrder: questions.map(q => q.id)
+            // Submit via REST API route (immune to Server Action deployment hash mismatches)
+            const submitRes = await fetch('/api/student/exam/submit', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    examId: id,
+                    answers: submittedAnswers,
+                    tabSwitches: tabSwitchCount,
+                    isAutoSubmitted: isAutoSubmitted,
+                    courseId: courseId || null,
+                    questionOrder: questions.map(q => q.id)
+                })
             });
+            const result = await submitRes.json().catch(() => ({}));
 
-            if (!result || !result.success) {
+            if (!submitRes.ok || !result || !result.success) {
                 throw new Error(result?.error || 'Failed to submit exam');
             }
 
             sessionReadyRef.current = false;
             fetch(`/api/student/exam/session?examId=${id}`, { method: 'DELETE', keepalive: true }).catch(() => {});
 
+            setShowSubmitModal(false);
             router.push(`/student/exam/${id}/results?courseId=${courseId || ''}`);
         } catch (error) {
             console.error("Submission error:", error);
-            alert(`Failed to submit: ${error.message}`);
+            setSubmitError(error.message || 'Failed to submit exam');
         } finally {
             setSubmitting(false);
-            setShowSubmitModal(false);
         }
     };
 
@@ -1328,6 +1339,7 @@ const TakeExam = () => {
                             <div className="bg-slate-50 p-3 rounded-lg border border-slate-100"><div className="text-sm text-slate-500">Not Visited</div><div className="text-xl font-bold text-slate-600">{stats.notVisited}</div></div>
                         </div>
                         {getUnansweredMandatory().length > 0 && <div className="mb-6 bg-amber-50 border border-amber-200 text-amber-800 p-4 rounded-xl flex items-start gap-3"><AlertTriangle size={20} /> <span className="text-sm">You have {getUnansweredMandatory().length} mandatory question(s) remaining.</span></div>}
+                        {submitError && <div className="mb-4 bg-rose-50 border border-rose-200 text-rose-700 px-3 py-2 rounded-lg text-xs font-medium">{submitError}</div>}
                         <div className="flex gap-3 justify-end">
                             <button onClick={() => setShowSubmitModal(false)} className="px-5 py-2.5 rounded-xl text-slate-600 font-medium hover:bg-slate-100">Cancel</button>
                             <button onClick={handleSubmit} disabled={submitting} className="px-6 py-2.5 rounded-xl bg-blue-600 text-white font-bold hover:bg-blue-700 shadow-lg">{submitting ? 'Submitting...' : 'Yes, Submit'}</button>
@@ -1347,9 +1359,22 @@ const TakeExam = () => {
                                 <select value={reportType} onChange={(e) => setReportType(e.target.value)} className="w-full p-3 rounded-lg border border-gray-300 outline-none"><option value="flag">Flag Content</option><option value="error">Question Error</option><option value="feedback">Feedback</option></select>
                             </div>
                             <div>
-                                <label className="block text-sm font-bold text-slate-700 mb-2">Details</label>
-                                <textarea value={reportComment} onChange={(e) => setReportComment(e.target.value)} placeholder="Describe..." className="w-full p-3 rounded-lg border border-gray-300 min-h-[100px]" />
+                                <label className="block text-sm font-bold text-slate-700 mb-2">Details (optional)</label>
+                                <textarea
+                                    autoFocus
+                                    value={reportComment}
+                                    onChange={(e) => setReportComment(e.target.value)}
+                                    onKeyDown={(e) => e.stopPropagation()}
+                                    placeholder="Describe the issue (optional)..."
+                                    style={{ userSelect: 'text', WebkitUserSelect: 'text' }}
+                                    className="w-full p-3 rounded-lg border border-gray-300 min-h-[100px] text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                                />
                             </div>
+                            {reportFeedback && (
+                                <div className={`text-xs font-semibold px-3 py-2 rounded-lg ${reportFeedback.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'}`}>
+                                    {reportFeedback.text}
+                                </div>
+                            )}
                         </div>
                         <div className="flex gap-3 justify-end mt-8">
                             <button onClick={() => setShowReportModal(false)} className="px-4 py-2 rounded-lg text-slate-600 font-medium hover:bg-slate-100">Cancel</button>
