@@ -1791,8 +1791,11 @@ html.dark .bg-gray-100 {
 }
 
 html.dark .bg-slate-200,
-html.dark .bg-gray-200 {
+html.dark .bg-gray-200,
+html.dark .bg-slate-300,
+html.dark .bg-gray-300 {
   background-color: #334155 !important;
+  border-color: #475569 !important;
 }
 
 html.dark .text-slate-900,
@@ -1817,10 +1820,14 @@ html.dark .text-gray-500 {
 html.dark .border-slate-100,
 html.dark .border-slate-200,
 html.dark .border-gray-100,
-html.dark .border-gray-200,
-html.dark .border-slate-300,
-html.dark .border-gray-300 {
+html.dark .border-gray-200 {
   border-color: #1e293b !important;
+}
+
+html.dark .border-slate-300,
+html.dark .border-gray-300,
+html.dark .border-gray-400 {
+  border-color: #475569 !important;
 }
 
 html.dark input,
@@ -1877,38 +1884,67 @@ html.dark .bg-gray-100\/80 {
   background-color: #1e293b !important;
 }
 
-/* Pastel badges & icon tiles */
+/* Pastel badges, selected options & icon tiles */
 html.dark .bg-blue-50,
-html.dark .bg-indigo-50 {
-  background-color: rgba(37, 99, 235, 0.18) !important;
+html.dark .bg-blue-50\/50,
+html.dark .bg-blue-50\/70,
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/50 {
+  background-color: rgba(37, 99, 235, 0.22) !important;
 }
 html.dark .bg-emerald-50,
-html.dark .bg-green-50 {
-  background-color: rgba(16, 185, 129, 0.18) !important;
+html.dark .bg-emerald-50\/50,
+html.dark .bg-green-50,
+html.dark .bg-green-50\/50,
+html.dark .bg-green-100 {
+  background-color: rgba(16, 185, 129, 0.20) !important;
 }
 html.dark .bg-amber-50,
+html.dark .bg-amber-50\/50,
 html.dark .bg-yellow-50 {
   background-color: rgba(245, 158, 11, 0.18) !important;
 }
 html.dark .bg-purple-50,
+html.dark .bg-purple-50\/50,
 html.dark .bg-violet-50 {
   background-color: rgba(139, 92, 246, 0.18) !important;
 }
 html.dark .bg-rose-50,
-html.dark .bg-red-50 {
-  background-color: rgba(244, 63, 94, 0.18) !important;
+html.dark .bg-rose-50\/50,
+html.dark .bg-red-50,
+html.dark .bg-red-50\/50,
+html.dark .bg-red-100 {
+  background-color: rgba(244, 63, 94, 0.20) !important;
 }
 
-/* Improve contrast of medium-dark blue/indigo text on dark surfaces */
+/* Improve contrast of medium-dark accent text on dark surfaces */
 html.dark .text-blue-600,
 html.dark .text-blue-700,
+html.dark .text-blue-800,
+html.dark .text-blue-900,
 html.dark .text-indigo-600,
-html.dark .text-indigo-700 {
-  color: #60a5fa !important;
+html.dark .text-indigo-700,
+html.dark .text-indigo-800 {
+  color: #93c5fd !important;
 }
 html.dark .text-emerald-700,
-html.dark .text-green-700 {
-  color: #34d399 !important;
+html.dark .text-emerald-800,
+html.dark .text-green-700,
+html.dark .text-green-800,
+html.dark .text-green-900 {
+  color: #6ee7b7 !important;
+}
+html.dark .text-red-700,
+html.dark .text-red-800,
+html.dark .text-red-900,
+html.dark .text-rose-700,
+html.dark .text-rose-800 {
+  color: #fda4af !important;
+}
+html.dark .text-purple-600,
+html.dark .text-purple-700,
+html.dark .text-purple-800 {
+  color: #c4b5fd !important;
 }
 html.dark .text-amber-700,
 html.dark .text-amber-800 {

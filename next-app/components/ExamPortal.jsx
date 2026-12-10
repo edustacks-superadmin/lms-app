@@ -753,6 +753,34 @@ const ExamPortal = () => {
                         border-right: none !important;
                     }
                 }
+                :global(html.dark) .exam-portal-title {
+                    color: #f8fafc !important;
+                }
+                :global(html.dark) .exam-metric-card {
+                    background-color: #0f172a !important;
+                    border-color: #1e293b !important;
+                }
+                :global(html.dark) .exam-metric-title {
+                    color: #94a3b8 !important;
+                }
+                :global(html.dark) .exam-metric-val {
+                    color: #f8fafc !important;
+                }
+                :global(html.dark) .exam-metric-sub {
+                    color: #60a5fa !important;
+                }
+                :global(html.dark) .exam-metric-icon-box {
+                    background-color: #1e293b !important;
+                }
+                :global(html.dark) .exam-portal-main-card,
+                :global(html.dark) .exam-pagination-footer {
+                    background-color: #0f172a !important;
+                    border-color: #1e293b !important;
+                    color: #f1f5f9 !important;
+                }
+                :global(html.dark) .exam-tabs-bar {
+                    border-bottom-color: #1e293b !important;
+                }
             `}</style>
 
             {/* Page Header */}
