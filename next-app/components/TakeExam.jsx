@@ -545,9 +545,14 @@ const TakeExam = () => {
     };
 
     const handleAnswer = (optionIndex) => {
+        const currentQ = questions[currentQuestionIndex];
+        if (!currentQ) return;
+        if (isQuizMode && !isNatQuestion(currentQ) && answers[currentQ.id] !== undefined) {
+            return;
+        }
         setAnswers(prev => ({
             ...prev,
-            [questions[currentQuestionIndex].id]: optionIndex
+            [currentQ.id]: optionIndex
         }));
         if (isQuizMode) {
             setShowAnswer(true);
@@ -572,7 +577,12 @@ const TakeExam = () => {
     };
 
     const clearResponse = () => {
-        const currentId = questions[currentQuestionIndex].id;
+        const currentQ = questions[currentQuestionIndex];
+        if (!currentQ) return;
+        if (isQuizMode && !isNatQuestion(currentQ) && answers[currentQ.id] !== undefined) {
+            return;
+        }
+        const currentId = currentQ.id;
         setAnswers(prev => {
             const newAnswers = { ...prev };
             delete newAnswers[currentId];
@@ -1277,8 +1287,9 @@ const TakeExam = () => {
                                         radioColor = 'border-blue-600 bg-blue-600';
                                     }
 
+                                    const isLockedInQuiz = isQuizMode && isAnswered;
                                     return (
-                                        <label key={idx} className={`flex items-start p-4 rounded-xl border-2 cursor-pointer transition-all ${borderClass}`}>
+                                        <label key={idx} className={`flex items-start p-4 rounded-xl border-2 transition-all ${isLockedInQuiz ? 'cursor-default' : 'cursor-pointer'} ${borderClass}`}>
                                             <div className="pt-1 shrink-0 mr-4">
                                                 <div className={`w-5 h-5 rounded-full border flex items-center justify-center ${radioColor}`}>
                                                     {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
@@ -1288,7 +1299,8 @@ const TakeExam = () => {
                                                     name={`q-${qId}`}
                                                     className="hidden"
                                                     checked={isSelected}
-                                                    onChange={() => handleAnswer(idx)}
+                                                    disabled={isLockedInQuiz}
+                                                    onChange={() => { if (!isLockedInQuiz) handleAnswer(idx); }}
                                                 />
                                             </div>
                                             <span className={`${getDataTextSizeClass()} ${textColor}`}><MathText>{filterBilingualOption(option, bilingualMode)}</MathText></span>
@@ -1316,7 +1328,9 @@ const TakeExam = () => {
                     <div className="border-t border-gray-200 bg-slate-50 p-4 px-8 flex justify-between items-center shrink-0">
                         <div className="flex gap-3">
                             <button onClick={handleMarkForReview} className="px-4 py-2 bg-white border border-gray-300 text-slate-700 font-medium rounded-lg hover:bg-slate-50 transition-all shadow-sm text-sm">Mark for Review & Next</button>
-                            <button onClick={clearResponse} className="px-4 py-2 text-slate-500 hover:text-rose-600 font-medium text-sm transition-colors">Clear Response</button>
+                            {!isQuizMode && (
+                                <button onClick={clearResponse} className="px-4 py-2 text-slate-500 hover:text-rose-600 font-medium text-sm transition-colors">Clear Response</button>
+                            )}
                         </div>
                         <div className="flex gap-3">
                             <button onClick={() => { const prev = Math.max(0, currentQuestionIndex - 1); setCurrentQuestionIndex(prev); setVisited(s => new Set(s).add(prev)); }} disabled={currentQuestionIndex === 0} className={`px-4 py-2 rounded-lg font-medium text-sm flex items-center gap-2 transition-all ${currentQuestionIndex === 0 ? 'bg-gray-100 text-gray-400 cursor-not-allowed' : 'bg-white border border-gray-300 text-slate-700 hover:bg-slate-50 hover:text-blue-600 shadow-sm'}`}><ChevronLeft size={16} /> Previous</button>
