@@ -797,6 +797,40 @@ const TakeExam = () => {
         marked: markedForReview.size,
     };
 
+    // Desktop keyboard shortcuts: 1-4 / A-D to select option, Left/Right/Enter to navigate
+    useEffect(() => {
+        if (typeof window === 'undefined') return;
+        const handleKeyDown = (e) => {
+            if (isMobile || loading || isPaused || showReportModal || showSubmitModal || pendingSession) return;
+            const tag = (e.target?.tagName || '').toLowerCase();
+            if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
+            const curQ = questions[currentQuestionIndex];
+            if (!curQ) return;
+
+            if (!isNatQuestion(curQ) && curQ.options?.length) {
+                const keyMap = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
+                const optIdx = keyMap[e.key.toLowerCase()];
+                if (optIdx !== undefined && optIdx < curQ.options.length) {
+                    e.preventDefault();
+                    handleAnswer(optIdx);
+                    return;
+                }
+            }
+
+            if (e.key === 'ArrowLeft') {
+                e.preventDefault();
+                const prev = Math.max(0, currentQuestionIndex - 1);
+                setCurrentQuestionIndex(prev);
+                setVisited(s => new Set(s).add(prev));
+            } else if (e.key === 'ArrowRight' || e.key === 'Enter') {
+                e.preventDefault();
+                handleNext(true);
+            }
+        };
+        window.addEventListener('keydown', handleKeyDown);
+        return () => window.removeEventListener('keydown', handleKeyDown);
+    });
+
     // --- RENDER ---
     if (loading) return (
         <div className="flex items-center justify-center h-screen bg-slate-50">
@@ -922,40 +956,6 @@ const TakeExam = () => {
             </div>
         );
     }
-
-    // Desktop keyboard shortcuts: 1-4 / A-D to select option, Left/Right/Enter to navigate
-    useEffect(() => {
-        if (typeof window === 'undefined') return;
-        const handleKeyDown = (e) => {
-            if (isMobile || loading || isPaused || showReportModal || showSubmitModal || pendingSession) return;
-            const tag = (e.target?.tagName || '').toLowerCase();
-            if (tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable) return;
-            const curQ = questions[currentQuestionIndex];
-            if (!curQ) return;
-
-            if (!isNatQuestion(curQ) && curQ.options?.length) {
-                const keyMap = { '1': 0, '2': 1, '3': 2, '4': 3, a: 0, b: 1, c: 2, d: 3 };
-                const optIdx = keyMap[e.key.toLowerCase()];
-                if (optIdx !== undefined && optIdx < curQ.options.length) {
-                    e.preventDefault();
-                    handleAnswer(optIdx);
-                    return;
-                }
-            }
-
-            if (e.key === 'ArrowLeft') {
-                e.preventDefault();
-                const prev = Math.max(0, currentQuestionIndex - 1);
-                setCurrentQuestionIndex(prev);
-                setVisited(s => new Set(s).add(prev));
-            } else if (e.key === 'ArrowRight' || e.key === 'Enter') {
-                e.preventDefault();
-                handleNext(true);
-            }
-        };
-        window.addEventListener('keydown', handleKeyDown);
-        return () => window.removeEventListener('keydown', handleKeyDown);
-    });
 
     // Mode Selection Modal if allow_mode_toggle is enabled and mode was not chosen yet
     if (exam?.allow_mode_toggle && !chosenMode && !isMistakeMode) {
