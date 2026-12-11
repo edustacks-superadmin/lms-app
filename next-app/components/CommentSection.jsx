@@ -6,8 +6,9 @@ import { useAuth } from '../context/AuthContext';
 import { Send, Trash2, User } from 'lucide-react';
 
 const CommentSection = ({ postId }) => {
-    const { user, role } = useAuth();
+    const { user, role, session } = useAuth();
     const [comments, setComments] = useState([]);
+    const [currentMemberId, setCurrentMemberId] = useState(null);
     const [newComment, setNewComment] = useState('');
     const [loading, setLoading] = useState(true);
     const [submitting, setSubmitting] = useState(false);
@@ -16,22 +17,54 @@ const CommentSection = ({ postId }) => {
         fetchComments();
     }, [postId]);
 
+    useEffect(() => {
+        let active = true;
+        if (!user) {
+            setCurrentMemberId(null);
+            return;
+        }
+        (async () => {
+            const { data } = await supabase
+                .from('members')
+                .select('id')
+                .or(
+                    [
+                        user.id ? `auth_user_id.eq.${user.id}` : null,
+                        user.email ? `email.ilike.${user.email}` : null,
+                    ]
+                        .filter(Boolean)
+                        .join(',')
+                )
+                .limit(1)
+                .maybeSingle();
+            if (active && data?.id) {
+                setCurrentMemberId(data.id);
+            }
+        })();
+        return () => {
+            active = false;
+        };
+    }, [user]);
+
+    const getAuthHeaders = async () => {
+        const headers = { 'Content-Type': 'application/json' };
+        let token = session?.access_token;
+        if (!token) {
+            const { data } = await supabase.auth.getSession();
+            token = data?.session?.access_token;
+        }
+        if (token) {
+            headers['Authorization'] = `Bearer ${token}`;
+        }
+        return headers;
+    };
+
     const fetchComments = async () => {
         try {
-            const { data, error } = await supabase
-                .from('post_comments')
-                .select(`
-                    *,
-                    members (
-                        name,
-                        photo_url
-                    )
-                `)
-                .eq('post_id', postId)
-                .order('created_at', { ascending: true });
-
-            if (error) throw error;
-            setComments(data || []);
+            const res = await fetch(`/api/posts/${postId}/comments`);
+            const json = await res.json();
+            if (!res.ok) throw new Error(json?.error || 'Failed to load comments');
+            setComments(json.data || []);
         } catch (error) {
             console.error('Error fetching comments:', error);
         } finally {
@@ -45,31 +78,22 @@ const CommentSection = ({ postId }) => {
 
         setSubmitting(true);
         try {
-            const { data, error } = await supabase
-                .from('post_comments')
-                .insert([
-                    {
-                        post_id: postId,
-                        user_id: user.id,
-                        content: newComment.trim()
-                    }
-                ])
-                .select(`
-                    *,
-                    members (
-                        name,
-                        photo_url
-                    )
-                `)
-                .single();
+            const headers = await getAuthHeaders();
+            const res = await fetch(`/api/posts/${postId}/comments`, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ content: newComment.trim() }),
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok || !json?.data) {
+                throw new Error(json?.error || 'Failed to add comment');
+            }
 
-            if (error) throw error;
-
-            setComments([...comments, data]);
+            setComments([...comments, json.data]);
             setNewComment('');
         } catch (error) {
             console.error('Error adding comment:', error);
-            alert('Failed to add comment');
+            alert(error.message || 'Failed to add comment');
         } finally {
             setSubmitting(false);
         }
@@ -79,17 +103,20 @@ const CommentSection = ({ postId }) => {
         if (!window.confirm('Are you sure you want to delete this comment?')) return;
 
         try {
-            const { error } = await supabase
-                .from('post_comments')
-                .delete()
-                .eq('id', commentId);
-
-            if (error) throw error;
+            const headers = await getAuthHeaders();
+            const res = await fetch(`/api/posts/${postId}/comments?commentId=${commentId}`, {
+                method: 'DELETE',
+                headers,
+            });
+            const json = await res.json().catch(() => ({}));
+            if (!res.ok) {
+                throw new Error(json?.error || 'Failed to delete comment');
+            }
 
             setComments(comments.filter(c => c.id !== commentId));
         } catch (error) {
             console.error('Error deleting comment:', error);
-            alert('Failed to delete comment');
+            alert(error.message || 'Failed to delete comment');
         }
     };
 
@@ -123,7 +150,7 @@ const CommentSection = ({ postId }) => {
                                     <p className="m-0 text-sm leading-snug whitespace-pre-wrap text-gray-700">{comment.content}</p>
                                 </div>
                                 <div className="flex gap-3 mt-1 pl-3 text-[11px]">
-                                    {(user?.id === comment.user_id || role === 'admin' || role === 'super_admin') && (
+                                    {(currentMemberId === comment.user_id || role === 'admin' || role === 'super_admin') && (
                                         <button
                                             onClick={() => handleDelete(comment.id)}
                                             className="border-none bg-transparent text-red-500 cursor-pointer p-0 font-medium hover:underline"

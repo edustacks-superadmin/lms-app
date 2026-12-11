@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { useRouter } from 'next/navigation';
-import { ShoppingCart, Trash2, ArrowLeft, CreditCard, Package, LogIn } from 'lucide-react';
+import { ShoppingCart, Trash2, ArrowLeft, CreditCard, Package } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useCart } from '../../context/CartContext';
 import { useToast } from '../../context/ToastContext';
@@ -34,7 +34,7 @@ export default function PublicCartPage() {
         if (!authLoading && user) {
             router.push('/student/checkout');
         } else {
-            router.push('/login?redirect=/student/checkout');
+            router.push('/checkout');
         }
     };
 
@@ -135,17 +135,8 @@ export default function PublicCartPage() {
                                     onClick={handleCheckout}
                                     className="w-full bg-blue-600 hover:bg-blue-700 text-white py-4 rounded-xl font-black text-lg shadow-lg shadow-blue-200 transition-all active:scale-95 flex items-center justify-center gap-2 cursor-pointer"
                                 >
-                                    {!authLoading && user ? (
-                                        <>
-                                            <CreditCard size={20} />
-                                            Proceed to Checkout
-                                        </>
-                                    ) : (
-                                        <>
-                                            <LogIn size={20} />
-                                            Login to Checkout
-                                        </>
-                                    )}
+                                    <CreditCard size={20} />
+                                    Proceed to Checkout
                                 </button>
                                 <p className="text-center text-xs text-slate-400 mt-4">
                                     Secure SSL encrypted checkout

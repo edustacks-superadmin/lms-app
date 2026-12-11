@@ -19,25 +19,48 @@ export default function AdminCommentsPage() {
     const fetchComments = async () => {
         setLoading(true);
         try {
-            const { data, error } = await supabase
+            const { data: rows, error } = await supabase
                 .from('post_comments')
-                .select(`
-                    *,
-                    members (
-                        name,
-                        email,
-                        photo_url
-                    ),
-                    posts (
-                        id,
-                        title,
-                        slug
-                    )
-                `)
+                .select('*')
                 .order('created_at', { ascending: false });
 
             if (error) throw error;
-            setComments(data || []);
+            const list = rows || [];
+
+            const memberIds = [...new Set(list.map(c => c.user_id).filter(Boolean))];
+            const postIds = [...new Set(list.map(c => c.post_id).filter(Boolean))];
+
+            let memberMap = {};
+            if (memberIds.length > 0) {
+                const { data: membersData } = await supabase
+                    .from('members')
+                    .select('id, display_name, first_name, last_name, email, photo_url')
+                    .in('id', memberIds);
+                (membersData || []).forEach(m => {
+                    memberMap[m.id] = {
+                        name: m.display_name || [m.first_name, m.last_name].filter(Boolean).join(' ') || m.email || 'Member',
+                        email: m.email,
+                        photo_url: m.photo_url
+                    };
+                });
+            }
+
+            let postMap = {};
+            if (postIds.length > 0) {
+                const { data: postsData } = await supabase
+                    .from('posts')
+                    .select('id, title, slug')
+                    .in('id', postIds);
+                (postsData || []).forEach(p => {
+                    postMap[p.id] = p;
+                });
+            }
+
+            setComments(list.map(c => ({
+                ...c,
+                members: memberMap[c.user_id] || null,
+                posts: postMap[c.post_id] || null
+            })));
         } catch (error) {
             console.error('Error fetching comments:', error);
         } finally {
