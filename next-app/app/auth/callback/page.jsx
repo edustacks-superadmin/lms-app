@@ -1,10 +1,10 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../../../supabaseClient';
-import { recordWebSession } from '../../../lib/sessionService';
 import { useInstitute } from '../../../context/InstituteContext';
+import { recordWebSession } from '../../../lib/sessionService';
 import { Loader2 } from 'lucide-react';
 
 function AuthCallbackContent() {
@@ -12,11 +12,11 @@ function AuthCallbackContent() {
     const searchParams = useSearchParams();
     const { institute } = useInstitute();
     const [status, setStatus] = useState('Completing sign-in...');
+    const startedRef = useRef(false);
 
     useEffect(() => {
-        if (!institute?.id) return;
-
-        let cancelled = false;
+        if (!institute?.id || startedRef.current) return;
+        startedRef.current = true;
 
         const finishOAuth = async () => {
             try {
@@ -26,16 +26,25 @@ function AuthCallbackContent() {
                     return;
                 }
 
+                // @supabase/ssr createBrowserClient may already exchange ?code= automatically
+                let { data: { session }, error: sessionError } = await supabase.auth.getSession();
+
                 const code = searchParams.get('code');
-                if (code) {
-                    const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+                if (!session && code) {
+                    const { data: exData, error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
                     if (exchangeError) {
-                        router.replace(`/login?error=${encodeURIComponent(exchangeError.message)}`);
-                        return;
+                        // Re-check session in case a parallel auto-exchange just completed
+                        const recheck = await supabase.auth.getSession();
+                        session = recheck.data?.session;
+                        if (!session) {
+                            router.replace(`/login?error=${encodeURIComponent(exchangeError.message)}`);
+                            return;
+                        }
+                    } else {
+                        session = exData?.session;
                     }
                 }
 
-                const { data: { session }, error: sessionError } = await supabase.auth.getSession();
                 if (sessionError || !session?.user) {
                     router.replace('/login?error=Could+not+complete+Google+sign-in');
                     return;
@@ -56,8 +65,6 @@ function AuthCallbackContent() {
                 }
 
                 await recordWebSession(session.user.id);
-
-                if (cancelled) return;
                 setStatus('Redirecting...');
 
                 const next = searchParams.get('next');
@@ -67,16 +74,11 @@ function AuthCallbackContent() {
                     router.replace('/admin');
                 }
             } catch (err) {
-                if (!cancelled) {
-                    router.replace(`/login?error=${encodeURIComponent(err?.message || 'Sign-in failed')}`);
-                }
+                router.replace(`/login?error=${encodeURIComponent(err?.message || 'Sign-in failed')}`);
             }
         };
 
         finishOAuth();
-        return () => {
-            cancelled = true;
-        };
     }, [institute?.id, router, searchParams]);
 
     return (

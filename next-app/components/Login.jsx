@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '../context/AuthContext';
 import { useInstitute } from '../context/InstituteContext';
@@ -21,6 +21,7 @@ const Login = () => {
     const [otpSent, setOtpSent] = useState(false);
     const [otpCode, setOtpCode] = useState('');
     const [googleLoading, setGoogleLoading] = useState(false);
+    const shownErrorRef = useRef(null);
 
     const { signIn, signOut } = useAuth();
     const { institute } = useInstitute();
@@ -110,7 +111,8 @@ const Login = () => {
 
     useEffect(() => {
         const errParam = searchParams?.get('error');
-        if (!errParam) return;
+        if (!errParam || shownErrorRef.current === errParam) return;
+        shownErrorRef.current = errParam;
         if (errParam === 'not_registered') {
             showToast('Access Denied: You are not a registered member of this institute.', 'error');
         } else {
