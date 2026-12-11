@@ -34,12 +34,23 @@ export async function POST(request, { params }) {
             );
         }
 
-        const memberId = parseInt(id);
-        const { data: member, error: memberErr } = await supabaseAdmin
-            .from('members')
-            .select('*')
-            .eq('id', memberId)
-            .single();
+        const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+        let memberQuery = supabaseAdmin.from('members').select('*');
+
+        if (isUUID) {
+            memberQuery = memberQuery.eq('auth_user_id', id);
+        } else {
+            const memberId = parseInt(id, 10);
+            if (Number.isNaN(memberId)) {
+                return NextResponse.json(
+                    { success: false, error: 'Invalid member ID' },
+                    { status: 400 }
+                );
+            }
+            memberQuery = memberQuery.eq('id', memberId);
+        }
+
+        const { data: member, error: memberErr } = await memberQuery.single();
 
         if (memberErr || !member) {
             return NextResponse.json(
@@ -48,6 +59,7 @@ export async function POST(request, { params }) {
             );
         }
 
+        const memberId = member.id;
         let authUserId = member.auth_user_id;
 
         if (authUserId) {

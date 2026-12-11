@@ -578,59 +578,21 @@ export const UserProvider = ({ children }) => {
         try {
             console.log('Updating password for user:', userId);
 
-            let targetAuthUserId = null;
-
-            // Helper to check if string is UUID
-            const isUUID = (str) => {
-                if (typeof str !== 'string') return false;
-                return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(str);
-            };
-
-            if (isUUID(userId)) {
-                targetAuthUserId = userId;
-            } else {
-                // It's an integer ID, let's see if we can find the auth_user_id in the DB
-                const { data: member, error: fetchError } = await supabase
-                    .from('members')
-                    .select('auth_user_id')
-                    .eq('id', userId)
-                    .single();
-
-                if (!fetchError && member?.auth_user_id) {
-                    targetAuthUserId = member.auth_user_id;
-                    console.log('Found linked Auth ID for member:', targetAuthUserId);
-                }
-
-                // Always update the members table record too
-                const { error: dbError } = await supabase
-                    .from('members')
-                    .update({
-                        password: newPassword,
-                        updated_at: new Date().toISOString()
-                    })
-                    .eq('id', userId);
-
-                if (dbError) console.error('Error updating member password in DB:', dbError.message);
+            const { data: { session } } = await supabase.auth.getSession();
+            const headers = { 'Content-Type': 'application/json' };
+            if (session?.access_token) {
+                headers['Authorization'] = `Bearer ${session.access_token}`;
             }
 
-            if (targetAuthUserId) {
-                // Case 1: Active Auth User - Use RPC to update protected auth.users table
-                const { error } = await supabase.rpc('update_student_password', {
-                    target_user_id: targetAuthUserId,
-                    new_password: newPassword
-                });
-                if (error) throw error;
-            } else if (!isUUID(userId)) {
-                // Provision auth account for legacy member
-                try {
-                    await fetch(`/api/admin/members/${userId}/password`, {
-                        method: 'POST',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({ password: newPassword })
-                    });
-                } catch (e) {
-                    console.warn('Failed to provision auth account via API:', e);
-                }
+            const response = await fetch(`/api/admin/members/${encodeURIComponent(userId)}/password`, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({ password: newPassword })
+            });
+
+            const data = await response.json().catch(() => ({}));
+            if (!response.ok || !data.success) {
+                throw new Error(data.error || 'Failed to update password');
             }
 
             return { success: true };
