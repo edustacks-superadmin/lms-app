@@ -148,8 +148,18 @@ const Login = () => {
         }
         setLoading(true);
         try {
+            const prepRes = await fetch('/api/auth/prepare-otp', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: cleanEmail, instituteId: institute?.id }),
+            });
+            const prepData = await prepRes.json();
+            if (!prepRes.ok || !prepData?.success) {
+                throw new Error(prepData?.error || 'Could not find a registered account for this email.');
+            }
+
             const { error } = await supabase.auth.signInWithOtp({
-                email: cleanEmail,
+                email: prepData.email || cleanEmail,
                 options: { shouldCreateUser: false },
             });
             if (error) throw error;
