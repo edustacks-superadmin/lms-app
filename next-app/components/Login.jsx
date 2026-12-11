@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '../context/AuthContext';
 import { useInstitute } from '../context/InstituteContext';
@@ -16,6 +16,10 @@ const Login = () => {
     const [mfaChallenge, setMfaChallenge] = useState(null); // { factorId, email, user }
     const [totpCode, setTotpCode] = useState('');
     const [verifyingMfa, setVerifyingMfa] = useState(false);
+    const [loginMode, setLoginMode] = useState('password'); // 'password' | 'otp'
+    const [otpSent, setOtpSent] = useState(false);
+    const [otpCode, setOtpCode] = useState('');
+    const [googleLoading, setGoogleLoading] = useState(false);
 
     const { signIn, signOut } = useAuth();
     const { institute } = useInstitute();
@@ -101,6 +105,86 @@ const Login = () => {
 
         // No 2FA required -> proceed with login redirect
         await completeLoginRedirect(data.user, email);
+    };
+
+    useEffect(() => {
+        const errParam = searchParams?.get('error');
+        if (!errParam) return;
+        if (errParam === 'not_registered') {
+            showToast('Access Denied: You are not a registered member of this institute.', 'error');
+        } else {
+            showToast(errParam, 'error');
+        }
+    }, [searchParams, showToast]);
+
+    const handleGoogleLogin = async () => {
+        setGoogleLoading(true);
+        try {
+            const redirectParam = searchParams?.get('redirect');
+            const callbackUrl = new URL('/auth/callback', window.location.origin);
+            if (redirectParam) callbackUrl.searchParams.set('next', redirectParam);
+
+            const { error } = await supabase.auth.signInWithOAuth({
+                provider: 'google',
+                options: {
+                    redirectTo: callbackUrl.toString(),
+                    queryParams: { prompt: 'select_account' },
+                },
+            });
+            if (error) throw error;
+        } catch (err) {
+            console.error('Google login error:', err);
+            showToast(err.message || 'Could not start Google sign-in.', 'error');
+            setGoogleLoading(false);
+        }
+    };
+
+    const handleSendOtp = async (e) => {
+        e.preventDefault();
+        const cleanEmail = email.trim();
+        if (!cleanEmail) {
+            showToast('Please enter your email address.', 'error');
+            return;
+        }
+        setLoading(true);
+        try {
+            const { error } = await supabase.auth.signInWithOtp({
+                email: cleanEmail,
+                options: { shouldCreateUser: false },
+            });
+            if (error) throw error;
+            setOtpSent(true);
+            showToast('A 6-digit login code has been sent to your email.', 'success');
+        } catch (err) {
+            console.error('Send OTP error:', err);
+            showToast(err.message || 'Could not send login code. Ensure this email is registered.', 'error');
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    const handleVerifyOtp = async (e) => {
+        e.preventDefault();
+        const cleanEmail = email.trim();
+        const token = otpCode.trim();
+        if (!token || token.length < 6) {
+            showToast('Please enter the 6-digit code sent to your email.', 'error');
+            return;
+        }
+        setLoading(true);
+        try {
+            const { data, error } = await supabase.auth.verifyOtp({
+                email: cleanEmail,
+                token,
+                type: 'email',
+            });
+            if (error) throw error;
+            await completeLoginRedirect(data.user, cleanEmail);
+        } catch (err) {
+            console.error('Verify OTP error:', err);
+            showToast(err.message || 'Invalid or expired code. Please try again.', 'error');
+            setLoading(false);
+        }
     };
 
     const handleVerifyMfa = async (e) => {
@@ -246,7 +330,26 @@ const Login = () => {
                             </p>
                         </div>
 
-                        <form className="mt-8 space-y-6 animate-in fade-in slide-in-from-bottom-5 duration-700 delay-100" onSubmit={handleSubmit}>
+                        {/* Login Mode Switcher (Password vs Email OTP) */}
+                        <div className="mt-6 grid grid-cols-2 gap-1 rounded-xl bg-gray-100 p-1">
+                            <button
+                                type="button"
+                                onClick={() => { setLoginMode('password'); setOtpSent(false); setOtpCode(''); }}
+                                className={`py-2 text-xs font-bold rounded-lg transition-all ${loginMode === 'password' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            >
+                                Password
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setLoginMode('otp')}
+                                className={`py-2 text-xs font-bold rounded-lg transition-all ${loginMode === 'otp' ? 'bg-white text-blue-600 shadow-sm' : 'text-gray-600 hover:text-gray-900'}`}
+                            >
+                                Email OTP (No Password)
+                            </button>
+                        </div>
+
+                        {loginMode === 'password' ? (
+                        <form className="mt-6 space-y-6 animate-in fade-in slide-in-from-bottom-5 duration-700 delay-100" onSubmit={handleSubmit}>
                             <div className="space-y-4">
                                 <div className="mb-4">
                                     <label htmlFor="email-address" className="block text-sm font-semibold text-gray-700 mb-1">
@@ -313,6 +416,91 @@ const Login = () => {
                                 </button>
                             </div>
                         </form>
+                        ) : (
+                        <form className="mt-6 space-y-5" onSubmit={otpSent ? handleVerifyOtp : handleSendOtp}>
+                            <div>
+                                <label htmlFor="otp-email" className="block text-sm font-semibold text-gray-700 mb-1">
+                                    Email Address
+                                </label>
+                                <input
+                                    id="otp-email"
+                                    type="email"
+                                    autoComplete="email"
+                                    required
+                                    disabled={otpSent}
+                                    className="appearance-none rounded-xl relative block w-full px-4 py-3 border border-gray-300 placeholder-gray-400 text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent sm:text-sm transition-all bg-gray-50 hover:bg-white disabled:opacity-60"
+                                    placeholder="name@example.com"
+                                    value={email}
+                                    onChange={(e) => setEmail(e.target.value)}
+                                />
+                            </div>
+                            {otpSent && (
+                                <div>
+                                    <label htmlFor="otp-code" className="block text-sm font-semibold text-gray-700 mb-1">
+                                        6-Digit Login Code
+                                    </label>
+                                    <input
+                                        id="otp-code"
+                                        type="text"
+                                        inputMode="numeric"
+                                        maxLength={6}
+                                        required
+                                        autoFocus
+                                        className="w-full py-3 px-4 text-center text-2xl font-mono font-bold tracking-[0.4em] border border-blue-400 rounded-xl bg-gray-50 text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        placeholder="000000"
+                                        value={otpCode}
+                                        onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={() => { setOtpSent(false); setOtpCode(''); }}
+                                        className="mt-2 text-xs font-semibold text-blue-600 hover:underline"
+                                    >
+                                        Change email or resend code
+                                    </button>
+                                </div>
+                            )}
+                            <button
+                                type="submit"
+                                disabled={loading}
+                                className={`w-full flex justify-center items-center gap-2 py-3 px-4 border border-transparent text-sm font-bold rounded-xl text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 transition-all shadow-lg shadow-blue-500/30 ${loading ? 'opacity-75 cursor-not-allowed' : ''}`}
+                            >
+                                {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+                                {otpSent ? 'Verify Code & Sign In' : 'Send Login Code'}
+                            </button>
+                        </form>
+                        )}
+
+                        {institute?.allow_google_login && (
+                            <div className="mt-5">
+                                <div className="relative mb-4">
+                                    <div className="absolute inset-0 flex items-center">
+                                        <div className="w-full border-t border-gray-200" />
+                                    </div>
+                                    <div className="relative flex justify-center text-xs uppercase">
+                                        <span className="bg-white px-2 text-gray-400 font-semibold">Or</span>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={handleGoogleLogin}
+                                    disabled={googleLoading}
+                                    className="w-full flex items-center justify-center gap-3 py-3 px-4 border border-gray-300 rounded-xl bg-white hover:bg-gray-50 text-sm font-semibold text-gray-700 shadow-sm transition-all disabled:opacity-60"
+                                >
+                                    {googleLoading ? (
+                                        <Loader2 className="h-4 w-4 animate-spin text-gray-600" />
+                                    ) : (
+                                        <svg className="h-5 w-5" viewBox="0 0 24 24" aria-hidden="true">
+                                            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
+                                            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
+                                            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" />
+                                            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" />
+                                        </svg>
+                                    )}
+                                    Continue with Google
+                                </button>
+                            </div>
+                        )}
 
                         <div className="mt-6 text-center">
                             <p className="text-sm text-gray-600">
