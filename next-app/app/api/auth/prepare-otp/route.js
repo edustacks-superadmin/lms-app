@@ -140,7 +140,7 @@ export async function POST(request) {
     </div>
     <div style="padding:28px 24px; text-align:center;">
       <p style="margin:0 0 12px; color:#374151; font-size:14px;">
-        Hello${member.first_name ? ' ' + member.first_name : ''}, use this 6-digit code to sign in without a password:
+        Hello${member.first_name ? ' ' + member.first_name : ''}, use this login code to sign in without a password:
       </p>
       <div style="margin:20px auto; display:inline-block; padding:14px 28px; background:#eff6ff; border:2px solid #2563eb; border-radius:10px; font-size:28px; font-weight:700; letter-spacing:8px; color:#1e3a8a; font-family:monospace;">
         ${otpCode}

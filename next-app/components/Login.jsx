@@ -158,7 +158,7 @@ const Login = () => {
                 throw new Error(prepData?.error || 'Could not send login code for this email.');
             }
             setOtpSent(true);
-            showToast('A 6-digit login code has been sent to your email.', 'success');
+            showToast('A login code has been sent to your email.', 'success');
         } catch (err) {
             console.error('Send OTP error:', err);
             showToast(err.message || 'Could not send login code. Ensure this email is registered.', 'error');
@@ -441,17 +441,17 @@ const Login = () => {
                             {otpSent && (
                                 <div>
                                     <label htmlFor="otp-code" className="block text-sm font-semibold text-gray-700 mb-1">
-                                        6-Digit Login Code
+                                        Email Login Code
                                     </label>
                                     <input
                                         id="otp-code"
                                         type="text"
                                         inputMode="numeric"
-                                        maxLength={6}
+                                        maxLength={8}
                                         required
                                         autoFocus
-                                        className="w-full py-3 px-4 text-center text-2xl font-mono font-bold tracking-[0.4em] border border-blue-400 rounded-xl bg-gray-50 text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                        placeholder="000000"
+                                        className="w-full py-3 px-4 text-center text-2xl font-mono font-bold tracking-[0.3em] border border-blue-400 rounded-xl bg-gray-50 text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        placeholder="00000000"
                                         value={otpCode}
                                         onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, ''))}
                                     />
