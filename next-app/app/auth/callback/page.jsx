@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../../../supabaseClient';
+import { recordWebSession } from '../../../lib/sessionService';
 import { useInstitute } from '../../../context/InstituteContext';
 import { Loader2 } from 'lucide-react';
 
@@ -53,6 +54,8 @@ function AuthCallbackContent() {
                     router.replace('/login?error=not_registered');
                     return;
                 }
+
+                await recordWebSession(session.user.id);
 
                 if (cancelled) return;
                 setStatus('Redirecting...');

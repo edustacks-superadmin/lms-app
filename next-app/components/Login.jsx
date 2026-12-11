@@ -6,6 +6,7 @@ import { useAuth } from '../context/AuthContext';
 import { useInstitute } from '../context/InstituteContext';
 import { useToast } from '../context/ToastContext';
 import { supabase } from '../supabaseClient';
+import { recordWebSession } from '../lib/sessionService';
 import { Mail, Lock, ArrowRight, Loader2, ShieldCheck, KeyRound } from 'lucide-react';
 import Link from 'next/link';
 
@@ -183,6 +184,9 @@ const Login = () => {
                 type: 'email',
             });
             if (error) throw error;
+            if (data?.user?.id) {
+                await recordWebSession(data.user.id);
+            }
             await completeLoginRedirect(data.user, cleanEmail);
         } catch (err) {
             console.error('Verify OTP error:', err);
