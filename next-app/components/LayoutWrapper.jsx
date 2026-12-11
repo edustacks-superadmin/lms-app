@@ -81,9 +81,10 @@ const LayoutWrapper = ({ children }) => {
     const isOpenBridge = pathname?.startsWith('/open');
     const isEbookletPage = pathname?.startsWith('/ebooklet');
     const isEnotesPage = pathname?.startsWith('/enotes');
+    const isAuthCallback = pathname?.startsWith('/auth');
 
     // Standalone Pages: No header, footer, or auth interception
-    if (isPrintPage || isOpenBridge || isEbookletPage || isEnotesPage) {
+    if (isPrintPage || isOpenBridge || isEbookletPage || isEnotesPage || isAuthCallback) {
         return <>{children}</>;
     }
 
