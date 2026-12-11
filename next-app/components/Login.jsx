@@ -155,14 +155,8 @@ const Login = () => {
             });
             const prepData = await prepRes.json();
             if (!prepRes.ok || !prepData?.success) {
-                throw new Error(prepData?.error || 'Could not find a registered account for this email.');
+                throw new Error(prepData?.error || 'Could not send login code for this email.');
             }
-
-            const { error } = await supabase.auth.signInWithOtp({
-                email: prepData.email || cleanEmail,
-                options: { shouldCreateUser: false },
-            });
-            if (error) throw error;
             setOtpSent(true);
             showToast('A 6-digit login code has been sent to your email.', 'success');
         } catch (err) {
