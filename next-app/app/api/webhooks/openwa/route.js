@@ -6,9 +6,40 @@ import { sendWhatsAppMessage, getOpenWAConfig, getWhatsAppSessions } from '@/lib
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const YES_RE = /\b(yes|yeah|yep|yup|ok|okay|sure|civil|eee|mech|mechanical|electrical|please|send|share|link|interested|preparing|writing)\b|^(y|1)$/i;
+const YES_RE = /\b(yes|yeah|yep|yup|ok|okay|sure|please|send|share|link|interested)\b|^(y|1)$/i;
+const OUTREACH_YES_RE = /\b(yes|yeah|yep|yup|ok|okay|sure|civil|eee|mech|mechanical|electrical|please|send|share|link|interested|preparing|writing)\b|^(y|1)$/i;
 const NO_RE = /\b(no|nope|not|stop|already|cleared|wrong|cancel|unsubscribe|don't|dont)\b|^n$/i;
 const HANDOFF_RE = /\b(payment|upi|gpay|phonepe|paytm|refund|receipt|transaction|call me|talk to sir|speak to sir|mahesh sir)\b/i;
+
+function sanitizeWhatsAppMath(text) {
+    if (!text) return '';
+    return String(text)
+        .replace(/\$\$([\s\S]*?)\$\$/g, '$1')
+        .replace(/\$([^$\n]+?)\$/g, '$1')
+        .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1)/($2)')
+        .replace(/\\sqrt\{([^}]+)\}/g, '√($1)')
+        .replace(/\\sum/g, 'Σ')
+        .replace(/\\times/g, '×')
+        .replace(/\\cdot/g, '·')
+        .replace(/\\pm/g, '±')
+        .replace(/\\le/g, '≤')
+        .replace(/\\ge/g, '≥')
+        .replace(/\\neq/g, '≠')
+        .replace(/\\approx/g, '≈')
+        .replace(/\\infty/g, '∞')
+        .replace(/\\pi/g, 'π')
+        .replace(/\\sigma/g, 'σ')
+        .replace(/\\tau/g, 'τ')
+        .replace(/\\epsilon/g, 'ε')
+        .replace(/\\mu/g, 'μ')
+        .replace(/\\Delta/g, 'Δ')
+        .replace(/\\theta/g, 'θ')
+        .replace(/\\alpha/g, 'α')
+        .replace(/\\beta/g, 'β')
+        .replace(/\\gamma/g, 'γ')
+        .replace(/\\ln/g, 'ln')
+        .replace(/\\log/g, 'log');
+}
 
 // In-memory deduplication & per-sender cooldown (prevents webhook retry duplicates & reply floods)
 const processedMsgIds = new Map();
@@ -33,14 +64,17 @@ const WHATSAPP_MENTOR_PROMPT = `You are a friendly, experienced human Civil/Engi
 
 STRICT HUMAN MENTOR RULES:
 1. NEVER say "AI", "bot", "assistant", "automated", or "24/7 AI Exam Mentor". Write naturally like a real senior mentor texting on WhatsApp.
-2. Match the aspirant's message length:
-   - If they just say "Hi" / "Hello" / a short greeting: reply warmly in 1–2 short sentences (e.g. "Hey! How's your prep going? Which exam or subject are you focusing on right now?"). Do NOT dump bullet lists or links on a greeting.
+2. Match the aspirant's message length and context (always read the chat history):
+   - If they just say "Hi" / "Hello" / a short greeting: reply warmly in 1–2 short sentences. Do NOT dump bullet lists or links on a greeting.
+   - If they name an exam (e.g., "Ae civil", "GATE", "SSC JE"): acknowledge it warmly and ask what specific subject, topic, or study-plan help they want to start with.
+   - If they ask to join a **focus study group / combined study**: NEVER promise "I will add you to the group" (you cannot add people to WhatsApp groups). Instead, welcome them, share our WhatsApp Channel (https://whatsapp.com/channel/0029Va9zzCt6mYPJDKgU0x1M) for daily updates, and offer to set up a daily study target / PYQ routine right here in this chat.
+   - If they say the web link isn't opening on mobile: tell them to open https://maheshiesacademy.edustacks.co.in/student/courses in Chrome/Safari (not WhatsApp's in-app browser) OR use the Android app (https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile).
    - If they ask a technical doubt: jump straight into a clear, conversational explanation with the direct formula/answer, 1–2 practical exam tips or IS code limits, and keep it under 650 characters.
    - ONLY share course/portal links if they specifically ask for courses, notes, test series, or study material:
      Web: https://maheshiesacademy.edustacks.co.in/student/courses
      App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile
 3. Use WhatsApp formatting sparingly (*bold* for key terms, • for short bullets only when listing steps/points).
-4. NEVER use LaTeX ($...$, $$...$$, \\frac, \\sigma) — WhatsApp cannot render it. Use plain Unicode math instead (e.g., ΔL = PL/(AE), σ, τ, ε, μ, π, √, ², ³, ≤, ≥, ≈).
+4. NEVER use LaTeX ($...$, $$...$$, \\frac, \\sum, \\sigma) — WhatsApp cannot render it. Use plain Unicode math instead (e.g., ΔL = PL/(AE), ΣDF = 1, σ, τ, ε, μ, π, √, ², ³, ≤, ≥, ≈).
 5. Never invent prices, dates, or fake links.`;
 
 async function loadChatHistory(chatId, phone) {
@@ -241,7 +275,10 @@ export async function POST(req) {
             return NextResponse.json({ ok: true, action: 'replied_no', to: rawChatId });
         }
 
-        const isShortYes = YES_RE.test(text) && text.length <= 25 && !text.includes('?');
+        const history = await loadChatHistory(rawChatId, lookupKey);
+        const isOutreachYes = existing?.status === 'sent_m1' && OUTREACH_YES_RE.test(text);
+        const isFreshShortYes = history.length === 0 && YES_RE.test(text) && text.length <= 25 && !text.includes('?');
+        const isShortYes = isOutreachYes || isFreshShortYes;
         if (isShortYes && existing?.status !== 'sent_m2') {
             const portalUrl = process.env.NEXT_PUBLIC_SITE_URL || 'https://maheshiesacademy.edustacks.co.in';
             const m2 = [
@@ -297,11 +334,11 @@ export async function POST(req) {
         }
 
         // 24/7 AI Mentor & Course Counselor reply with Supabase chat memory
-        const history = await loadChatHistory(rawChatId, lookupKey);
-        const aiReply = await generateWhatsAppMentorReply(text, history);
-        if (!aiReply) {
+        const rawAiReply = await generateWhatsAppMentorReply(text, history);
+        if (!rawAiReply) {
             return NextResponse.json({ ok: false, error: 'AI mentor unavailable' }, { status: 503 });
         }
+        const aiReply = sanitizeWhatsAppMath(rawAiReply);
 
         const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: aiReply });
         if (!sendRes.success) {
