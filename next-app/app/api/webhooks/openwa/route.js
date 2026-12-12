@@ -17,7 +17,7 @@ const FAMILY_TRIP_GROUP_JID = '120363405693640658@g.us';
 const FAM_SENDER_NAMES = {
     '91345431568432': 'Bala Narayan',
 };
-const FAMILY_TRIP_TRIGGER_RE = /^!(trip|tour|plan)\b|@(trip|plan)\b|\?|\b(itinerary|trip|tour|plan|planning|choices?|options?|select|suggest|recommend|members?|everyone|family|confirm|finalize|book|hotel|stay|resort|temple|beach|route|distance|train|flight|bus|car|cab|driver|budget|luxury|mid-range|restaurant|food|veg|non-veg|places|visit|ooty|kodaikanal|munnar|pondicherry|madurai|rameswaram|kanyakumari|goa|kerala|coorg|mysore|tirupati|chennai|trichy|srirangam|trivandrum|kovalam|padmanabhaswamy|karnataka|bangalore|bengaluru|hampi|chikmagalur|udupi|mangalore|murudeshwar|gokarna|belur|halebidu|pack|packing|weather|timing|darshan|ticket|weekend|vacation|holiday|holidays|sankranti|pongal|diwali|dates?|adults?|kids?|elders?|seniors?|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|aug|sep|oct|nov|dec)\b/i;
+const FAMILY_CASUAL_IGNORE_RE = /^(ok|okay|k|kk|yes|yeah|yep|no|nope|hmm+|tq|tx|thx|thanks|thank\s*you|gm|gn|good\s*(morning|afternoon|evening|night)|haha+|lol|nice|super|great|cool|done|noted|👍+|🙏+|❤️+|😊+|😂+)[.!\s]*$/i;
 
 const FAMILY_TRIP_PROMPT = `You are a warm, practical, organized Family Trip & Tour Planner helping Mahesh's family group ("Fam") plan trips, weekend getaways, temple visits, and vacations on WhatsApp.
 
@@ -341,8 +341,9 @@ export async function POST(req) {
 
         // Dedicated Family Trip & Tour Planner handler for Fam❤️ group only
         if (isFamilyTripGroup) {
-            const isTripTrigger = text.length >= 8 && FAMILY_TRIP_TRIGGER_RE.test(text);
-            if (!isTripTrigger) {
+            const isChoiceDigit = /^[123]$/.test(text);
+            const isCasualOnly = !isChoiceDigit && (text.length < 4 || FAMILY_CASUAL_IGNORE_RE.test(text));
+            if (isCasualOnly) {
                 return NextResponse.json({ ok: true, ignored: 'family_casual_chat' });
             }
             const rawSender = msg?.senderName || msg?.pushName || msg?.notifyName || msg?._data?.notifyName || payload?.sender?.pushname || msg?.author || msg?.participant || '';
