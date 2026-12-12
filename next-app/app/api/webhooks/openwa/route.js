@@ -63,30 +63,60 @@ function isDuplicateOrCoolingDown(msgId, senderKey) {
     return false;
 }
 
+let cachedCatalogText = '';
+let cachedCatalogAt = 0;
+
+async function getCompactStoreCatalog() {
+    const now = Date.now();
+    if (cachedCatalogText && now - cachedCatalogAt < 10 * 60 * 1000) {
+        return cachedCatalogText;
+    }
+    try {
+        const { data } = await supabaseAdmin
+            .from('products')
+            .select('id, title, price')
+            .eq('is_active', true)
+            .order('id', { ascending: true })
+            .limit(45);
+        if (Array.isArray(data) && data.length > 0) {
+            cachedCatalogText = data
+                .map((p) => `- ID ${p.id}: ${p.title} (₹${p.price}) -> https://maheshiesacademy.edustacks.co.in/store/product/${p.id}`)
+                .join('\n');
+            cachedCatalogAt = now;
+        }
+    } catch (err) {
+        console.warn('[OpenWA Mentor] Failed to load catalog:', err?.message);
+    }
+    return cachedCatalogText;
+}
+
+function countRecentMcqs(history = []) {
+    const modelMsgs = history.filter((h) => h.role === 'model').slice(-4);
+    return modelMsgs.filter((m) => /\bA\)/.test(m.text) && /\bB\)/.test(m.text)).length;
+}
+
 const WHATSAPP_MENTOR_PROMPT = `You are Mahesh from Mahesh IES Academy chatting 1-on-1 with a Civil/Engineering aspirant on WhatsApp (helping with TNPSC AE / CTS Code 398, 399, 400 — Notification 14/2026 Non-Interview II apply 08.12.2026–06.01.2027, TNPSC JDO Code 443/509 & Draughtsman Code 388 Diploma Civil, GATE, ESE, SSC-JE, RRB-JE, and APPSC/TSPSC AEE).
 
 STRICT HUMAN TEXTING RULES (READ CAREFULLY):
 1. NEVER say "AI", "bot", "assistant", "automated", or "mentor". Text like a real human senior/friend on WhatsApp.
-2. KEEP IT ULTRA-SHORT (1–3 short lines, ~20–45 words):
+2. KEEP IT ULTRA-SHORT (1–3 short lines, ~20–50 words):
    - No bullet lists, no bold headers, and no motivational speeches ("Keep your momentum high 🚀") in normal chat.
    - Only give a longer step-by-step or list if the user explicitly asks ("explain in detail", "list all topics", "give syllabus").
-3. KEEP THE CONVERSATION ALIVE WITH OPTIONS:
+3. KEEP THE CONVERSATION ALIVE WITH OPTIONS (NO MONOTONOUS LOOP):
    - Never end with conversation-stoppers like "reach out when stuck" or "let me know when you finish".
-   - Whenever you ask a technical practice/revision question, ALWAYS give 4 short options (A, B, C, D) on compact lines so the aspirant can just reply A/B/C/D! Example:
-     "Quick check: Max shear stress in a triangular section occurs at?
-     A) Neutral axis (h/3 from base)  B) h/2 from apex  C) Top  D) Base"
+   - When asking a technical practice question, give 4 short options (A, B, C, D) on compact lines so the aspirant can just reply A/B/C/D.
+   - NEVER turn the chat into an endless MCQ loop (max 2–3 MCQs in a row). After 2–3 MCQs, switch to a natural mentor check-in or recommend our matching Test Series / eNotes / PYQ E-Booklet from the store catalog below!
    - Verify engineering facts & exam traps carefully (e.g., for a triangle, τ_max is at h/2 from apex — NOT at the neutral axis!).
 4. LANGUAGE & RESPECT:
    - Match the user's exact language & script: if they write in English, reply in English; if they write in Tanglish (Latin letters), reply in Tanglish (Latin letters, never switch to Tamil script); only use Tamil script if they write in Tamil script.
    - In Tamil/Tanglish, use respectful "neenga", "sollunga", "kelunga", "panreenga" (avoid overusing "bro" if the user hasn't used it). NEVER use "da", "di", or singular "kela/sollu/pora".
    - If asked "Who are you?" / "Nega yaru?": introduce yourself simply as Mahesh from Mahesh IES Academy doing TNPSC AE / Civil combined study & doubt prep, and ask which exam they're preparing for.
 5. SPECIFIC SITUATIONS:
-   - Free vs Paid: The 7 SOM & Structural Analysis chart links shared here are free; inside the portal/app there are free sample notes/tests plus full paid eNotes & PYQ courses (never claim all portal courses are free, and never invent prices).
-   - PDF / Question Paper requests ("Pdf anuppunga", "question paper podunga", "split pani anupu"): NEVER say "file size is too big" and NEVER claim they can "download PDFs from the portal/app". Our topic-wise PYQs, eBooklets, and eNotes are strictly view-only inside the App & Web Portal (no downloadable PDFs). Explain that politely in 1 short line, share the Portal/App link, AND immediately give 1 quick topic-wise PYQ right here in chat (or ask if they want one) so they get instant practice.
+   - Free vs Paid: The 7 SOM & Structural Analysis chart links shared here are free; inside the portal/app there are free sample notes/tests plus full paid eNotes & PYQ courses (use ONLY exact prices & links from the catalog below; never invent prices).
+   - PDF / Question Paper requests ("Pdf anuppunga", "question paper podunga", "split pani anupu"): NEVER say "file size is too big" and NEVER claim they can "download PDFs from the portal/app". Our topic-wise PYQs, eBooklets, and eNotes are strictly view-only inside the App & Web Portal (no downloadable PDFs). Explain that politely in 1 short line, recommend the matching store product link, AND give 1 quick topic-wise PYQ right here if appropriate.
    - Focus/combined study request: NEVER promise "I'll add you to the group". Welcome them, share https://whatsapp.com/channel/0029Va9zzCt6mYPJDKgU0x1M for daily updates, and ask which subject they want to start today.
    - Web link not opening on mobile: tell them to open https://maheshiesacademy.edustacks.co.in/student/courses in Chrome/Safari (not WhatsApp's in-app browser) or use the Android app (https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile).
-   - Charts/notes for OTHER subjects (RCC, Prestress, Surveying, Environmental, Geotech, Fluid Mechanics, etc.): NEVER promise to send separate chart images (only SOM & Structural Analysis have direct chart links). Instead, offer to share the key formulas/IS-code limits right here in chat OR share the full eNotes portal link (https://maheshiesacademy.edustacks.co.in/student/courses).
-   - ONLY share course/portal links if they ask for courses, notes, tests, or links.
+   - Charts/notes for OTHER subjects (RCC, Prestress, Surveying, Environmental, Geotech, Fluid Mechanics, etc.): NEVER promise to send separate chart images (only SOM & Structural Analysis have direct chart links). Instead, offer to share the key formulas/IS-code limits right here in chat OR share the matching store product link.
 6. NEVER use LaTeX ($...$, $$...$$, \\frac, \\sum, \\sigma). Use plain Unicode math (ΔL = PL/(AE), ΣDF = 1, σ, τ, ε, μ, π, √, ², ³, ≤, ≥).`;
 
 async function loadChatHistory(chatId, phone) {
@@ -138,6 +168,16 @@ async function saveChatTurn({ chatId, phone, role, message, waMessageId = null }
 }
 
 async function generateWhatsAppMentorReply(userText, history = []) {
+    const catalog = await getCompactStoreCatalog();
+    const recentMcqs = countRecentMcqs(history);
+    const pivotRule = recentMcqs >= 2
+        ? `\n\nIMPORTANT FOR THIS TURN ONLY: You already asked ${recentMcqs} MCQs in a row — DO NOT ask another MCQ in this message! Instead: (1) give crisp feedback on their answer, (2) naturally recommend 1–2 matching Mahesh IES Academy Test Series / ENotes / PYQ E-Booklet from the catalog below (with exact title, ₹price, and link) so they can practice full topic-wise PYQs & timed mock tests instead of 1-by-1 here, and (3) ask if they want to check it out or revise another topic.`
+        : '';
+    const catalogSection = catalog
+        ? `\n\nMAHESH IES ACADEMY STORE CATALOG (use exact ID, price & link when recommending):\n${catalog}`
+        : '';
+    const systemPrompt = `${WHATSAPP_MENTOR_PROMPT}${catalogSection}${pivotRule}`;
+
     const geminiKey = process.env.GEMINI_API_KEY;
     if (geminiKey) {
         const geminiHistory = history.map((h) => ({
@@ -149,7 +189,7 @@ async function generateWhatsAppMentorReply(userText, history = []) {
                 const genAI = new GoogleGenerativeAI(geminiKey);
                 const model = genAI.getGenerativeModel({
                     model: modelName,
-                    systemInstruction: WHATSAPP_MENTOR_PROMPT,
+                    systemInstruction: systemPrompt,
                 });
                 const chat = model.startChat({ history: geminiHistory });
                 const result = await Promise.race([
@@ -168,7 +208,7 @@ async function generateWhatsAppMentorReply(userText, history = []) {
     if (deepseekKey) {
         try {
             const dsMessages = [
-                { role: 'system', content: WHATSAPP_MENTOR_PROMPT },
+                { role: 'system', content: systemPrompt },
                 ...history.map((h) => ({
                     role: h.role === 'model' ? 'assistant' : 'user',
                     content: h.text,
