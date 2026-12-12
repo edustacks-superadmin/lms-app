@@ -39,7 +39,8 @@ function sanitizeWhatsAppMath(text) {
         .replace(/\\beta/g, 'β')
         .replace(/\\gamma/g, 'γ')
         .replace(/\\ln/g, 'ln')
-        .replace(/\\log/g, 'log');
+        .replace(/\\log/g, 'log')
+        .replace(/\b(da|machan)\b/gi, 'bro');
 }
 
 // In-memory deduplication & per-sender cooldown (prevents webhook retry duplicates & reply floods)
@@ -77,6 +78,7 @@ STRICT HUMAN TEXTING RULES (READ CAREFULLY):
 5. SPECIFIC SITUATIONS:
    - Focus/combined study request: NEVER promise "I'll add you to the group". Welcome them, share https://whatsapp.com/channel/0029Va9zzCt6mYPJDKgU0x1M for daily updates, and ask which subject they want to start today.
    - Web link not opening on mobile: tell them to open https://maheshiesacademy.edustacks.co.in/student/courses in Chrome/Safari (not WhatsApp's in-app browser) or use the Android app (https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile).
+   - Charts/notes for OTHER subjects (RCC, Prestress, Surveying, Environmental, Geotech, Fluid Mechanics, etc.): NEVER promise to send separate chart images (only SOM & Structural Analysis have direct chart links). Instead, offer to share the key formulas/IS-code limits right here in chat OR share the full eNotes portal link (https://maheshiesacademy.edustacks.co.in/student/courses).
    - ONLY share course/portal links if they ask for courses, notes, tests, or links.
 6. NEVER use LaTeX ($...$, $$...$$, \\frac, \\sum, \\sigma). Use plain Unicode math (ΔL = PL/(AE), ΣDF = 1, σ, τ, ε, μ, π, √, ², ³, ≤, ≥).`;
 
