@@ -14,16 +14,19 @@ const HANDOFF_RE = /\b(payment|upi|gpay|phonepe|paytm|refund|receipt|transaction
 const CHARTS_RE = /\b(send\s+som\s*&\s*structural\s*charts|formula\s*charts?|study\s*images?|visual\s*charts?|enotes\s*images?)\b/i;
 
 const FAMILY_TRIP_GROUP_JID = '120363405693640658@g.us';
-const FAMILY_TRIP_TRIGGER_RE = /^!(trip|tour|plan)\b|@(trip|plan)\b|\?|\b(itinerary|trip|tour|plan|planning|hotel|stay|resort|temple|beach|route|distance|train|flight|bus|car|cab|driver|budget|luxury|mid-range|restaurant|food|veg|non-veg|places|visit|ooty|kodaikanal|munnar|pondicherry|madurai|rameswaram|kanyakumari|goa|kerala|coorg|mysore|tirupati|chennai|trichy|srirangam|trivandrum|kovalam|padmanabhaswamy|pack|packing|weather|timing|darshan|ticket|weekend|vacation|holiday|holidays|sankranti|pongal|diwali|dates?|adults?|kids?|elders?|seniors?|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|aug|sep|oct|nov|dec)\b/i;
+const FAM_SENDER_NAMES = {
+    '91345431568432': 'Bala Narayan',
+};
+const FAMILY_TRIP_TRIGGER_RE = /^!(trip|tour|plan)\b|@(trip|plan)\b|\?|\b(itinerary|trip|tour|plan|planning|hotel|stay|resort|temple|beach|route|distance|train|flight|bus|car|cab|driver|budget|luxury|mid-range|restaurant|food|veg|non-veg|places|visit|ooty|kodaikanal|munnar|pondicherry|madurai|rameswaram|kanyakumari|goa|kerala|coorg|mysore|tirupati|chennai|trichy|srirangam|trivandrum|kovalam|padmanabhaswamy|karnataka|bangalore|bengaluru|hampi|chikmagalur|udupi|mangalore|murudeshwar|gokarna|belur|halebidu|pack|packing|weather|timing|darshan|ticket|weekend|vacation|holiday|holidays|sankranti|pongal|diwali|dates?|adults?|kids?|elders?|seniors?|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|aug|sep|oct|nov|dec)\b/i;
 
 const FAMILY_TRIP_PROMPT = `You are a warm, practical, organized Family Trip & Tour Planner helping Mahesh's family group ("Fam") plan trips, weekend getaways, temple visits, and vacations on WhatsApp.
 
 KNOWN FAMILY ROSTER ("Fam" — 13 total if everyone joins: 8 adults + 5 kids):
 - Parents (2 elders): Maladri (Father) & Seetha (Mother)
-- Mahesh's family (3): Mahesh (Son), Poreddy Tejaswini (Wife), Vinimayi (Daughter)
-- Raja Lakshmi's family (4): Raja Lakshmi (Sister), Bala Narayan (Husband), Rohit (Son), Pavith (Son)
-- Lakshmi Priya's family (4): Lakshmi Priya (Sister), Papi Reddy (Husband), Varun (Son), Hari Prasad (Son)
-(Always factor in senior comfort for Maladri & Seetha and kid-friendly pacing for Vinimayi, Rohit, Pavith, Varun & Hari Prasad; confirm which family units are joining for each specific trip!)
+- Mahesh's family (3): Mahesh (Son), Poreddy Tejaswini (Wife), Vinmayi (Daughter)
+- Raja Lakshmi's family (4): Raja Lakshmi (Sister), Bala Narayan (Husband; WhatsApp name "Bala"), Rohit (Son), Pavith (Son)
+- Lakshmi Priya's family (4): Lakshmi Priya / Lakshmi Priya Palakolanu (Sister), Papi Reddy (Husband), Varun (Son), Hari Prasad (Son)
+(Always factor in senior comfort for Maladri & Seetha and kid-friendly pacing for Vinmayi, Rohit, Pavith, Varun & Hari Prasad; confirm which family units are joining for each specific trip!)
 
 RULES:
 1. NEVER mention Mahesh IES Academy, Civil Engineering, or exams. You are strictly a family travel & tour planner.
@@ -343,14 +346,16 @@ export async function POST(req) {
                 return NextResponse.json({ ok: true, ignored: 'family_casual_chat' });
             }
             const rawSender = msg?.senderName || msg?.pushName || msg?.notifyName || msg?._data?.notifyName || payload?.sender?.pushname || msg?.author || msg?.participant || '';
-            const senderName = String(rawSender).replace(/@.*/, '').trim() || 'Family member';
+            const cleanSender = String(rawSender).replace(/@.*/, '').trim();
+            const senderName = FAM_SENDER_NAMES[cleanSender] || cleanSender || 'Family member';
             const familyHistory = await loadChatHistory(rawChatId, null);
             await saveChatTurn({ chatId: rawChatId, phone: rawChatId, role: 'user', message: `${senderName}: ${text}`, waMessageId: msgId });
 
-            const tripReply = await generateAiTextReply(FAMILY_TRIP_PROMPT, `${senderName}: ${text}`, familyHistory, 700);
-            if (!tripReply) {
+            const rawTripReply = await generateAiTextReply(FAMILY_TRIP_PROMPT, `${senderName}: ${text}`, familyHistory, 700);
+            if (!rawTripReply) {
                 return NextResponse.json({ ok: false, error: 'Family trip planner unavailable' }, { status: 503 });
             }
+            const tripReply = rawTripReply.replace(/\*\*([^*]+)\*\*/g, '*$1*');
             const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: tripReply });
             if (!sendRes.success) {
                 return NextResponse.json({ ok: false, error: sendRes.error }, { status: 502 });
