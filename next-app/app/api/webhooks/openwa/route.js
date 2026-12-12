@@ -8,7 +8,8 @@ export const dynamic = 'force-dynamic';
 
 const YES_RE = /\b(yes|yeah|yep|yup|ok|okay|sure|please|send|share|link|interested)\b|^(y|1)$/i;
 const OUTREACH_YES_RE = /\b(yes|yeah|yep|yup|ok|okay|sure|civil|eee|mech|mechanical|electrical|please|send|share|link|interested|preparing|writing)\b|^(y|1)$/i;
-const NO_RE = /\b(no|nope|not|stop|already|cleared|wrong|cancel|unsubscribe|don't|dont)\b|^n$/i;
+const STOP_RE = /\b(stop|unsubscribe|cancel)\b/i;
+const OUTREACH_NO_RE = /\b(no|nope|not|already|cleared|wrong|don't|dont)\b|^n$/i;
 const HANDOFF_RE = /\b(payment|upi|gpay|phonepe|paytm|refund|receipt|transaction|call me|talk to sir|speak to sir|mahesh sir)\b/i;
 const CHARTS_RE = /\b(send\s+som\s*&\s*structural\s*charts|formula\s*charts?|study\s*images?|visual\s*charts?|enotes\s*images?)\b/i;
 
@@ -276,7 +277,11 @@ export async function POST(req) {
 
         const nowIso = new Date().toISOString();
 
-        if (NO_RE.test(text) && text.length <= 40) {
+        const history = await loadChatHistory(rawChatId, lookupKey);
+        const isExplicitStop = STOP_RE.test(text) && text.length <= 40;
+        const isOutreachNo = existing?.status === 'sent_m1' && history.length === 0 && OUTREACH_NO_RE.test(text) && text.length <= 40;
+
+        if (isExplicitStop || isOutreachNo) {
             if (existing) {
                 await supabaseAdmin
                     .from('openwa_outreach_queue')
@@ -292,7 +297,6 @@ export async function POST(req) {
             return NextResponse.json({ ok: true, action: 'replied_no', to: rawChatId });
         }
 
-        const history = await loadChatHistory(rawChatId, lookupKey);
         // Instant reply with Master eNotes visual charts when triggered via prefilled wa.me link
         if (CHARTS_RE.test(text)) {
             const chartsMsg = [
