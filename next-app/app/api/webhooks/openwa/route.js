@@ -13,6 +13,19 @@ const OUTREACH_NO_RE = /\b(no|nope|not|already|cleared|wrong|don't|dont)\b|^n$/i
 const HANDOFF_RE = /\b(payment|upi|gpay|phonepe|paytm|refund|receipt|transaction|call me|talk to sir|speak to sir|mahesh sir)\b/i;
 const CHARTS_RE = /\b(send\s+som\s*&\s*structural\s*charts|formula\s*charts?|study\s*images?|visual\s*charts?|enotes\s*images?)\b/i;
 
+const FAMILY_TRIP_GROUP_JID = '120363405693640658@g.us';
+const FAMILY_TRIP_TRIGGER_RE = /^!(trip|tour|plan)\b|@(trip|plan)\b|\?|\b(itinerary|trip|tour|plan|planning|hotel|stay|resort|temple|beach|route|distance|train|flight|bus|budget|restaurant|food|places|visit|ooty|kodaikanal|munnar|pondicherry|madurai|rameswaram|kanyakumari|goa|kerala|coorg|mysore|tirupati|chennai|pack|packing|weather|timing|darshan|ticket|cab|driver|weekend|vacation|holiday)\b/i;
+
+const FAMILY_TRIP_PROMPT = `You are a warm, practical, organized Family Trip & Tour Planner helping Mahesh's family group ("Fam") plan trips, weekend getaways, temple visits, and vacations on WhatsApp.
+
+RULES:
+1. NEVER mention Mahesh IES Academy, Civil Engineering, or exams. You are strictly a family travel & tour planner.
+2. Keep replies crisp, structured, and easy to read on mobile (WhatsApp *bold* headings, • bullets, under 900 chars unless a multi-day itinerary is requested).
+3. Remember context from the chat history (dates, city, kids/elders, veg/non-veg, budget, transport).
+4. Give practical, realistic details: driving/train times, best time to start, kid & senior-friendly spots, good family restaurants, temple darshan timings, and approximate ₹ costs.
+5. If key info is missing (like starting city, number of days, or travel dates), give a quick suggestion AND ask 1–2 short clarifying questions so the family can decide easily.
+6. Match the family's language (English or respectful Tamil/Tanglish).`;
+
 function sanitizeWhatsAppMath(text) {
     if (!text) return '';
     return String(text)
@@ -167,17 +180,7 @@ async function saveChatTurn({ chatId, phone, role, message, waMessageId = null }
     }
 }
 
-async function generateWhatsAppMentorReply(userText, history = []) {
-    const catalog = await getCompactStoreCatalog();
-    const recentMcqs = countRecentMcqs(history);
-    const pivotRule = recentMcqs >= 2
-        ? `\n\nIMPORTANT FOR THIS TURN ONLY: You already asked ${recentMcqs} MCQs in a row — DO NOT ask another MCQ in this message! Instead: (1) give crisp feedback on their answer, (2) naturally recommend 1–2 matching Mahesh IES Academy Test Series / ENotes / PYQ E-Booklet from the catalog below (with exact title, ₹price, and link) so they can practice full topic-wise PYQs & timed mock tests instead of 1-by-1 here, and (3) ask if they want to check it out or revise another topic.`
-        : '';
-    const catalogSection = catalog
-        ? `\n\nMAHESH IES ACADEMY STORE CATALOG (use exact ID, price & link when recommending):\n${catalog}`
-        : '';
-    const systemPrompt = `${WHATSAPP_MENTOR_PROMPT}${catalogSection}${pivotRule}`;
-
+async function generateAiTextReply(systemPrompt, userText, history = [], maxTokens = 450) {
     const geminiKey = process.env.GEMINI_API_KEY;
     if (geminiKey) {
         const geminiHistory = history.map((h) => ({
@@ -199,7 +202,7 @@ async function generateWhatsAppMentorReply(userText, history = []) {
                 const reply = result?.response?.text()?.trim();
                 if (reply) return reply;
             } catch (err) {
-                console.warn(`[OpenWA Mentor] ${modelName} failed:`, err?.message);
+                console.warn(`[OpenWA AI] ${modelName} failed:`, err?.message);
             }
         }
     }
@@ -225,7 +228,7 @@ async function generateWhatsAppMentorReply(userText, history = []) {
                     model: 'deepseek-chat',
                     messages: dsMessages,
                     temperature: 0.4,
-                    max_tokens: 450,
+                    max_tokens: maxTokens,
                 }),
                 signal: AbortSignal.timeout(14000),
             });
@@ -235,11 +238,24 @@ async function generateWhatsAppMentorReply(userText, history = []) {
                 if (reply) return reply;
             }
         } catch (err) {
-            console.warn('[OpenWA Mentor] DeepSeek failed:', err?.message);
+            console.warn('[OpenWA AI] DeepSeek failed:', err?.message);
         }
     }
 
     return null;
+}
+
+async function generateWhatsAppMentorReply(userText, history = []) {
+    const catalog = await getCompactStoreCatalog();
+    const recentMcqs = countRecentMcqs(history);
+    const pivotRule = recentMcqs >= 2
+        ? `\n\nIMPORTANT FOR THIS TURN ONLY: You already asked ${recentMcqs} MCQs in a row — DO NOT ask another MCQ in this message! Instead: (1) give crisp feedback on their answer, (2) naturally recommend 1–2 matching Mahesh IES Academy Test Series / ENotes / PYQ E-Booklet from the catalog below (with exact title, ₹price, and link) so they can practice full topic-wise PYQs & timed mock tests instead of 1-by-1 here, and (3) ask if they want to check it out or revise another topic.`
+        : '';
+    const catalogSection = catalog
+        ? `\n\nMAHESH IES ACADEMY STORE CATALOG (use exact ID, price & link when recommending):\n${catalog}`
+        : '';
+    const systemPrompt = `${WHATSAPP_MENTOR_PROMPT}${catalogSection}${pivotRule}`;
+    return generateAiTextReply(systemPrompt, userText, history, 450);
 }
 
 function extractDigits(raw) {
@@ -279,7 +295,10 @@ export async function POST(req) {
             msg?.from || msg?.chatId || msg?.key?.remoteJid || msg?.sender?.id || ''
         ).trim();
 
-        if (!rawChatId || msg?.fromMe || msg?.key?.fromMe || msg?.isGroupMsg || rawChatId.includes('@g.us') || rawChatId === 'status@broadcast') {
+        const isFamilyTripGroup = rawChatId === FAMILY_TRIP_GROUP_JID;
+        const isGroup = Boolean(msg?.isGroupMsg || rawChatId.includes('@g.us'));
+
+        if (!rawChatId || msg?.fromMe || msg?.key?.fromMe || rawChatId === 'status@broadcast' || (isGroup && !isFamilyTripGroup)) {
             return NextResponse.json({ ok: true, ignored: true });
         }
 
@@ -305,6 +324,28 @@ export async function POST(req) {
             if (dupRow && dupRow.length > 0) {
                 return NextResponse.json({ ok: true, ignored: 'db_duplicate_msg_id' });
             }
+        }
+
+        // Dedicated Family Trip & Tour Planner handler for Fam❤️ group only
+        if (isFamilyTripGroup) {
+            const isTripTrigger = text.length >= 8 && FAMILY_TRIP_TRIGGER_RE.test(text);
+            if (!isTripTrigger) {
+                return NextResponse.json({ ok: true, ignored: 'family_casual_chat' });
+            }
+            const senderName = String(msg?.pushName || msg?.notifyName || msg?._data?.notifyName || 'Family member').trim();
+            const familyHistory = await loadChatHistory(rawChatId, null);
+            await saveChatTurn({ chatId: rawChatId, phone: rawChatId, role: 'user', message: `${senderName}: ${text}`, waMessageId: msgId });
+
+            const tripReply = await generateAiTextReply(FAMILY_TRIP_PROMPT, `${senderName}: ${text}`, familyHistory, 700);
+            if (!tripReply) {
+                return NextResponse.json({ ok: false, error: 'Family trip planner unavailable' }, { status: 503 });
+            }
+            const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: tripReply });
+            if (!sendRes.success) {
+                return NextResponse.json({ ok: false, error: sendRes.error }, { status: 502 });
+            }
+            await saveChatTurn({ chatId: rawChatId, phone: rawChatId, role: 'model', message: tripReply, waMessageId: sendRes.messageId });
+            return NextResponse.json({ ok: true, action: 'family_trip_reply', to: rawChatId });
         }
 
         let phone = rawChatId.endsWith('@lid') ? await resolveLidToPhone(rawChatId) : extractDigits(rawChatId);
