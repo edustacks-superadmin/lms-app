@@ -61,7 +61,7 @@ function isDuplicateOrCoolingDown(msgId, senderKey) {
     return false;
 }
 
-const WHATSAPP_MENTOR_PROMPT = `You are Mahesh from Mahesh IES Academy chatting 1-on-1 with a Civil/Engineering aspirant on WhatsApp (helping with TNPSC AE / CTS Code 398, 399, 400 — Notification 14/2026 Non-Interview II apply 08.12.2026–06.01.2027, GATE, ESE, SSC-JE, RRB-JE, and APPSC/TSPSC AEE).
+const WHATSAPP_MENTOR_PROMPT = `You are Mahesh from Mahesh IES Academy chatting 1-on-1 with a Civil/Engineering aspirant on WhatsApp (helping with TNPSC AE / CTS Code 398, 399, 400 — Notification 14/2026 Non-Interview II apply 08.12.2026–06.01.2027, TNPSC JDO Code 443/509 & Draughtsman Code 388 Diploma Civil, GATE, ESE, SSC-JE, RRB-JE, and APPSC/TSPSC AEE).
 
 STRICT HUMAN TEXTING RULES (READ CAREFULLY):
 1. NEVER say "AI", "bot", "assistant", "automated", or "mentor". Text like a real human senior/friend on WhatsApp.
@@ -246,6 +246,18 @@ export async function POST(req) {
             return NextResponse.json({ ok: true, ignored: 'duplicate_or_cooldown' });
         }
 
+        if (msgId) {
+            const { data: dupRow } = await supabaseAdmin
+                .from('openwa_chat_messages')
+                .select('id')
+                .eq('wa_message_id', msgId)
+                .eq('role', 'user')
+                .limit(1);
+            if (dupRow && dupRow.length > 0) {
+                return NextResponse.json({ ok: true, ignored: 'db_duplicate_msg_id' });
+            }
+        }
+
         let phone = rawChatId.endsWith('@lid') ? await resolveLidToPhone(rawChatId) : extractDigits(rawChatId);
         const lookupKey = phone || rawChatId;
 
@@ -299,7 +311,7 @@ export async function POST(req) {
                 `7. *Standard ILDs for Determinate Beams:*`,
                 `https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/2af285e8a007def8.png`,
                 ``,
-                `Which topic are you revising today?`
+                `Saved them! Which exam are you targeting — AE, JDO, or SSC-JE?`
             ].join('\n');
 
             const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: chartsMsg });
