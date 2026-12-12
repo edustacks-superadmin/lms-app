@@ -255,16 +255,34 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
         parentSubjects.forEach(parent => {
             const parentMatches = parent.name.toLowerCase().includes(term);
             const children = childrenByParentId.get(parent.id) || [];
-            const matchingChildren = children.filter(c => c.name.toLowerCase().includes(term));
 
             if (parentMatches) {
-                // Parent matches: show parent and ALL its children so user can see and select them
                 matchingParents.push(parent);
                 filteredChildrenMap.set(parent.id, children);
-            } else if (matchingChildren.length > 0) {
-                // Parent doesn't match directly, but some children match
-                matchingParents.push(parent);
-                filteredChildrenMap.set(parent.id, matchingChildren);
+                children.forEach(c => {
+                    const gcs = childrenByParentId.get(c.id) || [];
+                    if (gcs.length > 0) filteredChildrenMap.set(c.id, gcs);
+                });
+            } else {
+                const matchedChildren = [];
+                children.forEach(c => {
+                    const childMatches = c.name.toLowerCase().includes(term);
+                    const gcs = childrenByParentId.get(c.id) || [];
+                    const matchingGcs = gcs.filter(gc => gc.name.toLowerCase().includes(term));
+
+                    if (childMatches) {
+                        matchedChildren.push(c);
+                        if (gcs.length > 0) filteredChildrenMap.set(c.id, gcs);
+                    } else if (matchingGcs.length > 0) {
+                        matchedChildren.push(c);
+                        filteredChildrenMap.set(c.id, matchingGcs);
+                    }
+                });
+
+                if (matchedChildren.length > 0) {
+                    matchingParents.push(parent);
+                    filteredChildrenMap.set(parent.id, matchedChildren);
+                }
             }
         });
 
@@ -634,27 +652,100 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
                                                                         <div className="bg-slate-50/70 pl-8 pr-3 py-1 space-y-0.5 border-t border-slate-100">
                                                                             {children.map(child => {
                                                                                 const isChildSelected = selectedSubjects.some(s => s.id === child.id);
+                                                                                const grandchildren = searchFilteredTree.childrenMap.get(child.id) || [];
+                                                                                const isChildExpanded = searchFilteredTree.autoExpanded || expandedParents.has(child.id);
+                                                                                const selectedGcCount = grandchildren.filter(gc => selectedSubjects.some(s => s.id === gc.id)).length;
+                                                                                const allGcSelected = grandchildren.length > 0 && selectedGcCount === grandchildren.length;
+
                                                                                 return (
-                                                                                    <div
-                                                                                        key={child.id}
-                                                                                        onClick={(e) => {
-                                                                                            e.stopPropagation();
-                                                                                            toggleSingleSubject(child);
-                                                                                        }}
-                                                                                        className={`py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-between cursor-pointer transition-colors ${
-                                                                                            isChildSelected
-                                                                                                ? 'bg-white text-indigo-900 font-medium shadow-xs border border-indigo-200/60'
-                                                                                                : 'hover:bg-white/80 text-slate-600'
-                                                                                        }`}
-                                                                                    >
-                                                                                        <div className="flex items-center gap-2 min-w-0 pr-2">
-                                                                                            <span className="text-slate-400">↳</span>
-                                                                                            <span className="text-indigo-600 shrink-0">
-                                                                                                {isChildSelected ? <CheckSquare size={14} /> : <Square size={14} className="text-slate-300" />}
-                                                                                            </span>
-                                                                                            <span className="truncate">{child.name}</span>
+                                                                                    <div key={child.id}>
+                                                                                        <div
+                                                                                            onClick={(e) => {
+                                                                                                e.stopPropagation();
+                                                                                                toggleSingleSubject(child);
+                                                                                            }}
+                                                                                            className={`py-1.5 px-2.5 rounded-lg text-xs flex items-center justify-between cursor-pointer transition-colors ${
+                                                                                                isChildSelected
+                                                                                                    ? 'bg-white text-indigo-900 font-medium shadow-xs border border-indigo-200/60'
+                                                                                                    : 'hover:bg-white/80 text-slate-600'
+                                                                                            }`}
+                                                                                        >
+                                                                                            <div className="flex items-center gap-1.5 min-w-0 pr-2">
+                                                                                                {grandchildren.length > 0 ? (
+                                                                                                    <button
+                                                                                                        type="button"
+                                                                                                        onClick={(e) => toggleExpandParent(child.id, e)}
+                                                                                                        className="p-0.5 text-slate-400 hover:text-indigo-600 rounded hover:bg-white cursor-pointer"
+                                                                                                        title={isChildExpanded ? 'Collapse topics' : 'Expand child topics'}
+                                                                                                    >
+                                                                                                        {isChildExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                                                                                                    </button>
+                                                                                                ) : (
+                                                                                                    <span className="text-slate-400 pl-1">↳</span>
+                                                                                                )}
+                                                                                                <span className="text-indigo-600 shrink-0">
+                                                                                                    {isChildSelected ? <CheckSquare size={14} /> : <Square size={14} className="text-slate-300" />}
+                                                                                                </span>
+                                                                                                <span className="truncate">{child.name}</span>
+                                                                                            </div>
+                                                                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                                                                {grandchildren.length > 0 && (
+                                                                                                    <button
+                                                                                                        type="button"
+                                                                                                        onClick={(e) => {
+                                                                                                            e.stopPropagation();
+                                                                                                            toggleParentSubject(child);
+                                                                                                        }}
+                                                                                                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
+                                                                                                            allGcSelected
+                                                                                                                ? 'bg-emerald-100 text-emerald-800'
+                                                                                                                : selectedGcCount > 0
+                                                                                                                ? 'bg-indigo-100 text-indigo-800'
+                                                                                                                : 'bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200'
+                                                                                                        }`}
+                                                                                                    >
+                                                                                                        {allGcSelected
+                                                                                                            ? `✓ ${grandchildren.length} topics`
+                                                                                                            : selectedGcCount > 0
+                                                                                                            ? `${selectedGcCount}/${grandchildren.length} topics`
+                                                                                                            : `+ Add ${grandchildren.length} topics`}
+                                                                                                    </button>
+                                                                                                )}
+                                                                                                <span className="text-[10px] text-slate-400">ID #{child.id}</span>
+                                                                                            </div>
                                                                                         </div>
-                                                                                        <span className="text-[10px] text-slate-400 shrink-0">ID #{child.id}</span>
+
+                                                                                        {/* 3rd-level Child Topics */}
+                                                                                        {isChildExpanded && grandchildren.length > 0 && (
+                                                                                            <div className="pl-7 pr-1 py-0.5 space-y-0.5">
+                                                                                                {grandchildren.map(gc => {
+                                                                                                    const isGcSelected = selectedSubjects.some(s => s.id === gc.id);
+                                                                                                    return (
+                                                                                                        <div
+                                                                                                            key={gc.id}
+                                                                                                            onClick={(e) => {
+                                                                                                                e.stopPropagation();
+                                                                                                                toggleSingleSubject(gc);
+                                                                                                            }}
+                                                                                                            className={`py-1 px-2 rounded-md text-[11px] flex items-center justify-between cursor-pointer transition-colors ${
+                                                                                                                isGcSelected
+                                                                                                                    ? 'bg-white text-indigo-900 font-medium border border-indigo-200/60'
+                                                                                                                    : 'hover:bg-white/80 text-slate-600'
+                                                                                                            }`}
+                                                                                                        >
+                                                                                                            <div className="flex items-center gap-1.5 min-w-0 pr-2">
+                                                                                                                <span className="text-slate-300">↳</span>
+                                                                                                                <span className="text-indigo-600 shrink-0">
+                                                                                                                    {isGcSelected ? <CheckSquare size={13} /> : <Square size={13} className="text-slate-300" />}
+                                                                                                                </span>
+                                                                                                                <span className="truncate">{gc.name}</span>
+                                                                                                            </div>
+                                                                                                            <span className="text-[10px] text-slate-400 shrink-0">ID #{gc.id}</span>
+                                                                                                        </div>
+                                                                                                    );
+                                                                                                })}
+                                                                                            </div>
+                                                                                        )}
                                                                                     </div>
                                                                                 );
                                                                             })}
