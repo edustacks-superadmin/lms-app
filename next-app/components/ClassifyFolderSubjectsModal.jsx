@@ -2,7 +2,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import {
     Sparkles, X, Check, Search, AlertCircle, CheckCircle2,
     Loader2, ArrowRight, Folder, FolderOpen, ChevronRight,
-    ChevronDown, CheckSquare, Square, MinusSquare, Layers
+    ChevronDown, CheckSquare, Square, MinusSquare, Layers, Plus, Trash2
 } from 'lucide-react';
 import { useSubjects } from '../context/SubjectContext';
 
@@ -13,13 +13,45 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
 
     const { subjects, fetchSubjects } = useSubjects();
 
-    const [selectedSubjects, setSelectedSubjects] = useState([]);
+    const [rules, setRules] = useState([{ rangeStart: 1, rangeEnd: totalQuestions || '', subjects: [] }]);
+    const [activeRuleIdx, setActiveRuleIdx] = useState(0);
+    const activeRule = rules[activeRuleIdx] || rules[0];
+    const selectedSubjects = activeRule.subjects;
+    const rangeStart = activeRule.rangeStart;
+    const rangeEnd = activeRule.rangeEnd;
+
+    const setSelectedSubjects = (updater) => {
+        setRules(prev => prev.map((r, idx) => {
+            if (idx !== activeRuleIdx) return r;
+            const nextSubjects = typeof updater === 'function' ? updater(r.subjects) : updater;
+            return { ...r, subjects: nextSubjects };
+        }));
+    };
+    const setRangeStart = (val) => {
+        setRules(prev => prev.map((r, idx) => idx === activeRuleIdx ? { ...r, rangeStart: val } : r));
+    };
+    const setRangeEnd = (val) => {
+        setRules(prev => prev.map((r, idx) => idx === activeRuleIdx ? { ...r, rangeEnd: val } : r));
+    };
+    const addRangeRule = () => {
+        const lastRule = rules[rules.length - 1];
+        const lastEnd = Number(lastRule?.rangeEnd) || 100;
+        const maxQ = stats.totalQuestions || 200;
+        const nextStart = lastEnd < maxQ ? lastEnd + 1 : 1;
+        const nextEnd = maxQ >= nextStart ? maxQ : nextStart;
+        setRules(prev => [...prev, { rangeStart: nextStart, rangeEnd: nextEnd, subjects: [] }]);
+        setActiveRuleIdx(rules.length);
+    };
+    const removeRangeRule = (idxToRemove) => {
+        if (rules.length <= 1) return;
+        setRules(prev => prev.filter((_, i) => i !== idxToRemove));
+        setActiveRuleIdx(prev => (prev >= idxToRemove ? Math.max(0, prev - 1) : prev));
+    };
+
     const [searchTerm, setSearchTerm] = useState('');
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [expandedParents, setExpandedParents] = useState(new Set());
     const [overwriteAll, setOverwriteAll] = useState(true);
-    const [rangeStart, setRangeStart] = useState(1);
-    const [rangeEnd, setRangeEnd] = useState(totalQuestions || '');
 
     const [stats, setStats] = useState({ totalQuestions: totalQuestions || 0, unassignedCount: 0, assignedCount: 0 });
     const [isLoadingStats, setIsLoadingStats] = useState(false);
@@ -42,6 +74,8 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
         if (isOpen) {
             fetchSubjects();
             fetchFolderStats();
+            setRules([{ rangeStart: 1, rangeEnd: totalQuestions || '', subjects: [] }]);
+            setActiveRuleIdx(0);
             setIsCompleted(false);
             setBreakdown(null);
             setProgress(0);
@@ -72,8 +106,7 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
                 if (data.success) {
                     setStats(data);
                     setOverwriteAll(data.unassignedCount === 0 || data.unassignedCount === data.totalQuestions);
-                    setRangeStart(1);
-                    setRangeEnd(data.totalQuestions || '');
+                    setRules(prev => prev.map((r, idx) => idx === 0 && !r.rangeEnd ? { ...r, rangeStart: 1, rangeEnd: data.totalQuestions || '' } : r));
                 }
             }
         } catch (e) {
@@ -301,88 +334,111 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
     }, [searchTerm, parentSubjects, standaloneSubjects, childrenByParentId]);
 
     const handleStartClassification = async () => {
-        if (selectedSubjects.length === 0) {
-            setError('Please select at least one candidate subject.');
-            return;
-        }
-
-        const parsedStart = Number(rangeStart) || 1;
-        const parsedEnd = Number(rangeEnd) || stats.totalQuestions;
-        if (parsedStart < 1 || (parsedEnd > 0 && parsedStart > parsedEnd)) {
-            setError('Invalid question range: "From Q#" must be at least 1 and less than or equal to "To Q#".');
-            return;
+        for (let rIdx = 0; rIdx < rules.length; rIdx++) {
+            const rule = rules[rIdx];
+            if (!rule.subjects || rule.subjects.length === 0) {
+                setActiveRuleIdx(rIdx);
+                setError(`Rule ${rIdx + 1}: Please select at least one candidate subject.`);
+                return;
+            }
+            const s = Number(rule.rangeStart) || 1;
+            const e = Number(rule.rangeEnd) || stats.totalQuestions;
+            if (s < 1 || (e > 0 && s > e)) {
+                setActiveRuleIdx(rIdx);
+                setError(`Rule ${rIdx + 1}: Invalid question range ("From Q#" must be >= 1 and <= "To Q#").`);
+                return;
+            }
         }
 
         setIsProcessing(true);
         setError(null);
         setProgress(0);
         setProcessedCount(0);
-        setCurrentStatus('Fetching target questions...');
+        setCurrentStatus('Fetching target questions for all range rules...');
 
         try {
-            // 1. Get targets
-            const targetRes = await fetch(apiBase, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    action: 'get_targets',
-                    overwriteAll,
-                    rangeStart: parsedStart,
-                    rangeEnd: parsedEnd || undefined
-                })
-            });
+            // 1. Get targets for each rule
+            const ruleJobs = [];
+            let grandTotal = 0;
 
-            if (!targetRes.ok) throw new Error('Failed to retrieve target questions');
-            const targetData = await targetRes.json();
-            const targetIds = targetData.questionIds || [];
+            for (let rIdx = 0; rIdx < rules.length; rIdx++) {
+                const rule = rules[rIdx];
+                const parsedStart = Number(rule.rangeStart) || 1;
+                const parsedEnd = Number(rule.rangeEnd) || stats.totalQuestions;
 
-            if (targetIds.length === 0) {
+                const targetRes = await fetch(apiBase, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'get_targets',
+                        overwriteAll,
+                        rangeStart: parsedStart,
+                        rangeEnd: parsedEnd || undefined
+                    })
+                });
+
+                if (!targetRes.ok) throw new Error(`Rule ${rIdx + 1}: Failed to retrieve target questions`);
+                const targetData = await targetRes.json();
+                const targetIds = targetData.questionIds || [];
+                ruleJobs.push({
+                    ruleNum: rIdx + 1,
+                    rangeLabel: `Q${parsedStart}–${parsedEnd || stats.totalQuestions}`,
+                    targetIds,
+                    subjectIds: rule.subjects.map(s => s.id)
+                });
+                grandTotal += targetIds.length;
+            }
+
+            if (grandTotal === 0) {
                 setError(overwriteAll
-                    ? `No questions found in this ${entityLabel}.`
-                    : `All questions in this ${entityLabel} are already tagged! Toggle "Reclassify all" to re-tag them.`
+                    ? `No questions found in the selected range(s).`
+                    : `All questions in the selected range(s) are already tagged! Toggle "Reclassify all" to re-tag them.`
                 );
                 setIsProcessing(false);
                 return;
             }
 
-            setTotalToProcess(targetIds.length);
+            setTotalToProcess(grandTotal);
             const BATCH_SIZE = 15;
-            const subjectIds = selectedSubjects.map(s => s.id);
             const countsBySubject = {};
+            let globalCompleted = 0;
 
-            // 2. Process in batches
-            for (let i = 0; i < targetIds.length; i += BATCH_SIZE) {
-                const batchIds = targetIds.slice(i, i + BATCH_SIZE);
-                const currentBatchNum = Math.floor(i / BATCH_SIZE) + 1;
-                const totalBatches = Math.ceil(targetIds.length / BATCH_SIZE);
+            // 2. Process each rule sequentially
+            for (const job of ruleJobs) {
+                for (let i = 0; i < job.targetIds.length; i += BATCH_SIZE) {
+                    const batchIds = job.targetIds.slice(i, i + BATCH_SIZE);
+                    const currentBatchNum = Math.floor(i / BATCH_SIZE) + 1;
+                    const totalBatches = Math.ceil(job.targetIds.length / BATCH_SIZE);
+                    const prefix = ruleJobs.length > 1 ? `Rule ${job.ruleNum}/${ruleJobs.length} (${job.rangeLabel}): ` : '';
 
-                setCurrentStatus(`Classifying questions ${i + 1}–${Math.min(i + BATCH_SIZE, targetIds.length)} of ${targetIds.length} (Batch ${currentBatchNum}/${totalBatches})...`);
+                    setCurrentStatus(`${prefix}Classifying ${i + 1}–${Math.min(i + BATCH_SIZE, job.targetIds.length)} of ${job.targetIds.length} (Batch ${currentBatchNum}/${totalBatches})...`);
 
-                const batchRes = await fetch(apiBase, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        action: 'classify_batch',
-                        questionIds: batchIds,
-                        subjectIds
-                    })
-                });
-
-                if (!batchRes.ok) {
-                    const errJson = await batchRes.json().catch(() => ({}));
-                    throw new Error(errJson.error || `Batch ${currentBatchNum} failed`);
-                }
-
-                const batchResult = await batchRes.json();
-                if (batchResult.results) {
-                    batchResult.results.forEach(r => {
-                        countsBySubject[r.subject_name] = (countsBySubject[r.subject_name] || 0) + 1;
+                    const batchRes = await fetch(apiBase, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            action: 'classify_batch',
+                            questionIds: batchIds,
+                            subjectIds: job.subjectIds
+                        })
                     });
-                }
 
-                const completed = Math.min(i + BATCH_SIZE, targetIds.length);
-                setProcessedCount(completed);
-                setProgress(Math.round((completed / targetIds.length) * 100));
+                    if (!batchRes.ok) {
+                        const errJson = await batchRes.json().catch(() => ({}));
+                        throw new Error(errJson.error || `${prefix}Batch ${currentBatchNum} failed`);
+                    }
+
+                    const batchResult = await batchRes.json();
+                    if (batchResult.results) {
+                        batchResult.results.forEach(r => {
+                            countsBySubject[r.subject_name] = (countsBySubject[r.subject_name] || 0) + 1;
+                        });
+                    }
+
+                    globalCompleted += batchIds.length;
+                    setProcessedCount(globalCompleted);
+                    setProgress(Math.round((globalCompleted / grandTotal) * 100));
+                }
             }
 
             // 3. Complete
@@ -829,55 +885,99 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
                                         </label>
                                     </div>
 
-                                    {/* Question Range Filter */}
-                                    <div className="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-xs font-semibold text-slate-700">Question Range:</span>
-                                            <input
-                                                type="number"
-                                                min={1}
-                                                max={stats.totalQuestions || undefined}
-                                                value={rangeStart}
-                                                onChange={(e) => setRangeStart(e.target.value)}
-                                                className="w-16 px-2 py-1 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                                                aria-label="From question number"
-                                            />
-                                            <span className="text-xs text-slate-500">to</span>
-                                            <input
-                                                type="number"
-                                                min={1}
-                                                max={stats.totalQuestions || undefined}
-                                                value={rangeEnd}
-                                                onChange={(e) => setRangeEnd(e.target.value)}
-                                                className="w-16 px-2 py-1 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                                                aria-label="To question number"
-                                            />
+                                    {/* Multi-Range Rules */}
+                                    <div className="pt-2 border-t border-slate-200/80 space-y-2">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="text-xs font-semibold text-slate-700">
+                                                Range Rules ({rules.length}):
+                                            </span>
+                                            <button
+                                                type="button"
+                                                onClick={addRangeRule}
+                                                className="px-2.5 py-1 text-[11px] font-semibold rounded-md bg-indigo-600 text-white hover:bg-indigo-700 flex items-center gap-1 cursor-pointer"
+                                            >
+                                                <Plus size={12} /> Add Range Rule
+                                            </button>
                                         </div>
-                                        {stats.totalQuestions >= 200 && (
-                                            <div className="flex items-center gap-1">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => { setRangeStart(1); setRangeEnd(100); }}
-                                                    className="px-2 py-0.5 text-[11px] font-medium rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
-                                                >
-                                                    1–100
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => { setRangeStart(101); setRangeEnd(200); }}
-                                                    className="px-2 py-0.5 text-[11px] font-medium rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
-                                                >
-                                                    101–200
-                                                </button>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => { setRangeStart(1); setRangeEnd(stats.totalQuestions); }}
-                                                    className="px-2 py-0.5 text-[11px] font-medium rounded bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200"
-                                                >
-                                                    All
-                                                </button>
+
+                                        {rules.length > 1 && (
+                                            <div className="flex flex-wrap gap-1.5">
+                                                {rules.map((r, idx) => (
+                                                    <div
+                                                        key={idx}
+                                                        onClick={() => setActiveRuleIdx(idx)}
+                                                        className={`px-2.5 py-1 rounded-lg text-[11px] font-medium flex items-center gap-1.5 cursor-pointer border transition-colors ${idx === activeRuleIdx
+                                                            ? 'bg-indigo-600 text-white border-indigo-600'
+                                                            : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                                                        }`}
+                                                    >
+                                                        <span>
+                                                            Rule {idx + 1}: Q{r.rangeStart || 1}–{r.rangeEnd || stats.totalQuestions} ({r.subjects.length} subj)
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={(e) => { e.stopPropagation(); removeRangeRule(idx); }}
+                                                            className="opacity-75 hover:opacity-100"
+                                                            title="Remove rule"
+                                                        >
+                                                            <Trash2 size={11} />
+                                                        </button>
+                                                    </div>
+                                                ))}
                                             </div>
                                         )}
+
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2">
+                                                <span className="text-xs text-slate-600">
+                                                    {rules.length > 1 ? `Rule ${activeRuleIdx + 1} Range:` : 'Question Range:'}
+                                                </span>
+                                                <input
+                                                    type="number"
+                                                    min={1}
+                                                    max={stats.totalQuestions || undefined}
+                                                    value={rangeStart}
+                                                    onChange={(e) => setRangeStart(e.target.value)}
+                                                    className="w-16 px-2 py-1 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                                    aria-label="From question number"
+                                                />
+                                                <span className="text-xs text-slate-500">to</span>
+                                                <input
+                                                    type="number"
+                                                    min={1}
+                                                    max={stats.totalQuestions || undefined}
+                                                    value={rangeEnd}
+                                                    onChange={(e) => setRangeEnd(e.target.value)}
+                                                    className="w-16 px-2 py-1 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                                    aria-label="To question number"
+                                                />
+                                            </div>
+                                            {stats.totalQuestions >= 200 && (
+                                                <div className="flex items-center gap-1">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => { setRangeStart(1); setRangeEnd(100); }}
+                                                        className="px-2 py-0.5 text-[11px] font-medium rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
+                                                    >
+                                                        1–100
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => { setRangeStart(101); setRangeEnd(200); }}
+                                                        className="px-2 py-0.5 text-[11px] font-medium rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
+                                                    >
+                                                        101–200
+                                                    </button>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => { setRangeStart(1); setRangeEnd(stats.totalQuestions); }}
+                                                        className="px-2 py-0.5 text-[11px] font-medium rounded bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200"
+                                                    >
+                                                        All
+                                                    </button>
+                                                </div>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                             )}
@@ -966,7 +1066,7 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
                             </button>
                             <button
                                 type="button"
-                                disabled={isProcessing || selectedSubjects.length === 0}
+                                disabled={isProcessing || rules.some(r => r.subjects.length === 0)}
                                 onClick={handleStartClassification}
                                 className="flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-semibold rounded-lg shadow-sm shadow-indigo-500/20 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                             >
@@ -978,7 +1078,11 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
                                 ) : (
                                     <>
                                         <Sparkles size={15} />
-                                        <span>Start Classification ({selectedSubjects.length} subjects)</span>
+                                        <span>
+                                            {rules.length > 1
+                                                ? `Start Classification (${rules.length} rules)`
+                                                : `Start Classification (${selectedSubjects.length} subjects)`}
+                                        </span>
                                     </>
                                 )}
                             </button>
