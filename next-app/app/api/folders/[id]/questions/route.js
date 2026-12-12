@@ -50,10 +50,35 @@ export async function GET(request, { params }) {
             .eq('folder_id', folderId)
             .order('position', { ascending: true });
 
-        if (subjectIds.length === 1) {
-            query = query.eq('questions.subject_id', subjectIds[0]);
-        } else if (subjectIds.length > 1) {
-            query = query.in('questions.subject_id', subjectIds);
+        let expandedSubjectIds = [...subjectIds];
+        if (expandedSubjectIds.length > 0) {
+            const { data: allSubs } = await supabaseAdmin.from('subjects').select('id, parent_id');
+            const childrenByParent = new Map();
+            (allSubs || []).forEach(s => {
+                if (s.parent_id) {
+                    if (!childrenByParent.has(s.parent_id)) childrenByParent.set(s.parent_id, []);
+                    childrenByParent.get(s.parent_id).push(String(s.id));
+                }
+            });
+            const visited = new Set(expandedSubjectIds);
+            const queue = [...expandedSubjectIds];
+            while (queue.length > 0) {
+                const curr = queue.shift();
+                const kids = childrenByParent.get(Number(curr)) || [];
+                for (const k of kids) {
+                    if (!visited.has(k)) {
+                        visited.add(k);
+                        queue.push(k);
+                    }
+                }
+            }
+            expandedSubjectIds = Array.from(visited);
+        }
+
+        if (expandedSubjectIds.length === 1) {
+            query = query.eq('questions.subject_id', expandedSubjectIds[0]);
+        } else if (expandedSubjectIds.length > 1) {
+            query = query.in('questions.subject_id', expandedSubjectIds);
         }
 
         if (search) {
@@ -127,26 +152,52 @@ export async function GET(request, { params }) {
             });
         }
 
-        // Fetch available subjects with counts for this folder to power the subject filter
+        // Fetch available subjects with counts & hierarchy for this folder
         let availableSubjects = [];
         try {
-            const { data: allFolderItems } = await supabaseAdmin
-                .from('question_folder_items')
-                .select('questions(subject_id, subjects(id, name))')
-                .eq('folder_id', folderId);
+            const [{ data: allFolderItems }, { data: allSubjects }] = await Promise.all([
+                supabaseAdmin
+                    .from('question_folder_items')
+                    .select('questions(subject_id)')
+                    .eq('folder_id', folderId),
+                supabaseAdmin
+                    .from('subjects')
+                    .select('id, name, parent_id')
+            ]);
 
-            const subjectCounts = {};
+            const subjectById = new Map((allSubjects || []).map(s => [s.id, s]));
+            const directCounts = {};
             (allFolderItems || []).forEach(item => {
                 const sId = item.questions?.subject_id;
-                const sName = item.questions?.subjects?.name;
-                if (sId && sName) {
-                    if (!subjectCounts[sId]) {
-                        subjectCounts[sId] = { id: String(sId), name: sName, count: 0 };
-                    }
-                    subjectCounts[sId].count += 1;
+                if (sId && subjectById.has(sId)) {
+                    directCounts[sId] = (directCounts[sId] || 0) + 1;
                 }
             });
-            availableSubjects = Object.values(subjectCounts).sort((a, b) => b.count - a.count);
+
+            // Collect all used subjects and their ancestors so we can build a Parent -> Unit -> Topic tree
+            const includedIds = new Set();
+            const totalCounts = {};
+            Object.entries(directCounts).forEach(([idStr, cnt]) => {
+                let currId = Number(idStr);
+                while (currId && subjectById.has(currId)) {
+                    includedIds.add(currId);
+                    totalCounts[currId] = (totalCounts[currId] || 0) + cnt;
+                    currId = subjectById.get(currId).parent_id;
+                }
+            });
+
+            availableSubjects = Array.from(includedIds)
+                .map(sId => {
+                    const s = subjectById.get(sId);
+                    return {
+                        id: String(s.id),
+                        name: s.name,
+                        parent_id: s.parent_id ? String(s.parent_id) : null,
+                        directCount: directCounts[sId] || 0,
+                        count: totalCounts[sId] || 0
+                    };
+                })
+                .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
         } catch (subErr) {
             console.error('Error computing folder available subjects:', subErr);
         }

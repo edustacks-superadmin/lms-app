@@ -1,8 +1,8 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useParams, useRouter, usePathname, useSearchParams } from 'next/navigation';
-import { ArrowLeft, Search, Trash2, Plus, X, Edit2, Upload, CheckCircle, FileQuestion, Filter, Sparkles, Zap, FileText, ExternalLink, BookOpen, ChevronDown, Scale, Target, Hash } from 'lucide-react';
+import { ArrowLeft, Search, Trash2, Plus, X, Edit2, Upload, CheckCircle, FileQuestion, Filter, Sparkles, Zap, FileText, ExternalLink, BookOpen, ChevronDown, ChevronRight, Scale, Target, Hash, Check } from 'lucide-react';
 import { useQuestionFolders } from '../context/QuestionFolderContext';
 import { useQuestions } from '../context/QuestionContext';
 import MathText from './MathText';
@@ -56,6 +56,10 @@ const FolderQuestions = () => {
     const [folderQuestions, setFolderQuestions] = useState([]);
     const [folderSubjects, setFolderSubjects] = useState([]);
     const [selectedSubjectId, setSelectedSubjectId] = useState(urlSubjectId);
+    const [isSubjectDropdownOpen, setIsSubjectDropdownOpen] = useState(false);
+    const [subjectFilterSearch, setSubjectFilterSearch] = useState('');
+    const [expandedSubjectNodes, setExpandedSubjectNodes] = useState(new Set());
+    const subjectDropdownRef = useRef(null);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState(urlSearch);
     const [showAddModal, setShowAddModal] = useState(false);
@@ -106,6 +110,60 @@ const FolderQuestions = () => {
         } else {
             router.push(target);
         }
+    };
+
+    useEffect(() => {
+        const handleClickOutside = (e) => {
+            if (subjectDropdownRef.current && !subjectDropdownRef.current.contains(e.target)) {
+                setIsSubjectDropdownOpen(false);
+            }
+        };
+        document.addEventListener('mousedown', handleClickOutside);
+        return () => document.removeEventListener('mousedown', handleClickOutside);
+    }, []);
+
+    const subjectTree = useMemo(() => {
+        const byId = new Map();
+        const childrenByParent = new Map();
+        (folderSubjects || []).forEach(s => byId.set(String(s.id), s));
+        (folderSubjects || []).forEach(s => {
+            const pid = s.parent_id ? String(s.parent_id) : null;
+            if (pid && byId.has(pid)) {
+                if (!childrenByParent.has(pid)) childrenByParent.set(pid, []);
+                childrenByParent.get(pid).push(s);
+            }
+        });
+        childrenByParent.forEach(list => list.sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)));
+        const roots = (folderSubjects || [])
+            .filter(s => !s.parent_id || !byId.has(String(s.parent_id)))
+            .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+        const totalTagged = roots.reduce((acc, r) => acc + (r.count || 0), 0);
+        return { byId, childrenByParent, roots, totalTagged };
+    }, [folderSubjects]);
+
+    const selectedSubjectLabel = useMemo(() => {
+        if (!selectedSubjectId) {
+            return `All Subjects${subjectTree.totalTagged > 0 ? ` (${subjectTree.totalTagged})` : ''}`;
+        }
+        const found = subjectTree.byId.get(String(selectedSubjectId));
+        return found ? `${found.name} (${found.count})` : 'Filtered Subject';
+    }, [selectedSubjectId, subjectTree]);
+
+    const handleSelectSubjectFilter = (val) => {
+        setSelectedSubjectId(val);
+        setCurrentPage(1);
+        setIsSubjectDropdownOpen(false);
+        updateFolderUrl({ page: 1, perPage, search: searchTerm, subjectId: val }, { replace: true });
+    };
+
+    const toggleSubjectNodeExpand = (nodeId, e) => {
+        e.stopPropagation();
+        setExpandedSubjectNodes(prev => {
+            const next = new Set(prev);
+            if (next.has(nodeId)) next.delete(nodeId);
+            else next.add(nodeId);
+            return next;
+        });
     };
 
     useEffect(() => {
@@ -424,45 +482,141 @@ const FolderQuestions = () => {
                         />
                     </div>
 
-                    {/* Subject Filter Dropdown */}
+                    {/* Hierarchical Subject Filter Dropdown */}
                     <div className="flex items-center gap-1.5 shrink-0">
-                        <div className="relative min-w-[200px] max-w-xs w-full sm:w-auto">
-                            <BookOpen className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={14} />
-                            <select
-                                value={selectedSubjectId}
-                                onChange={(e) => {
-                                    const val = e.target.value;
-                                    setSelectedSubjectId(val);
-                                    setCurrentPage(1);
-                                    updateFolderUrl({ page: 1, perPage, search: searchTerm, subjectId: val }, { replace: true });
-                                }}
-                                className={`w-full pl-8 pr-8 py-2 border rounded-lg text-xs sm:text-sm font-semibold outline-none cursor-pointer appearance-none transition-all truncate ${
+                        <div className="relative min-w-[230px] max-w-xs w-full sm:w-auto" ref={subjectDropdownRef}>
+                            <button
+                                type="button"
+                                onClick={() => setIsSubjectDropdownOpen(prev => !prev)}
+                                className={`w-full pl-8 pr-8 py-2 border rounded-lg text-xs sm:text-sm font-semibold outline-none cursor-pointer transition-all text-left flex items-center justify-between ${
                                     selectedSubjectId
                                         ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
                                         : 'bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-700'
                                 }`}
                                 title="Filter questions in this folder by subject"
                             >
-                                <option value="">
-                                    All Subjects {folderSubjects.length > 0 ? `(${folderSubjects.reduce((acc, s) => acc + s.count, 0)})` : ''}
-                                </option>
-                                {folderSubjects.map((s) => (
-                                    <option key={s.id} value={s.id}>
-                                        {s.name} ({s.count})
-                                    </option>
-                                ))}
-                            </select>
-                            <ChevronDown className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={14} />
+                                <BookOpen className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={14} />
+                                <span className="truncate">{selectedSubjectLabel}</span>
+                                <ChevronDown className={`absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none transition-transform ${isSubjectDropdownOpen ? 'rotate-180' : ''}`} size={14} />
+                            </button>
+
+                            {isSubjectDropdownOpen && (
+                                <div className="absolute right-0 top-full mt-1.5 w-80 sm:w-96 max-h-96 flex flex-col bg-white border border-slate-200 rounded-xl shadow-xl z-30 overflow-hidden">
+                                    <div className="p-2 border-b border-slate-100 bg-slate-50/70">
+                                        <div className="relative">
+                                            <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                                            <input
+                                                type="text"
+                                                value={subjectFilterSearch}
+                                                onChange={(e) => setSubjectFilterSearch(e.target.value)}
+                                                placeholder="Search subject, unit, or topic..."
+                                                className="w-full pl-8 pr-3 py-1.5 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div className="overflow-y-auto p-1.5 space-y-0.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => handleSelectSubjectFilter('')}
+                                            className={`w-full px-2.5 py-2 rounded-lg text-xs flex items-center justify-between cursor-pointer ${
+                                                !selectedSubjectId
+                                                    ? 'bg-blue-50 text-blue-800 font-semibold'
+                                                    : 'hover:bg-slate-50 text-slate-700 font-medium'
+                                            }`}
+                                        >
+                                            <span>All Subjects</span>
+                                            <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
+                                                {subjectTree.totalTagged}
+                                            </span>
+                                        </button>
+
+                                        {(() => {
+                                            const term = subjectFilterSearch.trim().toLowerCase();
+                                            const matchesBranch = (node) => {
+                                                if (!term) return true;
+                                                if (node.name.toLowerCase().includes(term)) return true;
+                                                const kids = subjectTree.childrenByParent.get(String(node.id)) || [];
+                                                return kids.some(matchesBranch);
+                                            };
+
+                                            const renderNode = (node, depth = 0) => {
+                                                if (!matchesBranch(node)) return null;
+                                                const kids = subjectTree.childrenByParent.get(String(node.id)) || [];
+                                                const visibleKids = kids.filter(matchesBranch);
+                                                const isExpanded = term ? true : (depth === 0 ? !expandedSubjectNodes.has(`collapsed:${node.id}`) : expandedSubjectNodes.has(String(node.id)));
+                                                const isSelected = String(selectedSubjectId) === String(node.id);
+
+                                                return (
+                                                    <div key={node.id}>
+                                                        <div
+                                                            onClick={() => handleSelectSubjectFilter(String(node.id))}
+                                                            style={{ paddingLeft: `${8 + depth * 14}px` }}
+                                                            className={`pr-2 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                                                isSelected
+                                                                    ? 'bg-emerald-50 text-emerald-900 font-semibold'
+                                                                    : depth === 0
+                                                                    ? 'hover:bg-slate-50 text-slate-900 font-semibold'
+                                                                    : depth === 1
+                                                                    ? 'hover:bg-slate-50 text-slate-700 font-medium'
+                                                                    : 'hover:bg-slate-50 text-slate-600'
+                                                            }`}
+                                                        >
+                                                            <div className="flex items-center gap-1.5 min-w-0">
+                                                                {visibleKids.length > 0 ? (
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={(e) => {
+                                                                            if (depth === 0) {
+                                                                                e.stopPropagation();
+                                                                                setExpandedSubjectNodes(prev => {
+                                                                                    const next = new Set(prev);
+                                                                                    const key = `collapsed:${node.id}`;
+                                                                                    if (next.has(key)) next.delete(key);
+                                                                                    else next.add(key);
+                                                                                    return next;
+                                                                                });
+                                                                            } else {
+                                                                                toggleSubjectNodeExpand(String(node.id), e);
+                                                                            }
+                                                                        }}
+                                                                        className="p-0.5 text-slate-400 hover:text-slate-700 rounded hover:bg-slate-200/60 shrink-0"
+                                                                    >
+                                                                        {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                                                                    </button>
+                                                                ) : (
+                                                                    <span className="w-4 text-center text-slate-300 shrink-0">{depth > 0 ? '↳' : ''}</span>
+                                                                )}
+                                                                <span className="truncate" title={node.name}>{node.name}</span>
+                                                            </div>
+                                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                                {isSelected && <Check size={12} className="text-emerald-600" />}
+                                                                <span className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
+                                                                    isSelected ? 'bg-emerald-200/70 text-emerald-900' : 'bg-slate-100 text-slate-600'
+                                                                }`}>
+                                                                    {node.count}
+                                                                </span>
+                                                            </div>
+                                                        </div>
+                                                        {isExpanded && visibleKids.length > 0 && (
+                                                            <div className="space-y-0.5">
+                                                                {visibleKids.map(k => renderNode(k, depth + 1))}
+                                                            </div>
+                                                        )}
+                                                    </div>
+                                                );
+                                            };
+
+                                            return subjectTree.roots.map(r => renderNode(r, 0));
+                                        })()}
+                                    </div>
+                                </div>
+                            )}
                         </div>
 
                         {selectedSubjectId && (
                             <button
                                 type="button"
-                                onClick={() => {
-                                    setSelectedSubjectId('');
-                                    setCurrentPage(1);
-                                    updateFolderUrl({ page: 1, perPage, search: searchTerm, subjectId: '' }, { replace: true });
-                                }}
+                                onClick={() => handleSelectSubjectFilter('')}
                                 className="px-2.5 py-2 bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 rounded-lg text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 shrink-0"
                                 title="Clear subject filter"
                             >
