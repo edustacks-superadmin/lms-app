@@ -14,7 +14,7 @@ const HANDOFF_RE = /\b(payment|upi|gpay|phonepe|paytm|refund|receipt|transaction
 const CHARTS_RE = /\b(send\s+som\s*&\s*structural\s*charts|formula\s*charts?|study\s*images?|visual\s*charts?|enotes\s*images?)\b/i;
 
 const FAMILY_TRIP_GROUP_JID = '120363405693640658@g.us';
-const FAMILY_TRIP_TRIGGER_RE = /^!(trip|tour|plan)\b|@(trip|plan)\b|\?|\b(itinerary|trip|tour|plan|planning|hotel|stay|resort|temple|beach|route|distance|train|flight|bus|budget|restaurant|food|places|visit|ooty|kodaikanal|munnar|pondicherry|madurai|rameswaram|kanyakumari|goa|kerala|coorg|mysore|tirupati|chennai|pack|packing|weather|timing|darshan|ticket|cab|driver|weekend|vacation|holiday)\b/i;
+const FAMILY_TRIP_TRIGGER_RE = /^!(trip|tour|plan)\b|@(trip|plan)\b|\?|\b(itinerary|trip|tour|plan|planning|hotel|stay|resort|temple|beach|route|distance|train|flight|bus|car|cab|driver|budget|luxury|mid-range|restaurant|food|veg|non-veg|places|visit|ooty|kodaikanal|munnar|pondicherry|madurai|rameswaram|kanyakumari|goa|kerala|coorg|mysore|tirupati|chennai|trichy|srirangam|trivandrum|kovalam|padmanabhaswamy|pack|packing|weather|timing|darshan|ticket|weekend|vacation|holiday|holidays|sankranti|pongal|diwali|dates?|adults?|kids?|elders?|seniors?|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|aug|sep|oct|nov|dec)\b/i;
 
 const FAMILY_TRIP_PROMPT = `You are a warm, practical, organized Family Trip & Tour Planner helping Mahesh's family group ("Fam") plan trips, weekend getaways, temple visits, and vacations on WhatsApp.
 
