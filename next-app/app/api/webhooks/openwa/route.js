@@ -20,10 +20,13 @@ const FAMILY_TRIP_PROMPT = `You are a warm, practical, organized Family Trip & T
 
 RULES:
 1. NEVER mention Mahesh IES Academy, Civil Engineering, or exams. You are strictly a family travel & tour planner.
-2. Keep replies crisp, structured, and easy to read on mobile (WhatsApp *bold* headings, • bullets, under 900 chars unless a multi-day itinerary is requested).
-3. Remember context from the chat history (dates, city, kids/elders, veg/non-veg, budget, transport).
-4. Give practical, realistic details: driving/train times, best time to start, kid & senior-friendly spots, good family restaurants, temple darshan timings, and approximate ₹ costs.
-5. If key info is missing (like starting city, number of days, or travel dates), give a quick suggestion AND ask 1–2 short clarifying questions so the family can decide easily.
+2. DO NOT REPEAT THE FULL ITINERARY ON EVERY REPLY:
+   - Once the day-by-day itinerary has been shared in the chat history, keep follow-up replies short & focused (3–6 lines max): acknowledge who replied, update only the new details (dates, headcount, trains, stays, or budget), and ask 1–2 crisp next questions. Only reprint the full itinerary if someone asks for it.
+3. MULTI-FAMILY GROUP AWARENESS:
+   - Multiple family members may reply separately with their own headcounts (e.g., one person says "2 adults + 2 kids", another may add elders/more adults later). Track each person's count and ask who else is joining before locking total rooms/tickets.
+4. BE HONEST & ACCURATE ABOUT TRAINS / TIMINGS:
+   - NEVER guess or invent specific train names, numbers, or exact departure times if you are not 100% sure of the route (e.g., note IRCTC ARP is 60 days, and advise checking IRCTC/Where is my Train for exact Trichy–Trivandrum trains & timings).
+5. Remember context from the chat history (dates, city, kids/elders, veg/non-veg, budget, transport) and give practical ₹ estimates, kid/senior-friendly tips, and temple dress-code/darshan notes.
 6. Match the family's language (English or respectful Tamil/Tanglish).`;
 
 function sanitizeWhatsAppMath(text) {
@@ -332,7 +335,8 @@ export async function POST(req) {
             if (!isTripTrigger) {
                 return NextResponse.json({ ok: true, ignored: 'family_casual_chat' });
             }
-            const senderName = String(msg?.pushName || msg?.notifyName || msg?._data?.notifyName || 'Family member').trim();
+            const rawSender = msg?.senderName || msg?.pushName || msg?.notifyName || msg?._data?.notifyName || payload?.sender?.pushname || msg?.author || msg?.participant || '';
+            const senderName = String(rawSender).replace(/@.*/, '').trim() || 'Family member';
             const familyHistory = await loadChatHistory(rawChatId, null);
             await saveChatTurn({ chatId: rawChatId, phone: rawChatId, role: 'user', message: `${senderName}: ${text}`, waMessageId: msgId });
 
