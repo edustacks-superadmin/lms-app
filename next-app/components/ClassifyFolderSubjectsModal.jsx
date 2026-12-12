@@ -18,6 +18,8 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
     const [isDropdownOpen, setIsDropdownOpen] = useState(false);
     const [expandedParents, setExpandedParents] = useState(new Set());
     const [overwriteAll, setOverwriteAll] = useState(true);
+    const [rangeStart, setRangeStart] = useState(1);
+    const [rangeEnd, setRangeEnd] = useState(totalQuestions || '');
 
     const [stats, setStats] = useState({ totalQuestions: totalQuestions || 0, unassignedCount: 0, assignedCount: 0 });
     const [isLoadingStats, setIsLoadingStats] = useState(false);
@@ -70,6 +72,8 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
                 if (data.success) {
                     setStats(data);
                     setOverwriteAll(data.unassignedCount === 0 || data.unassignedCount === data.totalQuestions);
+                    setRangeStart(1);
+                    setRangeEnd(data.totalQuestions || '');
                 }
             }
         } catch (e) {
@@ -284,6 +288,13 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
             return;
         }
 
+        const parsedStart = Number(rangeStart) || 1;
+        const parsedEnd = Number(rangeEnd) || stats.totalQuestions;
+        if (parsedStart < 1 || (parsedEnd > 0 && parsedStart > parsedEnd)) {
+            setError('Invalid question range: "From Q#" must be at least 1 and less than or equal to "To Q#".');
+            return;
+        }
+
         setIsProcessing(true);
         setError(null);
         setProgress(0);
@@ -297,7 +308,9 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     action: 'get_targets',
-                    overwriteAll
+                    overwriteAll,
+                    rangeStart: parsedStart,
+                    rangeEnd: parsedEnd || undefined
                 })
             });
 
@@ -720,9 +733,60 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
                                                 className="text-indigo-600 focus:ring-indigo-500"
                                             />
                                             <span>
-                                                Reclassify <strong>all questions</strong> in this folder ({stats.totalQuestions})
+                                                Reclassify <strong>all questions</strong> in this {entityLabel} ({stats.totalQuestions})
                                             </span>
                                         </label>
+                                    </div>
+
+                                    {/* Question Range Filter */}
+                                    <div className="pt-2 border-t border-slate-200/80 flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-xs font-semibold text-slate-700">Question Range:</span>
+                                            <input
+                                                type="number"
+                                                min={1}
+                                                max={stats.totalQuestions || undefined}
+                                                value={rangeStart}
+                                                onChange={(e) => setRangeStart(e.target.value)}
+                                                className="w-16 px-2 py-1 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                                aria-label="From question number"
+                                            />
+                                            <span className="text-xs text-slate-500">to</span>
+                                            <input
+                                                type="number"
+                                                min={1}
+                                                max={stats.totalQuestions || undefined}
+                                                value={rangeEnd}
+                                                onChange={(e) => setRangeEnd(e.target.value)}
+                                                className="w-16 px-2 py-1 text-xs bg-white border border-slate-300 rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                                aria-label="To question number"
+                                            />
+                                        </div>
+                                        {stats.totalQuestions >= 200 && (
+                                            <div className="flex items-center gap-1">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setRangeStart(1); setRangeEnd(100); }}
+                                                    className="px-2 py-0.5 text-[11px] font-medium rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
+                                                >
+                                                    1–100
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setRangeStart(101); setRangeEnd(200); }}
+                                                    className="px-2 py-0.5 text-[11px] font-medium rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 border border-indigo-200"
+                                                >
+                                                    101–200
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => { setRangeStart(1); setRangeEnd(stats.totalQuestions); }}
+                                                    className="px-2 py-0.5 text-[11px] font-medium rounded bg-slate-100 text-slate-600 hover:bg-slate-200 border border-slate-200"
+                                                >
+                                                    All
+                                                </button>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
                             )}

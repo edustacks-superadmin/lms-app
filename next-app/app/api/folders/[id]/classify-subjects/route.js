@@ -54,7 +54,7 @@ export async function POST(request, { params }) {
     try {
         const { id: folderId } = await params;
         const body = await request.json();
-        const { action = 'get_targets', subjectIds = [], questionIds = [], overwriteAll = false } = body;
+        const { action = 'get_targets', subjectIds = [], questionIds = [], overwriteAll = false, rangeStart, rangeEnd } = body;
 
         // 1. Get targets: Return list of question IDs to be classified
         if (action === 'get_targets') {
@@ -67,6 +67,13 @@ export async function POST(request, { params }) {
             if (error) throw error;
 
             let targetItems = items || [];
+            const startIdx = Number.isInteger(Number(rangeStart)) && Number(rangeStart) > 0 ? Number(rangeStart) - 1 : 0;
+            const endIdx = Number.isInteger(Number(rangeEnd)) && Number(rangeEnd) > 0 ? Number(rangeEnd) : targetItems.length;
+            if (startIdx > endIdx) {
+                return NextResponse.json({ error: 'Invalid question range: Start must be <= End.' }, { status: 400 });
+            }
+            targetItems = targetItems.slice(startIdx, endIdx);
+
             if (!overwriteAll) {
                 targetItems = targetItems.filter(i => !i.questions?.subject_id);
             }

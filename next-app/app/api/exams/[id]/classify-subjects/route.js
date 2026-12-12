@@ -61,7 +61,7 @@ export async function POST(request, { params }) {
         }
 
         const body = await request.json();
-        const { action = 'get_targets', subjectIds = [], questionIds = [], overwriteAll = false } = body;
+        const { action = 'get_targets', subjectIds = [], questionIds = [], overwriteAll = false, rangeStart, rangeEnd } = body;
 
         // 1. Get targets: Return list of question IDs to be classified
         if (action === 'get_targets') {
@@ -79,6 +79,13 @@ export async function POST(request, { params }) {
 
             const qMap = new Map(questions.map(q => [q.id, q]));
             let targetItems = eqList.map(eq => qMap.get(eq.question_id)).filter(Boolean);
+
+            const startIdx = Number.isInteger(Number(rangeStart)) && Number(rangeStart) > 0 ? Number(rangeStart) - 1 : 0;
+            const endIdx = Number.isInteger(Number(rangeEnd)) && Number(rangeEnd) > 0 ? Number(rangeEnd) : targetItems.length;
+            if (startIdx > endIdx) {
+                return NextResponse.json({ error: 'Invalid question range: Start must be <= End.' }, { status: 400 });
+            }
+            targetItems = targetItems.slice(startIdx, endIdx);
 
             if (!overwriteAll) {
                 targetItems = targetItems.filter(q => !q.subject_id);

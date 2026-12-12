@@ -35,13 +35,14 @@ import React, { useState, useEffect } from 'react';
 import { useUsers } from '../context/UserContext';
 import { useBatches } from '../context/BatchContext';
 import { useInstitute } from '../context/InstituteContext';
-import { Search, Filter, MoreVertical, Plus, Mail, UserPlus, Users, Key, Lock, Unlock, Edit, Trash2, TrendingUp, Download, Upload, ArrowUp, ArrowDown, FileSpreadsheet, RefreshCw, Check, Trophy, Star, AlertCircle, MessageSquare, X, Activity, Loader2, CheckCircle2 } from 'lucide-react';
+import { Search, Filter, MoreVertical, Plus, Mail, UserPlus, Users, Key, Lock, Unlock, Edit, Trash2, TrendingUp, Download, Upload, ArrowUp, ArrowDown, FileSpreadsheet, RefreshCw, Check, Trophy, Star, AlertCircle, MessageSquare, X, Activity, Loader2, CheckCircle2, GitMerge } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter, useSearchParams, usePathname } from 'next/navigation';
 import * as XLSX from 'xlsx';
 import { supabase } from '../supabaseClient';
 import AdvancedPagination from './AdvancedPagination';
 import ConfirmationModal from './ConfirmationModal';
+import MergeMembersModal from './MergeMembersModal';
 import Can from './Can';
 
 const MembersManagement = () => {
@@ -55,6 +56,7 @@ const MembersManagement = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [debouncedSearchQuery, setDebouncedSearchQuery] = useState('');
     const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
+    const [mergeModalOpen, setMergeModalOpen] = useState(false);
     const [openMenuId, setOpenMenuId] = useState(null);
     const [isActionMenuOpen, setIsActionMenuOpen] = useState(false);
 
@@ -528,6 +530,12 @@ const MembersManagement = () => {
                                     </Can>
                                     <div
                                         className="px-4 py-2 hover:bg-slate-50 text-slate-700 text-sm flex items-center gap-2 cursor-pointer transition-colors"
+                                        onClick={() => { setMergeModalOpen(true); setIsActionMenuOpen(false); }}
+                                    >
+                                        <GitMerge size={16} /> Merge Duplicate Members
+                                    </div>
+                                    <div
+                                        className="px-4 py-2 hover:bg-slate-50 text-slate-700 text-sm flex items-center gap-2 cursor-pointer transition-colors"
                                         onClick={handleExport}
                                     >
                                         <Download size={16} /> Export Members (Excel)
@@ -799,6 +807,14 @@ const MembersManagement = () => {
                     isDanger={confirmationModal.isDanger}
                 />
             )}
+
+            {/* Merge Duplicate Members Modal */}
+            <MergeMembersModal
+                isOpen={mergeModalOpen}
+                onClose={() => setMergeModalOpen(false)}
+                instituteId={institute?.id}
+                onMerged={fetchMembers}
+            />
 
             {/* Change Password Modal */}
             {
