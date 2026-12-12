@@ -10,6 +10,7 @@ const YES_RE = /\b(yes|yeah|yep|yup|ok|okay|sure|please|send|share|link|interest
 const OUTREACH_YES_RE = /\b(yes|yeah|yep|yup|ok|okay|sure|civil|eee|mech|mechanical|electrical|please|send|share|link|interested|preparing|writing)\b|^(y|1)$/i;
 const NO_RE = /\b(no|nope|not|stop|already|cleared|wrong|cancel|unsubscribe|don't|dont)\b|^n$/i;
 const HANDOFF_RE = /\b(payment|upi|gpay|phonepe|paytm|refund|receipt|transaction|call me|talk to sir|speak to sir|mahesh sir)\b/i;
+const CHARTS_RE = /\b(send\s+som\s*&\s*structural\s*charts|formula\s*charts?|study\s*images?|visual\s*charts?|enotes\s*images?)\b/i;
 
 function sanitizeWhatsAppMath(text) {
     if (!text) return '';
@@ -278,6 +279,40 @@ export async function POST(req) {
         }
 
         const history = await loadChatHistory(rawChatId, lookupKey);
+        // Instant reply with Master eNotes visual charts when triggered via prefilled wa.me link
+        if (CHARTS_RE.test(text)) {
+            const chartsMsg = [
+                `Here are the high-res *SOM & Structural Analysis* visual formula charts:`,
+                ``,
+                `1. *Linear & Volumetric Changes (SOM 3.1):*`,
+                `https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/17cda128c1138cb6.png`,
+                `2. *Overhanging Beams — Symmetrical UDL:*`,
+                `https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/2c700aaf5e0917a2.png`,
+                `3. *Overhanging Beams — End Point Loads:*`,
+                `https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/2a0ea473fe3b3457.png`,
+                `4. *Single Overhanging Beam (UDL vs Point Load):*`,
+                `https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/fbe8e317a94119de.png`,
+                `5. *Standard Slopes & Deflections Table:*`,
+                `https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes/sa/fig3_1_standard_slopes_deflections.png`,
+                `6. *Conjugate Beam Equivalent End Conditions:*`,
+                `https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/feb52ba2e4999a98.png`,
+                `7. *Standard ILDs for Determinate Beams:*`,
+                `https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/2af285e8a007def8.png`,
+                ``,
+                `Which topic are you revising today?`
+            ].join('\n');
+
+            const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: chartsMsg });
+            if (!sendRes.success) {
+                return NextResponse.json({ ok: false, error: sendRes.error }, { status: 502 });
+            }
+
+            await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
+            await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: chartsMsg, waMessageId: sendRes.messageId });
+
+            return NextResponse.json({ ok: true, action: 'sent_study_charts', to: rawChatId });
+        }
+
         const isOutreachYes = existing?.status === 'sent_m1' && OUTREACH_YES_RE.test(text);
         const isFreshShortYes = history.length === 0 && YES_RE.test(text) && text.length <= 25 && !text.includes('?');
         const isShortYes = isOutreachYes || isFreshShortYes;
