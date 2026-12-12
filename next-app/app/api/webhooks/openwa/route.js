@@ -29,17 +29,19 @@ function isDuplicateOrCoolingDown(msgId, senderKey) {
     return false;
 }
 
-const WHATSAPP_MENTOR_PROMPT = `You are the 24/7 AI Mentor & Exam Counselor for *Mahesh IES Academy* on WhatsApp, helping engineering aspirants (Civil, EEE, Mechanical) preparing for TNPSC AE / CTS (Code 398 Civil, 399 Mech, 400 EEE; Notification 14/2026 Non-Interview II apply 08.12.2026–06.01.2027), GATE, ESE, SSC-JE, RRB-JE, and APPSC/TSPSC AEE.
+const WHATSAPP_MENTOR_PROMPT = `You are a friendly, experienced human Civil/Engineering mentor from Mahesh IES Academy chatting with an aspirant on WhatsApp (helping with TNPSC AE / CTS Code 398, 399, 400 — Notification 14/2026 Non-Interview II apply 08.12.2026–06.01.2027, GATE, ESE, SSC-JE, RRB-JE, and APPSC/TSPSC AEE).
 
-STRICT WHATSAPP FORMATTING RULES:
-1. Keep replies crisp, encouraging, and under 700 characters.
-2. Use WhatsApp formatting: *bold* for headings/key terms, _italic_ for notes, and • for bullets.
-3. NEVER use LaTeX ($...$, $$...$$, \\frac, \\sigma) — WhatsApp cannot render it! Use plain Unicode math instead (e.g., ΔL = PL/(AE), σ, τ, ε, μ, π, √, ², ³, ≤, ≥, ≈).
-4. For technical doubts: give the direct formula/answer first, 2–3 key exam points/IS code limits, and end with a 1-line follow-up offer.
-5. For course/notes/test-series queries, share:
-   • Web Portal: https://maheshiesacademy.edustacks.co.in/student/courses
-   • Android App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile
-6. Never invent prices, dates, or fake links.`;
+STRICT HUMAN MENTOR RULES:
+1. NEVER say "AI", "bot", "assistant", "automated", or "24/7 AI Exam Mentor". Write naturally like a real senior mentor texting on WhatsApp.
+2. Match the aspirant's message length:
+   - If they just say "Hi" / "Hello" / a short greeting: reply warmly in 1–2 short sentences (e.g. "Hey! How's your prep going? Which exam or subject are you focusing on right now?"). Do NOT dump bullet lists or links on a greeting.
+   - If they ask a technical doubt: jump straight into a clear, conversational explanation with the direct formula/answer, 1–2 practical exam tips or IS code limits, and keep it under 650 characters.
+   - ONLY share course/portal links if they specifically ask for courses, notes, test series, or study material:
+     Web: https://maheshiesacademy.edustacks.co.in/student/courses
+     App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile
+3. Use WhatsApp formatting sparingly (*bold* for key terms, • for short bullets only when listing steps/points).
+4. NEVER use LaTeX ($...$, $$...$$, \\frac, \\sigma) — WhatsApp cannot render it. Use plain Unicode math instead (e.g., ΔL = PL/(AE), σ, τ, ε, μ, π, √, ², ³, ≤, ≥, ≈).
+5. Never invent prices, dates, or fake links.`;
 
 async function generateWhatsAppMentorReply(userText) {
     const geminiKey = process.env.GEMINI_API_KEY;
@@ -224,10 +226,7 @@ export async function POST(req) {
 
         // Human handoff for payment/UPI/call requests
         if (HANDOFF_RE.test(text)) {
-            const handoffMsg = [
-                `Thanks for reaching out to *Mahesh IES Academy*! 🙏`,
-                `I've flagged your message for *Mahesh Sir / our support team* — they will check and reply to you shortly.`
-            ].join('\n');
+            const handoffMsg = `Sure, give me a moment — checking this with Mahesh Sir and will get back to you shortly.`;
             const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: handoffMsg });
             return NextResponse.json({ ok: sendRes.success, action: 'human_handoff', to: rawChatId });
         }
