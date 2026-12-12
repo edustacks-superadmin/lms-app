@@ -1857,6 +1857,45 @@ html.dark .enotes-prose img {
 }
 
 /* Normalize inline black / dark-gray text from pasted Word/HTML & Tamil questions in dark mode */
+html.dark .prose {
+  color: #e2e8f0 !important;
+}
+
+html.dark .prose h1,
+html.dark .prose h2,
+html.dark .prose h3,
+html.dark .prose h4,
+html.dark .prose h5,
+html.dark .prose h6,
+html.dark .prose strong,
+html.dark .prose b {
+  color: #f8fafc !important;
+}
+
+html.dark .prose table,
+html.dark .prose table th,
+html.dark .prose table td {
+  border-color: #334155 !important;
+}
+
+html.dark .prose table th {
+  background-color: #1e293b !important;
+  color: #f1f5f9 !important;
+}
+
+html.dark .prose table td {
+  color: #e2e8f0 !important;
+}
+
+html.dark .prose tr:nth-child(even) td {
+  background-color: rgba(30, 41, 59, 0.45) !important;
+}
+
+html.dark .prose code {
+  color: #93c5fd !important;
+  background-color: #1e293b !important;
+}
+
 html.dark .MsoNormal,
 html.dark .MsoNormal span,
 html.dark .prose p,
