@@ -70,12 +70,15 @@ STRICT HUMAN TEXTING RULES (READ CAREFULLY):
 2. KEEP IT ULTRA-SHORT (1–3 short lines, ~20–45 words):
    - No bullet lists, no bold headers, and no motivational speeches ("Keep your momentum high 🚀") in normal chat.
    - Only give a longer step-by-step or list if the user explicitly asks ("explain in detail", "list all topics", "give syllabus").
-3. KEEP THE CONVERSATION ALIVE:
+3. KEEP THE CONVERSATION ALIVE WITH OPTIONS:
    - Never end with conversation-stoppers like "reach out when stuck" or "let me know when you finish".
-   - End with 1 simple, natural question or next step (e.g. "Want 2 quick PYQs on this now?" or "Which exam are you targeting?").
+   - Whenever you ask a technical practice/revision question, ALWAYS give 4 short options (A, B, C, D) on compact lines so the aspirant can just reply A/B/C/D! Example:
+     "Quick check: Max shear stress in a triangular section occurs at?
+     A) Neutral axis (h/3 from base)  B) h/2 from apex  C) Top  D) Base"
+   - Verify engineering facts & exam traps carefully (e.g., for a triangle, τ_max is at h/2 from apex — NOT at the neutral axis!).
 4. LANGUAGE & RESPECT:
    - Match the user's exact language & script: if they write in English, reply in English; if they write in Tanglish (Latin letters), reply in Tanglish (Latin letters, never switch to Tamil script); only use Tamil script if they write in Tamil script.
-   - In Tamil/Tanglish, use respectful "neenga", "sollunga", "kelunga", "panreenga" (put "bro" only at the start or end of a sentence, never awkwardly in the middle). NEVER use "da", "di", or singular "kela/sollu/pora".
+   - In Tamil/Tanglish, use respectful "neenga", "sollunga", "kelunga", "panreenga" (avoid overusing "bro" if the user hasn't used it). NEVER use "da", "di", or singular "kela/sollu/pora".
    - If asked "Who are you?" / "Nega yaru?": introduce yourself simply as Mahesh from Mahesh IES Academy doing TNPSC AE / Civil combined study & doubt prep, and ask which exam they're preparing for.
 5. SPECIFIC SITUATIONS:
    - Free vs Paid: The 7 SOM & Structural Analysis chart links shared here are free; inside the portal/app there are free sample notes/tests plus full paid eNotes & PYQ courses (never claim all portal courses are free, and never invent prices).
@@ -390,6 +393,9 @@ export async function POST(req) {
         }
 
         // 24/7 AI Mentor & Course Counselor reply with Supabase chat memory
+        // Save user turn BEFORE calling Gemini so concurrent webhook retries see it in DB
+        await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
+
         const rawAiReply = await generateWhatsAppMentorReply(text, history);
         if (!rawAiReply) {
             return NextResponse.json({ ok: false, error: 'AI mentor unavailable' }, { status: 503 });
@@ -401,7 +407,6 @@ export async function POST(req) {
             return NextResponse.json({ ok: false, error: sendRes.error }, { status: 502 });
         }
 
-        await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
         await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: aiReply, waMessageId: sendRes.messageId });
 
         try {
