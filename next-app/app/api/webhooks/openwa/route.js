@@ -43,9 +43,61 @@ STRICT HUMAN MENTOR RULES:
 4. NEVER use LaTeX ($...$, $$...$$, \\frac, \\sigma) — WhatsApp cannot render it. Use plain Unicode math instead (e.g., ΔL = PL/(AE), σ, τ, ε, μ, π, √, ², ³, ≤, ≥, ≈).
 5. Never invent prices, dates, or fake links.`;
 
-async function generateWhatsAppMentorReply(userText) {
+async function loadChatHistory(chatId, phone) {
+    try {
+        const filters = [`chat_id.eq.${chatId}`];
+        if (phone && phone !== chatId) filters.push(`phone.eq.${phone}`);
+        const { data, error } = await supabaseAdmin
+            .from('openwa_chat_messages')
+            .select('role, message')
+            .or(filters.join(','))
+            .order('created_at', { ascending: false })
+            .limit(10);
+        if (error || !Array.isArray(data) || data.length === 0) return [];
+
+        const chronological = [...data].reverse();
+        // Gemini requires history to start with 'user' and alternate user/model
+        const normalized = [];
+        for (const row of chronological) {
+            const role = row.role === 'model' ? 'model' : 'user';
+            if (normalized.length === 0 && role !== 'user') continue;
+            if (normalized.length > 0 && normalized[normalized.length - 1].role === role) {
+                normalized[normalized.length - 1].text += `\n${row.message}`;
+            } else {
+                normalized.push({ role, text: row.message });
+            }
+        }
+        // If history ends with 'user' (e.g., a failed prior turn), drop trailing user so next sendMessage is valid
+        if (normalized.length > 0 && normalized[normalized.length - 1].role === 'user') {
+            normalized.pop();
+        }
+        return normalized;
+    } catch {
+        return [];
+    }
+}
+
+async function saveChatTurn({ chatId, phone, role, message, waMessageId = null }) {
+    try {
+        await supabaseAdmin.from('openwa_chat_messages').insert({
+            chat_id: chatId,
+            phone: phone || null,
+            role,
+            message: String(message || '').slice(0, 4000),
+            wa_message_id: waMessageId || null,
+        });
+    } catch (err) {
+        console.warn('[OpenWA Mentor] Failed to save chat turn:', err?.message);
+    }
+}
+
+async function generateWhatsAppMentorReply(userText, history = []) {
     const geminiKey = process.env.GEMINI_API_KEY;
     if (geminiKey) {
+        const geminiHistory = history.map((h) => ({
+            role: h.role,
+            parts: [{ text: h.text }],
+        }));
         for (const modelName of ['gemini-2.5-flash', 'gemini-3.5-flash-lite']) {
             try {
                 const genAI = new GoogleGenerativeAI(geminiKey);
@@ -53,8 +105,9 @@ async function generateWhatsAppMentorReply(userText) {
                     model: modelName,
                     systemInstruction: WHATSAPP_MENTOR_PROMPT,
                 });
+                const chat = model.startChat({ history: geminiHistory });
                 const result = await Promise.race([
-                    model.generateContent(userText),
+                    chat.sendMessage(userText),
                     new Promise((_, reject) => setTimeout(() => reject(new Error('Gemini timeout')), 14000)),
                 ]);
                 const reply = result?.response?.text()?.trim();
@@ -68,6 +121,14 @@ async function generateWhatsAppMentorReply(userText) {
     const deepseekKey = process.env.DEEPSEEK_API_KEY;
     if (deepseekKey) {
         try {
+            const dsMessages = [
+                { role: 'system', content: WHATSAPP_MENTOR_PROMPT },
+                ...history.map((h) => ({
+                    role: h.role === 'model' ? 'assistant' : 'user',
+                    content: h.text,
+                })),
+                { role: 'user', content: userText },
+            ];
             const res = await fetch('https://api.deepseek.com/chat/completions', {
                 method: 'POST',
                 headers: {
@@ -76,10 +137,7 @@ async function generateWhatsAppMentorReply(userText) {
                 },
                 body: JSON.stringify({
                     model: 'deepseek-chat',
-                    messages: [
-                        { role: 'system', content: WHATSAPP_MENTOR_PROMPT },
-                        { role: 'user', content: userText },
-                    ],
+                    messages: dsMessages,
                     temperature: 0.4,
                     max_tokens: 450,
                 }),
@@ -221,6 +279,9 @@ export async function POST(req) {
                     }, { onConflict: 'phone' });
             }
 
+            await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
+            await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: m2, waMessageId: sendRes.messageId });
+
             return NextResponse.json({ ok: true, action: 'sent_m2', to: rawChatId });
         }
 
@@ -228,11 +289,16 @@ export async function POST(req) {
         if (HANDOFF_RE.test(text)) {
             const handoffMsg = `Sure, give me a moment — checking this with Mahesh Sir and will get back to you shortly.`;
             const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: handoffMsg });
+            if (sendRes.success) {
+                await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
+                await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: handoffMsg, waMessageId: sendRes.messageId });
+            }
             return NextResponse.json({ ok: sendRes.success, action: 'human_handoff', to: rawChatId });
         }
 
-        // 24/7 AI Mentor & Course Counselor reply for all other DMs
-        const aiReply = await generateWhatsAppMentorReply(text);
+        // 24/7 AI Mentor & Course Counselor reply with Supabase chat memory
+        const history = await loadChatHistory(rawChatId, lookupKey);
+        const aiReply = await generateWhatsAppMentorReply(text, history);
         if (!aiReply) {
             return NextResponse.json({ ok: false, error: 'AI mentor unavailable' }, { status: 503 });
         }
@@ -241,6 +307,9 @@ export async function POST(req) {
         if (!sendRes.success) {
             return NextResponse.json({ ok: false, error: sendRes.error }, { status: 502 });
         }
+
+        await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
+        await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: aiReply, waMessageId: sendRes.messageId });
 
         try {
             await supabaseAdmin
