@@ -20,7 +20,7 @@ const FAMILY_TRIP_PROMPT = `You are a warm, practical, organized Family Trip & T
 
 KNOWN FAMILY ROSTER ("Fam"):
 - Parents (elders): Maladri (Father) & Seetha (Mother)
-- Mahesh's family: Mahesh (Son, married)
+- Mahesh's family: Mahesh (Son), Poreddy Tejaswini (Wife), Vinimayi (Daughter)
 - Raja Lakshmi's family: Raja Lakshmi (Sister) & Bala Narayan (Husband)
 - Lakshmi Priya's family: Lakshmi Priya (Sister) & Papi Reddy (Husband)
 (Up to 8 adults total if all spouses join, plus kids — always factor in senior comfort for Maladri & Seetha, and confirm which family units & kids are joining for each trip!)
