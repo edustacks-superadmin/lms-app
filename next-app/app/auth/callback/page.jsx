@@ -53,7 +53,7 @@ function AuthCallbackContent() {
                 const userEmail = session.user.email;
                 const { data: memberData, error: memberError } = await supabase
                     .from('members')
-                    .select('role')
+                    .select('id, role, display_name, first_name, last_name, photo_url')
                     .eq('email', userEmail)
                     .eq('institute_id', institute.id)
                     .single();
@@ -62,6 +62,26 @@ function AuthCallbackContent() {
                     await supabase.auth.signOut();
                     router.replace('/login?error=not_registered');
                     return;
+                }
+
+                // Sync Google OAuth full_name & avatar_url if member display_name defaulted to email
+                const meta = session.user.user_metadata || {};
+                const googleName = (meta.full_name || meta.name || '').trim();
+                const googleAvatar = meta.avatar_url || meta.picture || null;
+                const needsNameSync = (!memberData.display_name || memberData.display_name === userEmail) && googleName;
+                const needsPhotoSync = !memberData.photo_url && googleAvatar;
+                if (needsNameSync || needsPhotoSync) {
+                    const memberPatch = {};
+                    if (needsNameSync) {
+                        memberPatch.display_name = googleName;
+                        const parts = googleName.split(/\s+/);
+                        if (!memberData.first_name && parts[0]) memberPatch.first_name = parts[0];
+                        if (!memberData.last_name && parts.length > 1) memberPatch.last_name = parts.slice(1).join(' ');
+                    }
+                    if (needsPhotoSync) {
+                        memberPatch.photo_url = googleAvatar;
+                    }
+                    await supabase.from('members').update(memberPatch).eq('id', memberData.id);
                 }
 
                 await recordWebSession(session.user.id);
