@@ -57,17 +57,7 @@ export async function GET(request) {
         // Build base query for members
         let query = supabaseAdmin
             .from('members')
-            .select(`
-                *,
-                batch_members(
-                   id,
-                    batch_id,
-                    batches(
-                        id,
-                        name
-                    )
-                )
-            `, { count: 'exact' });
+            .select('*', { count: 'exact' });
 
         // Filter by institute
         if (instituteId) {
@@ -133,15 +123,33 @@ export async function GET(request) {
             return NextResponse.json({ error: error.message }, { status: 500 });
         }
 
+        // Fetch batch memberships only for the current page's 20 members
+        const memberIds = (members || []).map(m => m.id);
+        const batchMembersMap = new Map();
+        if (memberIds.length > 0) {
+            const { data: bmData } = await supabaseAdmin
+                .from('batch_members')
+                .select('id, member_id, batch_id, batches(id, name)')
+                .in('member_id', memberIds);
+            for (const bm of bmData || []) {
+                if (!batchMembersMap.has(bm.member_id)) batchMembersMap.set(bm.member_id, []);
+                batchMembersMap.get(bm.member_id).push(bm);
+            }
+        }
+
         // Map database fields to UI-friendly names
-        const mappedMembers = (members || []).map(member => ({
-            ...member,
-            displayName: formatPersonName(member.display_name) || member.email || 'No Name',
-            joinedDate: member.created_at ? new Date(member.created_at).toLocaleDateString('en-GB') : '-',
-            batches: member.batch_members && member.batch_members.length > 0
-                ? member.batch_members.map(bm => bm.batches?.name).filter(Boolean).join(', ')
-                : null
-        }));
+        const mappedMembers = (members || []).map(member => {
+            const memberBatches = batchMembersMap.get(member.id) || [];
+            return {
+                ...member,
+                batch_members: memberBatches,
+                displayName: formatPersonName(member.display_name) || member.email || 'No Name',
+                joinedDate: member.created_at ? new Date(member.created_at).toLocaleDateString('en-GB') : '-',
+                batches: memberBatches.length > 0
+                    ? memberBatches.map(bm => bm.batches?.name).filter(Boolean).join(', ')
+                    : null
+            };
+        });
 
         const totalPages = Math.ceil((count || 0) / pageSize);
 
