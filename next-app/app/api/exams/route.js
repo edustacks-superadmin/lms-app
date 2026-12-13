@@ -20,20 +20,10 @@ export async function GET(request) {
 
         const courseId = searchParams.get('courseId');
 
-        // Build base query to fetch courses from all three possible sources:
-        // 1. Join table: course_exams
-        // 2. Direct FK: course_id
-        // 3. Via chapters: chapter_contents -> chapters -> courses
-        let selectQuery = `
-            *,
-            course_exams(courses(id, title)),
-            courses(id, title),
-            chapter_contents(chapters(courses(id, title)))
-        `.replace(/\s+/g, ' ').trim();
-
+        // Fetch paginated exams first without heavy nested joins (avoids statement timeout on 3,400+ rows)
         let query = supabaseAdmin
             .from('exams')
-            .select(selectQuery, { count: 'exact' });
+            .select('*', { count: 'exact' });
 
         // Apply search filter if provided
         if (search) {
@@ -140,60 +130,80 @@ export async function GET(request) {
             return NextResponse.json({ error: error.message }, { status: 500 });
         }
 
+        const examIds = (rawExams || []).map(e => e.id);
+        const directCourseIds = [...new Set((rawExams || []).map(e => e.course_id).filter(Boolean))];
+
+        // Fetch course relations and attempt counts only for the current page's 20 exams
+        const [ceRes, directCoursesRes, ccRes, countsRes] = examIds.length > 0
+            ? await Promise.all([
+                supabaseAdmin
+                    .from('course_exams')
+                    .select('exam_id, courses(id, title)')
+                    .in('exam_id', examIds),
+                directCourseIds.length > 0
+                    ? supabaseAdmin
+                        .from('courses')
+                        .select('id, title')
+                        .in('id', directCourseIds)
+                    : Promise.resolve({ data: [] }),
+                supabaseAdmin
+                    .from('chapter_contents')
+                    .select('exam_id, chapters(courses(id, title))')
+                    .in('exam_id', examIds)
+                    .eq('type', 'exam'),
+                supabaseAdmin
+                    .from('exam_attempts')
+                    .select('exam_id')
+                    .in('exam_id', examIds),
+            ])
+            : [{ data: [] }, { data: [] }, { data: [] }, { data: [] }];
+
+        const ceByExam = new Map();
+        for (const row of ceRes.data || []) {
+            if (!row.courses) continue;
+            if (!ceByExam.has(row.exam_id)) ceByExam.set(row.exam_id, []);
+            ceByExam.get(row.exam_id).push(row.courses);
+        }
+
+        const directCourseMap = new Map((directCoursesRes.data || []).map(c => [c.id, c]));
+
+        const ccByExam = new Map();
+        for (const row of ccRes.data || []) {
+            const c = row.chapters?.courses;
+            if (!c) continue;
+            if (!ccByExam.has(row.exam_id)) ccByExam.set(row.exam_id, []);
+            ccByExam.get(row.exam_id).push(c);
+        }
+
+        const countsMap = (countsRes.data || []).reduce((acc, curr) => {
+            acc[curr.exam_id] = (acc[curr.exam_id] || 0) + 1;
+            return acc;
+        }, {});
+
         // Post-process exams to consolidate course information
         const exams = (rawExams || []).map(exam => {
             const courseMap = new Map();
 
-            // 1. From course_exams (join table)
-            if (exam.course_exams) {
-                exam.course_exams.forEach(ce => {
-                    if (ce.courses) courseMap.set(ce.courses.id, ce.courses);
-                });
+            for (const c of ceByExam.get(exam.id) || []) {
+                courseMap.set(c.id, c);
+            }
+            if (exam.course_id && directCourseMap.has(exam.course_id)) {
+                const c = directCourseMap.get(exam.course_id);
+                courseMap.set(c.id, c);
+            }
+            for (const c of ccByExam.get(exam.id) || []) {
+                courseMap.set(c.id, c);
             }
 
-            // 2. From direct course_id FK
-            if (exam.courses) {
-                courseMap.set(exam.courses.id, exam.courses);
-            }
-
-            // 3. From chapter_contents (exams associated with chapters)
-            if (exam.chapter_contents) {
-                exam.chapter_contents.forEach(cc => {
-                    if (cc.chapters?.courses) {
-                        courseMap.set(cc.chapters.courses.id, cc.chapters.courses);
-                    }
-                });
-            }
-
-            // Consolidate into the format the frontend expects: course_exams array
             return {
                 ...exam,
+                attempts_count: countsMap[exam.id] || 0,
                 course_exams: Array.from(courseMap.values()).map(course => ({
                     courses: course,
                     course_id: course.id
                 }))
             };
         });
-
-        // Fetch attempt counts for each exam in the current page
-        const examIds = exams.map(e => e.id);
-        if (examIds.length > 0) {
-            const { data: countsData, error: countsError } = await supabaseAdmin
-                .from('exam_attempts')
-                .select('exam_id')
-                .in('exam_id', examIds);
-
-            if (!countsError && countsData) {
-                const countsMap = countsData.reduce((acc, curr) => {
-                    acc[curr.exam_id] = (acc[curr.exam_id] || 0) + 1;
-                    return acc;
-                }, {});
-
-                exams.forEach(e => {
-                    e.attempts_count = countsMap[e.id] || 0;
-                });
-            }
-        }
 
         const totalPages = Math.ceil((count || 0) / pageSize);
 
