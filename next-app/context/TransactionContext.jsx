@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { supabase } from '../supabaseClient';
 import { useInstitute } from './InstituteContext';
 
@@ -11,6 +12,7 @@ export const TransactionProvider = ({ children }) => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const { institute } = useInstitute();
+    const pathname = usePathname();
 
     const fetchTransactions = async (instituteId) => {
         setLoading(true);
@@ -365,10 +367,16 @@ export const TransactionProvider = ({ children }) => {
     };
 
     useEffect(() => {
-        if (institute?.id) {
+        if (!institute?.id || !pathname) return;
+        const needsTransactions =
+            pathname.startsWith('/settings/sales') ||
+            pathname.startsWith('/store/orders') ||
+            pathname.startsWith('/admin/store') ||
+            pathname.startsWith('/orders');
+        if (needsTransactions) {
             fetchTransactions(institute.id);
         }
-    }, [institute?.id]);
+    }, [institute?.id, pathname]);
 
     return (
         <TransactionContext.Provider value={{

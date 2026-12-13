@@ -1,5 +1,6 @@
 
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { supabase } from '../supabaseClient';
 import { useInstitute } from './InstituteContext';
 
@@ -11,12 +12,20 @@ export const ProductCategoryProvider = ({ children }) => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
     const { institute } = useInstitute();
+    const pathname = usePathname();
 
     useEffect(() => {
-        if (institute?.id) {
+        if (!institute?.id || !pathname) return;
+        const needsCategories =
+            pathname.startsWith('/store') ||
+            pathname.startsWith('/admin/store') ||
+            pathname.startsWith('/student/store') ||
+            pathname.startsWith('/products') ||
+            pathname.startsWith('/settings/sales');
+        if (needsCategories) {
             fetchCategories();
         }
-    }, [institute?.id]);
+    }, [institute?.id, pathname]);
 
     const fetchCategories = async () => {
         if (!institute?.id) {

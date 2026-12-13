@@ -27,9 +27,6 @@ export async function GET(request) {
         const { searchParams } = new URL(request.url);
         const instituteId = searchParams.get('institute_id');
 
-        console.log('GET /api/admin/tags - instituteId:', instituteId);
-        console.log('Using service role key:', process.env.SUPABASE_SERVICE_ROLE_KEY ? 'YES' : 'NO (falling back to anon)');
-
         if (!instituteId) {
             return NextResponse.json({ error: 'Institute ID is required' }, { status: 400 });
         }
@@ -40,14 +37,19 @@ export async function GET(request) {
             .eq('institute_id', parseInt(instituteId))
             .order('name');
 
-        console.log('Tags query result:', { data, error });
-
         if (error) {
             console.error('Error fetching tags:', error);
             return NextResponse.json({ error: error.message }, { status: 500 });
         }
 
-        return NextResponse.json({ tags: data || [] });
+        return NextResponse.json(
+            { tags: data || [] },
+            {
+                headers: {
+                    'Cache-Control': 'private, max-age=60, stale-while-revalidate=120'
+                }
+            }
+        );
     } catch (error) {
         console.error('Error in GET /api/admin/tags:', error);
         return NextResponse.json({ error: 'Internal server error' }, { status: 500 });

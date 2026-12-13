@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { usePathname } from 'next/navigation';
 import { supabase } from '../supabaseClient';
 
 const CustomFieldsContext = createContext();
@@ -14,6 +15,7 @@ export const useCustomFields = () => {
 export const CustomFieldsProvider = ({ children }) => {
     const [fields, setFields] = useState([]);
     const [loading, setLoading] = useState(true);
+    const pathname = usePathname();
 
     // Fetch all registration fields
     const fetchFields = async () => {
@@ -169,8 +171,18 @@ export const CustomFieldsProvider = ({ children }) => {
     };
 
     useEffect(() => {
-        fetchFields();
-    }, []);
+        if (!pathname) return;
+        const needsCustomFields =
+            pathname.startsWith('/signup') ||
+            pathname.startsWith('/join') ||
+            pathname.startsWith('/settings/custom-fields') ||
+            pathname.startsWith('/members') ||
+            pathname.startsWith('/student/signup') ||
+            pathname.startsWith('/student/profile');
+        if (needsCustomFields) {
+            fetchFields();
+        }
+    }, [pathname]);
 
     const value = {
         fields,
