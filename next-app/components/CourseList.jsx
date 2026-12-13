@@ -416,6 +416,7 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                         {/* Thumbnail */}
                                                         <Link
                                                             href={`/courses/${course.id}/chapters`}
+                                                            prefetch={false}
                                                             className="w-10 h-10 sm:w-12 sm:h-12 rounded-full bg-slate-100 border border-slate-200 overflow-hidden shrink-0 relative block hover:ring-2 hover:ring-blue-400/50 transition-all cursor-pointer"
                                                             title="Open Chapters"
                                                         >
@@ -433,6 +434,7 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                             <div className="flex items-center gap-2 mb-0.5">
                                                                 <Link
                                                                     href={`/courses/${course.id}/chapters`}
+                                                                    prefetch={false}
                                                                     className="font-semibold text-slate-900 truncate hover:text-blue-600 transition-colors text-sm sm:text-base block"
                                                                     title="Open Chapters"
                                                                 >
@@ -455,6 +457,7 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                             <div className="flex items-center gap-2 sm:gap-3 text-xs text-slate-500 flex-wrap">
                                                                 <Link
                                                                     href={`/courses/${course.id}/learners`}
+                                                                    prefetch={false}
                                                                     onClick={(e) => e.stopPropagation()}
                                                                     className="flex items-center gap-1 hover:text-blue-600 hover:underline transition-colors"
                                                                     title="View Enrolled Learners"

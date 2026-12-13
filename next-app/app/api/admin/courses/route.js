@@ -13,14 +13,17 @@ export async function GET(request) {
         const tagsParam = searchParams.get('tags'); // comma-separated tag IDs
         const archivedParam = searchParams.get('archived'); // 'true', 'false', or 'all'
 
-        console.log(`API/courses: Search term: '${search}', Institute: ${instituteId}, Tags: ${tagsParam}, Archived: ${archivedParam}`);
-
         if (!instituteId) {
             return NextResponse.json({ error: 'Institute ID is required' }, { status: 400 });
         }
 
         const from = (page - 1) * limit;
         const to = from + limit - 1;
+
+        let query = supabaseAdmin
+            .from('courses')
+            .select('*, chapters(count)', { count: 'exact' })
+            .eq('institute_id', instituteId);
 
         // If tags filter is provided, filter directly on courses.tags using GIN index
         if (tagsParam) {
@@ -29,11 +32,6 @@ export async function GET(request) {
                 query = query.overlaps('tags', tagIds);
             }
         }
-
-        let query = supabaseAdmin
-            .from('courses')
-            .select('*, chapters(count), enrollments(count)', { count: 'exact' })
-            .eq('institute_id', instituteId);
 
         // Apply archived filter
         // Default: show only non-archived courses
