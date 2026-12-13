@@ -40,7 +40,7 @@ export async function POST(request, { params }) {
         const isNegative = Boolean(exam.negative_marking_enabled);
         const negMarks = isNegative ? (Number(exam.negative_marks_per_question) || 0) : 0;
 
-        // 2. Fetch Exam Questions
+        // 2. Fetch Exam Questions + Options in 2 queries total
         const examQuestionsWhere = { exam_id: examId };
         if (targetQuestionId) {
             examQuestionsWhere.question_id = targetQuestionId;
@@ -67,109 +67,106 @@ export async function POST(request, { params }) {
         const eqMap = new Map();
         examQuestions.forEach(eq => eqMap.set(eq.question_id, Number(eq.marks) || posMarks));
 
-        // Fetch all attempts for this exam
-        const attempts = await prisma.exam_attempts.findMany({
-            where: { exam_id: examId },
-            select: { id: true, score: true, answers: true }
-        });
-        const attemptIds = attempts.map(a => a.id);
+        // 3. Build arrays for a single bulk SQL UPDATE on exam_answers
+        const updQIds = [];
+        const updCorrectIdxs = [];
+        const updQMarks = [];
 
-        const updatedQuestionsStats = [];
-
-        // 3. Re-evaluate each question's answers
         for (const q of questions) {
             const options = q.question_options || [];
             options.sort((a, b) =>
                 (a.option_order ?? 0) - (b.option_order ?? 0) ||
                 (a.option_label || '').localeCompare(b.option_label || '')
             );
-
             const correctIdx = options.findIndex(o => o.is_correct);
-            const qMarks = eqMap.get(q.id) || posMarks;
-
-            if (correctIdx !== -1 && attemptIds.length > 0) {
-                // Update exam_answers for this exam's attempts
-                await prisma.$executeRaw`
-                    UPDATE exam_answers
-                    SET is_correct = (selected_option_index = ${correctIdx}),
-                        marks_obtained = CASE
-                            WHEN selected_option_index = ${correctIdx} THEN ${qMarks}
-                            WHEN selected_option_index IS NOT NULL AND ${isNegative} = true THEN -${negMarks}
-                            ELSE 0
-                        END
-                    WHERE question_id = ${q.id}
-                      AND attempt_id IN (SELECT id FROM exam_attempts WHERE exam_id = ${examId})
-                `;
-            }
-
-            // Recalculate accuracy for this question across all its answers
-            const totalAnswers = await prisma.exam_answers.count({
-                where: { question_id: q.id }
-            });
-
-            if (totalAnswers > 0) {
-                const correctCount = await prisma.exam_answers.count({
-                    where: { question_id: q.id, is_correct: true }
-                });
-                const newAccuracy = ((correctCount / totalAnswers) * 100).toFixed(2);
-
-                await prisma.questions.update({
-                    where: { id: q.id },
-                    data: { percentage_correct: newAccuracy }
-                });
-
-                updatedQuestionsStats.push({
-                    question_id: q.id,
-                    totalAnswers,
-                    correctCount,
-                    newAccuracy
-                });
+            if (correctIdx !== -1) {
+                updQIds.push(q.id);
+                updCorrectIdxs.push(correctIdx);
+                updQMarks.push(eqMap.get(q.id) || posMarks);
             }
         }
 
-        // 4. Recalculate Total Scores for all Attempts of this Exam
-        let rescoredAttemptsCount = 0;
+        if (updQIds.length > 0) {
+            await prisma.$executeRaw`
+                UPDATE exam_answers ea
+                SET
+                    is_correct = (ea.selected_option_index = v.correct_idx),
+                    marks_obtained = CASE
+                        WHEN ea.selected_option_index = v.correct_idx THEN v.q_marks
+                        WHEN ea.selected_option_index IS NOT NULL AND ${isNegative} = true THEN -${negMarks}
+                        ELSE 0
+                    END
+                FROM UNNEST(${updQIds}::int[], ${updCorrectIdxs}::int[], ${updQMarks}::double precision[])
+                    AS v(q_id, correct_idx, q_marks)
+                WHERE ea.question_id = v.q_id
+                  AND ea.attempt_id IN (SELECT id FROM exam_attempts WHERE exam_id = ${examId})
+            `;
+        }
+
+        // 4. Bulk recalculate question percentage_correct in a single SQL statement
+        if (qIds.length > 0) {
+            await prisma.$executeRaw`
+                UPDATE questions q
+                SET percentage_correct = ROUND((s.correct_cnt::numeric / NULLIF(s.total_cnt, 0)) * 100, 2)::text
+                FROM (
+                    SELECT
+                        question_id,
+                        COUNT(*) AS total_cnt,
+                        COUNT(*) FILTER (WHERE is_correct = true) AS correct_cnt
+                    FROM exam_answers
+                    WHERE question_id = ANY(${qIds}::int[])
+                    GROUP BY question_id
+                ) s
+                WHERE q.id = s.question_id AND s.total_cnt > 0
+            `;
+        }
+
+        // 5. Bulk recalculate exam_attempts scores in a single SQL statement (preserving offline/manual attempts)
+        const attempts = await prisma.exam_attempts.findMany({
+            where: { exam_id: examId },
+            select: { id: true, answers: true }
+        });
+
+        const nonOfflineAttemptIds = [];
         let skippedOfflineAttemptsCount = 0;
         for (const attempt of attempts) {
-            // Check if attempt is an offline/manual attempt or has no recorded question answers
             const isOffline = Boolean(
                 attempt.answers?._meta?.is_offline ||
                 attempt.answers?.is_offline ||
                 attempt.answers?._meta?.source === 'manual_offline_entry'
             );
-
-            const totalAnswersForAttempt = await prisma.exam_answers.count({
-                where: { attempt_id: attempt.id }
-            });
-
-            // Offline attempts with manually recorded scores (and no question-level answers) must NEVER be overwritten to 0
-            if (isOffline || totalAnswersForAttempt === 0) {
+            if (isOffline) {
                 skippedOfflineAttemptsCount++;
-                continue;
+            } else {
+                nonOfflineAttemptIds.push(attempt.id);
             }
+        }
 
-            const correctCount = await prisma.exam_answers.count({
-                where: { attempt_id: attempt.id, is_correct: true }
-            });
-
-            const wrongCount = await prisma.exam_answers.count({
-                where: {
-                    attempt_id: attempt.id,
-                    is_correct: false,
-                    selected_option_index: { not: null }
-                }
-            });
-
-            const calculatedScore = Math.max(
-                0,
-                Math.round(((correctCount * posMarks) - (wrongCount * negMarks)) * 100) / 100
-            );
-
-            await prisma.exam_attempts.update({
-                where: { id: attempt.id },
-                data: { score: calculatedScore }
-            });
-            rescoredAttemptsCount++;
+        let rescoredAttemptsCount = 0;
+        if (nonOfflineAttemptIds.length > 0) {
+            const updatedRows = await prisma.$executeRaw`
+                UPDATE exam_attempts att
+                SET score = GREATEST(
+                    0,
+                    ROUND(
+                        ((s.correct_cnt * ${posMarks}) - (s.wrong_cnt * ${negMarks}))::numeric,
+                        2
+                    )::double precision
+                )
+                FROM (
+                    SELECT
+                        attempt_id,
+                        COUNT(*) AS total_cnt,
+                        COUNT(*) FILTER (WHERE is_correct = true) AS correct_cnt,
+                        COUNT(*) FILTER (WHERE is_correct = false AND selected_option_index IS NOT NULL) AS wrong_cnt
+                    FROM exam_answers
+                    WHERE attempt_id = ANY(${nonOfflineAttemptIds}::int[])
+                    GROUP BY attempt_id
+                ) s
+                WHERE att.id = s.attempt_id AND s.total_cnt > 0
+            `;
+            rescoredAttemptsCount = Number(updatedRows) || 0;
+            skippedOfflineAttemptsCount += Math.max(0, nonOfflineAttemptIds.length - rescoredAttemptsCount);
         }
 
         return NextResponse.json({
@@ -179,7 +176,7 @@ export async function POST(request, { params }) {
             questionsReevaluated: questions.length,
             attemptsRescored: rescoredAttemptsCount,
             offlineAttemptsSkipped: skippedOfflineAttemptsCount,
-            updatedQuestionsStats
+            updatedQuestionsStats: []
         });
 
     } catch (err) {
