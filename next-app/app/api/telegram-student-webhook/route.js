@@ -39,6 +39,46 @@ async function callTelegram(token, method, payload) {
     return res.json().catch(() => ({ ok: false }));
 }
 
+const CIVIL_QUIZ_TOPICS = [
+    'Surveying (Levelling, Compass, Theodolite, Curves)',
+    'RCC Design (IS 456:2000 Limit State, Beams, Slabs, Columns)',
+    'Geotechnical Engineering (Soil Index Properties, Permeability, Shear Strength, Bearing Capacity)',
+    'Environmental Engineering (Water Quality IS 10500, BOD, Sewage Treatment, Air/Noise)',
+    'Fluid Mechanics & Hydraulics (Bernoulli, Pipe Flow, Open Channel Manning/Chezy, Pumps)',
+    'Transportation Engineering (IRC Geometric Design, Bitumen Tests, Traffic, Railways)',
+    'Construction Materials (Cement Bogue Compounds, Concrete Mix, Bricks, Timber)',
+    'Steel Structures (IS 800, Bolted/Welded Connections, Tension/Compression Members)',
+    'Estimating, Costing & CPM/PERT (Earthwork, Valuation, Critical Path, Float)',
+    'Strength of Materials (Bending Equation, Torsion, Columns Euler/Rankine, Principal Stresses)',
+];
+
+const MECH_QUIZ_TOPICS = [
+    'Thermodynamics (Laws, Entropy, Carnot, Otto/Diesel Cycles)',
+    'Fluid Mechanics & Hydraulic Machines (Turbines, Centrifugal Pumps, Bernoulli)',
+    'Theory of Machines & Vibrations (Gears, Flywheel, Governors, Balancing)',
+    'Manufacturing & Production (Casting, Welding, Metal Cutting, Metrology)',
+    'Strength of Materials & Machine Design (Torsion, Principal Stresses, Fatigue)',
+];
+
+const EEE_QUIZ_TOPICS = [
+    'Electric Circuits & Networks (KVL/KCL, Thevenin, Resonance, Three-Phase)',
+    'Electrical Machines (Transformers, Induction Motors, Synchronous Machines, DC Machines)',
+    'Power Systems (Transmission Lines, Fault Analysis, Switchgear & Protection)',
+    'Control Systems & Measurements (Bode/Root Locus, Routh Stability, Bridges, CRO)',
+    'Power Electronics & Analog/Digital Electronics (Rectifiers, MOSFET/IGBT, Op-Amps)',
+];
+
+function pickQuizTopic(history = []) {
+    const recentText = history.map((h) => h.text || '').join(' ').toLowerCase();
+    let pool = CIVIL_QUIZ_TOPICS;
+    if (/\b(eee|electrical|400|power system|transformer|induction motor)\b/i.test(recentText)) {
+        pool = EEE_QUIZ_TOPICS;
+    } else if (/\b(mech|mechanical|399|thermodynamics|ic engine|manufacturing)\b/i.test(recentText)) {
+        pool = MECH_QUIZ_TOPICS;
+    }
+    return pool[Math.floor(Math.random() * pool.length)];
+}
+
 function hasMcqOptions(text) {
     return /\bA\)\s*\S+/.test(text) && /\bB\)\s*\S+/.test(text) && /\bC\)\s*\S+/.test(text) && /\bD\)\s*\S+/.test(text);
 }
@@ -250,19 +290,21 @@ export async function POST(req) {
             return NextResponse.json({ ok: true, action: 'human_handoff' });
         }
 
+        const history = await loadMentorChatHistory(dbChatId);
+
         // 6. Map commands / inline callbacks into natural user prompts for the AI mentor
         let userPromptText = rawText;
         if (rawText === '/quiz' || rawText === 'cmd:quiz') {
-            userPromptText = 'Give me 1 high-yield Engineering MCQ with 4 options (A, B, C, D) based on our recent chat or TNPSC AE / SSC-JE Civil.';
+            const topic = pickQuizTopic(history);
+            userPromptText = `Give me 1 high-yield MCQ on ${topic} with 4 distinct options (A, B, C, D) on separate lines. Do NOT reveal the answer yet.`;
         } else if (rawText.startsWith('ans:')) {
             const choice = rawText.slice(4).trim();
             userPromptText = `Option ${choice}`;
         } else if (rawText.startsWith('exam:')) {
             const examName = rawText.slice(5).trim();
-            userPromptText = `I am preparing for ${examName}. Suggest how to start and ask me 1 quick question or share matching courses.`;
+            userPromptText = `I am preparing for ${examName}. Suggest how to start, share the matching course URL from the catalog, and ask me 1 quick MCQ (without revealing the answer).`;
         }
 
-        const history = await loadMentorChatHistory(dbChatId);
         await saveMentorChatTurn({
             chatId: dbChatId,
             phone: senderLabel ? senderLabel.slice(0, 60) : null,
