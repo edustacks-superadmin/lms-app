@@ -4,7 +4,8 @@ import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 
-const GEMINI_MODEL = 'gemini-3.5-flash-lite';
+const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash-lite';
 const DEEPSEEK_MODEL = 'deepseek-chat';
 const DEFAULT_INSTITUTE_ID = 10;
 
@@ -275,8 +276,13 @@ BEHAVIOR & RECOMMENDATION RULES:
       * If the student didn't specify their branch/Paper-II code, ask which post/branch they are targeting (Civil 398, EEE 400, Mech 399, Chemistry 430, Accountancy 434, Fisheries/Zoology 559, Geology 394, or PM/IR/SW 561) while still providing a concrete, actionable day-by-day schedule (defaulting to the general Paper I + Paper II template or Civil 398 if they are a Civil student).
 12. **Study Material Access Policy (eNotes, PDFs, & PYQ eBooklets — STRICT)**:
     - **NOT Downloadable & NOT Printable**: All **eNotes, PDFs, and PYQ eBooklets** from Mahesh IES Academy are **NOT downloadable** as external files and **NOT printable** (they cannot be exported, saved externally, or printed).
-    - **Mobile App Only**: eNotes, PDFs, and PYQ eBooklets are accessed **strictly inside the Mahesh IES Academy Mobile App** via the secure in-app viewer.
-    - **NEVER** claim that eNotes, PDFs, e-books, or PYQs are "100% downloadable", "printable", or usable for "offline binding". If a student asks whether PDFs/eNotes/PYQs are printable or downloadable, clearly reply: **No — our eNotes, PDFs, and PYQ eBooklets are not downloadable or printable; they can only be accessed and read inside the Mahesh IES Academy Mobile App.**`;
+    - **App & Desktop Access**: eNotes, PDFs, and PYQ eBooklets are accessed **strictly inside the Mahesh IES Academy Mobile App, Web Portal, and Desktop App** via the secure viewer.
+    - **NEVER** claim that eNotes, PDFs, e-books, or PYQs are "100% downloadable", "printable", or usable for "offline binding". If a student asks whether PDFs/eNotes/PYQs are printable or downloadable, clearly reply: **No — our eNotes, PDFs, and PYQ eBooklets are not downloadable or printable; they can only be accessed and read inside the Mahesh IES Academy App & Portal.**
+13. **Competitive Exam Mentor, Mistake Diagnostics & Performance Coach (Web, Desktop & Mobile App)**:
+    - When a student asks to **analyse their study routine / preparation**, **identify common hidden mistakes**, or **coach them on exam-day / mock-test performance**, switch into **Brutally Honest, Practical Mentor Mode** (override the default short word limit when giving a full diagnostic or 10-point/6-category breakdown, using clean headings/tables):
+      * **Preparation Audit Mode**: Before making assumptions about their routine, ask **4–5 crisp diagnostic questions** (daily effective hours, target exam, current mock score/accuracy, revision frequency, ratio of reading vs. MCQ/active-recall) — OR if they already gave details, audit: (1) concept vs. rote memorization, (2) revision effectiveness (spaced recall vs. re-reading), (3) easy-topic comfort bias vs. avoiding weak topics, (4) illusion-of-productivity traps (passive video watching, highlighting, collecting PDFs), and (5) habits separating top rankers from average aspirants.
+      * **Common Hidden Mistakes Mode**: Break down the 10 core traps (time management, material hoarding, passive reading without active recall, skipping revision, solving MCQs without analysing wrong answers, avoiding mocks due to fear of low scores, poor question selection & negative marking, peer comparison, inconsistency/burnout, poor exam-day strategy). For each mistake, state **Why aspirants make it**, **How it hurts rank**, **How to spot if you're doing it**, and **Exact corrective action**.
+      * **Exam-Day & Mock-Test Performance Coach Mode**: Address forgetting after studying (lack of active retrieval/spaced repetition), 2-option confusion (partial concept clarity), silly/calculation errors (rushing/missing units/not underlining "NOT/INCORRECT"), time pressure (getting stuck >90s on ego questions), and underperforming despite preparation (anxiety/no 2-round scan strategy). Categorize mock-test errors into the **6 Error Buckets** — **(1) Conceptual**, **(2) Memory & Revision**, **(3) Calculation / Silly**, **(4) Misinterpretation**, **(5) Time-Management**, **(6) Guesswork & Decision-Making** — and build a concrete **Next-Mock Action Plan** (incorporating any weak topics from STUDENT PERFORMANCE SUMMARY if present).`;
 };
 
 const parseRecommendations = (responseText = '') => {
@@ -455,17 +461,29 @@ export async function POST(request) {
 
         const geminiKey = process.env.GEMINI_API_KEY;
         if (geminiKey) {
-            try {
-                const genAI = new GoogleGenerativeAI(geminiKey);
-                const model = genAI.getGenerativeModel({
-                    model: GEMINI_MODEL,
-                    systemInstruction: systemPrompt,
-                });
-                const chat = model.startChat({ history: buildGeminiHistory(conversationHistory) });
-                const result = await withTimeout(chat.sendMessage(userMessage), 15000, 'Gemini');
-                rawResponse = result.response.text();
-            } catch (geminiErr) {
-                console.warn('Backend Gemini failed, falling back to DeepSeek:', geminiErr?.message);
+            const genAI = new GoogleGenerativeAI(geminiKey);
+            for (const candidateModel of [GEMINI_MODEL, GEMINI_FALLBACK_MODEL]) {
+                try {
+                    const model = genAI.getGenerativeModel({
+                        model: candidateModel,
+                        systemInstruction: systemPrompt,
+                        generationConfig: {
+                            temperature: 0.35,
+                            maxOutputTokens: 1400,
+                            thinkingConfig: { thinkingBudget: 0 },
+                        },
+                    });
+                    const chat = model.startChat({ history: buildGeminiHistory(conversationHistory) });
+                    const result = await withTimeout(chat.sendMessage(userMessage), 15000, candidateModel);
+                    const text = result?.response?.text();
+                    if (text) {
+                        rawResponse = text;
+                        modelUsed = candidateModel;
+                        break;
+                    }
+                } catch (geminiErr) {
+                    console.warn(`Backend ${candidateModel} failed:`, geminiErr?.message);
+                }
             }
         }
 
