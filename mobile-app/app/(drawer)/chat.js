@@ -143,22 +143,12 @@ export default function AIChat() {
         );
     }, [messages, isHydrated]);
 
-    // Auto-scroll to bottom when new messages arrive
-    useEffect(() => {
-        if (messages.length > 0 && flatListRef.current) {
-            setTimeout(() => {
-                flatListRef.current?.scrollToEnd({ animated: true });
-            }, 100);
-        }
-    }, [messages]);
+    const reversedMessages = React.useMemo(() => [...messages].reverse(), [messages]);
 
     // Handle keyboard show/hide
     useEffect(() => {
         const keyboardDidShowListener = Keyboard.addListener('keyboardDidShow', (e) => {
             setKeyboardHeight(e.endCoordinates.height);
-            requestAnimationFrame(() => {
-                flatListRef.current?.scrollToEnd({ animated: true });
-            });
         });
         const keyboardDidHideListener = Keyboard.addListener('keyboardDidHide', () => {
             setKeyboardHeight(0);
@@ -520,15 +510,13 @@ export default function AIChat() {
                 {/* Messages */}
                 <FlatList
                     ref={flatListRef}
-                    data={messages}
+                    data={reversedMessages}
+                    inverted
                     renderItem={renderMessage}
                     keyExtractor={(item) => item.id}
-                    contentContainerStyle={{ paddingVertical: 16, paddingBottom: 8 }}
+                    contentContainerStyle={{ paddingVertical: 16, paddingTop: 8 }}
                     showsVerticalScrollIndicator={false}
                     keyboardShouldPersistTaps="handled"
-                    onContentSizeChange={() => {
-                        flatListRef.current?.scrollToEnd({ animated: false });
-                    }}
                 />
 
                 {/* Suggested quick prompts on fresh chat */}
