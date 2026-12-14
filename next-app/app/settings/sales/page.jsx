@@ -61,7 +61,11 @@ const SettingsSales = () => {
             if (!res.ok || !data.success) {
                 setReconcileNotice({ type: 'error', text: data?.error || 'Failed to check Razorpay.' });
             } else {
-                setReconcileNotice({ type: 'success', text: data.message });
+                setReconcileNotice({
+                    type: 'success',
+                    text: data.message,
+                    orders: Array.isArray(data.activatedOrders) ? data.activatedOrders : [],
+                });
                 if (specificPaymentId) setPaymentIdInput('');
                 if (data.activatedCount > 0 && fetchTransactions) {
                     await fetchTransactions(institute?.id);
@@ -394,7 +398,16 @@ const SettingsSales = () => {
                                 : 'bg-red-50 text-red-700 border-red-200'
                         }`}
                     >
-                        {reconcileNotice.text}
+                        <div>{reconcileNotice.text}</div>
+                        {Array.isArray(reconcileNotice.orders) && reconcileNotice.orders.length > 0 && (
+                            <ul className="mt-2 space-y-1 text-[11px] font-medium text-emerald-900 list-disc pl-4">
+                                {reconcileNotice.orders.map((o) => (
+                                    <li key={o.id}>
+                                        Order <span className="font-bold">#{o.id}</span> — {o.email || 'Unknown'} — {o.product || 'Course'} (₹{o.amount})
+                                    </li>
+                                ))}
+                            </ul>
+                        )}
                     </div>
                 )}
             </div>
