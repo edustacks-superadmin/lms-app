@@ -70,7 +70,6 @@ export default function EBookletReader({
 
     const [showFolderSheet, setShowFolderSheet] = useState(false);
     const [showSubjectSheet, setShowSubjectSheet] = useState(false);
-    const [showChildSubjectSheet, setShowChildSubjectSheet] = useState(false);
     const [showJumpModal, setShowJumpModal] = useState(false);
     const [reportingQuestion, setReportingQuestion] = useState(null);
     const [zoomImage, setZoomImage] = useState(null);
@@ -217,34 +216,29 @@ export default function EBookletReader({
                     id: sid,
                     label: cleanSubjectTitle(sname),
                     count: 0,
+                    childrenMap: new Map(),
                 });
             }
-            counts.get(sid).count += 1;
+            const entry = counts.get(sid);
+            entry.count += 1;
+            if (q.parent_subject_id && q.subject_id && q.subject && q.subject_id !== sid) {
+                if (!entry.childrenMap.has(q.subject_id)) {
+                    entry.childrenMap.set(q.subject_id, {
+                        id: q.subject_id,
+                        label: cleanSubjectTitle(q.subject),
+                        count: 0,
+                    });
+                }
+                entry.childrenMap.get(q.subject_id).count += 1;
+            }
         }
-        return Array.from(counts.values()).sort((a, b) => b.count - a.count);
+        return Array.from(counts.values())
+            .map(({ childrenMap, ...rest }) => ({
+                ...rest,
+                children: Array.from(childrenMap.values()).sort((a, b) => b.count - a.count),
+            }))
+            .sort((a, b) => b.count - a.count);
     }, [allQuestions]);
-
-    const childSubjectItems = useMemo(() => {
-        const counts = new Map();
-        for (const q of allQuestions) {
-            if (!q.parent_subject_id || !q.subject_id || !q.subject) continue;
-            if (selectedSubjectId !== null && q.parent_subject_id !== selectedSubjectId) continue;
-            if (!counts.has(q.subject_id)) {
-                counts.set(q.subject_id, {
-                    id: q.subject_id,
-                    label: cleanSubjectTitle(q.subject),
-                    count: 0,
-                });
-            }
-            counts.get(q.subject_id).count += 1;
-        }
-        return Array.from(counts.values()).sort((a, b) => b.count - a.count);
-    }, [allQuestions, selectedSubjectId]);
-
-    const childSubjectTotalCount = useMemo(
-        () => childSubjectItems.reduce((acc, c) => acc + c.count, 0),
-        [childSubjectItems]
-    );
 
     const bookmarkedCount = useMemo(
         () => allQuestions.reduce((acc, q) => acc + (q.is_bookmarked ? 1 : 0), 0),
@@ -388,10 +382,10 @@ export default function EBookletReader({
 
     const selectedFolderLabel =
         folderItems.find((f) => f.id === selectedFolderId)?.label || 'All Folders';
+    const selectedSubjectObj = subjectItems.find((s) => s.id === selectedSubjectId);
+    const selectedChildObj = selectedSubjectObj?.children?.find((c) => c.id === selectedChildSubjectId);
     const selectedSubjectLabel =
-        subjectItems.find((s) => s.id === selectedSubjectId)?.label || 'All Subjects';
-    const selectedChildSubjectLabel =
-        childSubjectItems.find((c) => c.id === selectedChildSubjectId)?.label || 'All Chapters';
+        selectedChildObj?.label || selectedSubjectObj?.label || 'All Subjects';
 
     return (
         <View style={{ flex: 1, backgroundColor: '#f8fafc' }}>
@@ -636,37 +630,6 @@ export default function EBookletReader({
                         </Text>
                         <Ionicons name="chevron-down" size={13} color="#64748b" style={{ flexShrink: 0 }} />
                     </TouchableOpacity>
-
-                    {childSubjectItems.length > 0 && (
-                        <TouchableOpacity
-                            onPress={() => setShowChildSubjectSheet(true)}
-                            style={{
-                                flexDirection: 'row',
-                                alignItems: 'center',
-                                gap: 4,
-                                paddingHorizontal: 11,
-                                paddingVertical: 6,
-                                borderRadius: 999,
-                                backgroundColor: selectedChildSubjectId !== null ? '#eef2ff' : '#f8fafc',
-                                borderWidth: 1,
-                                borderColor: selectedChildSubjectId !== null ? '#4f46e5' : '#cbd5e1',
-                                maxWidth: 185,
-                            }}
-                        >
-                            <Text
-                                numberOfLines={1}
-                                style={{
-                                    fontSize: 12,
-                                    fontWeight: '700',
-                                    color: selectedChildSubjectId !== null ? '#4338ca' : '#334155',
-                                    flexShrink: 1,
-                                }}
-                            >
-                                {selectedChildSubjectLabel}
-                            </Text>
-                            <Ionicons name="chevron-down" size={13} color="#64748b" style={{ flexShrink: 0 }} />
-                        </TouchableOpacity>
-                    )}
                 </ScrollView>
             </View>
 
@@ -868,26 +831,16 @@ export default function EBookletReader({
             <EBookletFilterSheet
                 visible={showSubjectSheet}
                 onClose={() => setShowSubjectSheet(false)}
-                title="Filter by Subject"
+                title="Filter by Subject / Chapter"
                 items={subjectItems}
                 selectedId={selectedSubjectId}
-                onSelect={(id) => {
+                selectedChildId={selectedChildSubjectId}
+                onSelect={(id, childId) => {
                     setSelectedSubjectId(id);
-                    setSelectedChildSubjectId(null);
+                    setSelectedChildSubjectId(childId ?? null);
                 }}
                 allLabel="All Subjects"
                 totalCount={allQuestions.length}
-            />
-
-            <EBookletFilterSheet
-                visible={showChildSubjectSheet}
-                onClose={() => setShowChildSubjectSheet(false)}
-                title="Filter by Chapter / Topic"
-                items={childSubjectItems}
-                selectedId={selectedChildSubjectId}
-                onSelect={setSelectedChildSubjectId}
-                allLabel="All Chapters"
-                totalCount={childSubjectTotalCount}
             />
 
             <EBookletJumpModal

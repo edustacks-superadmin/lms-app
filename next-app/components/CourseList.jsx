@@ -606,42 +606,42 @@ const CourseList = ({ sortBy: propSortBy = '', accessFilter = 'all', onAccessCha
                                                         <div className="hidden sm:flex items-center gap-1 ml-4 shrink-0">
                                                             <button
                                                                 onClick={() => router.push(`/courses/${course.id}/settings`)}
-                                                                className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
+                                                                className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all cursor-pointer"
                                                                 title="Settings"
                                                             >
                                                                 <Edit size={16} />
                                                             </button>
                                                             <button
                                                                 onClick={() => router.push(`/courses/${course.id}/chapters`)}
-                                                                className="p-2 text-slate-400 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
+                                                                className="p-2 text-slate-400 hover:text-purple-600 hover:bg-purple-50 rounded-lg transition-all cursor-pointer"
                                                                 title="Manage Content"
                                                             >
                                                                 <Layers size={16} />
                                                             </button>
                                                             <button
                                                                 onClick={() => router.push(`/courses/${course.id}/learners`)}
-                                                                className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
+                                                                className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all cursor-pointer"
                                                                 title="View Learners"
                                                             >
                                                                 <GraduationCap size={16} />
                                                             </button>
                                                             <button
                                                                 onClick={() => router.push(`/courses/${course.id}/clone`)}
-                                                                className="p-2 text-slate-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
+                                                                className="p-2 text-slate-400 hover:text-green-600 hover:bg-green-50 rounded-lg transition-all cursor-pointer"
                                                                 title="Clone Course"
                                                             >
                                                                 <Copy size={16} />
                                                             </button>
                                                             <button
                                                                 onClick={() => router.push(`/courses/${course.id}/access-control`)}
-                                                                className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
+                                                                className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all cursor-pointer"
                                                                 title="Access Control"
                                                             >
                                                                 <Lock size={16} />
                                                             </button>
                                                             <button
                                                                 onClick={() => router.push(`/courses/${course.id}/delete`)}
-                                                                className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all sm:opacity-0 sm:group-hover:opacity-100 cursor-pointer"
+                                                                className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all cursor-pointer"
                                                                 title="Delete"
                                                             >
                                                                 <Trash2 size={16} />

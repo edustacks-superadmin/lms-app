@@ -129,6 +129,10 @@ export default function PYQEbookletViewer({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedParentSubject, setSelectedParentSubject] = useState('All');
   const [selectedChildSubject, setSelectedChildSubject] = useState('All');
+  const [isSubjectDropdownOpen, setIsSubjectDropdownOpen] = useState(false);
+  const [subjectFilterSearch, setSubjectFilterSearch] = useState('');
+  const [expandedSubjectParents, setExpandedSubjectParents] = useState(() => new Set());
+  const subjectDropdownRef = useRef(null);
   const [selectedFolder, setSelectedFolder] = useState('All');
   const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
@@ -150,6 +154,18 @@ export default function PYQEbookletViewer({
   const [isStrictAdmin, setIsStrictAdmin] = useState(false);
   const [pendingPrint, setPendingPrint] = useState(false);
   const printContentRef = useRef(null);
+
+  // Close hierarchical subject dropdown on outside click
+  useEffect(() => {
+    if (!isSubjectDropdownOpen) return;
+    const handleOutsideClick = (e) => {
+      if (subjectDropdownRef.current && !subjectDropdownRef.current.contains(e.target)) {
+        setIsSubjectDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, [isSubjectDropdownOpen]);
 
   // Detect admin/staff role independently so Edit button shows only for authorized users,
   // and Print/PDF option is restricted strictly to admin users
@@ -1122,48 +1138,195 @@ export default function PYQEbookletViewer({
                 </select>
               </div>
 
-              {/* Subject / Unit Filter */}
-              <div className="w-full min-w-0">
-                <select
-                  value={selectedParentSubject}
-                  onChange={e => {
-                    setSelectedParentSubject(e.target.value);
-                    setSelectedChildSubject('All');
-                  }}
-                  className="w-full min-w-0 py-1 px-1.5 text-[11px] font-semibold bg-white border border-slate-200 rounded-md text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 truncate"
-                  style={{ color: '#1e293b', backgroundColor: '#ffffff', colorScheme: 'light' }}
-                >
-                  {parentSubjects.map(p => (
-                    <option key={p.name} value={p.name}>
-                      {p.name === 'All' ? `All Subjects (${p.count})` : `${cleanSubjectTitle(p.name)} (${p.count})`}
-                    </option>
-                  ))}
-                </select>
+              {/* Unified Hierarchical Subject / Chapter Filter */}
+              <div className="relative w-full min-w-0" ref={subjectDropdownRef}>
+                {(() => {
+                  const selectedChildObj = availableChildSubjects.find(c => c.name === selectedChildSubject);
+                  const selectedParentObj = parentSubjects.find(p => p.name === selectedParentSubject);
+                  const allCount = parentSubjects[0]?.count || 0;
+                  const selectedLabel = selectedChildSubject !== 'All'
+                    ? `${cleanSubjectTitle(selectedChildSubject)} (${selectedChildObj?.count ?? 0})`
+                    : selectedParentSubject !== 'All'
+                      ? `${cleanSubjectTitle(selectedParentSubject)} (${selectedParentObj?.count ?? 0})`
+                      : `All Subjects (${allCount})`;
+
+                  const hasSelection = selectedParentSubject !== 'All' || selectedChildSubject !== 'All';
+                  const term = subjectFilterSearch.trim().toLowerCase();
+
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setIsSubjectDropdownOpen(prev => !prev)}
+                        className={`w-full min-w-0 py-1 pl-2 pr-6 text-[11px] font-semibold border rounded-md focus:outline-none focus:ring-1 focus:ring-indigo-500 flex items-center justify-between text-left cursor-pointer transition-colors ${
+                          hasSelection
+                            ? 'bg-indigo-50 border-indigo-300 text-indigo-900'
+                            : 'bg-white hover:bg-slate-50 border-slate-200 text-slate-800'
+                        }`}
+                        title={selectedLabel}
+                      >
+                        <span className="truncate">{selectedLabel}</span>
+                        <ChevronDown
+                          size={13}
+                          className={`absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none transition-transform ${
+                            isSubjectDropdownOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+
+                      {isSubjectDropdownOpen && (
+                        <div className="absolute right-0 top-full mt-1.5 w-72 sm:w-96 max-h-96 flex flex-col bg-white border border-slate-200 rounded-xl shadow-xl z-40 overflow-hidden">
+                          <div className="p-2 border-b border-slate-100 bg-slate-50/70">
+                            <div className="relative">
+                              <Search size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                              <input
+                                type="text"
+                                value={subjectFilterSearch}
+                                onChange={(e) => setSubjectFilterSearch(e.target.value)}
+                                placeholder="Search subject or chapter..."
+                                className="w-full pl-8 pr-7 py-1.5 text-xs bg-white border border-slate-200 rounded-lg text-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+                                autoFocus
+                              />
+                              {subjectFilterSearch && (
+                                <button
+                                  type="button"
+                                  onClick={() => setSubjectFilterSearch('')}
+                                  className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                                >
+                                  <X size={12} />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="overflow-y-auto p-1.5 space-y-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedParentSubject('All');
+                                setSelectedChildSubject('All');
+                                setIsSubjectDropdownOpen(false);
+                              }}
+                              className={`w-full px-2.5 py-2 rounded-lg text-xs flex items-center justify-between cursor-pointer ${
+                                !hasSelection
+                                  ? 'bg-indigo-50 text-indigo-800 font-semibold'
+                                  : 'hover:bg-slate-50 text-slate-700 font-medium'
+                              }`}
+                            >
+                              <span>All Subjects</span>
+                              <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold">
+                                {allCount}
+                              </span>
+                            </button>
+
+                            {parentSubjects
+                              .filter(p => p.name !== 'All')
+                              .map(p => {
+                                const children = childSubjectsByParent[p.name] || [];
+                                const parentLabel = cleanSubjectTitle(p.name);
+                                const parentMatches = !term || parentLabel.toLowerCase().includes(term);
+                                const matchingChildren = term
+                                  ? children.filter(c => cleanSubjectTitle(c.name).toLowerCase().includes(term))
+                                  : children;
+
+                                if (!parentMatches && matchingChildren.length === 0) return null;
+
+                                const isExpanded = term
+                                  ? matchingChildren.length > 0
+                                  : expandedSubjectParents.has(p.name) || selectedParentSubject === p.name;
+                                const isParentSelected =
+                                  selectedParentSubject === p.name && selectedChildSubject === 'All';
+
+                                return (
+                                  <div key={p.name}>
+                                    <div
+                                      onClick={() => {
+                                        setSelectedParentSubject(p.name);
+                                        setSelectedChildSubject('All');
+                                        setIsSubjectDropdownOpen(false);
+                                      }}
+                                      className={`px-2 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                        isParentSelected
+                                          ? 'bg-indigo-50 text-indigo-900 font-semibold'
+                                          : 'hover:bg-slate-50 text-slate-900 font-semibold'
+                                      }`}
+                                    >
+                                      <div className="flex items-center gap-1.5 min-w-0">
+                                        {children.length > 0 ? (
+                                          <button
+                                            type="button"
+                                            onClick={(e) => {
+                                              e.stopPropagation();
+                                              setExpandedSubjectParents(prev => {
+                                                const next = new Set(prev);
+                                                if (next.has(p.name)) next.delete(p.name);
+                                                else next.add(p.name);
+                                                return next;
+                                              });
+                                            }}
+                                            className="p-0.5 text-slate-400 hover:text-slate-700 rounded hover:bg-slate-200/60 shrink-0"
+                                            aria-label={isExpanded ? 'Collapse chapters' : 'Expand chapters'}
+                                          >
+                                            {isExpanded ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                                          </button>
+                                        ) : (
+                                          <span className="w-4 shrink-0" />
+                                        )}
+                                        <span className="truncate" title={parentLabel}>
+                                          {parentLabel}
+                                        </span>
+                                      </div>
+                                      <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold shrink-0">
+                                        {p.count}
+                                      </span>
+                                    </div>
+
+                                    {isExpanded && (parentMatches ? children : matchingChildren).length > 0 && (
+                                      <div className="space-y-0.5 mt-0.5">
+                                        {(parentMatches ? children : matchingChildren).map(c => {
+                                          const childLabel = cleanSubjectTitle(c.name);
+                                          const isChildSelected =
+                                            selectedParentSubject === p.name && selectedChildSubject === c.name;
+                                          return (
+                                            <div
+                                              key={c.name}
+                                              onClick={() => {
+                                                setSelectedParentSubject(p.name);
+                                                setSelectedChildSubject(c.name);
+                                                setIsSubjectDropdownOpen(false);
+                                              }}
+                                              style={{ paddingLeft: '26px' }}
+                                              className={`pr-2 py-1.5 rounded-lg text-xs flex items-center justify-between gap-2 cursor-pointer transition-colors ${
+                                                isChildSelected
+                                                  ? 'bg-emerald-50 text-emerald-900 font-semibold'
+                                                  : 'hover:bg-slate-50 text-slate-600'
+                                              }`}
+                                            >
+                                              <div className="flex items-center gap-1.5 min-w-0">
+                                                <span className="text-slate-300 shrink-0">↳</span>
+                                                <span className="truncate" title={childLabel}>
+                                                  {childLabel}
+                                                </span>
+                                              </div>
+                                              <span className="px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[10px] font-bold shrink-0">
+                                                {c.count}
+                                              </span>
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    )}
+                                  </div>
+                                );
+                              })}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             </div>
-
-            {/* Row 3 (Optional): Child Chapter Selector if a Parent Unit is Selected */}
-            {selectedParentSubject !== 'All' && availableChildSubjects.length > 0 && (
-              <div className="flex items-center gap-1.5 animate-in fade-in duration-150 w-full min-w-0">
-                <span className="text-[10px] font-bold text-indigo-500 shrink-0">↳ Chapter:</span>
-                <div className="flex-1 min-w-0">
-                  <select
-                    value={selectedChildSubject}
-                    onChange={e => setSelectedChildSubject(e.target.value)}
-                    className="w-full min-w-0 py-1 px-2 text-[11px] font-semibold bg-indigo-50 border border-indigo-200 rounded-md text-indigo-900 focus:outline-none focus:ring-1 focus:ring-indigo-500 truncate shadow-2xs"
-                  >
-                    <option value="All">
-                      All in {cleanSubjectTitle(selectedParentSubject).replace(/Unit [IVXLCDM]+:\s*/i, '')} ({parentSubjects.find(p => p.name === selectedParentSubject)?.count || 0})
-                    </option>
-                    {availableChildSubjects.map(c => (
-                      <option key={c.name} value={c.name}>
-                        {cleanSubjectTitle(c.name)} ({c.count})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            )}
           </div>
         </div>
       </div>
