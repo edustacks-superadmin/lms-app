@@ -156,6 +156,9 @@ export default function AIChat() {
     useEffect(() => {
         const keyboardDidShowListener = Keyboard.addListener('keyboardDidShow', (e) => {
             setKeyboardHeight(e.endCoordinates.height);
+            requestAnimationFrame(() => {
+                flatListRef.current?.scrollToEnd({ animated: true });
+            });
         });
         const keyboardDidHideListener = Keyboard.addListener('keyboardDidHide', () => {
             setKeyboardHeight(0);
@@ -523,6 +526,9 @@ export default function AIChat() {
                     contentContainerStyle={{ paddingVertical: 16, paddingBottom: 8 }}
                     showsVerticalScrollIndicator={false}
                     keyboardShouldPersistTaps="handled"
+                    onContentSizeChange={() => {
+                        flatListRef.current?.scrollToEnd({ animated: false });
+                    }}
                 />
 
                 {/* Suggested quick prompts on fresh chat */}
