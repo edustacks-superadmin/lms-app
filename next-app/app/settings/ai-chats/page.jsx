@@ -28,6 +28,13 @@ export default function AIChatLogsPage() {
     const [feedbackFilter, setFeedbackFilter] = useState('all');
     const [modelFilter, setModelFilter] = useState('all');
     const [expandedIds, setExpandedIds] = useState({});
+    const [activeTab, setActiveTab] = useState('web'); // 'web' | 'bots'
+    const [botChannel, setBotChannel] = useState('all'); // 'all' | 'telegram' | 'whatsapp'
+    const [botThreads, setBotThreads] = useState([]);
+    const [botStats, setBotStats] = useState({ totalUsers: 0, telegramUsers: 0, whatsappUsers: 0, totalMessages: 0 });
+    const [botLoading, setBotLoading] = useState(false);
+    const [botSearch, setBotSearch] = useState('');
+    const [expandedBotIds, setExpandedBotIds] = useState({});
 
     const fetchLogs = useCallback(async () => {
         if (!institute?.id) return;
@@ -76,9 +83,42 @@ export default function AIChatLogsPage() {
         }
     }, [institute?.id]);
 
+    const fetchBotChats = useCallback(async (ch = botChannel) => {
+        setBotLoading(true);
+        try {
+            const res = await fetch(`/api/admin/bot-chats?channel=${encodeURIComponent(ch)}`);
+            const data = await res.json();
+            if (res.ok && data?.success) {
+                setBotThreads(data.threads || []);
+                setBotStats(data.stats || { totalUsers: 0, telegramUsers: 0, whatsappUsers: 0, totalMessages: 0 });
+            }
+        } catch (err) {
+            console.error('Error loading bot chats:', err);
+        } finally {
+            setBotLoading(false);
+        }
+    }, [botChannel]);
+
     useEffect(() => {
         fetchLogs();
     }, [fetchLogs]);
+
+    useEffect(() => {
+        if (activeTab === 'bots') {
+            fetchBotChats(botChannel);
+        }
+    }, [activeTab, botChannel, fetchBotChats]);
+
+    const filteredBotThreads = useMemo(() => {
+        const q = botSearch.trim().toLowerCase();
+        if (!q) return botThreads;
+        return botThreads.filter(
+            (t) =>
+                String(t.label || '').toLowerCase().includes(q) ||
+                String(t.chatId || '').toLowerCase().includes(q) ||
+                (t.messages || []).some((m) => String(m.message || '').toLowerCase().includes(q))
+        );
+    }, [botThreads, botSearch]);
 
     const isRowPurchased = useCallback(
         (row, pid) => {
@@ -190,14 +230,145 @@ export default function AIChatLogsPage() {
                     </p>
                 </div>
                 <button
-                    onClick={fetchLogs}
-                    disabled={loading}
+                    onClick={() => (activeTab === 'web' ? fetchLogs() : fetchBotChats(botChannel))}
+                    disabled={activeTab === 'web' ? loading : botLoading}
                     className="inline-flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white text-sm font-medium rounded-lg transition-colors cursor-pointer"
                 >
-                    <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`w-4 h-4 ${(activeTab === 'web' ? loading : botLoading) ? 'animate-spin' : ''}`} />
                     Refresh
                 </button>
             </div>
+
+            {/* Source Tabs: Web Student AI vs Telegram & WhatsApp Bots */}
+            <div className="flex items-center gap-2 mb-6 border-b border-slate-200 pb-3">
+                <button
+                    onClick={() => setActiveTab('web')}
+                    className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+                        activeTab === 'web' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                >
+                    Web Student AI
+                </button>
+                <button
+                    onClick={() => setActiveTab('bots')}
+                    className={`px-4 py-2 rounded-lg text-sm font-semibold transition-colors cursor-pointer ${
+                        activeTab === 'bots' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                    }`}
+                >
+                    Telegram &amp; WhatsApp Bots
+                </button>
+            </div>
+
+            {activeTab === 'bots' ? (
+                <div>
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                        <div className="bg-white border border-slate-200 rounded-xl p-4">
+                            <div className="text-xs font-medium text-slate-500">Total Bot Users</div>
+                            <div className="text-2xl font-bold text-slate-900 mt-1">{botStats.totalUsers}</div>
+                        </div>
+                        <div className="bg-sky-50 border border-sky-200 rounded-xl p-4">
+                            <div className="text-xs font-medium text-sky-700">Telegram Users</div>
+                            <div className="text-2xl font-bold text-sky-700 mt-1">{botStats.telegramUsers}</div>
+                        </div>
+                        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4">
+                            <div className="text-xs font-medium text-emerald-700">WhatsApp Users</div>
+                            <div className="text-2xl font-bold text-emerald-700 mt-1">{botStats.whatsappUsers}</div>
+                        </div>
+                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
+                            <div className="text-xs font-medium text-slate-600">Recent Messages</div>
+                            <div className="text-2xl font-bold text-slate-900 mt-1">{botStats.totalMessages}</div>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 mb-5">
+                        <div className="relative flex-1 min-w-[240px]">
+                            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                            <input
+                                type="text"
+                                value={botSearch}
+                                onChange={(e) => setBotSearch(e.target.value)}
+                                placeholder="Search Telegram username, phone, or message..."
+                                className="w-full pl-9 pr-4 py-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                            />
+                        </div>
+                        <select
+                            value={botChannel}
+                            onChange={(e) => setBotChannel(e.target.value)}
+                            className="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                        >
+                            <option value="all">All Channels</option>
+                            <option value="telegram">Telegram Only</option>
+                            <option value="whatsapp">WhatsApp Only</option>
+                        </select>
+                    </div>
+
+                    {botLoading ? (
+                        <div className="text-center py-12 text-slate-500 text-sm">Loading Telegram &amp; WhatsApp chats...</div>
+                    ) : filteredBotThreads.length === 0 ? (
+                        <div className="text-center py-12 text-slate-500 text-sm bg-white border border-slate-200 rounded-xl">
+                            No bot conversations found.
+                        </div>
+                    ) : (
+                        <div className="space-y-3">
+                            {filteredBotThreads.map((t) => {
+                                const isExpanded = Boolean(expandedBotIds[t.chatId]);
+                                return (
+                                    <div key={t.chatId} className="bg-white border border-slate-200 rounded-xl p-4">
+                                        <div className="flex flex-wrap items-center justify-between gap-2">
+                                            <div className="flex items-center gap-2">
+                                                <span
+                                                    className={`text-xs font-semibold px-2.5 py-0.5 rounded-full ${
+                                                        t.platform === 'telegram'
+                                                            ? 'bg-sky-100 text-sky-800'
+                                                            : 'bg-emerald-100 text-emerald-800'
+                                                    }`}
+                                                >
+                                                    {t.platform === 'telegram' ? 'Telegram' : 'WhatsApp'}
+                                                </span>
+                                                <span className="text-sm font-bold text-slate-900">{t.label}</span>
+                                                <span className="text-xs text-slate-400">({t.chatId})</span>
+                                            </div>
+                                            <div className="flex items-center gap-3 text-xs text-slate-500">
+                                                <span>{t.userCount} user / {t.modelCount} bot</span>
+                                                <span>{formatTime(t.lastAt)}</span>
+                                                <button
+                                                    onClick={() => setExpandedBotIds((prev) => ({ ...prev, [t.chatId]: !prev[t.chatId] }))}
+                                                    className="inline-flex items-center gap-1 text-blue-600 font-semibold cursor-pointer"
+                                                >
+                                                    {isExpanded ? <>Hide <ChevronUp className="w-3.5 h-3.5" /></> : <>View ({t.messages.length}) <ChevronDown className="w-3.5 h-3.5" /></>}
+                                                </button>
+                                            </div>
+                                        </div>
+                                        {!isExpanded && (
+                                            <p className="text-xs text-slate-600 mt-2 line-clamp-2">{t.lastMessage}</p>
+                                        )}
+                                        {isExpanded && (
+                                            <div className="mt-3 space-y-2 max-h-96 overflow-y-auto border-t border-slate-100 pt-3">
+                                                {t.messages.map((m) => (
+                                                    <div
+                                                        key={m.id}
+                                                        className={`p-2.5 rounded-lg text-xs whitespace-pre-wrap ${
+                                                            m.role === 'user'
+                                                                ? 'bg-slate-100 text-slate-800 mr-8'
+                                                                : 'bg-blue-50 text-slate-900 ml-8 border border-blue-100'
+                                                        }`}
+                                                    >
+                                                        <div className="font-bold text-[10px] uppercase tracking-wider text-slate-500 mb-1">
+                                                            {m.role === 'user' ? 'Student' : 'AI Mentor'} • {formatTime(m.created_at)}
+                                                        </div>
+                                                        {m.message}
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
+                </div>
+            ) : (
+            <>
 
             {/* Summary Stats */}
             <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-6">
@@ -400,6 +571,8 @@ export default function AIChatLogsPage() {
                         );
                     })}
                 </div>
+            )}
+            </>
             )}
         </div>
     );

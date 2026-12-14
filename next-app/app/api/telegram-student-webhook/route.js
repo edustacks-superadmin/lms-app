@@ -56,6 +56,17 @@ function buildMcqKeyboard() {
     };
 }
 
+function buildNextMcqKeyboard() {
+    return {
+        inline_keyboard: [
+            [
+                { text: '⚡ Next MCQ', callback_data: 'cmd:quiz' },
+                { text: '🛒 Store & Tests', url: 'https://maheshiesacademy.edustacks.co.in/store' },
+            ],
+        ],
+    };
+}
+
 function buildStartKeyboard() {
     return {
         inline_keyboard: [
@@ -140,6 +151,19 @@ export async function POST(req) {
         const rawText = cb ? String(cb.data || '') : String(msg?.text || '').trim();
         if (!rawText) {
             return NextResponse.json({ ok: true, ignored: 'empty_text' });
+        }
+
+        const senderLabel = fromUser?.username
+            ? `@${fromUser.username}`
+            : ([fromUser?.first_name, fromUser?.last_name].filter(Boolean).join(' ') || null);
+
+        // Clear inline MCQ buttons once tapped so the student doesn't accidentally re-tap the same option
+        if (cb && rawText.startsWith('ans:') && cb.message?.message_id) {
+            await callTelegram(token, 'editMessageReplyMarkup', {
+                chat_id: chatId,
+                message_id: cb.message.message_id,
+                reply_markup: { inline_keyboard: [] },
+            }).catch(() => {});
         }
 
         const dbChatId = `tg_${chatId}`;
@@ -239,7 +263,13 @@ export async function POST(req) {
         }
 
         const history = await loadMentorChatHistory(dbChatId);
-        await saveMentorChatTurn({ chatId: dbChatId, role: 'user', message: userPromptText, waMessageId: dedupMsgId });
+        await saveMentorChatTurn({
+            chatId: dbChatId,
+            phone: senderLabel ? senderLabel.slice(0, 60) : null,
+            role: 'user',
+            message: userPromptText,
+            waMessageId: dedupMsgId,
+        });
 
         await callTelegram(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
 
@@ -253,15 +283,22 @@ export async function POST(req) {
         }
 
         const reply = sanitizePlainMath(rawReply);
+        const replyHasMcq = hasMcqOptions(reply);
+        const isAnswerFeedback = rawText.startsWith('ans:') && !replyHasMcq;
         const sendPayload = {
             chat_id: chatId,
             text: reply,
-            ...(hasMcqOptions(reply) ? { reply_markup: buildMcqKeyboard() } : {}),
+            ...(replyHasMcq
+                ? { reply_markup: buildMcqKeyboard() }
+                : isAnswerFeedback
+                  ? { reply_markup: buildNextMcqKeyboard() }
+                  : {}),
         };
 
         const sendRes = await callTelegram(token, 'sendMessage', sendPayload);
         await saveMentorChatTurn({
             chatId: dbChatId,
+            phone: senderLabel ? senderLabel.slice(0, 60) : null,
             role: 'model',
             message: reply,
             waMessageId: sendRes?.result?.message_id ? `tg_m_${sendRes.result.message_id}` : null,
