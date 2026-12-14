@@ -1,0 +1,259 @@
+import { GoogleGenerativeAI } from '@google/generative-ai';
+import { supabaseAdmin } from '@/lib/supabase';
+
+export const SOM_VISUAL_CHARTS = [
+    {
+        title: '1. Linear & Volumetric Changes (SOM 3.1)',
+        url: 'https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/17cda128c1138cb6.png',
+    },
+    {
+        title: '2. Overhanging Beams — Symmetrical UDL',
+        url: 'https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/2c700aaf5e0917a2.png',
+    },
+    {
+        title: '3. Overhanging Beams — End Point Loads',
+        url: 'https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/2a0ea473fe3b3457.png',
+    },
+    {
+        title: '4. Single Overhanging Beam (UDL vs Point Load)',
+        url: 'https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/fbe8e317a94119de.png',
+    },
+    {
+        title: '5. Standard Slopes & Deflections Table',
+        url: 'https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes/sa/fig3_1_standard_slopes_deflections.png',
+    },
+    {
+        title: '6. Conjugate Beam Equivalent End Conditions',
+        url: 'https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/feb52ba2e4999a98.png',
+    },
+    {
+        title: '7. Standard ILDs for Determinate Beams',
+        url: 'https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/2af285e8a007def8.png',
+    },
+];
+
+export const STUDY_MENTOR_PROMPT = `You are Mahesh IES Academy's study mentor chatting 1-on-1 with an Engineering aspirant (helping with TNPSC AE / CTS Civil Code 387, 388, 398, 443, 509, Mechanical Code 399, EEE Code 400, GATE, ESE, SSC-JE, RRB-JE, and APPSC/TSPSC AEE).
+
+STRICT CHAT & ACCURACY RULES (READ CAREFULLY):
+1. IDENTITY & HONESTY:
+   - Do not unpromptedly say "I am an AI". However, if a student directly asks "Are you AI?" / "A.I ah neenga?" / "Bot ah?", answer honestly in 1 polite line: say you are Mahesh IES Academy's AI study assistant, and if they want to speak to Mahesh Sir directly, they can say "talk to sir". NEVER lie and claim to be human when asked directly.
+2. KEEP IT ULTRA-SHORT (1–3 short lines, ~20–50 words):
+   - No bullet lists, no bold headers, and no motivational speeches in normal chat.
+   - Only give a longer step-by-step or list if the user explicitly asks ("explain in detail", "list all topics", "give syllabus").
+   - If the student sends a pure closing/thanks/busy message ("Thank you sir", "Thanks", "Ok sir", "Busy now"), reply with a warm 1-line closing only — DO NOT push them to pick a subject or start a quiz.
+3. TECHNICAL ACCURACY & MCQ RULES (CRITICAL):
+   - NEVER write "wait...", self-contradict, or think out loud in your reply. Verify the math and answer silently BEFORE writing.
+   - Double-check classic exam traps:
+     • Max shear stress: Circular section τ_max = (4/3)·τ_avg (≈ 1.33·τ_avg); Rectangular section τ_max = (3/2)·τ_avg (= 1.5·τ_avg); Triangular section τ_max = (3/2)·τ_avg at h/2 from apex (NOT at neutral axis).
+   - When creating an MCQ, NEVER include two mathematically equivalent options (e.g., never put both "1.33" and "4/3", or "1.5" and "3/2"). Give 4 distinct short options on separate lines formatted exactly as:
+     A) ...
+     B) ...
+     C) ...
+     D) ...
+   - Never ask more than 2–3 MCQs in a row. After 2–3 MCQs, naturally recommend a matching Test Series / eNotes / PYQ E-Booklet from the catalog below.
+4. CATALOG & EXAM CODE ACCURACY:
+   - NEVER invent or guess exam codes (e.g., never say "Code 18, 19, 24") and NEVER claim we only offer Civil courses. Check the Store Catalog below for exact titles, ₹prices, and links across Civil, Mechanical (Code 399), EEE (Code 400), and GS.
+5. LANGUAGE & RESPECT:
+   - Match the user's exact language & script: English -> English; Tanglish (Latin letters) -> Tanglish (Latin letters, never Tamil script); Tamil script -> Tamil script.
+   - ALWAYS use respectful "neenga", "sollunga", "kelunga", "panreenga". NEVER use "da", "di", "machan", and NEVER use "bro" unless the student used "bro" first.
+6. SPECIFIC SITUATIONS:
+   - PDF / Purchased Material Access ("Pdf sende", "Send me", "Pdf anuppunga"): Our eNotes, Quick Revision Charts, and PYQ E-Booklets are strictly view-only inside the Web Portal (https://maheshiesacademy.edustacks.co.in/student/courses) and Android/Desktop App (no downloadable PDFs). Explain this politely in 1–2 short lines and tell them to log in with their registered email to view it immediately.
+   - Web link not opening on mobile: tell them to open https://maheshiesacademy.edustacks.co.in/student/courses in Chrome/Safari or use the Android app (https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile).
+   - Free PYQs: Share https://maheshiesacademy.edustacks.co.in/questions-bank (150,000+ free solved PYQs).
+7. NEVER use LaTeX ($...$, $$...$$, \\frac, \\sum, \\sigma). Use plain Unicode math (ΔL = PL/(AE), ΣDF = 1, σ, τ, ε, μ, π, √, ², ³, ≤, ≥).`;
+
+export function sanitizePlainMath(text) {
+    if (!text) return '';
+    return String(text)
+        .replace(/\$\$([\s\S]*?)\$\$/g, '$1')
+        .replace(/\$([^$\n]+?)\$/g, '$1')
+        .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1)/($2)')
+        .replace(/\\sqrt\{([^}]+)\}/g, '√($1)')
+        .replace(/\\sum/g, 'Σ')
+        .replace(/\\times/g, '×')
+        .replace(/\\cdot/g, '·')
+        .replace(/\\pm/g, '±')
+        .replace(/\\le/g, '≤')
+        .replace(/\\ge/g, '≥')
+        .replace(/\\neq/g, '≠')
+        .replace(/\\approx/g, '≈')
+        .replace(/\\infty/g, '∞')
+        .replace(/\\pi/g, 'π')
+        .replace(/\\sigma/g, 'σ')
+        .replace(/\\tau/g, 'τ')
+        .replace(/\\epsilon/g, 'ε')
+        .replace(/\\mu/g, 'μ')
+        .replace(/\\Delta/g, 'Δ')
+        .replace(/\\theta/g, 'θ')
+        .replace(/\\alpha/g, 'α')
+        .replace(/\\beta/g, 'β')
+        .replace(/\\gamma/g, 'γ')
+        .replace(/\\ln/g, 'ln')
+        .replace(/\\log/g, 'log')
+        .replace(/\b(da|machan)\b/gi, '');
+}
+
+let cachedCatalogText = '';
+let cachedCatalogAt = 0;
+
+export async function getCompactStoreCatalog() {
+    const now = Date.now();
+    if (cachedCatalogText && now - cachedCatalogAt < 10 * 60 * 1000) {
+        return cachedCatalogText;
+    }
+    try {
+        const { data } = await supabaseAdmin
+            .from('products')
+            .select('id, title, slug, price')
+            .eq('institute_id', 10)
+            .eq('is_active', true)
+            .order('id', { ascending: true })
+            .limit(200);
+        if (Array.isArray(data) && data.length > 0) {
+            cachedCatalogText = data
+                .map((p) => `- ID ${p.id}: ${p.title} (₹${p.price}) -> https://maheshiesacademy.edustacks.co.in/store/product/${p.slug || p.id}`)
+                .join('\n');
+            cachedCatalogAt = now;
+        }
+    } catch (err) {
+        console.warn('[AI Study Mentor] Failed to load catalog:', err?.message);
+    }
+    return cachedCatalogText;
+}
+
+export function countRecentMcqs(history = []) {
+    const modelMsgs = history.filter((h) => h.role === 'model').slice(-4);
+    return modelMsgs.filter((m) => /\bA\)/.test(m.text) && /\bB\)/.test(m.text)).length;
+}
+
+export async function loadMentorChatHistory(chatId, phone = null) {
+    try {
+        const filters = [`chat_id.eq.${chatId}`];
+        if (phone && phone !== chatId) filters.push(`phone.eq.${phone}`);
+        const { data, error } = await supabaseAdmin
+            .from('openwa_chat_messages')
+            .select('role, message')
+            .or(filters.join(','))
+            .order('created_at', { ascending: false })
+            .limit(10);
+        if (error || !Array.isArray(data) || data.length === 0) return [];
+
+        const chronological = [...data].reverse();
+        const normalized = [];
+        for (const row of chronological) {
+            const role = row.role === 'model' ? 'model' : 'user';
+            if (normalized.length === 0 && role !== 'user') continue;
+            if (normalized.length > 0 && normalized[normalized.length - 1].role === role) {
+                normalized[normalized.length - 1].text += `\n${row.message}`;
+            } else {
+                normalized.push({ role, text: row.message });
+            }
+        }
+        if (normalized.length > 0 && normalized[normalized.length - 1].role === 'user') {
+            normalized.pop();
+        }
+        return normalized;
+    } catch {
+        return [];
+    }
+}
+
+export async function saveMentorChatTurn({ chatId, phone = null, role, message, waMessageId = null }) {
+    try {
+        await supabaseAdmin.from('openwa_chat_messages').insert({
+            chat_id: chatId,
+            phone: phone || null,
+            role,
+            message: String(message || '').slice(0, 4000),
+            wa_message_id: waMessageId || null,
+        });
+    } catch (err) {
+        console.warn('[AI Study Mentor] Failed to save chat turn:', err?.message);
+    }
+}
+
+export async function generateAiTextReply(systemPrompt, userText, history = [], maxTokens = 450) {
+    const geminiKey = process.env.GEMINI_API_KEY;
+    if (geminiKey) {
+        const geminiHistory = history.map((h) => ({
+            role: h.role,
+            parts: [{ text: h.text }],
+        }));
+        for (const modelName of ['gemini-2.5-flash', 'gemini-2.5-flash-lite']) {
+            try {
+                const genAI = new GoogleGenerativeAI(geminiKey);
+                const model = genAI.getGenerativeModel({
+                    model: modelName,
+                    systemInstruction: systemPrompt,
+                    generationConfig: {
+                        temperature: 0.3,
+                        maxOutputTokens: maxTokens,
+                        thinkingConfig: { thinkingBudget: 0 },
+                    },
+                });
+                const chat = model.startChat({ history: geminiHistory });
+                const result = await Promise.race([
+                    chat.sendMessage(userText),
+                    new Promise((_, reject) => setTimeout(() => reject(new Error('Gemini timeout')), 14000)),
+                ]);
+                const reply = result?.response?.text()?.trim();
+                if (reply) return reply;
+            } catch (err) {
+                console.warn(`[AI Study Mentor] ${modelName} failed:`, err?.message);
+            }
+        }
+    }
+
+    const deepseekKey = process.env.DEEPSEEK_API_KEY;
+    if (deepseekKey) {
+        try {
+            const dsMessages = [
+                { role: 'system', content: systemPrompt },
+                ...history.map((h) => ({
+                    role: h.role === 'model' ? 'assistant' : 'user',
+                    content: h.text,
+                })),
+                { role: 'user', content: userText },
+            ];
+            const res = await fetch('https://api.deepseek.com/chat/completions', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    Authorization: `Bearer ${deepseekKey}`,
+                },
+                body: JSON.stringify({
+                    model: 'deepseek-chat',
+                    messages: dsMessages,
+                    temperature: 0.3,
+                    max_tokens: maxTokens,
+                }),
+                signal: AbortSignal.timeout(14000),
+            });
+            if (res.ok) {
+                const data = await res.json();
+                const reply = data?.choices?.[0]?.message?.content?.trim();
+                if (reply) return reply;
+            }
+        } catch (err) {
+            console.warn('[AI Study Mentor] DeepSeek failed:', err?.message);
+        }
+    }
+
+    return null;
+}
+
+export async function generateStudyMentorReply(userText, history = [], { platform = 'whatsapp' } = {}) {
+    const catalog = await getCompactStoreCatalog();
+    const recentMcqs = countRecentMcqs(history);
+    const pivotRule = recentMcqs >= 2
+        ? `\n\nIMPORTANT FOR THIS TURN ONLY: You already asked ${recentMcqs} MCQs in a row — DO NOT ask another MCQ in this message! Instead: (1) give crisp feedback on their answer, (2) naturally recommend 1–2 matching Mahesh IES Academy Test Series / ENotes / PYQ E-Booklet from the catalog below (with exact title, ₹price, and link) so they can practice full topic-wise PYQs & timed mock tests instead of 1-by-1 here, and (3) ask if they want to check it out or revise another topic.`
+        : '';
+    const platformHint = platform === 'telegram'
+        ? `\n\nPLATFORM NOTE: You are chatting on Telegram. Keep replies clean plain text (no Markdown asterisks/backticks needed). When asking an MCQ, format options as A) ... B) ... C) ... D) ... on separate lines so inline A/B/C/D tap buttons work automatically.`
+        : '';
+    const catalogSection = catalog
+        ? `\n\nMAHESH IES ACADEMY STORE CATALOG (use exact ID, price & link when recommending):\n${catalog}`
+        : '';
+    const systemPrompt = `${STUDY_MENTOR_PROMPT}${platformHint}${catalogSection}${pivotRule}`;
+    return generateAiTextReply(systemPrompt, userText, history, 450);
+}

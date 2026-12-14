@@ -1,0 +1,275 @@
+import { NextResponse } from 'next/server';
+import { supabaseAdmin } from '@/lib/supabase';
+import {
+    SOM_VISUAL_CHARTS,
+    sanitizePlainMath,
+    loadMentorChatHistory,
+    saveMentorChatTurn,
+    generateStudyMentorReply,
+} from '@/lib/aiStudyMentor';
+
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
+
+const HANDOFF_RE = /\b(payment|upi|gpay|phonepe|paytm|refund|receipt|transaction|call me|talk to sir|speak to sir|mahesh sir)\b/i;
+
+const processedUpdates = new Map();
+function isDuplicateUpdate(updateId) {
+    if (!updateId) return false;
+    const now = Date.now();
+    for (const [k, ts] of processedUpdates) {
+        if (now - ts > 5 * 60 * 1000) processedUpdates.delete(k);
+    }
+    if (processedUpdates.has(updateId)) return true;
+    processedUpdates.set(updateId, now);
+    return false;
+}
+
+function getStudentBotToken() {
+    return (process.env.TELEGRAM_STUDENT_BOT_TOKEN || '').trim();
+}
+
+async function callTelegram(token, method, payload) {
+    const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(10000),
+    });
+    return res.json().catch(() => ({ ok: false }));
+}
+
+function hasMcqOptions(text) {
+    return /\bA\)\s*\S+/.test(text) && /\bB\)\s*\S+/.test(text) && /\bC\)\s*\S+/.test(text) && /\bD\)\s*\S+/.test(text);
+}
+
+function buildMcqKeyboard() {
+    return {
+        inline_keyboard: [
+            [
+                { text: 'A', callback_data: 'ans:A' },
+                { text: 'B', callback_data: 'ans:B' },
+                { text: 'C', callback_data: 'ans:C' },
+                { text: 'D', callback_data: 'ans:D' },
+            ],
+        ],
+    };
+}
+
+function buildStartKeyboard() {
+    return {
+        inline_keyboard: [
+            [
+                { text: 'TNPSC AE / CTS Civil', callback_data: 'exam:TNPSC AE Civil' },
+                { text: 'JDO (Code 443)', callback_data: 'exam:TNPSC JDO Code 443' },
+            ],
+            [
+                { text: 'Mech (399) / EEE (400)', callback_data: 'exam:TNPSC Mech 399 or EEE 400' },
+                { text: 'GATE / SSC-JE', callback_data: 'exam:GATE / SSC-JE' },
+            ],
+            [
+                { text: '⚡ Practice 1 MCQ', callback_data: 'cmd:quiz' },
+                { text: '📊 SOM Charts', callback_data: 'cmd:charts' },
+            ],
+            [
+                { text: '📚 Free 150k+ PYQs', url: 'https://maheshiesacademy.edustacks.co.in/questions-bank' },
+                { text: '🛒 Store & Tests', url: 'https://maheshiesacademy.edustacks.co.in/store' },
+            ],
+        ],
+    };
+}
+
+async function notifyAdminOfHandoff({ fromUser, chatId, text }) {
+    const adminToken = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+    const adminIds = (process.env.TELEGRAM_ADMIN_CHAT_IDS || '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    if (!adminToken || adminIds.length === 0) return;
+
+    const name = [fromUser?.first_name, fromUser?.last_name].filter(Boolean).join(' ') || 'Student';
+    const handle = fromUser?.username ? `@${fromUser.username}` : `Chat ${chatId}`;
+    const alertText = `📩 Student Telegram Handoff\nFrom: ${name} (${handle})\nMessage: ${String(text || '').slice(0, 500)}`;
+
+    await Promise.all(
+        adminIds.map((id) =>
+            callTelegram(adminToken, 'sendMessage', {
+                chat_id: id,
+                text: alertText,
+            }).catch(() => {})
+        )
+    );
+}
+
+export async function GET() {
+    const hasToken = Boolean(getStudentBotToken());
+    return NextResponse.json({
+        status: hasToken ? 'online' : 'missing_token',
+        service: 'Mahesh IES Student AI Learning Assistant (Telegram)',
+        timestamp: new Date().toISOString(),
+    });
+}
+
+export async function POST(req) {
+    try {
+        const token = getStudentBotToken();
+        if (!token) {
+            console.warn('[Telegram Student Bot] TELEGRAM_STUDENT_BOT_TOKEN is not configured.');
+            return NextResponse.json({ ok: false, error: 'Missing TELEGRAM_STUDENT_BOT_TOKEN' });
+        }
+
+        const update = await req.json().catch(() => ({}));
+        const updateId = update?.update_id;
+        if (isDuplicateUpdate(updateId)) {
+            return NextResponse.json({ ok: true, ignored: 'duplicate_update' });
+        }
+
+        const cb = update?.callback_query;
+        const msg = cb?.message || update?.message;
+        const chatId = msg?.chat?.id;
+        const fromUser = cb?.from || msg?.from;
+
+        if (!chatId || (msg?.chat?.type && msg.chat.type !== 'private')) {
+            return NextResponse.json({ ok: true, ignored: 'non_private_or_empty' });
+        }
+
+        if (cb?.id) {
+            await callTelegram(token, 'answerCallbackQuery', { callback_query_id: cb.id }).catch(() => {});
+        }
+
+        const rawText = cb ? String(cb.data || '') : String(msg?.text || '').trim();
+        if (!rawText) {
+            return NextResponse.json({ ok: true, ignored: 'empty_text' });
+        }
+
+        const dbChatId = `tg_${chatId}`;
+        const dedupMsgId = updateId ? `tg_u_${updateId}` : null;
+        if (dedupMsgId) {
+            const { data: dupRow } = await supabaseAdmin
+                .from('openwa_chat_messages')
+                .select('id')
+                .eq('wa_message_id', dedupMsgId)
+                .limit(1);
+            if (dupRow && dupRow.length > 0) {
+                return NextResponse.json({ ok: true, ignored: 'db_duplicate_update' });
+            }
+        }
+
+        // 1. /start command
+        if (rawText === '/start') {
+            const name = fromUser?.first_name ? ` ${fromUser.first_name}` : '';
+            const welcome = [
+                `Vanakkam${name}! Welcome to Mahesh IES Academy's AI Study Assistant.`,
+                ``,
+                `Ask any Civil / Mechanical / EEE / GS doubt, tap an exam below, or try /quiz for a quick MCQ!`,
+            ].join('\n');
+            await callTelegram(token, 'sendMessage', {
+                chat_id: chatId,
+                text: welcome,
+                reply_markup: buildStartKeyboard(),
+            });
+            return NextResponse.json({ ok: true, action: 'start' });
+        }
+
+        // 2. /charts or cmd:charts -> Send 7 high-res SOM & Structural Analysis charts
+        if (rawText === '/charts' || rawText === 'cmd:charts') {
+            await callTelegram(token, 'sendMessage', {
+                chat_id: chatId,
+                text: 'Sending your 7 high-res SOM & Structural Analysis formula charts...',
+            });
+            for (const chart of SOM_VISUAL_CHARTS) {
+                const res = await callTelegram(token, 'sendPhoto', {
+                    chat_id: chatId,
+                    photo: chart.url,
+                    caption: chart.title,
+                });
+                if (!res?.ok) {
+                    await callTelegram(token, 'sendMessage', {
+                        chat_id: chatId,
+                        text: `${chart.title}\n${chart.url}`,
+                    });
+                }
+            }
+            await callTelegram(token, 'sendMessage', {
+                chat_id: chatId,
+                text: 'Saved! Which exam or subject would you like to practice next? (Or tap /quiz)',
+            });
+            return NextResponse.json({ ok: true, action: 'sent_charts' });
+        }
+
+        // 3. /pyq
+        if (rawText === '/pyq') {
+            await callTelegram(token, 'sendMessage', {
+                chat_id: chatId,
+                text: 'Practice 150,000+ free solved PYQs by subject & exam here:\nhttps://maheshiesacademy.edustacks.co.in/questions-bank',
+            });
+            return NextResponse.json({ ok: true, action: 'sent_pyq_link' });
+        }
+
+        // 4. /courses
+        if (rawText === '/courses') {
+            await callTelegram(token, 'sendMessage', {
+                chat_id: chatId,
+                text: 'Explore our Online Test Series, Master eNotes & Chapterwise PYQ E-Booklets (Civil, Mech 399, EEE 400, JDO 443, GATE, SSC-JE):\nhttps://maheshiesacademy.edustacks.co.in/store\n\nTell me your target exam and I can recommend the exact course!',
+            });
+            return NextResponse.json({ ok: true, action: 'sent_courses_link' });
+        }
+
+        // 5. Human handoff (/talk_to_sir or payment/UPI/call requests)
+        if (rawText === '/talk_to_sir' || HANDOFF_RE.test(rawText)) {
+            await callTelegram(token, 'sendMessage', {
+                chat_id: chatId,
+                text: 'Sure, give me a moment — I have forwarded your message to Mahesh Sir and our team will get back to you shortly.',
+            });
+            await notifyAdminOfHandoff({ fromUser, chatId, text: rawText });
+            await saveMentorChatTurn({ chatId: dbChatId, role: 'user', message: rawText, waMessageId: dedupMsgId });
+            return NextResponse.json({ ok: true, action: 'human_handoff' });
+        }
+
+        // 6. Map commands / inline callbacks into natural user prompts for the AI mentor
+        let userPromptText = rawText;
+        if (rawText === '/quiz' || rawText === 'cmd:quiz') {
+            userPromptText = 'Give me 1 high-yield Engineering MCQ with 4 options (A, B, C, D) based on our recent chat or TNPSC AE / SSC-JE Civil.';
+        } else if (rawText.startsWith('ans:')) {
+            const choice = rawText.slice(4).trim();
+            userPromptText = `Option ${choice}`;
+        } else if (rawText.startsWith('exam:')) {
+            const examName = rawText.slice(5).trim();
+            userPromptText = `I am preparing for ${examName}. Suggest how to start and ask me 1 quick question or share matching courses.`;
+        }
+
+        const history = await loadMentorChatHistory(dbChatId);
+        await saveMentorChatTurn({ chatId: dbChatId, role: 'user', message: userPromptText, waMessageId: dedupMsgId });
+
+        await callTelegram(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+
+        const rawReply = await generateStudyMentorReply(userPromptText, history, { platform: 'telegram' });
+        if (!rawReply) {
+            await callTelegram(token, 'sendMessage', {
+                chat_id: chatId,
+                text: 'Sorry, I am having a brief hiccup right now. Please try again in a few seconds!',
+            });
+            return NextResponse.json({ ok: false, error: 'AI unavailable' });
+        }
+
+        const reply = sanitizePlainMath(rawReply);
+        const sendPayload = {
+            chat_id: chatId,
+            text: reply,
+            ...(hasMcqOptions(reply) ? { reply_markup: buildMcqKeyboard() } : {}),
+        };
+
+        const sendRes = await callTelegram(token, 'sendMessage', sendPayload);
+        await saveMentorChatTurn({
+            chatId: dbChatId,
+            role: 'model',
+            message: reply,
+            waMessageId: sendRes?.result?.message_id ? `tg_m_${sendRes.result.message_id}` : null,
+        });
+
+        return NextResponse.json({ ok: true, action: 'ai_student_reply', chatId });
+    } catch (err) {
+        console.error('[Telegram Student Webhook Error]:', err);
+        return NextResponse.json({ ok: true });
+    }
+}

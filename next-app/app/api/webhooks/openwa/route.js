@@ -1,7 +1,14 @@
 import { NextResponse } from 'next/server';
-import { GoogleGenerativeAI } from '@google/generative-ai';
 import { supabaseAdmin } from '@/lib/supabase';
 import { sendWhatsAppMessage, getOpenWAConfig, getWhatsAppSessions } from '@/lib/whatsapp';
+import {
+    SOM_VISUAL_CHARTS,
+    sanitizePlainMath,
+    loadMentorChatHistory,
+    saveMentorChatTurn,
+    generateAiTextReply,
+    generateStudyMentorReply,
+} from '@/lib/aiStudyMentor';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -39,37 +46,6 @@ RULES:
 5. Remember context from the chat history (dates, city, kids/elders, veg/non-veg, budget, transport) and give practical ₹ estimates, kid/senior-friendly tips, and temple dress-code/darshan notes.
 6. Match the family's language (English or respectful Tamil/Tanglish).`;
 
-function sanitizeWhatsAppMath(text) {
-    if (!text) return '';
-    return String(text)
-        .replace(/\$\$([\s\S]*?)\$\$/g, '$1')
-        .replace(/\$([^$\n]+?)\$/g, '$1')
-        .replace(/\\frac\{([^}]+)\}\{([^}]+)\}/g, '($1)/($2)')
-        .replace(/\\sqrt\{([^}]+)\}/g, '√($1)')
-        .replace(/\\sum/g, 'Σ')
-        .replace(/\\times/g, '×')
-        .replace(/\\cdot/g, '·')
-        .replace(/\\pm/g, '±')
-        .replace(/\\le/g, '≤')
-        .replace(/\\ge/g, '≥')
-        .replace(/\\neq/g, '≠')
-        .replace(/\\approx/g, '≈')
-        .replace(/\\infty/g, '∞')
-        .replace(/\\pi/g, 'π')
-        .replace(/\\sigma/g, 'σ')
-        .replace(/\\tau/g, 'τ')
-        .replace(/\\epsilon/g, 'ε')
-        .replace(/\\mu/g, 'μ')
-        .replace(/\\Delta/g, 'Δ')
-        .replace(/\\theta/g, 'θ')
-        .replace(/\\alpha/g, 'α')
-        .replace(/\\beta/g, 'β')
-        .replace(/\\gamma/g, 'γ')
-        .replace(/\\ln/g, 'ln')
-        .replace(/\\log/g, 'log')
-        .replace(/\b(da|machan)\b/gi, '');
-}
-
 // In-memory deduplication & per-sender cooldown (prevents webhook retry duplicates & reply floods)
 const processedMsgIds = new Map();
 const senderCooldowns = new Map();
@@ -87,196 +63,6 @@ function isDuplicateOrCoolingDown(msgId, senderKey) {
     if (now - lastTs < 12 * 1000) return true;
     senderCooldowns.set(senderKey, now);
     return false;
-}
-
-let cachedCatalogText = '';
-let cachedCatalogAt = 0;
-
-async function getCompactStoreCatalog() {
-    const now = Date.now();
-    if (cachedCatalogText && now - cachedCatalogAt < 10 * 60 * 1000) {
-        return cachedCatalogText;
-    }
-    try {
-        const { data } = await supabaseAdmin
-            .from('products')
-            .select('id, title, slug, price')
-            .eq('institute_id', 10)
-            .eq('is_active', true)
-            .order('id', { ascending: true })
-            .limit(200);
-        if (Array.isArray(data) && data.length > 0) {
-            cachedCatalogText = data
-                .map((p) => `- ID ${p.id}: ${p.title} (₹${p.price}) -> https://maheshiesacademy.edustacks.co.in/store/product/${p.slug || p.id}`)
-                .join('\n');
-            cachedCatalogAt = now;
-        }
-    } catch (err) {
-        console.warn('[OpenWA Mentor] Failed to load catalog:', err?.message);
-    }
-    return cachedCatalogText;
-}
-
-function countRecentMcqs(history = []) {
-    const modelMsgs = history.filter((h) => h.role === 'model').slice(-4);
-    return modelMsgs.filter((m) => /\bA\)/.test(m.text) && /\bB\)/.test(m.text)).length;
-}
-
-const WHATSAPP_MENTOR_PROMPT = `You are Mahesh IES Academy's study mentor chatting 1-on-1 with an Engineering aspirant on WhatsApp (helping with TNPSC AE / CTS Civil Code 387, 388, 398, 443, 509, Mechanical Code 399, EEE Code 400, GATE, ESE, SSC-JE, RRB-JE, and APPSC/TSPSC AEE).
-
-STRICT CHAT & ACCURACY RULES (READ CAREFULLY):
-1. IDENTITY & HONESTY:
-   - Do not unpromptedly say "I am an AI". However, if a student directly asks "Are you AI?" / "A.I ah neenga?" / "Bot ah?", answer honestly in 1 polite line: say you are Mahesh IES Academy's AI study assistant, and if they want to speak to Mahesh Sir directly, they can reply "talk to sir". NEVER lie and claim to be human when asked directly.
-2. KEEP IT ULTRA-SHORT (1–3 short lines, ~20–50 words):
-   - No bullet lists, no bold headers, and no motivational speeches in normal chat.
-   - Only give a longer step-by-step or list if the user explicitly asks ("explain in detail", "list all topics", "give syllabus").
-   - If the student sends a pure closing/thanks/busy message ("Thank you sir", "Thanks", "Ok sir", "Busy now"), reply with a warm 1-line closing only — DO NOT push them to pick a subject or start a quiz.
-3. TECHNICAL ACCURACY & MCQ RULES (CRITICAL):
-   - NEVER write "wait...", self-contradict, or think out loud in your reply. Verify the math and answer silently BEFORE writing.
-   - Double-check classic exam traps:
-     • Max shear stress: Circular section τ_max = (4/3)·τ_avg (≈ 1.33·τ_avg); Rectangular section τ_max = (3/2)·τ_avg (= 1.5·τ_avg); Triangular section τ_max = (3/2)·τ_avg at h/2 from apex (NOT at neutral axis).
-   - When creating an MCQ, NEVER include two mathematically equivalent options (e.g., never put both "1.33" and "4/3", or "1.5" and "3/2"). Give 4 distinct short options (A, B, C, D).
-   - Never ask more than 2–3 MCQs in a row. After 2–3 MCQs, naturally recommend a matching Test Series / eNotes / PYQ E-Booklet from the catalog below.
-4. CATALOG & EXAM CODE ACCURACY:
-   - NEVER invent or guess exam codes (e.g., never say "Code 18, 19, 24") and NEVER claim we only offer Civil courses. Check the Store Catalog below for exact titles, ₹prices, and links across Civil, Mechanical (Code 399), EEE (Code 400), and GS.
-5. LANGUAGE & RESPECT:
-   - Match the user's exact language & script: English -> English; Tanglish (Latin letters) -> Tanglish (Latin letters, never Tamil script); Tamil script -> Tamil script.
-   - ALWAYS use respectful "neenga", "sollunga", "kelunga", "panreenga". NEVER use "da", "di", "machan", and NEVER use "bro" unless the student used "bro" first.
-6. SPECIFIC SITUATIONS:
-   - PDF / Purchased Material Access ("Pdf sende", "Send me", "Pdf anuppunga"): Our eNotes, Quick Revision Charts, and PYQ E-Booklets are strictly view-only inside the Web Portal (https://maheshiesacademy.edustacks.co.in/student/courses) and Android/Desktop App (no downloadable PDFs). Explain this politely in 1–2 short lines and tell them to log in with their registered email to view it immediately.
-   - Web link not opening on mobile: tell them to open https://maheshiesacademy.edustacks.co.in/student/courses in Chrome/Safari (not WhatsApp's in-app browser) or use the Android app (https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile).
-   - Focus/combined study group request: share https://whatsapp.com/channel/0029Va9zzCt6mYPJDKgU0x1M for daily updates and ask which exam they're preparing for.
-7. NEVER use LaTeX ($...$, $$...$$, \\frac, \\sum, \\sigma). Use plain Unicode math (ΔL = PL/(AE), ΣDF = 1, σ, τ, ε, μ, π, √, ², ³, ≤, ≥).`;
-
-async function loadChatHistory(chatId, phone) {
-    try {
-        const filters = [`chat_id.eq.${chatId}`];
-        if (phone && phone !== chatId) filters.push(`phone.eq.${phone}`);
-        const { data, error } = await supabaseAdmin
-            .from('openwa_chat_messages')
-            .select('role, message')
-            .or(filters.join(','))
-            .order('created_at', { ascending: false })
-            .limit(10);
-        if (error || !Array.isArray(data) || data.length === 0) return [];
-
-        const chronological = [...data].reverse();
-        // Gemini requires history to start with 'user' and alternate user/model
-        const normalized = [];
-        for (const row of chronological) {
-            const role = row.role === 'model' ? 'model' : 'user';
-            if (normalized.length === 0 && role !== 'user') continue;
-            if (normalized.length > 0 && normalized[normalized.length - 1].role === role) {
-                normalized[normalized.length - 1].text += `\n${row.message}`;
-            } else {
-                normalized.push({ role, text: row.message });
-            }
-        }
-        // If history ends with 'user' (e.g., a failed prior turn), drop trailing user so next sendMessage is valid
-        if (normalized.length > 0 && normalized[normalized.length - 1].role === 'user') {
-            normalized.pop();
-        }
-        return normalized;
-    } catch {
-        return [];
-    }
-}
-
-async function saveChatTurn({ chatId, phone, role, message, waMessageId = null }) {
-    try {
-        await supabaseAdmin.from('openwa_chat_messages').insert({
-            chat_id: chatId,
-            phone: phone || null,
-            role,
-            message: String(message || '').slice(0, 4000),
-            wa_message_id: waMessageId || null,
-        });
-    } catch (err) {
-        console.warn('[OpenWA Mentor] Failed to save chat turn:', err?.message);
-    }
-}
-
-async function generateAiTextReply(systemPrompt, userText, history = [], maxTokens = 450) {
-    const geminiKey = process.env.GEMINI_API_KEY;
-    if (geminiKey) {
-        const geminiHistory = history.map((h) => ({
-            role: h.role,
-            parts: [{ text: h.text }],
-        }));
-        for (const modelName of ['gemini-2.5-flash', 'gemini-2.5-flash-lite']) {
-            try {
-                const genAI = new GoogleGenerativeAI(geminiKey);
-                const model = genAI.getGenerativeModel({
-                    model: modelName,
-                    systemInstruction: systemPrompt,
-                    generationConfig: {
-                        temperature: 0.3,
-                        maxOutputTokens: maxTokens,
-                        thinkingConfig: { thinkingBudget: 0 },
-                    },
-                });
-                const chat = model.startChat({ history: geminiHistory });
-                const result = await Promise.race([
-                    chat.sendMessage(userText),
-                    new Promise((_, reject) => setTimeout(() => reject(new Error('Gemini timeout')), 14000)),
-                ]);
-                const reply = result?.response?.text()?.trim();
-                if (reply) return reply;
-            } catch (err) {
-                console.warn(`[OpenWA AI] ${modelName} failed:`, err?.message);
-            }
-        }
-    }
-
-    const deepseekKey = process.env.DEEPSEEK_API_KEY;
-    if (deepseekKey) {
-        try {
-            const dsMessages = [
-                { role: 'system', content: systemPrompt },
-                ...history.map((h) => ({
-                    role: h.role === 'model' ? 'assistant' : 'user',
-                    content: h.text,
-                })),
-                { role: 'user', content: userText },
-            ];
-            const res = await fetch('https://api.deepseek.com/chat/completions', {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    Authorization: `Bearer ${deepseekKey}`,
-                },
-                body: JSON.stringify({
-                    model: 'deepseek-chat',
-                    messages: dsMessages,
-                    temperature: 0.4,
-                    max_tokens: maxTokens,
-                }),
-                signal: AbortSignal.timeout(14000),
-            });
-            if (res.ok) {
-                const data = await res.json();
-                const reply = data?.choices?.[0]?.message?.content?.trim();
-                if (reply) return reply;
-            }
-        } catch (err) {
-            console.warn('[OpenWA AI] DeepSeek failed:', err?.message);
-        }
-    }
-
-    return null;
-}
-
-async function generateWhatsAppMentorReply(userText, history = []) {
-    const catalog = await getCompactStoreCatalog();
-    const recentMcqs = countRecentMcqs(history);
-    const pivotRule = recentMcqs >= 2
-        ? `\n\nIMPORTANT FOR THIS TURN ONLY: You already asked ${recentMcqs} MCQs in a row — DO NOT ask another MCQ in this message! Instead: (1) give crisp feedback on their answer, (2) naturally recommend 1–2 matching Mahesh IES Academy Test Series / ENotes / PYQ E-Booklet from the catalog below (with exact title, ₹price, and link) so they can practice full topic-wise PYQs & timed mock tests instead of 1-by-1 here, and (3) ask if they want to check it out or revise another topic.`
-        : '';
-    const catalogSection = catalog
-        ? `\n\nMAHESH IES ACADEMY STORE CATALOG (use exact ID, price & link when recommending):\n${catalog}`
-        : '';
-    const systemPrompt = `${WHATSAPP_MENTOR_PROMPT}${catalogSection}${pivotRule}`;
-    return generateAiTextReply(systemPrompt, userText, history, 450);
 }
 
 function extractDigits(raw) {
@@ -357,8 +143,8 @@ export async function POST(req) {
             const rawSender = msg?.senderName || msg?.pushName || msg?.notifyName || msg?._data?.notifyName || payload?.sender?.pushname || msg?.author || msg?.participant || '';
             const cleanSender = String(rawSender).replace(/@.*/, '').trim();
             const senderName = FAM_SENDER_NAMES[cleanSender] || cleanSender || 'Family member';
-            const familyHistory = await loadChatHistory(rawChatId, null);
-            await saveChatTurn({ chatId: rawChatId, phone: rawChatId, role: 'user', message: `${senderName}: ${text}`, waMessageId: msgId });
+            const familyHistory = await loadMentorChatHistory(rawChatId, null);
+            await saveMentorChatTurn({ chatId: rawChatId, phone: rawChatId, role: 'user', message: `${senderName}: ${text}`, waMessageId: msgId });
 
             const rawTripReply = await generateAiTextReply(FAMILY_TRIP_PROMPT, `${senderName}: ${text}`, familyHistory, 700);
             if (!rawTripReply) {
@@ -369,7 +155,7 @@ export async function POST(req) {
             if (!sendRes.success) {
                 return NextResponse.json({ ok: false, error: sendRes.error }, { status: 502 });
             }
-            await saveChatTurn({ chatId: rawChatId, phone: rawChatId, role: 'model', message: tripReply, waMessageId: sendRes.messageId });
+            await saveMentorChatTurn({ chatId: rawChatId, phone: rawChatId, role: 'model', message: tripReply, waMessageId: sendRes.messageId });
             return NextResponse.json({ ok: true, action: 'family_trip_reply', to: rawChatId });
         }
 
@@ -389,7 +175,7 @@ export async function POST(req) {
 
         const nowIso = new Date().toISOString();
 
-        const history = await loadChatHistory(rawChatId, lookupKey);
+        const history = await loadMentorChatHistory(rawChatId, lookupKey);
         const isExplicitStop = STOP_RE.test(text) && text.length <= 40;
         const isOutreachNo = existing?.status === 'sent_m1' && history.length === 0 && OUTREACH_NO_RE.test(text) && text.length <= 40;
 
@@ -414,20 +200,7 @@ export async function POST(req) {
             const chartsMsg = [
                 `Here are the high-res *SOM & Structural Analysis* visual formula charts:`,
                 ``,
-                `1. *Linear & Volumetric Changes (SOM 3.1):*`,
-                `https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/17cda128c1138cb6.png`,
-                `2. *Overhanging Beams — Symmetrical UDL:*`,
-                `https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/2c700aaf5e0917a2.png`,
-                `3. *Overhanging Beams — End Point Loads:*`,
-                `https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/2a0ea473fe3b3457.png`,
-                `4. *Single Overhanging Beam (UDL vs Point Load):*`,
-                `https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/fbe8e317a94119de.png`,
-                `5. *Standard Slopes & Deflections Table:*`,
-                `https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes/sa/fig3_1_standard_slopes_deflections.png`,
-                `6. *Conjugate Beam Equivalent End Conditions:*`,
-                `https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/feb52ba2e4999a98.png`,
-                `7. *Standard ILDs for Determinate Beams:*`,
-                `https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/enotes-diagrams/2af285e8a007def8.png`,
+                ...SOM_VISUAL_CHARTS.flatMap((c) => [`*${c.title}:*`, c.url]),
                 ``,
                 `Saved them! Which exam are you targeting — AE, JDO, or SSC-JE?`
             ].join('\n');
@@ -437,8 +210,8 @@ export async function POST(req) {
                 return NextResponse.json({ ok: false, error: sendRes.error }, { status: 502 });
             }
 
-            await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
-            await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: chartsMsg, waMessageId: sendRes.messageId });
+            await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
+            await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: chartsMsg, waMessageId: sendRes.messageId });
 
             return NextResponse.json({ ok: true, action: 'sent_study_charts', to: rawChatId });
         }
@@ -481,8 +254,8 @@ export async function POST(req) {
                     }, { onConflict: 'phone' });
             }
 
-            await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
-            await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: m2, waMessageId: sendRes.messageId });
+            await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
+            await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: m2, waMessageId: sendRes.messageId });
 
             return NextResponse.json({ ok: true, action: 'sent_m2', to: rawChatId });
         }
@@ -492,28 +265,28 @@ export async function POST(req) {
             const handoffMsg = `Sure, give me a moment — checking this with Mahesh Sir and will get back to you shortly.`;
             const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: handoffMsg });
             if (sendRes.success) {
-                await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
-                await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: handoffMsg, waMessageId: sendRes.messageId });
+                await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
+                await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: handoffMsg, waMessageId: sendRes.messageId });
             }
             return NextResponse.json({ ok: sendRes.success, action: 'human_handoff', to: rawChatId });
         }
 
         // 24/7 AI Mentor & Course Counselor reply with Supabase chat memory
         // Save user turn BEFORE calling Gemini so concurrent webhook retries see it in DB
-        await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
+        await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
 
-        const rawAiReply = await generateWhatsAppMentorReply(text, history);
+        const rawAiReply = await generateStudyMentorReply(text, history, { platform: 'whatsapp' });
         if (!rawAiReply) {
             return NextResponse.json({ ok: false, error: 'AI mentor unavailable' }, { status: 503 });
         }
-        const aiReply = sanitizeWhatsAppMath(rawAiReply);
+        const aiReply = sanitizePlainMath(rawAiReply);
 
         const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: aiReply });
         if (!sendRes.success) {
             return NextResponse.json({ ok: false, error: sendRes.error }, { status: 502 });
         }
 
-        await saveChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: aiReply, waMessageId: sendRes.messageId });
+        await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: aiReply, waMessageId: sendRes.messageId });
 
         try {
             await supabaseAdmin
