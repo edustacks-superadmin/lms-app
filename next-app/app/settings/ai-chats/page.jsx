@@ -330,7 +330,7 @@ export default function AIChatLogsPage() {
                                             </div>
                                             <div className="flex items-center gap-3 text-xs text-slate-500">
                                                 <span>{t.userCount} user / {t.modelCount} bot</span>
-                                                <span>{formatTime(t.lastAt)}</span>
+                                                <span>{formatDateTime(t.lastAt)}</span>
                                                 <button
                                                     onClick={() => setExpandedBotIds((prev) => ({ ...prev, [t.chatId]: !prev[t.chatId] }))}
                                                     className="inline-flex items-center gap-1 text-blue-600 font-semibold cursor-pointer"
@@ -354,7 +354,7 @@ export default function AIChatLogsPage() {
                                                         }`}
                                                     >
                                                         <div className="font-bold text-[10px] uppercase tracking-wider text-slate-500 mb-1">
-                                                            {m.role === 'user' ? 'Student' : 'AI Mentor'} • {formatTime(m.created_at)}
+                                                            {m.role === 'user' ? 'Student' : 'AI Mentor'} • {formatDateTime(m.created_at)}
                                                         </div>
                                                         {m.message}
                                                     </div>
