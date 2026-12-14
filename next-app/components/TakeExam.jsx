@@ -700,6 +700,9 @@ const TakeExam = () => {
         if (submitting) return;
         setSubmitting(true);
         setSubmitError('');
+        if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 30000);
         try {
             // Map student selections back to the original option order (if options were shuffled)
             const submittedAnswers = {};
@@ -718,6 +721,7 @@ const TakeExam = () => {
             const submitRes = await fetch('/api/student/exam/submit', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
+                signal: controller.signal,
                 body: JSON.stringify({
                     examId: id,
                     answers: submittedAnswers,
@@ -740,11 +744,22 @@ const TakeExam = () => {
             router.push(`/student/exam/${id}/results?courseId=${courseId || ''}`);
         } catch (error) {
             console.error("Submission error:", error);
-            setSubmitError(error.message || 'Failed to submit exam');
+            if (error?.name === 'AbortError') {
+                setSubmitError('Submission timed out. Please check your internet connection and try again.');
+            } else {
+                setSubmitError(error.message || 'Failed to submit exam');
+            }
         } finally {
+            clearTimeout(timeoutId);
             setSubmitting(false);
         }
     };
+
+    useEffect(() => {
+        if (showSubmitModal && id) {
+            router.prefetch(`/student/exam/${id}/results?courseId=${courseId || ''}`);
+        }
+    }, [showSubmitModal, id, courseId, router]);
 
     const stats = {
         answered: Object.keys(answers).length,

@@ -263,9 +263,22 @@ export async function submitExamAttemptAction({ examId, answers, tabSwitches, is
             return { success: false, error: 'Invalid exam ID.' };
         }
 
-        const exam = await prisma.exams.findUnique({
-            where: { id: examIdInt }
-        });
+        // Fetch exam, exam_questions, and previousAttemptsCount in parallel
+        const [exam, rawExamQuestions, previousAttemptsCount] = await Promise.all([
+            prisma.exams.findUnique({
+                where: { id: examIdInt }
+            }),
+            prisma.exam_questions.findMany({
+                where: { exam_id: examIdInt },
+                orderBy: [{ order: 'asc' }, { id: 'asc' }]
+            }),
+            prisma.exam_attempts.count({
+                where: {
+                    exam_id: examIdInt,
+                    member_id: member.id
+                }
+            })
+        ]);
 
         if (!exam) {
             return { success: false, error: 'Exam not found.' };
@@ -275,11 +288,6 @@ export async function submitExamAttemptAction({ examId, answers, tabSwitches, is
             ? questionOrder.map(n => parseInt(n, 10)).filter(n => !isNaN(n) && n > 0)
             : null;
 
-        // Fetch exam questions with marks
-        const rawExamQuestions = await prisma.exam_questions.findMany({
-            where: { exam_id: examIdInt },
-            orderBy: [{ order: 'asc' }, { id: 'asc' }]
-        });
         const examQuestions = orderExamItems(rawExamQuestions, {
             questionOrder: normalizedQuestionOrder,
             getQuestionId: (eq) => eq.question_id
@@ -287,12 +295,21 @@ export async function submitExamAttemptAction({ examId, answers, tabSwitches, is
 
         const questionIds = examQuestions.map(eq => eq.question_id).filter(id => id !== null);
 
-        // Fetch questions and correct options from database
+        // Fetch only the fields needed for grading
         const questions = await prisma.questions.findMany({
             where: { id: { in: questionIds } },
-            include: {
+            select: {
+                id: true,
+                question_type: true,
+                question_text: true,
+                answer: true,
+                explanation: true,
                 question_options: {
-                    orderBy: { option_label: 'asc' }
+                    select: {
+                        option_label: true,
+                        is_correct: true
+                    },
+                    orderBy: [{ option_label: 'asc' }, { id: 'asc' }]
                 }
             }
         });
@@ -357,13 +374,6 @@ export async function submitExamAttemptAction({ examId, answers, tabSwitches, is
 
         score = Math.max(0, Math.round(score * 100) / 100);
 
-        const previousAttemptsCount = await prisma.exam_attempts.count({
-            where: {
-                exam_id: examIdInt,
-                member_id: member.id
-            }
-        });
-
         const attempt = await prisma.exam_attempts.create({
             data: {
                 exam_id: examIdInt,
@@ -383,91 +393,95 @@ export async function submitExamAttemptAction({ examId, answers, tabSwitches, is
             }
         });
 
-        // Save course_id on attempt (Option 2: tag the exact course used to take the exam)
+        // Run post-attempt writes in parallel to minimize submission latency
+        const postAttemptTasks = [];
+
         const targetCourseId = courseId ? parseInt(courseId) : (exam.course_id ? parseInt(exam.course_id) : null);
         if (targetCourseId && !isNaN(targetCourseId)) {
-            try {
-                await prisma.$executeRawUnsafe(
+            postAttemptTasks.push(
+                prisma.$executeRawUnsafe(
                     `UPDATE public.exam_attempts SET course_id = $1 WHERE id = $2`,
                     targetCourseId,
                     attempt.id
-                );
-            } catch (courseUpdateErr) {
-                console.warn('Could not update course_id on exam_attempt:', courseUpdateErr);
-            }
+                ).catch((courseUpdateErr) => {
+                    console.warn('Could not update course_id on exam_attempt:', courseUpdateErr);
+                })
+            );
         }
 
         if (answerRecords.length > 0) {
-            await prisma.exam_answers.createMany({
-                data: answerRecords.map(a => ({
-                    attempt_id: attempt.id,
-                    question_id: a.question_id,
-                    selected_option_index: a.selected_option_index,
-                    is_correct: a.is_correct,
-                    marks_obtained: a.marks_obtained,
-                    institute_id: a.institute_id
-                }))
-            });
+            postAttemptTasks.push(
+                prisma.exam_answers.createMany({
+                    data: answerRecords.map(a => ({
+                        attempt_id: attempt.id,
+                        question_id: a.question_id,
+                        selected_option_index: a.selected_option_index,
+                        is_correct: a.is_correct,
+                        marks_obtained: a.marks_obtained,
+                        institute_id: a.institute_id
+                    }))
+                })
+            );
         }
 
-        // Track course progress if courseId is passed
         if (courseId) {
             const courseIdInt = parseInt(courseId);
             if (!isNaN(courseIdInt)) {
-                try {
-                    const compPct = exam.total_marks && Number(exam.total_marks) > 0
-                        ? Math.min(100, Math.round((score / Number(exam.total_marks)) * 100))
-                        : 100;
-
-                    const existingProgress = await prisma.content_progress.findFirst({
-                        where: {
-                            member_id: member.id,
-                            content_id: examIdInt,
-                            content_type: 'exam'
-                        }
-                    });
-
-                    if (existingProgress) {
-                        await prisma.content_progress.update({
-                            where: { id: existingProgress.id },
-                            data: {
-                                completed: true,
-                                completion_percentage: compPct,
-                                completed_at: new Date(),
-                                updated_at: new Date()
-                            }
-                        });
-                    } else {
-                        await prisma.content_progress.create({
-                            data: {
-                                member_id: member.id,
-                                course_id: courseIdInt,
-                                chapter_id: exam.chapter_id,
-                                content_type: 'exam',
-                                content_id: examIdInt,
-                                content_title: exam.title,
-                                completed: true,
-                                completion_percentage: compPct,
-                                completed_at: new Date(),
-                                institute_id: member.institute_id || 10
-                            }
-                        });
-                    }
-
-                    // Attempt calculate_course_progress RPC if available
+                postAttemptTasks.push((async () => {
                     try {
+                        const compPct = exam.total_marks && Number(exam.total_marks) > 0
+                            ? Math.min(100, Math.round((score / Number(exam.total_marks)) * 100))
+                            : 100;
+
+                        const existingProgress = await prisma.content_progress.findFirst({
+                            where: {
+                                member_id: member.id,
+                                content_id: examIdInt,
+                                content_type: 'exam'
+                            }
+                        });
+
+                        if (existingProgress) {
+                            await prisma.content_progress.update({
+                                where: { id: existingProgress.id },
+                                data: {
+                                    completed: true,
+                                    completion_percentage: compPct,
+                                    completed_at: new Date(),
+                                    updated_at: new Date()
+                                }
+                            });
+                        } else {
+                            await prisma.content_progress.create({
+                                data: {
+                                    member_id: member.id,
+                                    course_id: courseIdInt,
+                                    chapter_id: exam.chapter_id,
+                                    content_type: 'exam',
+                                    content_id: examIdInt,
+                                    content_title: exam.title,
+                                    completed: true,
+                                    completion_percentage: compPct,
+                                    completed_at: new Date(),
+                                    institute_id: member.institute_id || 10
+                                }
+                            });
+                        }
+
                         await prisma.$executeRawUnsafe(
                             `SELECT calculate_course_progress($1, $2)`,
                             member.id,
                             courseIdInt
-                        );
-                    } catch (_) {
-                        // Ignore RPC errors
+                        ).catch(() => {});
+                    } catch (progErr) {
+                        console.error('Error tracking exam progress:', progErr);
                     }
-                } catch (progErr) {
-                    console.error('Error tracking exam progress:', progErr);
-                }
+                })());
             }
+        }
+
+        if (postAttemptTasks.length > 0) {
+            await Promise.all(postAttemptTasks);
         }
 
         return {
