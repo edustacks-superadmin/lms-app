@@ -61,7 +61,10 @@ function StudentChatContent() {
             setHydrated(true);
             return;
         }
+        let mounted = true;
+        let clearedAt = null;
         try {
+            clearedAt = localStorage.getItem('ai_chat_cleared_at_v1');
             const rawHistory = localStorage.getItem(CHAT_STORAGE_KEY);
             if (rawHistory) {
                 const parsed = JSON.parse(rawHistory);
@@ -75,6 +78,23 @@ function StudentChatContent() {
             }
         } catch {}
         setHydrated(true);
+
+        const historyUrl = clearedAt
+            ? `/api/student/chat/history?since=${encodeURIComponent(clearedAt)}`
+            : '/api/student/chat/history';
+        fetch(historyUrl)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((data) => {
+                if (!mounted || autoSentRef.current) return;
+                if (data?.success && Array.isArray(data.messages) && data.messages.length > 0) {
+                    setMessages([createWelcomeMessage(), ...data.messages]);
+                }
+            })
+            .catch(() => {});
+
+        return () => {
+            mounted = false;
+        };
     }, []);
 
     useEffect(() => {
@@ -218,6 +238,7 @@ function StudentChatContent() {
         const fresh = [createWelcomeMessage()];
         setMessages(fresh);
         try {
+            localStorage.setItem('ai_chat_cleared_at_v1', new Date().toISOString());
             localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(fresh));
         } catch {}
     };

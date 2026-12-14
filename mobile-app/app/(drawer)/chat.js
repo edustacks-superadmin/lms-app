@@ -18,6 +18,8 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { supabase } from '../../lib/supabase';
+import { getApiUrl } from '../../config/organization';
 import * as Clipboard from 'expo-clipboard';
 import { sendChatViaBackend, parseRecommendations, getLastModelUsed } from '../../lib/geminiService';
 import {
@@ -117,18 +119,48 @@ export default function AIChat() {
     // Load saved chat history on mount
     useEffect(() => {
         let mounted = true;
-        AsyncStorage.getItem(CHAT_STORAGE_KEY)
-            .then((raw) => {
-                if (!mounted || !raw) return;
-                const parsed = JSON.parse(raw);
-                if (Array.isArray(parsed) && parsed.length > 0) {
-                    setMessages(parsed);
+        (async () => {
+            let clearedAt = null;
+            try {
+                const [raw, storedClearedAt] = await Promise.all([
+                    AsyncStorage.getItem(CHAT_STORAGE_KEY),
+                    AsyncStorage.getItem('ai_chat_cleared_at_v1'),
+                ]);
+                clearedAt = storedClearedAt;
+                if (mounted && raw) {
+                    const parsed = JSON.parse(raw);
+                    if (Array.isArray(parsed) && parsed.length > 0) {
+                        setMessages(parsed);
+                    }
                 }
-            })
-            .catch((err) => console.warn('Failed to load chat history:', err))
-            .finally(() => {
+            } catch (err) {
+                console.warn('Failed to load chat history:', err);
+            } finally {
                 if (mounted) setIsHydrated(true);
-            });
+            }
+
+            try {
+                const { data: { session } } = await supabase.auth.getSession();
+                if (!mounted || !session?.access_token) return;
+                const baseUrl = getApiUrl();
+                const historyUrl = clearedAt
+                    ? `${baseUrl}/api/student/chat/history?since=${encodeURIComponent(clearedAt)}`
+                    : `${baseUrl}/api/student/chat/history`;
+                const res = await fetch(historyUrl, {
+                    headers: {
+                        Authorization: `Bearer ${session.access_token}`,
+                    },
+                });
+                if (!res.ok) return;
+                const data = await res.json();
+                if (!mounted) return;
+                if (data?.success && Array.isArray(data.messages) && data.messages.length > 0) {
+                    setMessages([createWelcomeMessage(), ...data.messages]);
+                }
+            } catch (err) {
+                console.warn('Failed to sync chat history:', err);
+            }
+        })();
         return () => {
             mounted = false;
         };
@@ -290,6 +322,7 @@ export default function AIChat() {
                     const fresh = [createWelcomeMessage()];
                     setMessages(fresh);
                     try {
+                        await AsyncStorage.setItem('ai_chat_cleared_at_v1', new Date().toISOString());
                         await AsyncStorage.removeItem(CHAT_STORAGE_KEY);
                     } catch (err) {
                         console.warn('Failed to clear chat storage:', err);
