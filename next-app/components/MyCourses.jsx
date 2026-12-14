@@ -42,161 +42,113 @@ const MyCourses = () => {
     const [searchTerm, setSearchTerm] = useState('');
     const [activeFilter, setActiveFilter] = useState('all');
     const [sortBy, setSortBy] = useState('newest');
-    const [debugInfo, setDebugInfo] = useState({ studentBatches: [], allCourses: [] });
 
     useEffect(() => {
-        console.log('🔄 MyCourses useEffect triggered, user:', user?.email);
         if (user?.email) {
-            console.log('✅ User email exists, calling fetchEnrolledCourses...');
             fetchEnrolledCourses();
-            fetchDebugInfo();
-        } else {
-            console.log('❌ No user email, skipping fetch');
         }
-    }, [user]);
-
-    const fetchDebugInfo = async () => {
-        const { data: member } = await supabase.from('members').select('id').eq('email', user.email).single();
-        if (member) {
-            const { data: batches } = await supabase.from('batch_members').select('batch_id').eq('member_id', member.id);
-            const batchIds = batches?.map(b => b.batch_id) || [];
-            const { data: allCourses } = await supabase.from('courses').select('*');
-            setDebugInfo({
-                studentBatches: batchIds,
-                allCourses: allCourses || []
-            });
-        }
-    };
+    }, [user?.email]);
 
     const fetchEnrolledCourses = async () => {
         try {
-            console.log('🎓 ===== FETCHING ENROLLED COURSES START ===== 🎓');
-            console.log('Fetching courses for student:', user.email);
+            const [{ data: tagsData }, { data: member, error: memberError }, { data: publicCoursesData, error: publicCoursesError }] = await Promise.all([
+                supabase.from('tags').select('id, name, color'),
+                supabase.from('members').select('id, email').eq('email', user.email).single(),
+                supabase.from('courses').select('*, chapters(id, chapter_contents(count))').eq('is_public', true)
+            ]);
 
-            const { data: tagsData } = await supabase
-                .from('tags')
-                .select('id, name, color');
             if (tagsData) setAllTags(tagsData);
-
-            const { data: member, error: memberError } = await supabase
-                .from('members')
-                .select('id, email')
-                .eq('email', user.email)
-                .single();
 
             if (memberError) throw memberError;
             if (!member) {
-                console.log('No member found for email:', user.email);
                 setLoading(false);
                 return;
             }
 
-            console.log('Member data:', member);
+            const [
+                { data: batchMemberships, error: batchMemberError },
+                { data: subscriptions, error: subError },
+                { data: manualEnrollments, error: enrollError },
+                { data: orders, error: ordersError }
+            ] = await Promise.all([
+                supabase.from('batch_members').select('batch_id').eq('member_id', member.id),
+                supabase.from('subscriptions').select('batch_id, status, expires_on').eq('member_id', member.id),
+                supabase
+                    .from('enrollments')
+                    .select(`
+                        *,
+                        courses:course_id (
+                            *,
+                            chapters:chapters(id, chapter_contents(count))
+                        )
+                    `)
+                    .eq('member_id', member.id)
+                    .in('status', ['active', 'completed']),
+                supabase.from('orders').select('product_id').eq('member_id', member.id).eq('status', 'completed')
+            ]);
 
-            const { data: batchMemberships, error: batchMemberError } = await supabase
-                .from('batch_members')
-                .select('batch_id')
-                .eq('member_id', member.id);
-
-            if (batchMemberError) {
-                console.error('Error fetching batch memberships:', batchMemberError);
-            }
+            if (batchMemberError) console.error('Error fetching batch memberships:', batchMemberError);
+            if (subError) console.error('Error fetching subscriptions:', subError);
+            if (enrollError) throw enrollError;
+            if (ordersError) console.error('Error fetching orders:', ordersError);
 
             const studentBatches = (batchMemberships || []).map(bm => bm.batch_id);
-            console.log('Student batches:', studentBatches);
+            const today = new Date().toISOString().split('T')[0];
+            const validBatches = (subscriptions || [])
+                .filter(sub => {
+                    if (!studentBatches.includes(sub.batch_id)) return false;
+                    if (sub.status !== 'Active') return false;
+                    if (sub.expires_on && sub.expires_on < today) return false;
+                    return true;
+                })
+                .map(sub => sub.batch_id);
 
-            let validBatches = [];
-            if (studentBatches.length > 0) {
-                const { data: subscriptions, error: subError } = await supabase
-                    .from('subscriptions')
-                    .select('batch_id, status, expires_on')
-                    .eq('member_id', member.id)
-                    .in('batch_id', studentBatches);
+            const purchasedProductIds = (orders || []).map(o => o.product_id).filter(Boolean);
 
-                if (subError) {
-                    console.error('Error fetching subscriptions:', subError);
+            const [batchLinksRes, batchAllowedRes, productCoursesRes] = await Promise.all([
+                validBatches.length > 0
+                    ? supabase.from('batch_courses').select('course_id').in('batch_id', validBatches)
+                    : Promise.resolve({ data: [], error: null }),
+                validBatches.length > 0
+                    ? supabase.from('courses').select('*, chapters(id, chapter_contents(count))').overlaps('allowed_batches', validBatches)
+                    : Promise.resolve({ data: [], error: null }),
+                purchasedProductIds.length > 0
+                    ? supabase.from('courses').select('*, chapters(id, chapter_contents(count))').overlaps('allowed_products', purchasedProductIds)
+                    : Promise.resolve({ data: [], error: null })
+            ]);
+
+            let batchCourses = [];
+            if (batchLinksRes.error) {
+                console.error('Error fetching batch courses:', batchLinksRes.error);
+            } else if (batchLinksRes.data && batchLinksRes.data.length > 0) {
+                const courseIds = batchLinksRes.data.map(bc => bc.course_id);
+                const { data: courseData, error: courseError } = await supabase
+                    .from('courses')
+                    .select('*, chapters(id, chapter_contents(count))')
+                    .in('id', courseIds);
+
+                if (courseError) {
+                    console.error('Error fetching batch courses data:', courseError);
                 } else {
-                    const today = new Date().toISOString().split('T')[0];
-                    validBatches = (subscriptions || [])
-                        .filter(sub => {
-                            if (sub.status !== 'Active') return false;
-                            if (sub.expires_on && sub.expires_on < today) return false;
-                            return true;
-                        })
-                        .map(sub => sub.batch_id);
-
-                    console.log('Valid batches after subscription check:', validBatches);
+                    batchCourses = (courseData || []).map(course => ({
+                        id: `batch-${course.id}`,
+                        course_id: course.id,
+                        progress: 0,
+                        status: 'active',
+                        enrolled_at: new Date().toISOString(),
+                        source: 'batch',
+                        courses: course
+                    }));
                 }
             }
 
-            const { data: manualEnrollments, error: enrollError } = await supabase
-                .from('enrollments')
-                .select(`
-                    *,
-                    courses:course_id (
-                        *,
-                        chapters:chapters(id, chapter_contents(count))
-                    )
-                `)
-                .eq('member_id', member.id)
-                .in('status', ['active', 'completed']);
-
-            if (enrollError) throw enrollError;
-            console.log('Manual enrollments:', manualEnrollments?.length || 0);
-
-            let batchCourses = [];
-            if (validBatches.length > 0) {
-                const { data: batchCourseLinks, error: batchError } = await supabase
-                    .from('batch_courses')
-                    .select('course_id')
-                    .in('batch_id', validBatches);
-
-                if (batchError) {
-                    console.error('Error fetching batch courses:', batchError);
-                } else {
-                    console.log('Batch course links found:', batchCourseLinks?.length || 0);
-
-                    if (batchCourseLinks && batchCourseLinks.length > 0) {
-                        const courseIds = batchCourseLinks.map(bc => bc.course_id);
-                        console.log('Course IDs from batches:', courseIds);
-
-                        const { data: courseData, error: courseError } = await supabase
-                            .from('courses')
-                            .select('*, chapters(id, chapter_contents(count))')
-                            .in('id', courseIds);
-
-                        if (courseError) {
-                            console.error('Error fetching batch courses data:', courseError);
-                        } else {
-                            const linkedCourses = (courseData || []).map(course => ({
-                                id: `batch-${course.id}`,
-                                course_id: course.id,
-                                progress: 0,
-                                status: 'active',
-                                enrolled_at: new Date().toISOString(),
-                                source: 'batch',
-                                courses: course
-                            }));
-                            batchCourses = [...batchCourses, ...linkedCourses];
-                        }
-                    }
-                }
-
-                const { data: batchAllowedCourses, error: batchAllowedError } = await supabase
-                    .from('courses')
-                    .select('*, chapters(id, chapter_contents(count))');
-
-                if (batchAllowedError) {
-                    console.error('Error fetching batch-allowed courses:', batchAllowedError);
-                } else if (batchAllowedCourses && batchAllowedCourses.length > 0) {
-                    const allowedBatchCourses = batchAllowedCourses.filter(course => {
-                        if (!course.allowed_batches || !Array.isArray(course.allowed_batches)) return false;
-                        return course.allowed_batches.some(batchId => validBatches.includes(batchId));
-                    });
-
-                    console.log('Found courses via allowed_batches (JS filter):', allowedBatchCourses.length);
-
-                    const mappedAllowedCourses = allowedBatchCourses.map(course => ({
+            if (batchAllowedRes.error) {
+                console.error('Error fetching batch-allowed courses:', batchAllowedRes.error);
+            } else if (batchAllowedRes.data && batchAllowedRes.data.length > 0) {
+                const existingIds = new Set(batchCourses.map(bc => bc.course_id));
+                const newCourses = batchAllowedRes.data
+                    .filter(c => !existingIds.has(c.id))
+                    .map(course => ({
                         id: `batch-allowed-${course.id}`,
                         course_id: course.id,
                         progress: 0,
@@ -205,69 +157,29 @@ const MyCourses = () => {
                         source: 'batch',
                         courses: course
                     }));
-
-                    const existingIds = new Set(batchCourses.map(bc => bc.course_id));
-                    const newCourses = mappedAllowedCourses.filter(c => !existingIds.has(c.course_id));
-                    batchCourses = [...batchCourses, ...newCourses];
-                }
-
-                console.log('Total batch courses found:', batchCourses.length);
-            } else {
-                console.log('Student has no batches assigned');
+                batchCourses = [...batchCourses, ...newCourses];
             }
 
             let productCourses = [];
-            const { data: orders, error: ordersError } = await supabase
-                .from('orders')
-                .select('product_id')
-                .eq('member_id', member.id)
-                .eq('status', 'completed');
-
-            console.log('Orders for member:', member.id, orders);
-
-            if (ordersError) {
-                console.error('Error fetching orders:', ordersError);
-            } else if (orders && orders.length > 0) {
-                const purchasedProductIds = orders.map(o => o.product_id).filter(Boolean);
-                console.log('Purchased product IDs:', purchasedProductIds);
-
-                if (purchasedProductIds.length > 0) {
-                    const { data: allowedProductCourses, error: productAccessError } = await supabase
-                        .from('courses')
-                        .select('*, chapters(id, chapter_contents(count))')
-                        .overlaps('allowed_products', purchasedProductIds);
-
-                    console.log('Product-allowed courses:', allowedProductCourses);
-
-                    if (productAccessError) {
-                        console.error('Error fetching product-allowed courses:', productAccessError);
-                    } else if (allowedProductCourses && allowedProductCourses.length > 0) {
-                        const mappedProductCourses = allowedProductCourses.map(course => ({
-                            id: `product-allowed-${course.id}`,
-                            course_id: course.id,
-                            progress: 0,
-                            status: 'active',
-                            enrolled_at: new Date().toISOString(),
-                            source: 'product',
-                            courses: course
-                        }));
-                        productCourses = mappedProductCourses;
-                        console.log('Courses found via product purchase:', productCourses.length);
-                    }
-                }
+            if (productCoursesRes.error) {
+                console.error('Error fetching product-allowed courses:', productCoursesRes.error);
+            } else if (productCoursesRes.data && productCoursesRes.data.length > 0) {
+                productCourses = productCoursesRes.data.map(course => ({
+                    id: `product-allowed-${course.id}`,
+                    course_id: course.id,
+                    progress: 0,
+                    status: 'active',
+                    enrolled_at: new Date().toISOString(),
+                    source: 'product',
+                    courses: course
+                }));
             }
 
             let publicCourses = [];
-            const { data: publicCoursesData, error: publicCoursesError } = await supabase
-                .from('courses')
-                .select('*, chapters(id, chapter_contents(count))')
-                .eq('is_public', true);
-
             if (publicCoursesError) {
                 console.error('Error fetching public courses:', publicCoursesError);
             } else if (publicCoursesData && publicCoursesData.length > 0) {
-                console.log('Public courses found:', publicCoursesData.length);
-                const mappedPublicCourses = publicCoursesData.map(course => ({
+                publicCourses = publicCoursesData.map(course => ({
                     id: `public-${course.id}`,
                     course_id: course.id,
                     progress: 0,
@@ -276,7 +188,6 @@ const MyCourses = () => {
                     source: 'public',
                     courses: course
                 }));
-                publicCourses = mappedPublicCourses;
             }
 
             const allCourses = [
@@ -286,48 +197,33 @@ const MyCourses = () => {
                 ...publicCourses
             ];
 
-            console.log('Total courses before deduplication:', allCourses.length);
-
             const courseMap = new Map();
             allCourses.forEach(enrollment => {
                 const courseId = enrollment.course_id;
                 if (!courseMap.has(courseId)) {
                     courseMap.set(courseId, enrollment);
-                } else {
-                    const existing = courseMap.get(courseId);
-                    if (enrollment.source !== 'batch' && enrollment.source !== 'public') {
-                        courseMap.set(courseId, enrollment);
-                    }
+                } else if (enrollment.source !== 'batch' && enrollment.source !== 'public') {
+                    courseMap.set(courseId, enrollment);
                 }
             });
 
             const uniqueCourses = Array.from(courseMap.values());
-            console.log('Unique courses after deduplication:', uniqueCourses.length);
 
-            const coursesWithChapters = await Promise.all(
-                uniqueCourses.map(async (enrollment) => {
-                    const { data: chapters, count: chapterCount } = await supabase
-                        .from('chapters')
-                        .select('id', { count: 'exact' })
-                        .eq('course_id', enrollment.course_id);
+            // Derive chapter & content counts from the already-fetched nested relation (avoids N+1 queries)
+            const coursesWithChapters = uniqueCourses.map((enrollment) => {
+                const chapters = enrollment.courses?.chapters || [];
+                const totalChapters = chapters.length;
+                const totalContents = chapters.reduce((sum, ch) => {
+                    const cnt = Array.isArray(ch.chapter_contents) ? (ch.chapter_contents[0]?.count ?? 0) : 0;
+                    return sum + Number(cnt || 0);
+                }, 0);
 
-                    let contentCount = 0;
-                    if (chapters && chapters.length > 0) {
-                        const chapterIds = chapters.map(c => c.id);
-                        const { count } = await supabase
-                            .from('chapter_contents')
-                            .select('*', { count: 'exact', head: true })
-                            .in('chapter_id', chapterIds);
-                        contentCount = count || 0;
-                    }
-
-                    return {
-                        ...enrollment,
-                        totalChapters: chapterCount || 0,
-                        totalContents: contentCount
-                    };
-                })
-            );
+                return {
+                    ...enrollment,
+                    totalChapters,
+                    totalContents
+                };
+            });
 
             if (coursesWithChapters.length === 0 && user.email === 'student@demo.com') {
                 const mockCourses = [

@@ -52,7 +52,7 @@ const ExamPortal = () => {
         if (user?.email) {
             fetchExamsAndAttempts();
         }
-    }, [user, institute?.id]);
+    }, [user?.email, institute?.id]);
 
     const resolveInstituteId = async () => {
         if (institute?.id) return institute.id;
@@ -77,211 +77,136 @@ const ExamPortal = () => {
             setLoading(true);
             setError(null);
 
-            const instId = await resolveInstituteId();
+            const [instId, publicCourseRes, memberByEmailRes] = await Promise.all([
+                resolveInstituteId(),
+                supabase.from('courses').select('id').eq('is_public', true),
+                user?.email
+                    ? supabase.from('members').select('id').ilike('email', user.email).maybeSingle()
+                    : Promise.resolve({ data: null, error: null })
+            ]);
 
             // 1. Get member record
-            let member = null;
-            if (user?.email || user?.id) {
-                if (user?.email) {
-                    const { data: memberData, error: memberError } = await supabase
-                        .from('members')
-                        .select('id')
-                        .ilike('email', user.email)
-                        .maybeSingle();
-
-                    if (!memberError && memberData) {
-                        member = memberData;
-                    }
-                }
-                if (!member && user?.id) {
-                    const { data: byAuth } = await supabase
-                        .from('members')
-                        .select('id')
-                        .eq('auth_user_id', user.id)
-                        .maybeSingle();
-                    if (byAuth) member = byAuth;
-                }
+            let member = (!memberByEmailRes.error && memberByEmailRes.data) ? memberByEmailRes.data : null;
+            if (!member && user?.id) {
+                const { data: byAuth } = await supabase
+                    .from('members')
+                    .select('id')
+                    .eq('auth_user_id', user.id)
+                    .maybeSingle();
+                if (byAuth) member = byAuth;
             }
+
+            const enrolledCourseIds = new Set();
+            (publicCourseRes?.data || []).forEach(c => {
+                if (c.id) enrolledCourseIds.add(c.id);
+            });
 
             let memberAttempts = [];
-            if (member) {
-                // 2. Get member's attempts
-                const { data: attData, error: attError } = await supabase
-                    .from('exam_attempts')
-                    .select('id, exam_id, score, total_marks, started_at, submitted_at, status')
-                    .eq('member_id', member.id)
-                    .order('started_at', { ascending: false });
-
-                if (attError) {
-                    console.warn('Attempts fetch warning:', attError);
-                }
-
-                memberAttempts = attData || [];
-                setAttempts(memberAttempts);
-            }
-
-            // 3. Resolve student's activated/enrolled courses (identical to MyCourses logic)
-            const enrolledCourseIds = new Set();
-
             if (member?.id) {
-                // 3a. Manual enrollments
-                try {
-                    const { data: enrollmentsData } = await supabase
+                // 2 & 3. Fetch attempts, enrollments, batch_members, and subscriptions in parallel
+                const [attemptsRes, enrollmentsRes, batchMembersRes, subscriptionsRes] = await Promise.all([
+                    supabase
+                        .from('exam_attempts')
+                        .select('id, exam_id, score, total_marks, started_at, submitted_at, status')
+                        .eq('member_id', member.id)
+                        .order('started_at', { ascending: false }),
+                    supabase
                         .from('enrollments')
                         .select('course_id, expires_at')
                         .eq('member_id', member.id)
-                        .in('status', ['active', 'completed']);
-
-                    const now = new Date();
-                    (enrollmentsData || []).forEach(e => {
-                        if (e.course_id && (!e.expires_at || new Date(e.expires_at) >= now)) {
-                            enrolledCourseIds.add(e.course_id);
-                        }
-                    });
-                } catch (enrErr) {
-                    console.warn('Error fetching enrollments:', enrErr);
-                }
-
-                // 3b. Batch assignments & Subscriptions
-                try {
-                    const studentBatchesSet = new Set();
-
-                    const { data: batchMemberships } = await supabase
+                        .in('status', ['active', 'completed']),
+                    supabase
                         .from('batch_members')
                         .select('batch_id')
-                        .eq('member_id', member.id);
-
-                    (batchMemberships || []).forEach(bm => {
-                        if (bm.batch_id) studentBatchesSet.add(bm.batch_id);
-                    });
-
-                    // Also check subscriptions
-                    const { data: subData } = await supabase
+                        .eq('member_id', member.id),
+                    supabase
                         .from('subscriptions')
                         .select('batch_id, expires_on, status')
-                        .eq('member_id', member.id);
+                        .eq('member_id', member.id)
+                ]);
 
-                    const now = new Date();
-                    (subData || []).forEach(sub => {
-                        const isNotExpired = !sub.expires_on || new Date(sub.expires_on) >= now;
-                        const isActive = !sub.status || sub.status.toLowerCase() === 'active';
-                        if (sub.batch_id && isNotExpired && isActive) {
-                            studentBatchesSet.add(sub.batch_id);
-                        }
-                    });
+                if (attemptsRes.error) console.warn('Attempts fetch warning:', attemptsRes.error);
+                memberAttempts = attemptsRes.data || [];
+                setAttempts(memberAttempts);
 
-                    const studentBatches = Array.from(studentBatchesSet);
-
-                    if (studentBatches.length > 0) {
-                        // Direct batch_courses junction
-                        const { data: batchCourseLinks } = await supabase
-                            .from('batch_courses')
-                            .select('course_id')
-                            .in('batch_id', studentBatches);
-
-                        (batchCourseLinks || []).forEach(bc => {
-                            if (bc.course_id) enrolledCourseIds.add(bc.course_id);
-                        });
-
-                        // Courses where allowed_batches contains student's batch
-                        const { data: privateCourses } = await supabase
-                            .from('courses')
-                            .select('id, allowed_batches')
-                            .eq('is_public', false);
-
-                        (privateCourses || []).forEach(c => {
-                            if (Array.isArray(c.allowed_batches)) {
-                                if (c.allowed_batches.some(b => studentBatches.includes(b))) {
-                                    enrolledCourseIds.add(c.id);
-                                }
-                            }
-                        });
+                const now = new Date();
+                (enrollmentsRes.data || []).forEach(e => {
+                    if (e.course_id && (!e.expires_at || new Date(e.expires_at) >= now)) {
+                        enrolledCourseIds.add(e.course_id);
                     }
-                } catch (batchErr) {
-                    console.warn('Error fetching batch courses:', batchErr);
-                }
-            }
-
-            // 3c. Public courses (matching MyCourses.jsx 1:1)
-            try {
-                const { data: publicCourseData } = await supabase
-                    .from('courses')
-                    .select('id')
-                    .eq('is_public', true);
-
-                (publicCourseData || []).forEach(c => {
-                    if (c.id) enrolledCourseIds.add(c.id);
                 });
-            } catch (pubErr) {
-                console.warn('Error fetching public courses:', pubErr);
+
+                const studentBatchesSet = new Set();
+                (batchMembersRes.data || []).forEach(bm => {
+                    if (bm.batch_id) studentBatchesSet.add(bm.batch_id);
+                });
+                (subscriptionsRes.data || []).forEach(sub => {
+                    const isNotExpired = !sub.expires_on || new Date(sub.expires_on) >= now;
+                    const isActive = !sub.status || sub.status.toLowerCase() === 'active';
+                    if (sub.batch_id && isNotExpired && isActive) {
+                        studentBatchesSet.add(sub.batch_id);
+                    }
+                });
+
+                const studentBatches = Array.from(studentBatchesSet);
+                if (studentBatches.length > 0) {
+                    const [{ data: batchCourseLinks }, { data: privateCourses }] = await Promise.all([
+                        supabase.from('batch_courses').select('course_id').in('batch_id', studentBatches),
+                        supabase.from('courses').select('id').eq('is_public', false).overlaps('allowed_batches', studentBatches)
+                    ]);
+
+                    (batchCourseLinks || []).forEach(bc => {
+                        if (bc.course_id) enrolledCourseIds.add(bc.course_id);
+                    });
+                    (privateCourses || []).forEach(c => {
+                        if (c.id) enrolledCourseIds.add(c.id);
+                    });
+                }
             }
 
             const activeCourseIds = Array.from(enrolledCourseIds);
-            console.log('Student activated course IDs:', activeCourseIds);
 
-            // 4. Find all exams that belong to the student's activated courses
+            // 4. Find all exams that belong to the student's activated courses (in parallel)
             const linkedExamIds = new Set();
-
-            // Also include any exam the student has previously attempted
             memberAttempts.forEach(att => {
                 if (att.exam_id) linkedExamIds.add(att.exam_id);
             });
 
             if (activeCourseIds.length > 0) {
-                // 4a. Direct exams with course_id matching active courses
-                try {
-                    const { data: directExams } = await supabase
-                        .from('exams')
-                        .select('id')
-                        .in('course_id', activeCourseIds)
-                        .eq('is_active', true);
+                const [directExamsRes, ceExamsRes, chaptersRes] = await Promise.all([
+                    supabase.from('exams').select('id').in('course_id', activeCourseIds).eq('is_active', true),
+                    supabase.from('course_exams').select('exam_id').in('course_id', activeCourseIds),
+                    supabase.from('chapters').select('id').in('course_id', activeCourseIds)
+                ]);
 
-                    (directExams || []).forEach(e => {
-                        if (e.id) linkedExamIds.add(e.id);
-                    });
-                } catch (dirErr) {
-                    console.warn('Error fetching direct exams:', dirErr);
-                }
+                (directExamsRes.data || []).forEach(e => {
+                    if (e.id) linkedExamIds.add(e.id);
+                });
+                (ceExamsRes.data || []).forEach(ce => {
+                    if (ce.exam_id) linkedExamIds.add(ce.exam_id);
+                });
 
-                // 4b. Exams in course_exams junction table
-                try {
-                    const { data: ceExams } = await supabase
-                        .from('course_exams')
-                        .select('exam_id')
-                        .in('course_id', activeCourseIds);
-
-                    (ceExams || []).forEach(ce => {
-                        if (ce.exam_id) linkedExamIds.add(ce.exam_id);
-                    });
-                } catch (ceErr) {
-                    console.warn('Error fetching course_exams:', ceErr);
-                }
-
-                // 4c. Exams added inside course chapters (chapter_contents)
-                try {
-                    const { data: chapters } = await supabase
-                        .from('chapters')
-                        .select('id')
-                        .in('course_id', activeCourseIds);
-
-                    const chapterIds = (chapters || []).map(c => c.id).filter(Boolean);
-                    if (chapterIds.length > 0) {
-                        const chunkSize = 100;
-                        for (let i = 0; i < chapterIds.length; i += chunkSize) {
-                            const chunk = chapterIds.slice(i, i + chunkSize);
-                            const { data: ccExams } = await supabase
+                const chapterIds = (chaptersRes.data || []).map(c => c.id).filter(Boolean);
+                if (chapterIds.length > 0) {
+                    const chunkSize = 100;
+                    const chapterChunks = [];
+                    for (let i = 0; i < chapterIds.length; i += chunkSize) {
+                        chapterChunks.push(chapterIds.slice(i, i + chunkSize));
+                    }
+                    const ccResults = await Promise.all(
+                        chapterChunks.map(chunk =>
+                            supabase
                                 .from('chapter_contents')
                                 .select('exam_id')
                                 .in('chapter_id', chunk)
-                                .not('exam_id', 'is', null);
-
-                            (ccExams || []).forEach(cc => {
-                                if (cc.exam_id) linkedExamIds.add(cc.exam_id);
-                            });
-                        }
-                    }
-                } catch (ccErr) {
-                    console.warn('Error fetching chapter contents exams:', ccErr);
+                                .not('exam_id', 'is', null)
+                        )
+                    );
+                    ccResults.forEach(({ data: ccExams }) => {
+                        (ccExams || []).forEach(cc => {
+                            if (cc.exam_id) linkedExamIds.add(cc.exam_id);
+                        });
+                    });
                 }
             }
 
@@ -311,41 +236,47 @@ const ExamPortal = () => {
 
             let examsData = [];
             if (targetExamIds.length > 0) {
-                // Fetch full details of these exams in batches of 100
+                // Fetch full details of these exams in parallel batches of 100
                 const batchSize = 100;
+                const examBatches = [];
                 for (let i = 0; i < targetExamIds.length; i += batchSize) {
-                    const batch = targetExamIds.slice(i, i + batchSize);
-                    let q = supabase
-                        .from('exams')
-                        .select(`
-                            id,
-                            title,
-                            description,
-                            duration_minutes,
-                            total_marks,
-                            number_of_questions,
-                            start_date,
-                            end_date,
-                            is_active,
-                            created_at,
-                            course_id,
-                            course_exams (
-                                courses (
-                                    id,
-                                    title
+                    examBatches.push(targetExamIds.slice(i, i + batchSize));
+                }
+                const chunkResults = await Promise.all(
+                    examBatches.map(batch =>
+                        supabase
+                            .from('exams')
+                            .select(`
+                                id,
+                                title,
+                                description,
+                                duration_minutes,
+                                total_marks,
+                                number_of_questions,
+                                start_date,
+                                end_date,
+                                is_active,
+                                created_at,
+                                course_id,
+                                course_exams (
+                                    courses (
+                                        id,
+                                        title
+                                    )
                                 )
-                            )
-                        `)
-                        .in('id', batch)
-                        .eq('is_active', true);
+                            `)
+                            .in('id', batch)
+                            .eq('is_active', true)
+                    )
+                );
 
-                    const { data: chunk, error: chunkErr } = await q;
+                chunkResults.forEach(({ data: chunk, error: chunkErr }) => {
                     if (chunkErr) {
                         console.error('Error fetching exam chunk:', chunkErr);
                     } else if (chunk) {
                         examsData.push(...chunk);
                     }
-                }
+                });
 
                 // Sort by start_date / created_at descending
                 examsData.sort((a, b) => new Date(b.created_at || b.start_date || 0) - new Date(a.created_at || a.start_date || 0));
