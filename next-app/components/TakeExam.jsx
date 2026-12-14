@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { getExamById, getExamSections, getStudentExamQuestions } from '../app/actions/exam';
 import { isNatQuestion, evaluateNatAnswer, formatNatAnswerDisplay } from '../utils/natEvaluator';
+import { orderExamItems } from '../lib/examQuestionOrder';
 import { getRegionalLanguageLabel, filterBilingualQuestion, filterBilingualOption, filterBilingualExplanation } from '../utils/bilingualHelper';
 import { checkExamPlatformAccess } from '../lib/platformAccess';
 import PlatformAccessDenied from './PlatformAccessDenied';
@@ -110,6 +111,7 @@ const TakeExam = () => {
 
     // Exam Session Save & Resume State
     const [pendingSession, setPendingSession] = useState(null);
+    const loadedExamIdRef = useRef(null);
     const sessionReadyRef = useRef(false);
     const hasCheckedSessionRef = useRef(false);
     const saveTimerRef = useRef(null);
@@ -139,10 +141,11 @@ const TakeExam = () => {
         return shuffled;
     };
 
-    // Fetch Exam Data
+    // Fetch Exam Data (once per exam ID; must never re-run mid-exam on auth token refresh)
     useEffect(() => {
         const fetchExamData = async () => {
-            if (!id) return;
+            if (!id || loadedExamIdRef.current === id) return;
+            loadedExamIdRef.current = id;
             try {
                 // -- Auto-Login for Mobile WebView --
                 const token = searchParams?.get('token');
@@ -273,7 +276,7 @@ const TakeExam = () => {
                 // Randomize question order
                 if (examData.randomize_questions) {
                     if (sectionsData && sectionsData.length > 0) {
-                        // Group by section and randomize within each
+                        // Group by section and randomize within each, preserving section_order
                         const grouped = {};
                         finalQuestions.forEach(q => {
                             const sectionId = q.section_id || 'unsectioned';
@@ -282,9 +285,14 @@ const TakeExam = () => {
                         });
 
                         finalQuestions = [];
-                        Object.keys(grouped).forEach(sectionId => {
-                            finalQuestions.push(...shuffleArray(grouped[sectionId]));
+                        sectionsData.forEach(sec => {
+                            if (grouped[sec.id]) {
+                                finalQuestions.push(...shuffleArray(grouped[sec.id]));
+                            }
                         });
+                        if (grouped['unsectioned']) {
+                            finalQuestions.push(...shuffleArray(grouped['unsectioned']));
+                        }
                     } else {
                         finalQuestions = shuffleArray(finalQuestions);
                     }
@@ -317,6 +325,7 @@ const TakeExam = () => {
                 setQuestions(finalQuestions);
 
             } catch (error) {
+                loadedExamIdRef.current = null;
                 console.error("Error fetching exam:", error);
                 alert(`Error loading exam: ${error.message}`);
             } finally {
@@ -325,7 +334,7 @@ const TakeExam = () => {
         };
 
         fetchExamData();
-    }, [id, user]); // Added user dependency for auto-login check, though mostly ID matters
+    }, [id]);
 
     // Check Attempt Eligibility
     useEffect(() => {
@@ -356,7 +365,7 @@ const TakeExam = () => {
         };
 
         checkEligibility();
-    }, [exam, user, id]);
+    }, [exam?.id, user?.id, id]);
 
     // Check for existing paused/in-progress exam session (cross-device resume)
     useEffect(() => {
@@ -406,13 +415,11 @@ const TakeExam = () => {
         // Reorder questions to match saved question_order if present
         let restoredQuestions = questions;
         if (Array.isArray(s.question_order) && s.question_order.length > 0) {
-            const qMap = new Map(questions.map(q => [q.id, q]));
-            const ordered = s.question_order.map(qId => qMap.get(qId)).filter(Boolean);
-            const remaining = questions.filter(q => !s.question_order.includes(q.id));
-            if (ordered.length > 0) {
-                restoredQuestions = [...ordered, ...remaining];
-                setQuestions(restoredQuestions);
-            }
+            restoredQuestions = orderExamItems(questions, {
+                questionOrder: s.question_order,
+                getQuestionId: (q) => q.id,
+            });
+            setQuestions(restoredQuestions);
         }
 
         const restoredAnswers = s.answers && typeof s.answers === 'object' ? s.answers : {};
@@ -494,7 +501,7 @@ const TakeExam = () => {
             }
         };
         fetchBookmarks();
-    }, [user, questions]);
+    }, [user?.id, questions]);
 
     // Exam monitoring effects (Tab Switch, Copy Paste, Timer)
     useEffect(() => {

@@ -36,9 +36,10 @@ export async function getExamQuestionsWithOptions(examId, isAdminView = false, o
             where: {
                 exam_id: examIdInt
             },
-            orderBy: {
-                order: 'asc'
-            }
+            orderBy: [
+                { order: 'asc' },
+                { id: 'asc' }
+            ]
         });
 
         if (!examQuestions || examQuestions.length === 0) {
@@ -70,9 +71,10 @@ export async function getExamQuestionsWithOptions(examId, isAdminView = false, o
             },
             include: {
                 question_options: {
-                    orderBy: {
-                        option_label: 'asc'
-                    }
+                    orderBy: [
+                        { option_label: 'asc' },
+                        { id: 'asc' }
+                    ]
                 },
                 question_tags: true,
                 subjects: true
