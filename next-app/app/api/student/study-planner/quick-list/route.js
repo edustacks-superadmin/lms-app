@@ -138,7 +138,7 @@ export async function GET() {
     const courses = finalCourseIds.length > 0
       ? await prisma.courses.findMany({
           where: { id: { in: finalCourseIds } },
-          select: { id: true, title: true, slug: true },
+          select: { id: true, title: true },
           orderBy: { title: 'asc' }
         })
       : [];
