@@ -53,6 +53,7 @@ function StudentChatContent() {
     const [copiedId, setCopiedId] = useState(null);
 
     const messagesEndRef = useRef(null);
+    const messagesContainerRef = useRef(null);
     const autoSentRef = useRef(false);
 
     useEffect(() => {
@@ -87,8 +88,17 @@ function StudentChatContent() {
     }, [messages, hydrated]);
 
     useEffect(() => {
-        messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, [messages, isLoading]);
+        if (!hydrated) return;
+        const container = messagesContainerRef.current;
+        if (!container) return;
+        const raf = requestAnimationFrame(() => {
+            container.scrollTo({
+                top: container.scrollHeight,
+                behavior: messages.length <= 2 ? 'auto' : 'smooth',
+            });
+        });
+        return () => cancelAnimationFrame(raf);
+    }, [messages, isLoading, hydrated]);
 
     const sendChatMessage = async (textOverride) => {
         const userMessage = String(textOverride ?? inputText).trim();
@@ -226,7 +236,7 @@ function StudentChatContent() {
         Boolean(prefs.customInstructions);
 
     return (
-        <div className="flex flex-col h-[calc(100vh-72px)] bg-slate-50">
+        <div className="flex flex-col h-[calc(100dvh-76px)] overflow-hidden bg-slate-50">
             {/* Top Bar */}
             <div className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-3">
@@ -271,7 +281,7 @@ function StudentChatContent() {
             </div>
 
             {/* Messages Area */}
-            <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-4">
+            <div ref={messagesContainerRef} className="flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-4">
                 <div className="max-w-4xl mx-auto space-y-4">
                     {messages.map((msg) => {
                         const isUser = msg.role === 'user';
