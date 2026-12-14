@@ -164,7 +164,7 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
         };
     }, [subjects]);
 
-    // Get all descendant subjects (children & deeper if any)
+    // Get all leaf descendant units (excluding intermediate container subjects)
     const getAllDescendants = (parentId) => {
         const result = [];
         const queue = [parentId];
@@ -172,9 +172,10 @@ export default function ClassifyFolderSubjectsModal({ isOpen, onClose, folderId,
             const currId = queue.shift();
             const children = childrenByParentId.get(currId) || [];
             for (const child of children) {
-                result.push(child);
                 if (childrenByParentId.has(child.id)) {
                     queue.push(child.id);
+                } else {
+                    result.push(child);
                 }
             }
         }
