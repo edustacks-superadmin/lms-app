@@ -38,14 +38,17 @@ export async function generateMetadata({ params }) {
     const canonicalUrl = `${baseUrl}/question-answer/${canonicalSlug}`;
 
     const cleanStem = stripHtmlAndLatex(question.question_text);
-    const titleSnippet = cleanStem.length > 62 ? `${cleanStem.slice(0, 62).trim()}...` : cleanStem;
-    const correctOption = (question.options || []).find((o) => o.is_correct);
-    const correctText = correctOption ? stripHtmlAndLatex(correctOption.option_text) : '';
     const subjectLabel = question.subject?.name || 'Engineering & Competitive Exams';
     const folderLabel = question.folders?.[0]?.name || '';
+    const fallbackTitle = `${subjectLabel}${folderLabel ? ` - ${folderLabel}` : ''} Question #${question.id}`;
+    const titleSnippet = cleanStem
+        ? (cleanStem.length > 62 ? `${cleanStem.slice(0, 62).trim()}...` : cleanStem)
+        : fallbackTitle;
+    const correctOption = (question.options || []).find((o) => o.is_correct);
+    const correctText = correctOption ? stripHtmlAndLatex(correctOption.option_text) : '';
 
     const descriptionParts = [
-        cleanStem.slice(0, 140),
+        cleanStem ? cleanStem.slice(0, 140) : `Practice Question #${question.id} from ${subjectLabel}.`,
         correctText ? `Correct Answer: ${correctText}.` : '',
         folderLabel ? `Asked in ${folderLabel}.` : '',
         `Detailed solution & explanation for ${subjectLabel}.`,

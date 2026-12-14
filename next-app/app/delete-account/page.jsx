@@ -1,17 +1,21 @@
-'use client';
-
 import React from 'react';
-import { useInstitute } from '../../context/InstituteContext';
+import { fetchInstituteServer } from '../../lib/server/institute';
 
-export default function DeleteAccountPage() {
-    const { institute } = useInstitute();
+export const metadata = {
+    title: 'Delete Account',
+    description: 'Instructions for requesting permanent account and data deletion.',
+    robots: {
+        index: false,
+        follow: true,
+    },
+};
 
-    const pageTitle = 'Delete Account | ' + (institute?.name || 'Mahesh IES Academy');
+export default async function DeleteAccountPage() {
+    const institute = await fetchInstituteServer();
 
     if (institute?.delete_account_policy) {
         return (
             <div className="max-w-4xl mx-auto px-4 py-12">
-                <title>{pageTitle}</title>
                 <div
                     className="prose max-w-none text-gray-700 space-y-6"
                     dangerouslySetInnerHTML={{ __html: institute.delete_account_policy }}
@@ -25,7 +29,6 @@ export default function DeleteAccountPage() {
 
     return (
         <div className="max-w-4xl mx-auto px-4 py-12">
-            <title>{pageTitle}</title>
             <h1 className="text-3xl font-bold mb-8">Delete Account</h1>
 
             <div className="prose max-w-none text-gray-700 space-y-6">

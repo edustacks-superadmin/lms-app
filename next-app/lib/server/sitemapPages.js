@@ -7,7 +7,7 @@ import { buildEntitySlug } from "../questionSeo";
 export async function getSitemapEntries() {
     const institute = await fetchInstituteServer();
     const headersList = await headers();
-    const host = headersList.get("host");
+    const host = headersList.get("host") || "maheshiesacademy.edustacks.co.in";
     const protocol = process.env.NODE_ENV === "development" ? "http" : "https";
     const baseUrl = `${protocol}://${host}`;
 
