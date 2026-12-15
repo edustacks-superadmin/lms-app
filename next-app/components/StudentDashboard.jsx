@@ -471,8 +471,8 @@ const StudentDashboard = () => {
     const currentBanner = banners[currentBannerIndex] || banners[0];
 
     return (
-        <div className="min-h-screen bg-transparent pb-4">
-            <div className="max-w-[1100px] mx-auto p-4 lg:p-0 space-y-4">
+        <div className="min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50/70 to-sky-100/70 rounded-2xl p-4 lg:p-6 pb-8">
+            <div className="max-w-7xl mx-auto space-y-4">
 
                 {/* Header Section */}
                 <div>
