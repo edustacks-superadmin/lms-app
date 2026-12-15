@@ -1548,7 +1548,7 @@ export default function ENotesViewer({
                             }
                         }}
                     />
-                    <div className="max-w-5xl mx-auto flex flex-wrap items-center gap-2 sm:gap-3">
+                    <div className="max-w-7xl mx-auto flex flex-wrap items-center gap-2 sm:gap-3">
                         <div className="flex items-center gap-1 shrink-0">
                             <button
                                 type="button"
@@ -1663,10 +1663,10 @@ export default function ENotesViewer({
                 <main
                     ref={contentScrollRef}
                     onScroll={handleScroll}
-                    className={`flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-1 py-2.5 sm:px-8 sm:py-6 md:px-12 scroll-smooth ${theme.main}`}
+                    className={`flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-1 py-2.5 sm:px-5 sm:py-5 md:px-6 scroll-smooth ${theme.main}`}
                 >
                     {resumedBanner && (
-                        <div className="max-w-3xl mx-auto mb-3 flex items-center justify-center">
+                        <div className="max-w-7xl mx-auto mb-3 flex items-center justify-center">
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-blue-600 text-white shadow-sm">
                                 <BookOpen size={12} />
                                 Resumed where you left off (Topic {resumedBanner})
@@ -1675,7 +1675,7 @@ export default function ENotesViewer({
                     )}
 
                     {focusFilterInMain && tocFilter !== 'all' && (
-                        <div className="max-w-3xl mx-auto mb-4 flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/90 text-amber-900 text-xs font-semibold">
+                        <div className="max-w-7xl mx-auto mb-4 flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-amber-300 bg-amber-50/90 text-amber-900 text-xs font-semibold">
                             <span>Filtered View: showing {mainVisibleItems.length} of {totalHeadings} topics</span>
                             <button
                                 onClick={() => {
@@ -1691,7 +1691,7 @@ export default function ENotesViewer({
 
                     <div
                         ref={printContentRef}
-                        className={`w-full max-w-5xl mx-auto pb-20 space-y-4 sm:space-y-5 ${getFontFamilyClass()} ${(isMobileView || !isAdmin) ? 'select-none' : ''}`}
+                        className={`w-full max-w-7xl mx-auto pb-20 space-y-4 sm:space-y-5 ${getFontFamilyClass()} ${(isMobileView || !isAdmin) ? 'select-none' : ''}`}
                         style={(isMobileView || !isAdmin) ? { userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } : undefined}
                         onCopy={(isMobileView || !isAdmin) ? (e) => e.preventDefault() : undefined}
                         onCut={(isMobileView || !isAdmin) ? (e) => e.preventDefault() : undefined}

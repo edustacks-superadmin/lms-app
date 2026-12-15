@@ -1083,7 +1083,7 @@ export default function PYQEbookletViewer({
         );
       })() : (
       <div className="sticky top-0 z-30 bg-white/98 backdrop-blur border-b border-slate-200 px-2.5 sm:px-6 py-1.5 sm:py-2.5 shadow-xs print:hidden">
-        <div className="max-w-5xl mx-auto">
+        <div className="max-w-7xl mx-auto">
           {/* Desktop/Tablet Title Bar (Hidden on Mobile to save 30% screen height) */}
           <div className="hidden sm:flex sm:items-center justify-between gap-2 mb-2 pb-2 border-b border-slate-100">
             {/* Title & Context */}
@@ -1481,7 +1481,7 @@ export default function PYQEbookletViewer({
         ref={printContentRef}
         className={obsMode
           ? `${obsAspect === '9:16' ? 'max-w-md' : 'max-w-6xl'} mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-6 flex flex-col gap-4 transition-all`
-          : 'max-w-5xl mx-auto px-0 sm:px-4 mt-1 sm:mt-4 space-y-2 sm:space-y-3.5'}
+          : 'max-w-7xl mx-auto px-0 sm:px-5 mt-1 sm:mt-4 space-y-2 sm:space-y-3.5'}
       >
         {filteredQuestions.length === 0 ? (
           <div className="text-center py-10 bg-white rounded-none sm:rounded-xl border-y sm:border border-slate-200 p-6">
