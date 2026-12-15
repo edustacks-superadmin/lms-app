@@ -1779,7 +1779,7 @@ export default function PYQEbookletViewer({
                 {/* Subtle Academy Branding Footer in Recording Mode */}
                 {obsMode && (
                   <div className="px-4 sm:px-6 py-2 bg-slate-50/40 border-t border-slate-100 flex items-center justify-between text-[11px] font-medium text-slate-400">
-                    <span>Mahesh IES Academy</span>
+                    <span>Mahesh IES Academy, Chennai (M: 7658951142)</span>
                     <span>maheshiesacademy.edustacks.co.in</span>
                   </div>
                 )}
