@@ -159,6 +159,8 @@ export default function PYQEbookletViewer({
   const [obsMode, setObsMode] = useState(false);
   const [obsIndex, setObsIndex] = useState(0);
   const [obsRevealAnswer, setObsRevealAnswer] = useState(false);
+  const [obsSelectedOption, setObsSelectedOption] = useState(null);
+  const [obsAspect, setObsAspect] = useState('16:9');
   const printContentRef = useRef(null);
 
   // Close hierarchical subject dropdown on outside click
@@ -653,6 +655,7 @@ export default function PYQEbookletViewer({
   const enterObsMode = () => {
     setObsIndex(Math.max(0, Math.min(pageStartIdx, Math.max(0, filteredQuestions.length - 1))));
     setObsRevealAnswer(false);
+    setObsSelectedOption(null);
     setObsMode(true);
   };
 
@@ -661,6 +664,7 @@ export default function PYQEbookletViewer({
     const clamped = Math.max(0, Math.min(nextIdx, filteredQuestions.length - 1));
     setObsIndex(clamped);
     setObsRevealAnswer(false);
+    setObsSelectedOption(null);
     containerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -1010,7 +1014,7 @@ export default function PYQEbookletViewer({
                 )?.title || data?.title || 'PYQ Practice');
         return (
           <div className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-2 shadow-2xs print:hidden">
-            <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+            <div className={`${obsAspect === '9:16' ? 'max-w-md' : 'max-w-4xl'} mx-auto flex items-center justify-between gap-3 transition-all`}>
               <div className="flex items-center gap-2.5 min-w-0">
                 <span
                   className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold tracking-wide shrink-0"
@@ -1027,15 +1031,28 @@ export default function PYQEbookletViewer({
                 </span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => setObsRevealAnswer((prev) => !prev)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold transition-colors cursor-pointer"
-                  title="Shortcut: Space or A"
-                >
-                  {obsRevealAnswer ? <EyeOff size={13} /> : <Eye size={13} />}
-                  <span>{obsRevealAnswer ? 'Hide Answer' : 'Show Answer'}</span>
-                </button>
+                <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold">
+                  <button
+                    type="button"
+                    onClick={() => setObsAspect('16:9')}
+                    className={`px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                      obsAspect === '16:9' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                    title="Wide layout for YouTube (16:9)"
+                  >
+                    16:9
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setObsAspect('9:16')}
+                    className={`px-2 py-0.5 rounded transition-colors cursor-pointer ${
+                      obsAspect === '9:16' ? 'bg-white text-indigo-700 shadow-2xs' : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                    title="Vertical layout for Shorts/Reels (9:16)"
+                  >
+                    9:16
+                  </button>
+                </div>
                 <button
                   type="button"
                   onClick={() => setObsMode(false)}
@@ -1445,7 +1462,7 @@ export default function PYQEbookletViewer({
       )}
 
       {/* Main Reading Container (Zero left/right padding on mobile for edge-to-edge unified card layout) */}
-      <div ref={printContentRef} className={obsMode ? 'max-w-4xl mx-auto px-4 py-6 sm:py-10 space-y-5' : 'max-w-5xl mx-auto px-0 sm:px-4 mt-1 sm:mt-4 space-y-2 sm:space-y-3.5'}>
+      <div ref={printContentRef} className={obsMode ? `${obsAspect === '9:16' ? 'max-w-md' : 'max-w-4xl'} mx-auto px-4 py-6 sm:py-10 space-y-5 transition-all` : 'max-w-5xl mx-auto px-0 sm:px-4 mt-1 sm:mt-4 space-y-2 sm:space-y-3.5'}>
         {filteredQuestions.length === 0 ? (
           <div className="text-center py-10 bg-white rounded-none sm:rounded-xl border-y sm:border border-slate-200 p-6">
             <BookOpen className="w-10 h-10 text-slate-300 mx-auto mb-2" />
@@ -1614,9 +1631,12 @@ export default function PYQEbookletViewer({
                 </div>
 
                 {/* Unified Question Content */}
-                <div className="px-3 pt-3 pb-2.5 sm:px-4 sm:pt-3.5 sm:pb-3">
+                <div className={obsMode ? 'px-4 pt-4 pb-3.5 sm:px-6 sm:pt-5 sm:pb-4' : 'px-3 pt-3 pb-2.5 sm:px-4 sm:pt-3.5 sm:pb-3'}>
                   {/* Question Prompt */}
-                  <div className="text-slate-900 text-[13.5px] sm:text-sm md:text-[14.5px] font-medium leading-relaxed mb-2.5 whitespace-normal [&_p]:m-0 [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_table]:whitespace-normal">
+                  <div className={obsMode
+                    ? 'text-slate-900 text-base sm:text-lg font-medium leading-relaxed mb-4 whitespace-normal [&_p]:m-0 [&_p]:mb-2 [&_p:last-child]:mb-0 [&_table]:whitespace-normal'
+                    : 'text-slate-900 text-[13.5px] sm:text-sm md:text-[14.5px] font-medium leading-relaxed mb-2.5 whitespace-normal [&_p]:m-0 [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_table]:whitespace-normal'
+                  }>
                     <MathText formatQuestion highlightQuery={searchQuery}>{q.question_text}</MathText>
                   </div>
 
@@ -1653,7 +1673,7 @@ export default function PYQEbookletViewer({
                       </div>
                     </div>
                   ) : (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                    <div className={`grid gap-2 ${obsMode && obsAspect === '9:16' ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'} ${obsMode ? 'gap-2.5' : 'gap-1.5'}`}>
                       {cleanedOptions.map((opt) => {
                         const isMatchedOpt = Boolean(
                           searchQuery &&
@@ -1662,33 +1682,48 @@ export default function PYQEbookletViewer({
                         );
 
                         const showCorrect = opt.is_correct && (!obsMode || obsRevealAnswer);
+                        const isObsSelected = obsMode && obsSelectedOption === opt.label;
+                        const showObsWrong = obsMode && obsRevealAnswer && isObsSelected && !opt.is_correct;
                         return (
                           <div
                             key={opt.id || opt.label}
-                            className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs sm:text-[13px] min-h-[34px] transition-all ${
+                            onClick={obsMode ? () => setObsSelectedOption((prev) => (prev === opt.label ? null : opt.label)) : undefined}
+                            className={`flex items-center gap-2.5 rounded-lg border transition-all ${
+                              obsMode
+                                ? 'px-3.5 py-2.5 text-sm sm:text-[15px] min-h-[44px] cursor-pointer select-none'
+                                : 'px-2.5 py-1.5 text-xs sm:text-[13px] min-h-[34px]'
+                            } ${
                               showCorrect
                                 ? 'bg-emerald-50 border-emerald-400 text-emerald-950 font-medium ring-1 ring-emerald-300/50'
-                                : isMatchedOpt
-                                  ? 'bg-amber-50/70 border-amber-300 text-slate-900 font-medium ring-1 ring-amber-300/50'
-                                  : 'bg-slate-50/70 border-slate-200/90 text-slate-700'
+                                : showObsWrong
+                                  ? 'bg-rose-50 border-rose-300 text-rose-950 font-medium ring-1 ring-rose-300/50'
+                                  : isObsSelected
+                                    ? 'bg-indigo-50 border-indigo-400 text-indigo-950 font-medium ring-1 ring-indigo-300/60'
+                                    : isMatchedOpt
+                                      ? 'bg-amber-50/70 border-amber-300 text-slate-900 font-medium ring-1 ring-amber-300/50'
+                                      : 'bg-slate-50/70 border-slate-200/90 text-slate-700 hover:border-slate-300'
                             }`}
                           >
                             <span
-                              className={`w-5 h-5 shrink-0 rounded flex items-center justify-center text-[10.5px] font-bold uppercase ${
+                              className={`${obsMode ? 'w-6 h-6 text-xs' : 'w-5 h-5 text-[10.5px]'} shrink-0 rounded flex items-center justify-center font-bold uppercase ${
                                 showCorrect
                                   ? 'bg-emerald-600 text-white'
-                                  : isMatchedOpt
-                                    ? 'bg-amber-500 text-white'
-                                    : 'bg-slate-200 text-slate-600'
+                                  : showObsWrong
+                                    ? 'bg-rose-500 text-white'
+                                    : isObsSelected
+                                      ? 'bg-indigo-600 text-white'
+                                      : isMatchedOpt
+                                        ? 'bg-amber-500 text-white'
+                                        : 'bg-slate-200 text-slate-600'
                               }`}
                             >
                               {opt.label}
                             </span>
-                            <div className="flex-1 text-xs sm:text-[13px] leading-snug [&_p]:m-0 [&_p]:inline">
+                            <div className={`flex-1 leading-snug [&_p]:m-0 [&_p]:inline ${obsMode ? 'text-sm sm:text-[15px]' : 'text-xs sm:text-[13px]'}`}>
                               <MathText highlightQuery={searchQuery}>{opt.text}</MathText>
                             </div>
                             {showCorrect && (
-                              <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
+                              <CheckCircle2 size={obsMode ? 16 : 14} className="text-emerald-600 shrink-0" />
                             )}
                           </div>
                         );
@@ -1699,7 +1734,7 @@ export default function PYQEbookletViewer({
 
                 {/* Guaranteed Solution Card - Seamless Unified Section (hidden until revealed in OBS Mode) */}
                 {(!obsMode || obsRevealAnswer) && (
-                <div className="px-3 py-2.5 sm:px-4 sm:py-3 bg-slate-50/70 border-t border-slate-100">
+                <div className={obsMode ? 'px-4 py-3 sm:px-6 sm:py-4 bg-slate-50/70 border-t border-slate-100' : 'px-3 py-2.5 sm:px-4 sm:py-3 bg-slate-50/70 border-t border-slate-100'}>
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 flex items-center gap-1">
                       <CheckCircle2 size={12} className="text-emerald-600" />
@@ -1739,6 +1774,14 @@ export default function PYQEbookletViewer({
                     </div>
                   )}
                 </div>
+                )}
+
+                {/* Subtle Academy Branding Footer in Recording Mode */}
+                {obsMode && (
+                  <div className="px-4 sm:px-6 py-2 bg-slate-50/40 border-t border-slate-100 flex items-center justify-between text-[11px] font-medium text-slate-400">
+                    <span>Mahesh IES Academy</span>
+                    <span>maheshiesacademy.edustacks.co.in</span>
+                  </div>
                 )}
               </article>
             );
