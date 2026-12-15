@@ -1370,7 +1370,7 @@ const ChapterContents = () => {
 
                 {/* PYQ E-Booklet Preview Modal */}
                 {previewEbooklet && (
-                    <div className="fixed inset-0 z-[99999] bg-white overflow-y-auto">
+                    <div className="fixed inset-0 z-[99999] bg-white overflow-hidden">
                         <PYQEbookletViewer
                             content={previewEbooklet}
                             contentId={previewEbooklet?.id}

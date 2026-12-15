@@ -956,7 +956,7 @@ export default function PYQEbookletViewer({
         if (tag !== 'input' && tag !== 'textarea') e.preventDefault();
       }}
       onDragStart={(e) => e.preventDefault()}
-      className={`h-screen w-full max-w-[100vw] overflow-y-auto overflow-x-hidden relative select-none ebooklet-protected bg-gradient-to-br from-slate-100 via-indigo-50/70 to-sky-100/70 ${
+      className={`h-full w-full max-w-[100vw] overflow-y-auto overflow-x-hidden relative select-none ebooklet-protected bg-gradient-to-br from-slate-100 via-indigo-50/70 to-sky-100/70 ${
         obsMode ? '' : 'pb-20'
       }`}
       style={{
@@ -970,7 +970,7 @@ export default function PYQEbookletViewer({
     >
       <style jsx global>{`
         html, body {
-          overflow-x: hidden !important;
+          overflow: hidden !important;
           max-width: 100vw !important;
           width: 100% !important;
         }

@@ -18,9 +18,9 @@ function EbookletView() {
   if (!contentId) return null;
 
   return (
-    <div className="min-h-screen w-full bg-slate-50 text-slate-900" style={{ colorScheme: 'light' }}>
+    <div className="h-screen overflow-hidden w-full bg-slate-50 text-slate-900 flex flex-col" style={{ colorScheme: 'light' }}>
       {!isMobileEmbed && <StudentHeader />}
-      <div className={!isMobileEmbed ? 'pt-[72px]' : ''}>
+      <div className={!isMobileEmbed ? 'pt-[72px] flex-1 min-h-0' : 'flex-1 min-h-0'}>
         <PYQEbookletViewer
           contentId={contentId}
           memberId={memberId}
