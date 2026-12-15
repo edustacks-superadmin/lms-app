@@ -10,6 +10,7 @@ import {
     StatusBar,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getApiUrl } from '../../config/organization';
 import {
@@ -73,6 +74,33 @@ export default function EBookletReader({
     const [showJumpModal, setShowJumpModal] = useState(false);
     const [reportingQuestion, setReportingQuestion] = useState(null);
     const [zoomImage, setZoomImage] = useState(null);
+
+    const ZOOM_STEPS = [0.85, 0.95, 1, 1.15, 1.3, 1.5];
+    const [textZoom, setTextZoom] = useState(1);
+
+    useEffect(() => {
+        AsyncStorage.getItem('ebooklet_text_zoom')
+            .then((val) => {
+                const parsed = parseFloat(val || '');
+                if (!isNaN(parsed) && parsed >= 0.8 && parsed <= 1.6) setTextZoom(parsed);
+            })
+            .catch(() => {});
+    }, []);
+
+    const stepTextZoom = useCallback((dir) => {
+        setTextZoom((prev) => {
+            let idx = ZOOM_STEPS.findIndex((s) => Math.abs(s - prev) < 0.02);
+            if (idx === -1) idx = 2;
+            const next = ZOOM_STEPS[Math.max(0, Math.min(ZOOM_STEPS.length - 1, idx + dir))];
+            AsyncStorage.setItem('ebooklet_text_zoom', String(next)).catch(() => {});
+            return next;
+        });
+    }, []);
+
+    const resetTextZoom = useCallback(() => {
+        setTextZoom(1);
+        AsyncStorage.setItem('ebooklet_text_zoom', '1').catch(() => {});
+    }, []);
 
     // Load saved view preference (solutions on/off, lastPage, pageSize)
     useEffect(() => {
@@ -543,6 +571,41 @@ export default function EBookletReader({
                     showsHorizontalScrollIndicator={false}
                     contentContainerStyle={{ gap: 8, paddingTop: 9 }}
                 >
+                    <View
+                        style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            borderRadius: 10,
+                            borderWidth: 1,
+                            borderColor: '#cbd5e1',
+                            backgroundColor: '#f8fafc',
+                            overflow: 'hidden',
+                        }}
+                    >
+                        <TouchableOpacity
+                            onPress={() => stepTextZoom(-1)}
+                            disabled={textZoom <= ZOOM_STEPS[0]}
+                            style={{ paddingHorizontal: 9, paddingVertical: 6, opacity: textZoom <= ZOOM_STEPS[0] ? 0.35 : 1 }}
+                        >
+                            <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155' }}>A-</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            onPress={resetTextZoom}
+                            style={{ paddingHorizontal: 7, paddingVertical: 6, backgroundColor: '#eef2ff', borderLeftWidth: 1, borderRightWidth: 1, borderColor: '#cbd5e1' }}
+                        >
+                            <Text style={{ fontSize: 11, fontWeight: '800', color: '#4338ca' }}>
+                                {Math.round(textZoom * 100)}%
+                            </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            onPress={() => stepTextZoom(1)}
+                            disabled={textZoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+                            style={{ paddingHorizontal: 9, paddingVertical: 6, opacity: textZoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1] ? 0.35 : 1 }}
+                        >
+                            <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#334155' }}>A+</Text>
+                        </TouchableOpacity>
+                    </View>
+
                     <TouchableOpacity
                         onPress={() => setShowBookmarkedOnly((v) => !v)}
                         style={{
@@ -707,6 +770,7 @@ export default function EBookletReader({
                         <EBookletQuestionCard
                             question={item}
                             showSolutions={showSolutions}
+                            textZoom={textZoom}
                             onToggleBookmark={toggleBookmark}
                             onReport={setReportingQuestion}
                             onImagePress={setZoomImage}

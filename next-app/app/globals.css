@@ -1320,7 +1320,7 @@ br + .katex-container:has(.katex-display) {
   border-collapse: collapse;
   margin-top: 1rem;
   margin-bottom: 1rem;
-  font-size: 0.875rem;
+  font-size: 0.88em;
   background-color: #ffffff;
   border-radius: 0.5rem;
   overflow: hidden;

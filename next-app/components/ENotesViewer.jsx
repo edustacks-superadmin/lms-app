@@ -225,12 +225,17 @@ export default function ENotesViewer({
     const [error, setError] = useState(null);
 
     const [activeHeadingIndex, setActiveHeadingIndex] = useState(0);
-    const [fontSize, setFontSize] = useState(() => {
+    const ZOOM_STEPS = [0.85, 0.95, 1, 1.15, 1.3, 1.5];
+    const [textZoom, setTextZoom] = useState(() => {
         if (typeof window !== 'undefined') {
-            const saved = localStorage.getItem('enotes_font_size');
-            if (saved === 'sm' || saved === 'base' || saved === 'lg' || saved === 'xl') return saved;
+            const savedZoom = parseFloat(localStorage.getItem('enotes_text_zoom') || '');
+            if (!isNaN(savedZoom) && savedZoom >= 0.8 && savedZoom <= 1.6) return savedZoom;
+            const legacy = localStorage.getItem('enotes_font_size');
+            if (legacy === 'sm') return 0.85;
+            if (legacy === 'lg') return 1.15;
+            if (legacy === 'xl') return 1.3;
         }
-        return 'base';
+        return 1;
     });
     const [fontFamily, setFontFamily] = useState(() => {
         if (typeof window !== 'undefined') {
@@ -677,19 +682,22 @@ export default function ENotesViewer({
         }
     };
 
-    const changeFontSize = (size) => {
-        setFontSize(size);
-        if (typeof window !== 'undefined') {
-            localStorage.setItem('enotes_font_size', size);
-        }
+    const stepTextZoom = (dir) => {
+        setTextZoom((prev) => {
+            let idx = ZOOM_STEPS.findIndex((s) => Math.abs(s - prev) < 0.02);
+            if (idx === -1) idx = 2;
+            const next = ZOOM_STEPS[Math.max(0, Math.min(ZOOM_STEPS.length - 1, idx + dir))];
+            if (typeof window !== 'undefined') {
+                localStorage.setItem('enotes_text_zoom', String(next));
+            }
+            return next;
+        });
     };
 
-    const getFontSizeClass = () => {
-        switch (fontSize) {
-            case 'sm': return 'text-sm leading-relaxed';
-            case 'lg': return 'text-lg leading-relaxed';
-            case 'xl': return 'text-xl leading-relaxed';
-            default: return 'text-[15.5px] sm:text-base leading-relaxed';
+    const resetTextZoom = () => {
+        setTextZoom(1);
+        if (typeof window !== 'undefined') {
+            localStorage.setItem('enotes_text_zoom', '1');
         }
     };
 
@@ -1411,30 +1419,38 @@ export default function ENotesViewer({
                                         </div>
                                     </div>
 
-                                    {/* Font Size */}
+                                    {/* Text Zoom */}
                                     <div className="mb-3">
                                         <p className={`text-[10px] font-bold uppercase tracking-wider mb-1.5 ${theme.subtext}`}>
-                                            Text Size
+                                            Text Zoom
                                         </p>
-                                        <div className="grid grid-cols-4 gap-1">
-                                            {[
-                                                { key: 'sm', label: 'A-' },
-                                                { key: 'base', label: 'A' },
-                                                { key: 'lg', label: 'A+' },
-                                                { key: 'xl', label: 'A++' }
-                                            ].map(sz => (
-                                                <button
-                                                    key={sz.key}
-                                                    onClick={() => changeFontSize(sz.key)}
-                                                    className={`py-1 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
-                                                        fontSize === sz.key
-                                                            ? 'bg-blue-600 border-blue-600 text-white'
-                                                            : theme.mutedBg
-                                                    }`}
-                                                >
-                                                    {sz.label}
-                                                </button>
-                                            ))}
+                                        <div className="grid grid-cols-3 gap-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => stepTextZoom(-1)}
+                                                disabled={textZoom <= ZOOM_STEPS[0]}
+                                                className={`py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors disabled:opacity-35 ${theme.mutedBg}`}
+                                                title="Decrease text size"
+                                            >
+                                                A-
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={resetTextZoom}
+                                                className="py-1.5 rounded-lg border border-blue-600 bg-blue-600 text-white text-xs font-bold cursor-pointer tabular-nums"
+                                                title="Reset zoom to 100%"
+                                            >
+                                                {Math.round(textZoom * 100)}%
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => stepTextZoom(1)}
+                                                disabled={textZoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+                                                className={`py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors disabled:opacity-35 ${theme.mutedBg}`}
+                                                title="Increase text size"
+                                            >
+                                                A+
+                                            </button>
                                         </div>
                                     </div>
 
@@ -1927,7 +1943,8 @@ export default function ENotesViewer({
                                                         : 'border-slate-100'
                                             }`}>
                                                 <div
-                                                    className={`enotes-prose max-w-none [&_img]:cursor-zoom-in ${getFontSizeClass()} ${getFontFamilyClass()}`}
+                                                    className={`enotes-prose max-w-none [&_img]:cursor-zoom-in leading-relaxed ${getFontFamilyClass()}`}
+                                                    style={{ fontSize: `${(16 * textZoom).toFixed(1)}px` }}
                                                     onClick={(e) => {
                                                         if (e.target && e.target.tagName === 'IMG') {
                                                             setZoomImage({
