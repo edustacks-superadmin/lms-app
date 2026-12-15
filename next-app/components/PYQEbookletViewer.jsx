@@ -956,8 +956,8 @@ export default function PYQEbookletViewer({
         if (tag !== 'input' && tag !== 'textarea') e.preventDefault();
       }}
       onDragStart={(e) => e.preventDefault()}
-      className={`h-screen w-full max-w-[100vw] overflow-y-auto overflow-x-hidden relative select-none ebooklet-protected ${
-        obsMode ? 'bg-gradient-to-br from-slate-100 via-indigo-50/70 to-sky-100/70' : 'bg-slate-50/70 pb-20'
+      className={`h-screen w-full max-w-[100vw] overflow-y-auto overflow-x-hidden relative select-none ebooklet-protected bg-gradient-to-br from-slate-100 via-indigo-50/70 to-sky-100/70 ${
+        obsMode ? '' : 'pb-20'
       }`}
       style={{
         WebkitUserSelect: 'none',
@@ -1142,7 +1142,7 @@ export default function PYQEbookletViewer({
                 </button>
               </div>
 
-              <span className="text-xs font-semibold px-2.5 py-0.5 bg-slate-100 text-slate-600 rounded-full border border-slate-200">
+              <span className="text-xs font-semibold px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full border border-slate-200 whitespace-nowrap shrink-0">
                 Page {safePage}/{totalPages} • Q{rangeStart}–{rangeEnd} ({filteredQuestions.length})
               </span>
 
@@ -1154,7 +1154,7 @@ export default function PYQEbookletViewer({
                   setCurrentPage(1);
                 }}
                 aria-label="Questions per page"
-                className="text-xs font-semibold bg-white border border-slate-200 rounded-md px-2 py-1 text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+                className="text-xs font-semibold bg-white border border-slate-200 rounded-md px-2 py-1 text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer shrink-0"
               >
                 <option value={10}>10 / page</option>
                 <option value={20}>20 / page</option>
@@ -1165,7 +1165,7 @@ export default function PYQEbookletViewer({
                 type="button"
                 onClick={enterObsMode}
                 disabled={filteredQuestions.length === 0}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 text-xs font-semibold transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
                 title="Show 1 MCQ at a time for OBS recording"
               >
                 <Monitor size={13} />
@@ -1176,7 +1176,7 @@ export default function PYQEbookletViewer({
                 <button
                   onClick={handlePrintPdf}
                   disabled={pendingPrint || filteredQuestions.length === 0}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 text-xs font-semibold transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
                   title="Print or Save PYQ Booklet as PDF (Admin only)"
                 >
                   <Printer size={13} />
@@ -1530,45 +1530,41 @@ export default function PYQEbookletViewer({
                 className={`bg-white overflow-hidden transition-all duration-200 print:border-slate-300 print:shadow-none print:break-inside-avoid ${
                   obsMode
                     ? 'rounded-2xl border-2 border-indigo-200 shadow-xl shadow-indigo-900/10'
-                    : 'rounded-none sm:rounded-xl border-y sm:border border-slate-200 shadow-2xs'
+                    : 'rounded-none sm:rounded-2xl border-y-2 sm:border-2 border-indigo-200/90 shadow-lg shadow-indigo-900/8'
                 }`}
               >
                 {/* Structured Question Header */}
-                <div className={`border-b flex flex-col gap-1.5 ${
+                <div className={`border-b flex flex-col gap-1.5 bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 border-indigo-700/30 ${
                   obsMode
-                    ? 'px-5 sm:px-7 py-3 bg-gradient-to-r from-indigo-600 via-violet-600 to-blue-600 border-indigo-700/30'
-                    : 'px-3 sm:px-3.5 py-2 bg-slate-50/90 border-slate-100'
+                    ? 'px-5 sm:px-7 py-3'
+                    : 'px-3 sm:px-4 py-2.5'
                 }`}>
                   {/* Row 1: Question Number + Exam Badge (Left) & Action Icons (Right) */}
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0 flex-wrap">
                       {/* Continuous Question Number Pill */}
-                      <span className={`inline-flex items-center justify-center rounded-md font-extrabold tracking-wide shadow-2xs shrink-0 ${
-                        obsMode
-                          ? 'px-2.5 py-1 text-xs bg-amber-400 text-slate-950'
-                          : 'px-2 py-0.5 text-[11px] bg-indigo-600 text-white'
+                      <span className={`inline-flex items-center justify-center rounded-md font-extrabold tracking-wide shadow-2xs shrink-0 bg-amber-400 text-slate-950 ${
+                        obsMode ? 'px-2.5 py-1 text-xs' : 'px-2 py-0.5 text-[11px]'
                       }`}>
                         Q{q.position}
                       </span>
 
                       {/* Clean Formatted Exam Source Badge */}
                       {q.folder_name && (
-                        <span className={`inline-flex items-center gap-1.5 font-semibold rounded-md shadow-2xs truncate max-w-[210px] sm:max-w-none ${
-                          obsMode
-                            ? 'px-2.5 py-1 text-xs bg-white/15 text-white border border-white/25 backdrop-blur-xs'
-                            : 'px-2 py-0.5 text-[11px] text-slate-700 bg-white border border-slate-200'
+                        <span className={`inline-flex items-center gap-1.5 font-semibold rounded-md shadow-2xs truncate max-w-[210px] sm:max-w-none bg-white/15 text-white border border-white/25 backdrop-blur-xs ${
+                          obsMode ? 'px-2.5 py-1 text-xs' : 'px-2 py-0.5 text-[11px]'
                         }`}>
-                          <span className={obsMode ? 'text-amber-300' : 'text-slate-400'}>📅</span>
+                          <span className="text-amber-300">📅</span>
                           <span className="truncate">{formatExamBadge(q.folder_name)}</span>
                           {!obsMode && q.original_position > 0 && (
-                            <span className="text-slate-400 font-mono text-[10px] shrink-0">#{q.original_position}</span>
+                            <span className="text-indigo-100 font-mono text-[10px] shrink-0">#{q.original_position}</span>
                           )}
                         </span>
                       )}
 
                       {/* NAT Badge & Marks (hidden in OBS Mode) */}
                       {!obsMode && isNatQuestion(q) && (
-                        <span className="inline-flex items-center text-[10.5px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded shadow-2xs">
+                        <span className="inline-flex items-center text-[10.5px] font-bold text-amber-200 bg-white/15 border border-white/25 px-1.5 py-0.5 rounded shadow-2xs">
                           NAT
                         </span>
                       )}
@@ -1576,10 +1572,10 @@ export default function PYQEbookletViewer({
                         const marks = resolveMarks(q);
                         const label = Number(marks) === 1 ? '1 Mark' : `${marks} Marks`;
                         return (
-                          <span className={`inline-flex items-center text-[10.5px] font-bold px-1.5 py-0.5 rounded shadow-2xs ${
+                          <span className={`inline-flex items-center text-[10.5px] font-bold px-1.5 py-0.5 rounded shadow-2xs border ${
                             Number(marks) === 2 
-                              ? 'text-amber-800 bg-amber-50 border border-amber-200' 
-                              : 'text-slate-600 bg-slate-100 border border-slate-200'
+                              ? 'text-amber-200 bg-amber-400/20 border-amber-300/40' 
+                              : 'text-white/90 bg-white/15 border-white/25'
                           }`}>
                             {label}
                           </span>
@@ -1601,7 +1597,7 @@ export default function PYQEbookletViewer({
                             href={`https://www.google.com/search?q=${encodeURIComponent(googleQuery)}`}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors cursor-pointer"
+                            className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold text-white/85 hover:text-white hover:bg-white/15 transition-colors cursor-pointer"
                             title="Search this question on Google"
                           >
                             <Search size={12} />
@@ -1615,7 +1611,7 @@ export default function PYQEbookletViewer({
                           href={`/questions/edit/${q.id}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 hover:bg-indigo-50 transition-colors cursor-pointer print:hidden"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-semibold text-amber-200 hover:text-white hover:bg-white/15 transition-colors cursor-pointer print:hidden"
                           title={`Edit Question #${q.id}`}
                         >
                           <Pencil size={12} />
@@ -1625,7 +1621,7 @@ export default function PYQEbookletViewer({
 
                       <button
                         onClick={() => openReportModal(q)}
-                        className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                        className="p-1 rounded text-white/80 hover:text-rose-200 hover:bg-white/15 transition-colors cursor-pointer"
                         title="Report issue in this question"
                       >
                         <Flag size={14} />
@@ -1635,8 +1631,8 @@ export default function PYQEbookletViewer({
                         onClick={() => toggleBookmark(q.id)}
                         className={`p-1 rounded transition-colors cursor-pointer ${
                           q.is_bookmarked
-                            ? 'text-amber-500 hover:text-amber-600'
-                            : 'text-slate-400 hover:text-slate-700'
+                            ? 'text-amber-300 hover:text-amber-200'
+                            : 'text-white/80 hover:text-white hover:bg-white/15'
                         }`}
                         title={q.is_bookmarked ? 'Remove Bookmark' : 'Bookmark Question'}
                       >
@@ -1651,15 +1647,15 @@ export default function PYQEbookletViewer({
                     const subInfo = formatSubjectDisplay(q.subject, q.parent_subject, q.folder_name);
                     if (!subInfo?.title) return null;
                     return (
-                      <div className="flex items-start gap-1.5 text-[11px] sm:text-[11.5px] font-medium text-indigo-900 bg-indigo-50/70 border border-indigo-100/90 dark:bg-indigo-950/60 dark:border-indigo-700/60 dark:text-indigo-200 px-2.5 py-1 rounded-md leading-snug w-full">
-                        <BookOpen size={12} className="text-indigo-500 dark:text-indigo-400 shrink-0 mt-0.5" />
+                      <div className="flex items-start gap-1.5 text-[11px] sm:text-[11.5px] font-medium text-white bg-white/15 border border-white/20 px-2.5 py-1 rounded-md leading-snug w-full">
+                        <BookOpen size={12} className="text-amber-300 shrink-0 mt-0.5" />
                         <div className="flex-1 min-w-0">
                           {subInfo.breadcrumb && (
-                            <span className="text-slate-500 dark:text-slate-300 text-[10.5px] font-normal mr-1.5">
+                            <span className="text-indigo-100 text-[10.5px] font-normal mr-1.5">
                               {subInfo.breadcrumb} ›
                             </span>
                           )}
-                          <span className="font-semibold text-indigo-950 dark:text-indigo-100">{subInfo.title}</span>
+                          <span className="font-semibold text-white">{subInfo.title}</span>
                         </div>
                       </div>
                     );
@@ -1724,10 +1720,10 @@ export default function PYQEbookletViewer({
                           <div
                             key={opt.id || opt.label}
                             onClick={obsMode ? () => setObsSelectedOption((prev) => (prev === opt.label ? null : opt.label)) : undefined}
-                            className={`flex items-center gap-3 rounded-xl transition-all ${
+                            className={`flex items-center gap-3 rounded-xl border-2 transition-all ${
                               obsMode
-                                ? 'px-4 py-3 text-sm sm:text-base min-h-[48px] cursor-pointer select-none border-2'
-                                : 'px-2.5 py-1.5 text-xs sm:text-[13px] min-h-[34px] border'
+                                ? 'px-4 py-3 text-sm sm:text-base min-h-[48px] cursor-pointer select-none'
+                                : 'px-3 py-2 text-xs sm:text-[13px] min-h-[38px]'
                             } ${
                               showCorrect
                                 ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-semibold ring-1 ring-emerald-300/60'
@@ -1737,9 +1733,7 @@ export default function PYQEbookletViewer({
                                     ? 'bg-indigo-50 border-indigo-500 text-indigo-950 font-semibold ring-1 ring-indigo-300/60'
                                     : isMatchedOpt
                                       ? 'bg-amber-50/70 border-amber-300 text-slate-900 font-medium ring-1 ring-amber-300/50'
-                                      : obsMode
-                                        ? 'bg-white border-slate-300 text-slate-900 hover:border-indigo-400 hover:bg-indigo-50/40'
-                                        : 'bg-slate-50/70 border-slate-200/90 text-slate-700 hover:border-slate-300'
+                                      : 'bg-white border-slate-300 text-slate-900 hover:border-indigo-400 hover:bg-indigo-50/40'
                             }`}
                           >
                             <span
@@ -1752,9 +1746,7 @@ export default function PYQEbookletViewer({
                                       ? 'bg-indigo-600 text-white'
                                       : isMatchedOpt
                                         ? 'bg-amber-500 text-white'
-                                        : obsMode
-                                          ? 'bg-indigo-100 border border-indigo-300 text-indigo-800 font-extrabold'
-                                          : 'bg-slate-200 text-slate-600'
+                                        : 'bg-indigo-100 border border-indigo-300 text-indigo-800 font-extrabold'
                               }`}
                             >
                               {opt.label}
@@ -1776,7 +1768,7 @@ export default function PYQEbookletViewer({
                 {(!obsMode || obsRevealAnswer) && (
                 <div className={obsMode
                   ? 'px-5 py-4 sm:px-7 sm:py-5 bg-emerald-50/40 border-t-2 border-emerald-200'
-                  : 'px-3 py-2.5 sm:px-4 sm:py-3 bg-slate-50/70 border-t border-slate-100'
+                  : 'px-3 py-2.5 sm:px-4 sm:py-3 bg-emerald-50/40 border-t-2 border-emerald-200'
                 }>
                   <div className="flex items-center justify-between mb-2">
                     <span className={`${obsMode ? 'text-xs' : 'text-[11px]'} font-bold uppercase tracking-wider text-indigo-700 flex items-center gap-1.5`}>

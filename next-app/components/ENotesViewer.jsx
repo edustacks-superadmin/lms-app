@@ -25,7 +25,12 @@ import {
     RefreshCw,
     Flag,
     ChevronDown,
-    ZoomIn
+    ZoomIn,
+    Headphones,
+    Play,
+    Pause,
+    SkipBack,
+    SkipForward
 } from 'lucide-react';
 import { marked } from 'marked';
 import MathText from './MathText';
@@ -266,6 +271,15 @@ export default function ENotesViewer({
     const [onlyTakeawaysMode, setOnlyTakeawaysMode] = useState(false);
     const [zoomImage, setZoomImage] = useState(null);
 
+    // Audio Revision Player State
+    const [showAudioPlayer, setShowAudioPlayer] = useState(false);
+    const [audioTopicIdx, setAudioTopicIdx] = useState(0);
+    const [isAudioPlaying, setIsAudioPlaying] = useState(false);
+    const [audioCurrentTime, setAudioCurrentTime] = useState(0);
+    const [audioDuration, setAudioDuration] = useState(0);
+    const [audioRate, setAudioRate] = useState(1);
+    const audioRef = useRef(null);
+
     const toggleTakeawaysCollapsed = () => {
         setTakeawaysCollapsed((prev) => {
             const next = !prev;
@@ -442,6 +456,50 @@ export default function ENotesViewer({
             };
         });
     }, [headings]);
+
+    const audioTracks = useMemo(
+        () => renderedHeadings.filter((h) => Boolean(h.audioUrl)),
+        [renderedHeadings]
+    );
+    const activeAudioPos = Math.max(0, audioTracks.findIndex((t) => t.index === audioTopicIdx));
+    const activeAudioTrack = audioTracks[activeAudioPos] || null;
+
+    const formatAudioTime = (sec) => {
+        const s = Math.floor(sec || 0);
+        const m = Math.floor(s / 60);
+        return `${m}:${String(s % 60).padStart(2, '0')}`;
+    };
+
+    const playTopicAudio = (topicIdx) => {
+        const target = audioTracks.find((t) => t.index === topicIdx) || audioTracks[0];
+        if (!target) return;
+        setAudioTopicIdx(target.index);
+        setShowAudioPlayer(true);
+        setTimeout(() => {
+            if (audioRef.current) {
+                audioRef.current.playbackRate = audioRate;
+                audioRef.current.play().catch(() => {});
+            }
+        }, 60);
+    };
+
+    const toggleAudioPlay = () => {
+        const el = audioRef.current;
+        if (!el) return;
+        if (el.paused) {
+            el.playbackRate = audioRate;
+            el.play().catch(() => {});
+        } else {
+            el.pause();
+        }
+    };
+
+    const cycleAudioRate = () => {
+        const rates = [1, 1.25, 1.5, 2];
+        const next = rates[(rates.indexOf(audioRate) + 1) % rates.length];
+        setAudioRate(next);
+        if (audioRef.current) audioRef.current.playbackRate = next;
+    };
 
     // Hydrate saved bookmarks, read progress, and resume last-read topic per eNotes module
     useEffect(() => {
@@ -1272,6 +1330,30 @@ export default function ENotesViewer({
                             <ChevronRight size={14} />
                         </button>
 
+                        {/* Audio Revision Listen Toggle (when audio tracks exist) */}
+                        {audioTracks.length > 0 && (
+                            <button
+                                onClick={() => {
+                                    if (showAudioPlayer) {
+                                        if (audioRef.current) audioRef.current.pause();
+                                        setShowAudioPlayer(false);
+                                    } else {
+                                        const currentTrack = audioTracks.find((t) => t.index === activeHeadingIndex) || audioTracks[0];
+                                        playTopicAudio(currentTrack.index);
+                                    }
+                                }}
+                                className={`flex items-center gap-1 px-2 py-1 rounded-md border text-xs font-bold cursor-pointer transition-colors ${
+                                    showAudioPlayer
+                                        ? 'bg-indigo-600 border-indigo-600 text-white'
+                                        : 'bg-indigo-50 border-indigo-200 text-indigo-700 hover:bg-indigo-100'
+                                }`}
+                                title="Listen to Audio Revision"
+                            >
+                                <Headphones size={13} />
+                                <span className="hidden sm:inline">Listen</span>
+                            </button>
+                        )}
+
                         {/* Current Topic Quick Bookmark */}
                         <button
                             onClick={() => toggleBookmark(activeHeading.topicKey)}
@@ -1437,6 +1519,123 @@ export default function ENotesViewer({
                     />
                 </div>
             </header>
+
+            {/* Collapsible Audio Revision Player Bar */}
+            {showAudioPlayer && activeAudioTrack && (
+                <div className={`border-b px-3 py-2 sm:px-5 z-20 shrink-0 ${
+                    readingTheme === 'dark'
+                        ? 'bg-slate-900 border-slate-700 text-slate-100'
+                        : readingTheme === 'sepia'
+                            ? 'bg-[#f4ead5] border-[#decba8] text-[#3d3021]'
+                            : 'bg-gradient-to-r from-indigo-50 via-white to-sky-50 border-indigo-200 text-slate-900'
+                }`}>
+                    <audio
+                        ref={audioRef}
+                        src={activeAudioTrack.audioUrl}
+                        onPlay={() => setIsAudioPlaying(true)}
+                        onPause={() => setIsAudioPlaying(false)}
+                        onTimeUpdate={(e) => setAudioCurrentTime(e.currentTarget.currentTime || 0)}
+                        onLoadedMetadata={(e) => {
+                            setAudioDuration(e.currentTarget.duration || 0);
+                            e.currentTarget.playbackRate = audioRate;
+                        }}
+                        onEnded={() => {
+                            const nextTrack = audioTracks[activeAudioPos + 1];
+                            if (nextTrack) {
+                                playTopicAudio(nextTrack.index);
+                            } else {
+                                setIsAudioPlaying(false);
+                            }
+                        }}
+                    />
+                    <div className="max-w-5xl mx-auto flex flex-wrap items-center gap-2 sm:gap-3">
+                        <div className="flex items-center gap-1 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const prev = audioTracks[activeAudioPos - 1];
+                                    if (prev) playTopicAudio(prev.index);
+                                }}
+                                disabled={activeAudioPos <= 0}
+                                className="p-1.5 rounded-lg hover:bg-indigo-500/10 disabled:opacity-35 cursor-pointer"
+                                title="Previous Topic Audio"
+                            >
+                                <SkipBack size={15} />
+                            </button>
+                            <button
+                                type="button"
+                                onClick={toggleAudioPlay}
+                                className="w-8 h-8 rounded-full bg-indigo-600 text-white hover:bg-indigo-700 flex items-center justify-center shadow-xs cursor-pointer"
+                                title={isAudioPlaying ? 'Pause' : 'Play'}
+                            >
+                                {isAudioPlaying ? <Pause size={15} /> : <Play size={15} className="ml-0.5" />}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const next = audioTracks[activeAudioPos + 1];
+                                    if (next) playTopicAudio(next.index);
+                                }}
+                                disabled={activeAudioPos >= audioTracks.length - 1}
+                                className="p-1.5 rounded-lg hover:bg-indigo-500/10 disabled:opacity-35 cursor-pointer"
+                                title="Next Topic Audio"
+                            >
+                                <SkipForward size={15} />
+                            </button>
+                        </div>
+
+                        <div className="flex-1 min-w-[180px]">
+                            <div className="flex items-center justify-between gap-2 text-[11px] font-bold mb-0.5">
+                                <button
+                                    type="button"
+                                    onClick={() => scrollToTopic(activeAudioTrack.index)}
+                                    className="truncate text-left hover:underline cursor-pointer"
+                                    title="Jump to this topic in notes"
+                                >
+                                    🎧 {activeAudioTrack.tocTitle?.full || activeAudioTrack.tocTitle?.label || activeAudioTrack.heading}
+                                </button>
+                                <span className="tabular-nums opacity-75 shrink-0">
+                                    {formatAudioTime(audioCurrentTime)} / {formatAudioTime(audioDuration)}
+                                </span>
+                            </div>
+                            <input
+                                type="range"
+                                min={0}
+                                max={audioDuration || 100}
+                                value={Math.min(audioCurrentTime, audioDuration || 100)}
+                                onChange={(e) => {
+                                    const val = Number(e.target.value);
+                                    setAudioCurrentTime(val);
+                                    if (audioRef.current) audioRef.current.currentTime = val;
+                                }}
+                                className="w-full h-1.5 accent-indigo-600 cursor-pointer"
+                            />
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                                type="button"
+                                onClick={cycleAudioRate}
+                                className="px-2 py-1 rounded-md border border-indigo-200 bg-white/80 text-indigo-800 text-[11px] font-extrabold hover:bg-indigo-100 cursor-pointer tabular-nums"
+                                title="Playback Speed"
+                            >
+                                {audioRate}×
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    if (audioRef.current) audioRef.current.pause();
+                                    setShowAudioPlayer(false);
+                                }}
+                                className="p-1 rounded-md hover:bg-slate-500/10 cursor-pointer"
+                                title="Close Audio Player"
+                            >
+                                <X size={15} />
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
 
             {/* Body Workspace: Collapsible TOC Sidebar + Focused Reading Canvas */}
             <div className="flex-1 flex min-h-0 relative">
