@@ -30,6 +30,58 @@ import MathText from './MathText';
 import { isNatQuestion, parseNatTarget, formatNatAnswerDisplay, resolveMarks } from '../utils/natEvaluator';
 import { buildGoogleQuestionQuery } from '../utils/googleQuestionSearch';
 
+const IDB_DB_NAME = 'lms_ebooklet_cache_v1';
+const IDB_STORE_NAME = 'booklets';
+const IDB_MAX_AGE_MS = 12 * 60 * 60 * 1000;
+
+function openBookletIdb() {
+  return new Promise((resolve, reject) => {
+    if (typeof window === 'undefined' || !window.indexedDB) return reject(new Error('No IDB'));
+    const req = window.indexedDB.open(IDB_DB_NAME, 1);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains(IDB_STORE_NAME)) {
+        db.createObjectStore(IDB_STORE_NAME);
+      }
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function readIdbBooklet(key) {
+  try {
+    const db = await openBookletIdb();
+    return await new Promise((resolve) => {
+      const tx = db.transaction(IDB_STORE_NAME, 'readonly');
+      const req = tx.objectStore(IDB_STORE_NAME).get(key);
+      req.onsuccess = () => {
+        const val = req.result;
+        if (val && val.data && Date.now() - (val.ts || 0) < IDB_MAX_AGE_MS) {
+          resolve(val.data);
+        } else {
+          resolve(null);
+        }
+      };
+      req.onerror = () => resolve(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function writeIdbBooklet(key, data) {
+  try {
+    const db = await openBookletIdb();
+    await new Promise((resolve) => {
+      const tx = db.transaction(IDB_STORE_NAME, 'readwrite');
+      tx.objectStore(IDB_STORE_NAME).put({ ts: Date.now(), data }, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+    });
+  } catch {}
+}
+
 /**
  * Cleans raw folder names into official, polished exam badges
  * E.g.: "TNPSC-1998 (PWD) Hanif" -> "TNPSC AE 1998 (PWD)"
@@ -128,6 +180,7 @@ export default function PYQEbookletViewer({
 }) {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [syncingMore, setSyncingMore] = useState(false);
   const [error, setError] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedParentSubject, setSelectedParentSubject] = useState('All');
@@ -274,8 +327,8 @@ export default function PYQEbookletViewer({
   };
 
   useEffect(() => {
+    let cancelled = false;
     async function loadData() {
-      setLoading(true);
       setError(null);
       try {
         const params = new URLSearchParams();
@@ -313,34 +366,71 @@ export default function PYQEbookletViewer({
         if (effectiveTopic) params.append('topic', effectiveTopic);
         if (memberId) params.append('memberId', memberId);
 
-        const res = await fetch(`/api/student/ebooklet?${params.toString()}`);
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(errData.error || `Failed to load booklet (HTTP ${res.status})`);
-        }
-        const json = await res.json();
-        // Hydrate local bookmarks as fallback so bookmarks never disappear
-        try {
-          const storageKey = `ebooklet_bookmarks_${contentId || 'all'}`;
-          const localSaved = JSON.parse(localStorage.getItem(storageKey) || '[]');
-          if (localSaved?.length > 0 && json?.questions) {
-            const localSet = new Set(localSaved);
-            json.questions.forEach(q => {
-              if (localSet.has(q.id)) {
-                q.is_bookmarked = true;
-              }
-            });
+        const applyLocalBookmarks = (json) => {
+          try {
+            const storageKey = `ebooklet_bookmarks_${contentId || 'all'}`;
+            const localSaved = JSON.parse(localStorage.getItem(storageKey) || '[]');
+            if (localSaved?.length > 0 && json?.questions) {
+              const localSet = new Set(localSaved);
+              json.questions.forEach(q => {
+                if (localSet.has(q.id)) q.is_bookmarked = true;
+              });
+            }
+          } catch (_) {}
+          return json;
+        };
+
+        const cacheKey = `eb_${effectiveContentId || 'q'}_${params.get('folders') || ''}_${effectiveSubject || ''}_${effectiveTopic || ''}`;
+        const cached = await readIdbBooklet(cacheKey);
+        if (cancelled) return;
+
+        let needsFullSync = true;
+        if (cached && Array.isArray(cached.questions) && cached.questions.length > 0) {
+          setData(applyLocalBookmarks(cached));
+          setLoading(false);
+        } else {
+          setLoading(true);
+          const firstParams = new URLSearchParams(params.toString());
+          firstParams.set('limit', '30');
+          firstParams.set('offset', '0');
+          const firstRes = await fetch(`/api/student/ebooklet?${firstParams.toString()}`);
+          if (!firstRes.ok) {
+            const errData = await firstRes.json().catch(() => ({}));
+            throw new Error(errData.error || `Failed to load booklet (HTTP ${firstRes.status})`);
           }
-        } catch (_) {}
-        setData(json);
+          const firstJson = await firstRes.json();
+          if (cancelled) return;
+          setData(applyLocalBookmarks(firstJson));
+          setLoading(false);
+          needsFullSync = Boolean(firstJson.hasMore);
+          if (!needsFullSync) {
+            writeIdbBooklet(cacheKey, firstJson);
+          }
+        }
+
+        if (needsFullSync) {
+          setSyncingMore(true);
+          const fullRes = await fetch(`/api/student/ebooklet?${params.toString()}`);
+          if (fullRes.ok) {
+            const fullJson = await fullRes.json();
+            if (!cancelled) {
+              setData(applyLocalBookmarks(fullJson));
+              writeIdbBooklet(cacheKey, fullJson);
+            }
+          }
+          if (!cancelled) setSyncingMore(false);
+        }
       } catch (e) {
-        console.error('Failed to load ebooklet:', e);
-        setError(e.message);
-      } finally {
-        setLoading(false);
+        if (!cancelled) {
+          console.error('Failed to load ebooklet:', e);
+          setError(e.message);
+          setLoading(false);
+          setSyncingMore(false);
+        }
       }
     }
     loadData();
+    return () => { cancelled = true; };
   }, [content, contentId, folderIds, subjectId, topic, memberId]);
 
   useEffect(() => {
@@ -1155,6 +1245,11 @@ export default function PYQEbookletViewer({
                   <h1 className="text-sm sm:text-base font-bold text-slate-900 tracking-tight">
                     {data?.title || 'Topicwise PYQ E-Booklet'}
                   </h1>
+                  {syncingMore && (
+                    <span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-600 border border-indigo-200 animate-pulse">
+                      Syncing all Qs...
+                    </span>
+                  )}
                 </div>
                 <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
                   {(data?.course_name || courseTitle) && (
