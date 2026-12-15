@@ -69,14 +69,38 @@ const EEE_QUIZ_TOPICS = [
 ];
 
 function pickQuizTopic(history = []) {
-    const recentText = history.map((h) => h.text || '').join(' ').toLowerCase();
+    const userMsgs = history.filter((h) => h.role === 'user').map((h) => h.text || '');
     let pool = CIVIL_QUIZ_TOPICS;
-    if (/\b(eee|electrical|400|power system|transformer|induction motor)\b/i.test(recentText)) {
-        pool = EEE_QUIZ_TOPICS;
-    } else if (/\b(mech|mechanical|399|thermodynamics|ic engine|manufacturing)\b/i.test(recentText)) {
-        pool = MECH_QUIZ_TOPICS;
+    for (let i = userMsgs.length - 1; i >= 0; i--) {
+        const t = userMsgs[i].toLowerCase();
+        if (/\b(eee|electrical|code\s*:?\s*400|eee\s*400|power system|transformer|induction motor)\b/i.test(t)) {
+            pool = EEE_QUIZ_TOPICS;
+            break;
+        }
+        if (/\b(mech|mechanical|code\s*:?\s*399|mech\s*399|thermodynamics|ic engine|manufacturing)\b/i.test(t)) {
+            pool = MECH_QUIZ_TOPICS;
+            break;
+        }
+        if (/\b(civil|code\s*:?\s*398|code\s*:?\s*443|jdo|surveying|rcc|geotech|soil|construction materials)\b/i.test(t)) {
+            pool = CIVIL_QUIZ_TOPICS;
+            break;
+        }
     }
     return pool[Math.floor(Math.random() * pool.length)];
+}
+
+function getRequestedSubjectLock(history = []) {
+    const userMsgs = history.filter((h) => h.role === 'user').slice(-6);
+    for (let i = userMsgs.length - 1; i >= 0; i--) {
+        const text = (userMsgs[i].text || '').trim();
+        if (!text || text.startsWith('Give me 1 high-yield MCQ') || text.startsWith('Option ') || text.startsWith('I am preparing for ')) {
+            continue;
+        }
+        if (/\b(only|stick to|continue with|ask me|based on|focus on)\b/i.test(text) && text.length <= 200) {
+            return text;
+        }
+    }
+    return null;
 }
 
 function hasMcqOptions(text) {
@@ -197,8 +221,8 @@ export async function POST(req) {
             ? `@${fromUser.username}`
             : ([fromUser?.first_name, fromUser?.last_name].filter(Boolean).join(' ') || null);
 
-        // Clear inline MCQ buttons once tapped so the student doesn't accidentally re-tap the same option
-        if (cb && rawText.startsWith('ans:') && cb.message?.message_id) {
+        // Clear inline buttons once tapped so the student doesn't accidentally double-tap
+        if (cb && (rawText.startsWith('ans:') || rawText.startsWith('exam:') || rawText === 'cmd:quiz') && cb.message?.message_id) {
             await callTelegram(token, 'editMessageReplyMarkup', {
                 chat_id: chatId,
                 message_id: cb.message.message_id,
@@ -295,14 +319,34 @@ export async function POST(req) {
         // 6. Map commands / inline callbacks into natural user prompts for the AI mentor
         let userPromptText = rawText;
         if (rawText === '/quiz' || rawText === 'cmd:quiz') {
-            const topic = pickQuizTopic(history);
-            userPromptText = `Give me 1 high-yield MCQ on ${topic} with 4 distinct options (A, B, C, D) on separate lines. Do NOT reveal the answer yet.`;
+            const lockedTopic = getRequestedSubjectLock(history);
+            if (lockedTopic) {
+                userPromptText = `Give me 1 high-yield MCQ strictly matching my requested topic/syllabus ("${lockedTopic}") with 4 distinct options (A, B, C, D) on separate lines. Do NOT repeat any recent question and do NOT reveal the answer yet.`;
+            } else {
+                const topic = pickQuizTopic(history);
+                userPromptText = `Give me 1 high-yield MCQ on ${topic} with 4 distinct options (A, B, C, D) on separate lines. Do NOT repeat any recent question and do NOT reveal the answer yet.`;
+            }
         } else if (rawText.startsWith('ans:')) {
             const choice = rawText.slice(4).trim();
             userPromptText = `Option ${choice}`;
         } else if (rawText.startsWith('exam:')) {
             const examName = rawText.slice(5).trim();
             userPromptText = `I am preparing for ${examName}. Suggest how to start, share the matching course URL from the catalog, and ask me 1 quick MCQ (without revealing the answer).`;
+        }
+
+        // Deduplicate rapid identical callback/message taps within 15 seconds (e.g. double-taps across serverless instances)
+        const { data: latestMsg } = await supabaseAdmin
+            .from('openwa_chat_messages')
+            .select('role, message, created_at')
+            .eq('chat_id', dbChatId)
+            .order('created_at', { ascending: false })
+            .limit(1);
+        if (latestMsg && latestMsg.length > 0) {
+            const last = latestMsg[0];
+            const ageMs = Date.now() - new Date(last.created_at).getTime();
+            if (last.role === 'user' && last.message === userPromptText && ageMs < 15000) {
+                return NextResponse.json({ ok: true, ignored: 'rapid_duplicate' });
+            }
         }
 
         await saveMentorChatTurn({
