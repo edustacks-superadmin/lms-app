@@ -957,7 +957,7 @@ export default function PYQEbookletViewer({
       }}
       onDragStart={(e) => e.preventDefault()}
       className={`h-screen w-full max-w-[100vw] overflow-y-auto overflow-x-hidden relative select-none ebooklet-protected ${
-        obsMode ? 'bg-slate-100/70' : 'bg-slate-50/70 pb-20'
+        obsMode ? 'bg-slate-200/80' : 'bg-slate-50/70 pb-20'
       }`}
       style={{
         WebkitUserSelect: 'none',
@@ -1467,7 +1467,7 @@ export default function PYQEbookletViewer({
       <div
         ref={printContentRef}
         className={obsMode
-          ? `${obsAspect === '9:16' ? 'max-w-md' : 'max-w-5xl'} mx-auto px-4 py-4 min-h-[calc(100vh-52px)] flex flex-col justify-center gap-5 transition-all`
+          ? `${obsAspect === '9:16' ? 'max-w-md' : 'max-w-5xl'} mx-auto px-4 py-4 min-h-[calc(100vh-72px)] flex flex-col justify-center gap-5 transition-all`
           : 'max-w-5xl mx-auto px-0 sm:px-4 mt-1 sm:mt-4 space-y-2 sm:space-y-3.5'}
       >
         {filteredQuestions.length === 0 ? (
@@ -1516,14 +1516,14 @@ export default function PYQEbookletViewer({
                 id={`q-card-${q.position}`}
                 className={`bg-white overflow-hidden transition-all duration-200 print:border-slate-300 print:shadow-none print:break-inside-avoid ${
                   obsMode
-                    ? 'rounded-2xl border border-slate-300 shadow-sm'
+                    ? 'rounded-2xl border-2 border-slate-400 shadow-md'
                     : 'rounded-none sm:rounded-xl border-y sm:border border-slate-200 shadow-2xs'
                 }`}
               >
                 {/* Structured Question Header */}
                 <div className={`border-b flex flex-col gap-1.5 ${
                   obsMode
-                    ? 'px-4 sm:px-6 py-2.5 bg-slate-50 border-slate-200'
+                    ? 'px-4 sm:px-6 py-2.5 bg-slate-100/80 border-slate-300'
                     : 'px-3 sm:px-3.5 py-2 bg-slate-50/90 border-slate-100'
                 }`}>
                   {/* Row 1: Question Number + Exam Badge (Left) & Action Icons (Right) */}
@@ -1703,10 +1703,10 @@ export default function PYQEbookletViewer({
                           <div
                             key={opt.id || opt.label}
                             onClick={obsMode ? () => setObsSelectedOption((prev) => (prev === opt.label ? null : opt.label)) : undefined}
-                            className={`flex items-center gap-3 rounded-xl border transition-all ${
+                            className={`flex items-center gap-3 rounded-xl transition-all ${
                               obsMode
-                                ? 'px-4 py-3 text-sm sm:text-base min-h-[48px] cursor-pointer select-none'
-                                : 'px-2.5 py-1.5 text-xs sm:text-[13px] min-h-[34px]'
+                                ? 'px-4 py-3 text-sm sm:text-base min-h-[48px] cursor-pointer select-none border-2'
+                                : 'px-2.5 py-1.5 text-xs sm:text-[13px] min-h-[34px] border'
                             } ${
                               showCorrect
                                 ? 'bg-emerald-50 border-emerald-500 text-emerald-950 font-semibold ring-1 ring-emerald-300/60'
@@ -1717,7 +1717,7 @@ export default function PYQEbookletViewer({
                                     : isMatchedOpt
                                       ? 'bg-amber-50/70 border-amber-300 text-slate-900 font-medium ring-1 ring-amber-300/50'
                                       : obsMode
-                                        ? 'bg-white border-slate-300 text-slate-900 hover:border-indigo-300 hover:bg-slate-50/50'
+                                        ? 'bg-slate-50/70 border-slate-300 text-slate-900 hover:border-indigo-400 hover:bg-indigo-50/30'
                                         : 'bg-slate-50/70 border-slate-200/90 text-slate-700 hover:border-slate-300'
                             }`}
                           >
@@ -1732,7 +1732,7 @@ export default function PYQEbookletViewer({
                                       : isMatchedOpt
                                         ? 'bg-amber-500 text-white'
                                         : obsMode
-                                          ? 'bg-slate-100 border border-slate-300 text-slate-800'
+                                          ? 'bg-white border-2 border-slate-400 text-slate-800'
                                           : 'bg-slate-200 text-slate-600'
                               }`}
                             >
@@ -1797,7 +1797,7 @@ export default function PYQEbookletViewer({
 
                 {/* Subtle Academy Branding Footer in Recording Mode */}
                 {obsMode && (
-                  <div className="px-4 sm:px-6 py-2.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs font-semibold text-slate-600">
+                  <div className="px-4 sm:px-6 py-2.5 bg-slate-100/80 border-t border-slate-300 flex items-center justify-between text-xs font-semibold text-slate-700">
                     <span>Mahesh IES Academy, Chennai (M: 7658951142)</span>
                     <span>maheshiesacademy.edustacks.co.in</span>
                   </div>
@@ -1809,12 +1809,12 @@ export default function PYQEbookletViewer({
 
         {/* OBS Mode Prev / Reveal / Next Controls */}
         {obsMode && filteredQuestions.length > 0 && (
-          <div className="flex items-center justify-between gap-3 pt-1 opacity-35 hover:opacity-100 focus-within:opacity-100 transition-opacity print:hidden">
+          <div className="flex items-center justify-between gap-3 pt-1 print:hidden">
             <button
               type="button"
               onClick={() => goObsQuestion(safeObsIndex - 1)}
               disabled={safeObsIndex <= 0}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-300 text-slate-800 rounded-xl text-sm font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border-2 border-slate-300 text-slate-800 rounded-xl text-sm font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-xs transition-colors cursor-pointer"
             >
               <ChevronLeft size={16} />
               <span>Previous</span>
@@ -1823,7 +1823,7 @@ export default function PYQEbookletViewer({
             <button
               type="button"
               onClick={() => setObsRevealAnswer((prev) => !prev)}
-              className="inline-flex items-center gap-2 px-5 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 px-5 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 shadow-sm transition-colors cursor-pointer"
             >
               {obsRevealAnswer ? <EyeOff size={16} /> : <Eye size={16} />}
               <span>{obsRevealAnswer ? 'Hide Answer' : 'Show Answer'}</span>
@@ -1833,7 +1833,7 @@ export default function PYQEbookletViewer({
               type="button"
               onClick={() => goObsQuestion(safeObsIndex + 1)}
               disabled={safeObsIndex >= filteredQuestions.length - 1}
-              className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-300 text-slate-800 rounded-xl text-sm font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-xs transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border-2 border-slate-300 text-slate-800 rounded-xl text-sm font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-xs transition-colors cursor-pointer"
             >
               <span>Next</span>
               <ChevronRight size={16} />
