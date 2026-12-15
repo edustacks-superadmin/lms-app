@@ -161,7 +161,29 @@ export default function PYQEbookletViewer({
   const [obsRevealAnswer, setObsRevealAnswer] = useState(false);
   const [obsSelectedOption, setObsSelectedOption] = useState(null);
   const [obsAspect, setObsAspect] = useState('16:9');
+  const [textZoom, setTextZoom] = useState(() => {
+    if (typeof window !== 'undefined') {
+      const saved = parseFloat(localStorage.getItem('ebooklet_text_zoom') || '1');
+      if (!isNaN(saved) && saved >= 0.8 && saved <= 1.6) return saved;
+    }
+    return 1;
+  });
   const printContentRef = useRef(null);
+
+  const ZOOM_STEPS = [0.85, 0.95, 1, 1.15, 1.3, 1.5];
+  const stepTextZoom = (dir) => {
+    setTextZoom((prev) => {
+      let idx = ZOOM_STEPS.findIndex((s) => Math.abs(s - prev) < 0.02);
+      if (idx === -1) idx = 2;
+      const next = ZOOM_STEPS[Math.max(0, Math.min(ZOOM_STEPS.length - 1, idx + dir))];
+      if (typeof window !== 'undefined') localStorage.setItem('ebooklet_text_zoom', String(next));
+      return next;
+    });
+  };
+  const resetTextZoom = () => {
+    setTextZoom(1);
+    if (typeof window !== 'undefined') localStorage.setItem('ebooklet_text_zoom', '1');
+  };
 
   // Close hierarchical subject dropdown on outside click
   useEffect(() => {
@@ -1046,6 +1068,34 @@ export default function PYQEbookletViewer({
                 </span>
               </div>
               <div className="flex items-center gap-2 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold">
+                  <button
+                    type="button"
+                    onClick={() => stepTextZoom(-1)}
+                    disabled={textZoom <= ZOOM_STEPS[0]}
+                    className="px-1.5 py-0.5 rounded text-slate-700 hover:bg-white disabled:opacity-35 cursor-pointer"
+                    title="Decrease text size"
+                  >
+                    A-
+                  </button>
+                  <button
+                    type="button"
+                    onClick={resetTextZoom}
+                    className="px-1.5 py-0.5 rounded text-indigo-700 hover:bg-white cursor-pointer tabular-nums"
+                    title="Reset text zoom to 100%"
+                  >
+                    {Math.round(textZoom * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stepTextZoom(1)}
+                    disabled={textZoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+                    className="px-1.5 py-0.5 rounded text-slate-700 hover:bg-white disabled:opacity-35 cursor-pointer"
+                    title="Increase text size"
+                  >
+                    A+
+                  </button>
+                </div>
                 <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-semibold">
                   <button
                     type="button"
@@ -1160,6 +1210,35 @@ export default function PYQEbookletViewer({
                 <option value={20}>20 / page</option>
                 <option value={50}>50 / page</option>
               </select>
+
+              <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold shrink-0">
+                <button
+                  type="button"
+                  onClick={() => stepTextZoom(-1)}
+                  disabled={textZoom <= ZOOM_STEPS[0]}
+                  className="px-1.5 py-0.5 rounded text-slate-700 hover:bg-white disabled:opacity-35 cursor-pointer"
+                  title="Decrease text size"
+                >
+                  A-
+                </button>
+                <button
+                  type="button"
+                  onClick={resetTextZoom}
+                  className="px-1.5 py-0.5 rounded text-indigo-700 hover:bg-white cursor-pointer tabular-nums"
+                  title="Reset text zoom to 100%"
+                >
+                  {Math.round(textZoom * 100)}%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => stepTextZoom(1)}
+                  disabled={textZoom >= ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+                  className="px-1.5 py-0.5 rounded text-slate-700 hover:bg-white disabled:opacity-35 cursor-pointer"
+                  title="Increase text size"
+                >
+                  A+
+                </button>
+              </div>
 
               <button
                 type="button"
@@ -1665,10 +1744,15 @@ export default function PYQEbookletViewer({
                 {/* Unified Question Content */}
                 <div className={obsMode ? 'px-4 pt-4 pb-3.5 sm:px-6 sm:pt-5 sm:pb-4' : 'px-3 pt-3 pb-2.5 sm:px-4 sm:pt-3.5 sm:pb-3'}>
                   {/* Question Prompt */}
-                  <div className={obsMode
-                    ? `${obsAspect === '9:16' ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'} text-slate-900 font-semibold leading-relaxed mb-5 whitespace-normal [&_p]:m-0 [&_p]:mb-2 [&_p:last-child]:mb-0 [&_table]:whitespace-normal`
-                    : 'text-slate-900 text-[13.5px] sm:text-sm md:text-[14.5px] font-medium leading-relaxed mb-2.5 whitespace-normal [&_p]:m-0 [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_table]:whitespace-normal'
-                  }>
+                  <div
+                    className={obsMode
+                      ? 'text-slate-900 font-semibold leading-relaxed mb-5 whitespace-normal [&_p]:m-0 [&_p]:mb-2 [&_p:last-child]:mb-0 [&_table]:whitespace-normal'
+                      : 'text-slate-900 font-medium leading-relaxed mb-2.5 whitespace-normal [&_p]:m-0 [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_table]:whitespace-normal'
+                    }
+                    style={{
+                      fontSize: `${((obsMode ? (obsAspect === '9:16' ? 18 : 20) : 14.5) * textZoom).toFixed(1)}px`,
+                    }}
+                  >
                     <MathText formatQuestion highlightQuery={searchQuery}>{q.question_text}</MathText>
                   </div>
 
@@ -1751,7 +1835,10 @@ export default function PYQEbookletViewer({
                             >
                               {opt.label}
                             </span>
-                            <div className={`flex-1 leading-snug [&_p]:m-0 [&_p]:inline ${obsMode ? 'text-sm sm:text-base' : 'text-xs sm:text-[13px]'}`}>
+                            <div
+                              className="flex-1 leading-snug [&_p]:m-0 [&_p]:inline"
+                              style={{ fontSize: `${((obsMode ? 16 : 13) * textZoom).toFixed(1)}px` }}
+                            >
                               <MathText highlightQuery={searchQuery}>{opt.text}</MathText>
                             </div>
                             {showCorrect && (
@@ -1787,17 +1874,26 @@ export default function PYQEbookletViewer({
                   </div>
 
                   {q.explanation && q.explanation.trim() ? (
-                    <div className={`${obsMode ? 'text-sm sm:text-[15px] text-slate-800' : 'text-xs sm:text-[12.5px] text-slate-700'} leading-relaxed font-normal whitespace-normal [&_p]:m-0 [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_table]:whitespace-normal`}>
+                    <div
+                      className={`${obsMode ? 'text-slate-800' : 'text-slate-700'} leading-relaxed font-normal whitespace-normal [&_p]:m-0 [&_p]:mb-1.5 [&_p:last-child]:mb-0 [&_table]:whitespace-normal`}
+                      style={{ fontSize: `${((obsMode ? 15 : 12.5) * textZoom).toFixed(1)}px` }}
+                    >
                       <MathText highlightQuery={searchQuery}>{q.explanation}</MathText>
                     </div>
                   ) : isNat ? (
-                    <div className={`${obsMode ? 'text-sm sm:text-[15px]' : 'text-xs'} text-slate-600 leading-normal`}>
+                    <div
+                      className="text-slate-600 leading-normal"
+                      style={{ fontSize: `${((obsMode ? 15 : 12.5) * textZoom).toFixed(1)}px` }}
+                    >
                       <span className="font-semibold text-purple-900">
                         Official NAT Key: <strong className="font-mono">{formatNatAnswerDisplay(q) || (q.answer ? String(q.answer) : 'N/A')}</strong>
                       </span>
                     </div>
                   ) : (
-                    <div className={`${obsMode ? 'text-sm sm:text-[15px]' : 'text-xs'} text-slate-600 leading-normal`}>
+                    <div
+                      className="text-slate-600 leading-normal"
+                      style={{ fontSize: `${((obsMode ? 15 : 12.5) * textZoom).toFixed(1)}px` }}
+                    >
                       <span className="font-semibold text-emerald-800">
                         Official Answer: Option ({cleanedOptions.find(o => o.is_correct)?.label || '—'})
                       </span>
