@@ -297,7 +297,16 @@ export function formatReadableEquations(html) {
         .replace(/\bSiO2\b/g, 'SiO<sub>2</sub>')
         .replace(/\bAl2O3\b/g, 'Al<sub>2</sub>O<sub>3</sub>')
         .replace(/\bFe2O3\b/g, 'Fe<sub>2</sub>O<sub>3</sub>')
-        .replace(/\bCaSO4\b/g, 'CaSO<sub>4</sub>');
+        .replace(/\bCaSO4\b/g, 'CaSO<sub>4</sub>')
+        .replace(/\bNa2SO4\b/g, 'Na<sub>2</sub>SO<sub>4</sub>')
+        .replace(/\bMgSO4\b/g, 'MgSO<sub>4</sub>')
+        .replace(/\bCaCO3\b/g, 'CaCO<sub>3</sub>')
+        .replace(/\bMgCO3\b/g, 'MgCO<sub>3</sub>')
+        .replace(/\bH2SO4\b/g, 'H<sub>2</sub>SO<sub>4</sub>')
+        .replace(/\bCa\(OH\)2\b/g, 'Ca(OH)<sub>2</sub>')
+        .replace(/\bMg\(OH\)2\b/g, 'Mg(OH)<sub>2</sub>')
+        .replace(/\b(SO|NO)([23])\b/g, '$1<sub>$2</sub>')
+        .replace(/\b(K|Na)2O\b/g, '$1<sub>2</sub>O');
 
     protectedTokens.forEach((tok, idx) => {
         out = out.split(`%%EQ_PROT_${idx}%%`).join(tok);
