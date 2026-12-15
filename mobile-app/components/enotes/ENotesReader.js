@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { View, Text, TouchableOpacity, ActivityIndicator, StatusBar } from 'react-native';
+import { View, Text, TouchableOpacity, ActivityIndicator, StatusBar, Modal, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Audio } from 'expo-av';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -48,6 +48,7 @@ export default function ENotesReader({
     const [showTopicSheet, setShowTopicSheet] = useState(false);
     const [showAppearanceSheet, setShowAppearanceSheet] = useState(false);
     const [showReportModal, setShowReportModal] = useState(false);
+    const [showMoreMenu, setShowMoreMenu] = useState(false);
     const [zoomImage, setZoomImage] = useState(null);
 
     // Audio Revision Player State
@@ -430,7 +431,7 @@ export default function ENotesReader({
                         </View>
                     </View>
 
-                    {/* Right Controls: Listen, Flag, Aa & Mark Done */}
+                    {/* Right Controls: Minimalist 🎧 + ⋮ */}
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                         {audioTracks.length > 0 && (
                             <TouchableOpacity
@@ -461,28 +462,10 @@ export default function ENotesReader({
                             </TouchableOpacity>
                         )}
 
-                        {contentId && activeHeading && (
-                            <TouchableOpacity
-                                onPress={() => setShowReportModal(true)}
-                                style={{
-                                    width: 34,
-                                    height: 34,
-                                    borderRadius: 10,
-                                    backgroundColor: theme.surfaceMuted,
-                                    borderWidth: 1,
-                                    borderColor: theme.border,
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                }}
-                            >
-                                <Ionicons name="flag-outline" size={16} color={theme.text} />
-                            </TouchableOpacity>
-                        )}
-
                         <TouchableOpacity
-                            onPress={() => setShowAppearanceSheet(true)}
+                            onPress={() => setShowMoreMenu(true)}
                             style={{
-                                paddingHorizontal: 10,
+                                width: 34,
                                 height: 34,
                                 borderRadius: 10,
                                 backgroundColor: theme.surfaceMuted,
@@ -492,47 +475,8 @@ export default function ENotesReader({
                                 justifyContent: 'center',
                             }}
                         >
-                            <Text style={{ fontSize: 13, fontWeight: '800', color: theme.text }}>Aa</Text>
+                            <Ionicons name="ellipsis-vertical" size={17} color={theme.text} />
                         </TouchableOpacity>
-
-                        {onMarkComplete && (
-                            <TouchableOpacity
-                                onPress={onMarkComplete}
-                                disabled={isMarkingComplete || isCompleted}
-                                style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center',
-                                    paddingHorizontal: 10,
-                                    height: 34,
-                                    borderRadius: 10,
-                                    backgroundColor: isCompleted ? 'rgba(16,185,129,0.16)' : theme.accentSoft,
-                                    borderWidth: 1,
-                                    borderColor: isCompleted ? 'rgba(16,185,129,0.5)' : theme.accent,
-                                    gap: 4,
-                                }}
-                            >
-                                {isMarkingComplete ? (
-                                    <ActivityIndicator size="small" color={theme.accent} />
-                                ) : (
-                                    <>
-                                        <Ionicons
-                                            name={isCompleted ? 'checkmark-circle' : 'checkmark'}
-                                            size={15}
-                                            color={isCompleted ? '#059669' : theme.accent}
-                                        />
-                                        <Text
-                                            style={{
-                                                fontSize: 11.5,
-                                                fontWeight: '800',
-                                                color: isCompleted ? '#059669' : theme.accent,
-                                            }}
-                                        >
-                                            {isCompleted ? 'Done' : 'Mark Done'}
-                                        </Text>
-                                    </>
-                                )}
-                            </TouchableOpacity>
-                        )}
                     </View>
                 </View>
             </View>
@@ -759,21 +703,42 @@ export default function ENotesReader({
                     />
                 </TouchableOpacity>
 
-                <TouchableOpacity
-                    onPress={() => handleSelectTopic(safeIndex + 1)}
-                    disabled={safeIndex >= totalHeadings - 1}
-                    style={{
-                        width: 40,
-                        height: 40,
-                        borderRadius: 12,
-                        backgroundColor: theme.accent,
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        opacity: safeIndex >= totalHeadings - 1 ? 0.35 : 1,
-                    }}
-                >
-                    <Ionicons name="chevron-forward" size={19} color="#ffffff" />
-                </TouchableOpacity>
+                {safeIndex >= totalHeadings - 1 && onMarkComplete ? (
+                    <TouchableOpacity
+                        onPress={onMarkComplete}
+                        disabled={isMarkingComplete || isCompleted}
+                        style={{
+                            width: 40,
+                            height: 40,
+                            borderRadius: 12,
+                            backgroundColor: isCompleted ? '#059669' : theme.accent,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                        }}
+                    >
+                        {isMarkingComplete ? (
+                            <ActivityIndicator size="small" color="#ffffff" />
+                        ) : (
+                            <Ionicons name={isCompleted ? 'checkmark-circle' : 'checkmark'} size={20} color="#ffffff" />
+                        )}
+                    </TouchableOpacity>
+                ) : (
+                    <TouchableOpacity
+                        onPress={() => handleSelectTopic(safeIndex + 1)}
+                        disabled={safeIndex >= totalHeadings - 1}
+                        style={{
+                            width: 40,
+                            height: 40,
+                            borderRadius: 12,
+                            backgroundColor: theme.accent,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            opacity: safeIndex >= totalHeadings - 1 ? 0.35 : 1,
+                        }}
+                    >
+                        <Ionicons name="chevron-forward" size={19} color="#ffffff" />
+                    </TouchableOpacity>
+                )}
             </View>
 
             {/* Native Bottom Sheets */}
@@ -810,6 +775,129 @@ export default function ENotesReader({
                 headingTitle={activeHeading?.heading || ''}
                 subHeadings={activeHeading?.subHeadings || []}
             />
+
+            {/* Minimalist More Menu Sheet (Aa, Mark Done, Report Issue) */}
+            <Modal
+                visible={showMoreMenu}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setShowMoreMenu(false)}
+            >
+                <Pressable
+                    onPress={() => setShowMoreMenu(false)}
+                    style={{
+                        flex: 1,
+                        backgroundColor: 'rgba(15,23,42,0.45)',
+                        justifyContent: 'flex-end',
+                    }}
+                >
+                    <Pressable
+                        onPress={() => {}}
+                        style={{
+                            backgroundColor: theme.surface,
+                            borderTopLeftRadius: 20,
+                            borderTopRightRadius: 20,
+                            paddingTop: 12,
+                            paddingBottom: Math.max(insets.bottom, 16),
+                            paddingHorizontal: 16,
+                            borderTopWidth: 1,
+                            borderColor: theme.border,
+                            gap: 8,
+                        }}
+                    >
+                        <View style={{ alignSelf: 'center', width: 38, height: 4, borderRadius: 2, backgroundColor: theme.border, marginBottom: 4 }} />
+
+                        <TouchableOpacity
+                            onPress={() => {
+                                setShowMoreMenu(false);
+                                setShowAppearanceSheet(true);
+                            }}
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                gap: 12,
+                                paddingVertical: 12,
+                                paddingHorizontal: 14,
+                                borderRadius: 12,
+                                backgroundColor: theme.surfaceMuted,
+                                borderWidth: 1,
+                                borderColor: theme.border,
+                            }}
+                        >
+                            <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: theme.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+                                <Text style={{ fontSize: 13, fontWeight: '800', color: theme.accent }}>Aa</Text>
+                            </View>
+                            <View style={{ flex: 1 }}>
+                                <Text style={{ fontSize: 14, fontWeight: '700', color: theme.text }}>Reading Appearance</Text>
+                                <Text style={{ fontSize: 11.5, color: theme.textMuted }}>Font size, theme & reading mode</Text>
+                            </View>
+                            <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
+                        </TouchableOpacity>
+
+                        {onMarkComplete && (
+                            <TouchableOpacity
+                                onPress={() => {
+                                    setShowMoreMenu(false);
+                                    if (!isCompleted && !isMarkingComplete) onMarkComplete();
+                                }}
+                                disabled={isMarkingComplete || isCompleted}
+                                style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: 12,
+                                    paddingVertical: 12,
+                                    paddingHorizontal: 14,
+                                    borderRadius: 12,
+                                    backgroundColor: isCompleted ? 'rgba(16,185,129,0.12)' : theme.surfaceMuted,
+                                    borderWidth: 1,
+                                    borderColor: isCompleted ? 'rgba(16,185,129,0.4)' : theme.border,
+                                }}
+                            >
+                                <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: isCompleted ? 'rgba(16,185,129,0.2)' : theme.accentSoft, alignItems: 'center', justifyContent: 'center' }}>
+                                    <Ionicons name={isCompleted ? 'checkmark-circle' : 'checkmark'} size={18} color={isCompleted ? '#059669' : theme.accent} />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={{ fontSize: 14, fontWeight: '700', color: isCompleted ? '#059669' : theme.text }}>
+                                        {isCompleted ? 'Chapter Completed' : 'Mark Chapter as Done'}
+                                    </Text>
+                                    <Text style={{ fontSize: 11.5, color: theme.textMuted }}>
+                                        {isCompleted ? 'Saved to your course progress' : 'Record this chapter as completed'}
+                                    </Text>
+                                </View>
+                            </TouchableOpacity>
+                        )}
+
+                        {contentId && activeHeading && (
+                            <TouchableOpacity
+                                onPress={() => {
+                                    setShowMoreMenu(false);
+                                    setShowReportModal(true);
+                                }}
+                                style={{
+                                    flexDirection: 'row',
+                                    alignItems: 'center',
+                                    gap: 12,
+                                    paddingVertical: 12,
+                                    paddingHorizontal: 14,
+                                    borderRadius: 12,
+                                    backgroundColor: theme.surfaceMuted,
+                                    borderWidth: 1,
+                                    borderColor: theme.border,
+                                }}
+                            >
+                                <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: 'rgba(239,68,68,0.12)', alignItems: 'center', justifyContent: 'center' }}>
+                                    <Ionicons name="flag-outline" size={17} color="#ef4444" />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                    <Text style={{ fontSize: 14, fontWeight: '700', color: theme.text }}>Report Issue</Text>
+                                    <Text style={{ fontSize: 11.5, color: theme.textMuted }}>Flag a typo or formula error in this topic</Text>
+                                </View>
+                                <Ionicons name="chevron-forward" size={16} color={theme.textMuted} />
+                            </TouchableOpacity>
+                        )}
+                    </Pressable>
+                </Pressable>
+            </Modal>
         </View>
     );
 }
