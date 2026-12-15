@@ -77,6 +77,75 @@ function formatOutlineText(raw) {
  * Converts Markdown text containing LaTeX math equations into clean HTML
  * while strictly protecting all math blocks ($...$, $$...$$, \(...\), \[...\]).
  */
+export function formatReadableEquations(html) {
+    if (!html) return '';
+    // Protect existing LaTeX math ($...$, $$...$$, \(...\), \[...\]) and HTML tags (<...>)
+    const protectedTokens = [];
+    const tokenized = String(html).replace(
+        /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$(?:\\.|[^$\\\n])+?\$|<[^>]+>)/g,
+        (m) => {
+            const token = `%%EQ_PROT_${protectedTokens.length}%%`;
+            protectedTokens.push(m);
+            return token;
+        }
+    );
+
+    let out = tokenized
+        // Arrows & operators
+        .replace(/->/g, '→')
+        .replace(/&gt;=/g, '≥')
+        .replace(/&lt;=/g, '≤')
+        .replace(/>=/g, '≥')
+        .replace(/<=/g, '≤')
+        .replace(/\s\*\s/g, ' × ')
+        // Degrees & temperatures
+        .replace(/(\d+(?:\.\d+)?)\s*deg\s*C\b/gi, '$1°C')
+        .replace(/(\d+(?:\.\d+)?)\s*deg\b/gi, '$1°')
+        // Greek letters (standalone words)
+        .replace(/\bgamma\b/g, 'γ')
+        .replace(/\bphi\b/g, 'φ')
+        .replace(/\btheta\b/g, 'θ')
+        .replace(/\bsigma\b/g, 'σ')
+        .replace(/\btau\b/g, 'τ')
+        .replace(/\balpha\b/g, 'α')
+        .replace(/\bbeta\b/g, 'β')
+        .replace(/\bdelta\b/g, 'δ')
+        .replace(/\bDelta\b/g, 'Δ')
+        .replace(/\bmu\b/g, 'μ')
+        .replace(/\blambda\b/g, 'λ')
+        .replace(/\bpi\b/g, 'π')
+        .replace(/\brho\b/g, 'ρ')
+        .replace(/\bepsilon\b/g, 'ε')
+        .replace(/\bomega\b/g, 'ω')
+        .replace(/\beta\b/g, 'η')
+        // Exponents like 10^-4, Ka^2, (...)^2
+        .replace(/10\^\s*(-?\d+)/g, '10<sup>$1</sup>')
+        .replace(/([a-zA-Z0-9\)\]])\^(\d+)/g, '$1<sup>$2</sup>')
+        // Subscripts like D_min, q_u, N_γ, Q_p, q_nu
+        .replace(/\b([a-zA-Z]+)_([a-zA-Z0-9γφθστ]+)\b/g, '$1<sub>$2</sub>')
+        // Common engineering/chemical symbols without underscores
+        .replace(/\bA([12m])\b/g, 'A<sub>$1</sub>')
+        .replace(/\bN([cq])\b/g, 'N<sub>$1</sub>')
+        .replace(/\bD(f)\b/g, 'D<sub>$1</sub>')
+        .replace(/\bK([ap])\b/g, 'K<sub>$1</sub>')
+        .replace(/\bAs2O5\b/g, 'As<sub>2</sub>O<sub>5</sub>')
+        .replace(/\bCuSO4\b/g, 'CuSO<sub>4</sub>')
+        .replace(/\bK2Cr2O7\b/g, 'K<sub>2</sub>Cr<sub>2</sub>O<sub>7</sub>')
+        .replace(/\bCS2\b/g, 'CS<sub>2</sub>')
+        .replace(/\bCCl4\b/g, 'CCl<sub>4</sub>')
+        .replace(/\bCO2\b/g, 'CO<sub>2</sub>')
+        .replace(/\bH2O\b/g, 'H<sub>2</sub>O')
+        .replace(/\bSiO2\b/g, 'SiO<sub>2</sub>')
+        .replace(/\bAl2O3\b/g, 'Al<sub>2</sub>O<sub>3</sub>')
+        .replace(/\bFe2O3\b/g, 'Fe<sub>2</sub>O<sub>3</sub>')
+        .replace(/\bCaSO4\b/g, 'CaSO<sub>4</sub>');
+
+    protectedTokens.forEach((tok, idx) => {
+        out = out.split(`%%EQ_PROT_${idx}%%`).join(tok);
+    });
+    return out;
+}
+
 export function renderMarkdownNotes(text) {
     if (!text) return '';
     const raw = String(text);
@@ -110,7 +179,7 @@ export function renderMarkdownNotes(text) {
             html = html.split(`%%ENOTES_MATH_${idx}%%`).join(math);
         });
 
-        return html;
+        return formatReadableEquations(html);
     } catch (e) {
         console.error('Error rendering markdown notes:', e);
         return raw;
@@ -1861,7 +1930,7 @@ export default function ENotesViewer({
 
                                             {h.summary && (
                                                 <p className={`mt-1 text-xs sm:text-sm leading-relaxed ${theme.subtext}`}>
-                                                    {h.summary}
+                                                    <MathText inline>{formatReadableEquations(h.summary)}</MathText>
                                                 </p>
                                             )}
                                         </div>
@@ -1901,9 +1970,12 @@ export default function ENotesViewer({
                                                     />
                                                 </button>
                                                 {!takeawaysCollapsed && (
-                                                    <ul className="space-y-1.5 mt-2">
+                                                    <ul
+                                                        className="space-y-1.5 mt-2"
+                                                        style={{ fontSize: `${(14 * textZoom).toFixed(1)}px` }}
+                                                    >
                                                         {h.keyTakeaways.map((takeaway, tIdx) => (
-                                                            <li key={tIdx} className="flex items-start gap-2 text-xs sm:text-sm leading-relaxed font-medium">
+                                                            <li key={tIdx} className="flex items-start gap-2 leading-relaxed font-medium">
                                                                 <span className={`w-1.5 h-1.5 rounded-full mt-2 shrink-0 ${
                                                                     isQrc ? 'bg-amber-500' : 'bg-blue-600'
                                                                 }`} />

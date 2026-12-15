@@ -240,7 +240,69 @@ export function renderMarkdownNotes(text) {
         html = html.split(`%%ENOTES_SVG_${idx}%%`).join(svgHtml);
     });
 
-    return html;
+    return formatReadableEquations(html);
+}
+
+export function formatReadableEquations(html) {
+    if (!html) return '';
+    const protectedTokens = [];
+    const tokenized = String(html).replace(
+        /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|(?<!\\)\$(?:\\.|[^$\\\n])+?\$|<[^>]+>)/g,
+        (m) => {
+            const token = `%%EQ_PROT_${protectedTokens.length}%%`;
+            protectedTokens.push(m);
+            return token;
+        }
+    );
+
+    let out = tokenized
+        .replace(/->/g, '→')
+        .replace(/&gt;=/g, '≥')
+        .replace(/&lt;=/g, '≤')
+        .replace(/>=/g, '≥')
+        .replace(/<=/g, '≤')
+        .replace(/\s\*\s/g, ' × ')
+        .replace(/(\d+(?:\.\d+)?)\s*deg\s*C\b/gi, '$1°C')
+        .replace(/(\d+(?:\.\d+)?)\s*deg\b/gi, '$1°')
+        .replace(/\bgamma\b/g, 'γ')
+        .replace(/\bphi\b/g, 'φ')
+        .replace(/\btheta\b/g, 'θ')
+        .replace(/\bsigma\b/g, 'σ')
+        .replace(/\btau\b/g, 'τ')
+        .replace(/\balpha\b/g, 'α')
+        .replace(/\bbeta\b/g, 'β')
+        .replace(/\bdelta\b/g, 'δ')
+        .replace(/\bDelta\b/g, 'Δ')
+        .replace(/\bmu\b/g, 'μ')
+        .replace(/\blambda\b/g, 'λ')
+        .replace(/\bpi\b/g, 'π')
+        .replace(/\brho\b/g, 'ρ')
+        .replace(/\bepsilon\b/g, 'ε')
+        .replace(/\bomega\b/g, 'ω')
+        .replace(/\beta\b/g, 'η')
+        .replace(/10\^\s*(-?\d+)/g, '10<sup>$1</sup>')
+        .replace(/([a-zA-Z0-9\)\]])\^(\d+)/g, '$1<sup>$2</sup>')
+        .replace(/\b([a-zA-Z]+)_([a-zA-Z0-9γφθστ]+)\b/g, '$1<sub>$2</sub>')
+        .replace(/\bA([12m])\b/g, 'A<sub>$1</sub>')
+        .replace(/\bN([cq])\b/g, 'N<sub>$1</sub>')
+        .replace(/\bD(f)\b/g, 'D<sub>$1</sub>')
+        .replace(/\bK([ap])\b/g, 'K<sub>$1</sub>')
+        .replace(/\bAs2O5\b/g, 'As<sub>2</sub>O<sub>5</sub>')
+        .replace(/\bCuSO4\b/g, 'CuSO<sub>4</sub>')
+        .replace(/\bK2Cr2O7\b/g, 'K<sub>2</sub>Cr<sub>2</sub>O<sub>7</sub>')
+        .replace(/\bCS2\b/g, 'CS<sub>2</sub>')
+        .replace(/\bCCl4\b/g, 'CCl<sub>4</sub>')
+        .replace(/\bCO2\b/g, 'CO<sub>2</sub>')
+        .replace(/\bH2O\b/g, 'H<sub>2</sub>O')
+        .replace(/\bSiO2\b/g, 'SiO<sub>2</sub>')
+        .replace(/\bAl2O3\b/g, 'Al<sub>2</sub>O<sub>3</sub>')
+        .replace(/\bFe2O3\b/g, 'Fe<sub>2</sub>O<sub>3</sub>')
+        .replace(/\bCaSO4\b/g, 'CaSO<sub>4</sub>');
+
+    protectedTokens.forEach((tok, idx) => {
+        out = out.split(`%%EQ_PROT_${idx}%%`).join(tok);
+    });
+    return out;
 }
 
 /**
@@ -335,6 +397,10 @@ export function prepareENotesModule(eNotesData, meta = {}) {
             index,
             topicKey,
             heading: headingText,
+            summary: h.summary ? formatReadableEquations(h.summary) : h.summary,
+            keyTakeaways: Array.isArray(h.keyTakeaways)
+                ? h.keyTakeaways.map((t) => formatReadableEquations(t))
+                : h.keyTakeaways,
             tocTitle,
             html,
             subHeadings,
