@@ -19,7 +19,10 @@ import {
   ChevronDown,
   Flag,
   Pencil,
-  Printer
+  Printer,
+  Monitor,
+  Eye,
+  EyeOff
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { supabase as browserSupabase } from '../supabaseClient';
@@ -153,6 +156,9 @@ export default function PYQEbookletViewer({
   const [isAdmin, setIsAdmin] = useState(false);
   const [isStrictAdmin, setIsStrictAdmin] = useState(false);
   const [pendingPrint, setPendingPrint] = useState(false);
+  const [obsMode, setObsMode] = useState(false);
+  const [obsIndex, setObsIndex] = useState(0);
+  const [obsRevealAnswer, setObsRevealAnswer] = useState(false);
   const printContentRef = useRef(null);
 
   // Close hierarchical subject dropdown on outside click
@@ -634,10 +640,52 @@ export default function PYQEbookletViewer({
   const rangeStart = filteredQuestions.length === 0 ? 0 : pageStartIdx + 1;
   const rangeEnd = Math.min(pageStartIdx + pageSize, filteredQuestions.length);
 
+  const safeObsIndex = filteredQuestions.length === 0 ? 0 : Math.max(0, Math.min(obsIndex, filteredQuestions.length - 1));
+
   const displayedQuestions = useMemo(() => {
     if (pendingPrint) return filteredQuestions;
+    if (obsMode) {
+      return filteredQuestions.length > 0 ? [filteredQuestions[safeObsIndex]] : [];
+    }
     return filteredQuestions.slice(pageStartIdx, pageStartIdx + pageSize);
-  }, [filteredQuestions, pageStartIdx, pageSize, pendingPrint]);
+  }, [filteredQuestions, pageStartIdx, pageSize, pendingPrint, obsMode, safeObsIndex]);
+
+  const enterObsMode = () => {
+    setObsIndex(Math.max(0, Math.min(pageStartIdx, Math.max(0, filteredQuestions.length - 1))));
+    setObsRevealAnswer(false);
+    setObsMode(true);
+  };
+
+  const goObsQuestion = (nextIdx) => {
+    if (filteredQuestions.length === 0) return;
+    const clamped = Math.max(0, Math.min(nextIdx, filteredQuestions.length - 1));
+    setObsIndex(clamped);
+    setObsRevealAnswer(false);
+    containerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    if (!obsMode) return;
+    const handleKeyDown = (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || reportingQuestion || isJumpModalOpen) return;
+      if (e.key === 'ArrowRight' || e.key === 'n' || e.key === 'N') {
+        e.preventDefault();
+        goObsQuestion(safeObsIndex + 1);
+      } else if (e.key === 'ArrowLeft' || e.key === 'p' || e.key === 'P') {
+        e.preventDefault();
+        goObsQuestion(safeObsIndex - 1);
+      } else if (e.key === ' ' || e.key === 'a' || e.key === 'A' || e.key === 'Enter') {
+        e.preventDefault();
+        setObsRevealAnswer((prev) => !prev);
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        setObsMode(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [obsMode, safeObsIndex, filteredQuestions.length, reportingQuestion, isJumpModalOpen]);
 
   // Persist pagination state
   useEffect(() => {
@@ -949,6 +997,41 @@ export default function PYQEbookletViewer({
         }
       `}</style>
       {/* Compact Top Header & Filters Sticky Bar (Minimal Height on Mobile) */}
+      {obsMode ? (
+        <div className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-2 shadow-2xs print:hidden">
+          <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">
+                <Monitor size={13} />
+                OBS Mode
+              </span>
+              <span className="text-xs font-semibold text-slate-600">
+                {safeObsIndex + 1} / {filteredQuestions.length}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setObsRevealAnswer((prev) => !prev)}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold transition-colors cursor-pointer"
+                title="Shortcut: Space or A"
+              >
+                {obsRevealAnswer ? <EyeOff size={13} /> : <Eye size={13} />}
+                <span>{obsRevealAnswer ? 'Hide Answer' : 'Show Answer'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setObsMode(false)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 text-xs font-semibold transition-colors cursor-pointer"
+                title="Exit OBS Mode (Esc)"
+              >
+                <X size={13} />
+                <span>Exit</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : (
       <div className="sticky top-0 z-30 bg-white/98 backdrop-blur border-b border-slate-200 px-2.5 sm:px-6 py-1.5 sm:py-2.5 shadow-xs print:hidden">
         <div className="max-w-5xl mx-auto">
           {/* Desktop/Tablet Title Bar (Hidden on Mobile to save 30% screen height) */}
@@ -1027,6 +1110,17 @@ export default function PYQEbookletViewer({
                 <option value={20}>20 / page</option>
                 <option value={50}>50 / page</option>
               </select>
+
+              <button
+                type="button"
+                onClick={enterObsMode}
+                disabled={filteredQuestions.length === 0}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 text-xs font-semibold transition-colors cursor-pointer"
+                title="Show 1 MCQ at a time for OBS recording"
+              >
+                <Monitor size={13} />
+                <span>OBS Mode</span>
+              </button>
 
               {isStrictAdmin && (
                 <button
@@ -1330,9 +1424,10 @@ export default function PYQEbookletViewer({
           </div>
         </div>
       </div>
+      )}
 
       {/* Main Reading Container (Zero left/right padding on mobile for edge-to-edge unified card layout) */}
-      <div ref={printContentRef} className="max-w-5xl mx-auto px-0 sm:px-4 mt-1 sm:mt-4 space-y-2 sm:space-y-3.5">
+      <div ref={printContentRef} className={obsMode ? 'max-w-4xl mx-auto px-4 py-6 sm:py-10 space-y-5' : 'max-w-5xl mx-auto px-0 sm:px-4 mt-1 sm:mt-4 space-y-2 sm:space-y-3.5'}>
         {filteredQuestions.length === 0 ? (
           <div className="text-center py-10 bg-white rounded-none sm:rounded-xl border-y sm:border border-slate-200 p-6">
             <BookOpen className="w-10 h-10 text-slate-300 mx-auto mb-2" />
@@ -1394,19 +1489,19 @@ export default function PYQEbookletViewer({
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 px-2 py-0.5 rounded shadow-2xs truncate max-w-[210px] sm:max-w-none">
                           <span className="text-slate-400">📅</span>
                           <span className="truncate">{formatExamBadge(q.folder_name)}</span>
-                          {q.original_position > 0 && (
+                          {!obsMode && q.original_position > 0 && (
                             <span className="text-slate-400 font-mono text-[10px] shrink-0">#{q.original_position}</span>
                           )}
                         </span>
                       )}
 
-                      {/* NAT Badge & Marks */}
-                      {isNatQuestion(q) && (
+                      {/* NAT Badge & Marks (hidden in OBS Mode) */}
+                      {!obsMode && isNatQuestion(q) && (
                         <span className="inline-flex items-center text-[10.5px] font-bold text-purple-700 bg-purple-50 border border-purple-200 px-1.5 py-0.5 rounded shadow-2xs">
                           NAT
                         </span>
                       )}
-                      {(() => {
+                      {!obsMode && (() => {
                         const marks = resolveMarks(q);
                         const label = Number(marks) === 1 ? '1 Mark' : `${marks} Marks`;
                         return (
@@ -1421,7 +1516,8 @@ export default function PYQEbookletViewer({
                       })()}
                     </div>
 
-                    {/* Google Search, Report & Bookmark Action Icons */}
+                    {/* Google Search, Report & Bookmark Action Icons (hidden in OBS Mode) */}
+                    {!obsMode && (
                     <div className="pyq-card-actions flex items-center gap-1 shrink-0 print:hidden">
                       {(() => {
                         const googleQuery = buildGoogleQuestionQuery(
@@ -1476,10 +1572,11 @@ export default function PYQEbookletViewer({
                         <Bookmark size={15} fill={q.is_bookmarked ? 'currentColor' : 'none'} />
                       </button>
                     </div>
+                    )}
                   </div>
 
-                  {/* Row 2: Clean Subject / Topic Tag (Rectangular rounded-md with soft tint, natural wrapping) */}
-                  {q.subject && (() => {
+                  {/* Row 2: Clean Subject / Topic Tag (hidden in OBS Mode) */}
+                  {!obsMode && q.subject && (() => {
                     const subInfo = formatSubjectDisplay(q.subject, q.parent_subject, q.folder_name);
                     if (!subInfo?.title) return null;
                     return (
@@ -1525,10 +1622,16 @@ export default function PYQEbookletViewer({
                         </div>
                       </div>
                       <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border-2 border-purple-300 rounded-lg text-sm sm:text-base font-bold font-mono text-purple-950 shadow-xs">
-                          <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
-                          {formatNatAnswerDisplay(q) || (q.answer ? String(q.answer) : 'Numerical Key')}
-                        </span>
+                        {(!obsMode || obsRevealAnswer) ? (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border-2 border-purple-300 rounded-lg text-sm sm:text-base font-bold font-mono text-purple-950 shadow-xs">
+                            <CheckCircle2 size={15} className="text-emerald-600 shrink-0" />
+                            {formatNatAnswerDisplay(q) || (q.answer ? String(q.answer) : 'Numerical Key')}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/80 border border-purple-200 rounded-lg text-xs font-semibold text-purple-700">
+                            Press Space or Show Answer to reveal
+                          </span>
+                        )}
                       </div>
                     </div>
                   ) : (
@@ -1540,11 +1643,12 @@ export default function PYQEbookletViewer({
                           (opt.text || '').toLowerCase().includes(searchQuery.toLowerCase().trim())
                         );
 
+                        const showCorrect = opt.is_correct && (!obsMode || obsRevealAnswer);
                         return (
                           <div
                             key={opt.id || opt.label}
                             className={`flex items-center gap-2 px-2.5 py-1.5 rounded-lg border text-xs sm:text-[13px] min-h-[34px] transition-all ${
-                              opt.is_correct
+                              showCorrect
                                 ? 'bg-emerald-50 border-emerald-400 text-emerald-950 font-medium ring-1 ring-emerald-300/50'
                                 : isMatchedOpt
                                   ? 'bg-amber-50/70 border-amber-300 text-slate-900 font-medium ring-1 ring-amber-300/50'
@@ -1553,7 +1657,7 @@ export default function PYQEbookletViewer({
                           >
                             <span
                               className={`w-5 h-5 shrink-0 rounded flex items-center justify-center text-[10.5px] font-bold uppercase ${
-                                opt.is_correct
+                                showCorrect
                                   ? 'bg-emerald-600 text-white'
                                   : isMatchedOpt
                                     ? 'bg-amber-500 text-white'
@@ -1565,7 +1669,7 @@ export default function PYQEbookletViewer({
                             <div className="flex-1 text-xs sm:text-[13px] leading-snug [&_p]:m-0 [&_p]:inline">
                               <MathText highlightQuery={searchQuery}>{opt.text}</MathText>
                             </div>
-                            {opt.is_correct && (
+                            {showCorrect && (
                               <CheckCircle2 size={14} className="text-emerald-600 shrink-0" />
                             )}
                           </div>
@@ -1575,7 +1679,8 @@ export default function PYQEbookletViewer({
                   )}
                 </div>
 
-                {/* Guaranteed Solution Card - Seamless Unified Section */}
+                {/* Guaranteed Solution Card - Seamless Unified Section (hidden until revealed in OBS Mode) */}
+                {(!obsMode || obsRevealAnswer) && (
                 <div className="px-3 py-2.5 sm:px-4 sm:py-3 bg-slate-50/70 border-t border-slate-100">
                   <div className="flex items-center justify-between mb-1.5">
                     <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-700 flex items-center gap-1">
@@ -1616,13 +1721,48 @@ export default function PYQEbookletViewer({
                     </div>
                   )}
                 </div>
+                )}
               </article>
             );
           })
         )}
 
+        {/* OBS Mode Prev / Reveal / Next Controls */}
+        {obsMode && filteredQuestions.length > 0 && (
+          <div className="flex items-center justify-between gap-3 pt-2 pb-10 print:hidden">
+            <button
+              type="button"
+              onClick={() => goObsQuestion(safeObsIndex - 1)}
+              disabled={safeObsIndex <= 0}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs transition-colors cursor-pointer"
+            >
+              <ChevronLeft size={16} />
+              <span>Previous</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setObsRevealAnswer((prev) => !prev)}
+              className="inline-flex items-center gap-2 px-5 py-2 bg-indigo-600 text-white rounded-xl text-sm font-semibold hover:bg-indigo-700 shadow-xs transition-colors cursor-pointer"
+            >
+              {obsRevealAnswer ? <EyeOff size={16} /> : <Eye size={16} />}
+              <span>{obsRevealAnswer ? 'Hide Answer' : 'Show Answer'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => goObsQuestion(safeObsIndex + 1)}
+              disabled={safeObsIndex >= filteredQuestions.length - 1}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-semibold hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs transition-colors cursor-pointer"
+            >
+              <span>Next</span>
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        )}
+
         {/* Pagination Controls */}
-        {filteredQuestions.length > 0 && (
+        {!obsMode && filteredQuestions.length > 0 && (
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 pb-10 px-3 sm:px-0 print:hidden">
             <div className="text-xs font-medium text-slate-500">
               Showing <span className="font-bold text-slate-800">Q{rangeStart}–{rangeEnd}</span> of{' '}
