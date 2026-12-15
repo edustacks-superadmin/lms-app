@@ -1132,8 +1132,8 @@ export default function PYQEbookletViewer({
           ? `${obsSubject} › ${obsTopic}`
           : (obsTopic || obsSubject || 'PYQ Practice');
         return (
-          <div className="group sticky top-0 z-30 bg-white/95 backdrop-blur border-b-2 border-indigo-200/80 px-4 sm:px-6 py-2.5 shadow-xs print:hidden">
-            <div className={`${obsAspect === '9:16' ? 'max-w-md' : 'max-w-6xl'} mx-auto flex items-center justify-between gap-3 transition-all`}>
+          <div className="group sticky top-0 z-30 bg-white/95 backdrop-blur border-b-2 border-indigo-200/80 px-2 sm:px-4 py-2.5 shadow-xs print:hidden">
+            <div className={`${obsAspect === '9:16' ? 'max-w-md' : 'max-w-[1440px]'} mx-auto flex items-center justify-between gap-3 transition-all`}>
               <div className="flex items-center gap-3 min-w-0">
                 <span
                   className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-gradient-to-r from-rose-500 to-pink-600 text-white text-xs font-bold tracking-wide shadow-xs shrink-0"
@@ -1654,7 +1654,7 @@ export default function PYQEbookletViewer({
       <div
         ref={printContentRef}
         className={obsMode
-          ? `${obsAspect === '9:16' ? 'max-w-md' : 'max-w-6xl'} mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-6 flex flex-col gap-4 transition-all`
+          ? `${obsAspect === '9:16' ? 'max-w-md' : 'max-w-[1440px]'} mx-auto px-2 sm:px-4 pt-4 sm:pt-6 pb-6 flex flex-col gap-4 transition-all`
           : 'max-w-7xl mx-auto px-0 sm:px-5 mt-1 sm:mt-4 space-y-2 sm:space-y-3.5'}
       >
         {filteredQuestions.length === 0 ? (
