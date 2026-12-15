@@ -997,41 +997,59 @@ export default function PYQEbookletViewer({
         }
       `}</style>
       {/* Compact Top Header & Filters Sticky Bar (Minimal Height on Mobile) */}
-      {obsMode ? (
-        <div className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-2 shadow-2xs print:hidden">
-          <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold">
-                <Monitor size={13} />
-                OBS Mode
-              </span>
-              <span className="text-xs font-semibold text-slate-600">
-                {safeObsIndex + 1} / {filteredQuestions.length}
-              </span>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setObsRevealAnswer((prev) => !prev)}
-                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold transition-colors cursor-pointer"
-                title="Shortcut: Space or A"
-              >
-                {obsRevealAnswer ? <EyeOff size={13} /> : <Eye size={13} />}
-                <span>{obsRevealAnswer ? 'Hide Answer' : 'Show Answer'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setObsMode(false)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 text-xs font-semibold transition-colors cursor-pointer"
-                title="Exit OBS Mode (Esc)"
-              >
-                <X size={13} />
-                <span>Exit</span>
-              </button>
+      {obsMode ? (() => {
+        const obsTopic =
+          selectedChildSubject !== 'All'
+            ? cleanSubjectTitle(selectedChildSubject)
+            : selectedParentSubject !== 'All'
+              ? cleanSubjectTitle(selectedParentSubject)
+              : (formatSubjectDisplay(
+                  displayedQuestions[0]?.subject,
+                  displayedQuestions[0]?.parent_subject,
+                  displayedQuestions[0]?.folder_name
+                )?.title || data?.title || 'PYQ Practice');
+        return (
+          <div className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 px-4 py-2 shadow-2xs print:hidden">
+            <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span
+                  className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold tracking-wide shrink-0"
+                  title="Presentation / Recording View"
+                >
+                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                  <span>LIVE</span>
+                </span>
+                <span className="text-xs sm:text-sm font-bold text-slate-800 truncate" title={obsTopic}>
+                  {obsTopic}
+                </span>
+                <span className="text-xs font-semibold text-slate-500 shrink-0">
+                  • {safeObsIndex + 1} / {filteredQuestions.length}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setObsRevealAnswer((prev) => !prev)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-xs font-semibold transition-colors cursor-pointer"
+                  title="Shortcut: Space or A"
+                >
+                  {obsRevealAnswer ? <EyeOff size={13} /> : <Eye size={13} />}
+                  <span>{obsRevealAnswer ? 'Hide Answer' : 'Show Answer'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setObsMode(false)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 text-xs font-semibold transition-colors cursor-pointer"
+                  title="Exit Recording View (Esc)"
+                >
+                  <X size={13} />
+                  <span>Exit</span>
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      ) : (
+        );
+      })() : (
       <div className="sticky top-0 z-30 bg-white/98 backdrop-blur border-b border-slate-200 px-2.5 sm:px-6 py-1.5 sm:py-2.5 shadow-xs print:hidden">
         <div className="max-w-5xl mx-auto">
           {/* Desktop/Tablet Title Bar (Hidden on Mobile to save 30% screen height) */}
@@ -1842,14 +1860,16 @@ export default function PYQEbookletViewer({
           </button>
         )}
 
-        <button
-          onClick={() => setIsJumpModalOpen(true)}
-          className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 text-white rounded-full shadow-lg hover:bg-indigo-700 hover:shadow-xl transition-all cursor-pointer text-xs font-bold tracking-wide"
-          title="Open Question Navigator"
-        >
-          <Compass size={15} />
-          <span>Jump to Q#</span>
-        </button>
+        {!obsMode && (
+          <button
+            onClick={() => setIsJumpModalOpen(true)}
+            className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 text-white rounded-full shadow-lg hover:bg-indigo-700 hover:shadow-xl transition-all cursor-pointer text-xs font-bold tracking-wide"
+            title="Open Question Navigator"
+          >
+            <Compass size={15} />
+            <span>Jump to Q#</span>
+          </button>
+        )}
       </div>
 
       {/* Quick Jump Palette Modal */}
