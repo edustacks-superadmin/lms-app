@@ -424,6 +424,7 @@ const MyCourses = () => {
     }
 
     return (
+        <div className="min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50/70 to-sky-100/70 rounded-2xl">
         <div className="py-8 px-6 max-w-[1400px] mx-auto min-h-screen">
             {/* Header Section */}
             <div className="mb-12 pb-6 border-b-2 border-gray-100">
@@ -547,6 +548,7 @@ const MyCourses = () => {
             ) : (
                 <SimpleCoursesListView courses={filteredCourses} />
             )}
+        </div>
         </div>
     );
 };

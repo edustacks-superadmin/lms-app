@@ -507,6 +507,7 @@ const ExamPortal = () => {
     }
 
     return (
+        <div className="min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50/70 to-sky-100/70 rounded-2xl">
         <div className="exam-portal-container">
             <style>{`
                 .exam-portal-container {
@@ -1432,6 +1433,7 @@ const ExamPortal = () => {
                     </div>
                 )}
             </div>
+        </div>
         </div>
     );
 };
