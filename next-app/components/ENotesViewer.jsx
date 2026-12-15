@@ -98,10 +98,15 @@ export function formatReadableEquations(html) {
         .replace(/>=/g, '≥')
         .replace(/<=/g, '≤')
         .replace(/\s\*\s/g, ' × ')
+        // Exponents like 10^-4, Ka^2, (...)^2
+        .replace(/10\^\s*(-?\d+)/g, '10<sup>$1</sup>')
+        .replace(/([a-zA-Z0-9\)\]])\^(\d+)/g, '$1<sup>$2</sup>')
+        // Subscripts like D_min, q_u, N_gamma, Q_p, q_nu (run BEFORE Greek replacement so N_gamma -> N<sub>γ</sub>)
+        .replace(/\b([a-zA-Z]+)_([a-zA-Z0-9]+)\b/g, '$1<sub>$2</sub>')
         // Degrees & temperatures
         .replace(/(\d+(?:\.\d+)?)\s*deg\s*C\b/gi, '$1°C')
         .replace(/(\d+(?:\.\d+)?)\s*deg\b/gi, '$1°')
-        // Greek letters (standalone words)
+        // Greek letters (standalone words, also matches inside <sub>gamma</sub>)
         .replace(/\bgamma\b/g, 'γ')
         .replace(/\bphi\b/g, 'φ')
         .replace(/\btheta\b/g, 'θ')
@@ -118,13 +123,8 @@ export function formatReadableEquations(html) {
         .replace(/\bepsilon\b/g, 'ε')
         .replace(/\bomega\b/g, 'ω')
         .replace(/\beta\b/g, 'η')
-        // Exponents like 10^-4, Ka^2, (...)^2
-        .replace(/10\^\s*(-?\d+)/g, '10<sup>$1</sup>')
-        .replace(/([a-zA-Z0-9\)\]])\^(\d+)/g, '$1<sup>$2</sup>')
-        // Subscripts like D_min, q_u, N_γ, Q_p, q_nu
-        .replace(/\b([a-zA-Z]+)_([a-zA-Z0-9γφθστ]+)\b/g, '$1<sub>$2</sub>')
         // Common engineering/chemical symbols without underscores
-        .replace(/\bA([12m])\b/g, 'A<sub>$1</sub>')
+        .replace(/\b(\d*)A([12m])\b/g, '$1A<sub>$2</sub>')
         .replace(/\bN([cq])\b/g, 'N<sub>$1</sub>')
         .replace(/\bD(f)\b/g, 'D<sub>$1</sub>')
         .replace(/\bK([ap])\b/g, 'K<sub>$1</sub>')
