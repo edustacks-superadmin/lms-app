@@ -99,13 +99,13 @@ export function sanitizePlainMath(text) {
         .replace(/\b(da|machan)\b/gi, '');
 }
 
-let cachedCatalogText = '';
+let cachedProductsList = [];
 let cachedCatalogAt = 0;
 
-export async function getCompactStoreCatalog() {
+export async function getStoreProductsCached() {
     const now = Date.now();
-    if (cachedCatalogText && now - cachedCatalogAt < 10 * 60 * 1000) {
-        return cachedCatalogText;
+    if (cachedProductsList.length > 0 && now - cachedCatalogAt < 10 * 60 * 1000) {
+        return cachedProductsList;
     }
     try {
         const { data } = await supabaseAdmin
@@ -116,15 +116,41 @@ export async function getCompactStoreCatalog() {
             .order('id', { ascending: true })
             .limit(200);
         if (Array.isArray(data) && data.length > 0) {
-            cachedCatalogText = data
-                .map((p) => `- ID ${p.id}: ${p.title} (₹${p.price}) -> https://maheshiesacademy.edustacks.co.in/store/product/${p.slug || p.id}`)
-                .join('\n');
+            cachedProductsList = data;
             cachedCatalogAt = now;
         }
     } catch (err) {
         console.warn('[AI Study Mentor] Failed to load catalog:', err?.message);
     }
-    return cachedCatalogText;
+    return cachedProductsList;
+}
+
+export async function getCompactStoreCatalog({ keywords = [], utmSource = null, couponCode = null } = {}) {
+    const allProducts = await getStoreProductsCached();
+    if (!allProducts.length) return '';
+
+    let selected = allProducts;
+    const cleanKeywords = Array.isArray(keywords)
+        ? keywords.map((k) => String(k || '').trim().toLowerCase()).filter(Boolean)
+        : [];
+    if (cleanKeywords.length > 0) {
+        const matched = allProducts.filter((p) => {
+            const hay = `${p.title || ''} ${p.slug || ''}`.toLowerCase();
+            return cleanKeywords.some((kw) => hay.includes(kw));
+        });
+        if (matched.length > 0) {
+            selected = matched.slice(0, 40);
+        }
+    }
+
+    const qsParts = [];
+    if (utmSource) qsParts.push(`utm_source=${encodeURIComponent(utmSource)}`);
+    if (couponCode) qsParts.push(`coupon=${encodeURIComponent(couponCode)}`);
+    const qs = qsParts.length > 0 ? `?${qsParts.join('&')}` : '';
+
+    return selected
+        .map((p) => `- ID ${p.id}: ${p.title} (₹${p.price}) -> https://maheshiesacademy.edustacks.co.in/store/product/${p.slug || p.id}${qs}`)
+        .join('\n');
 }
 
 export function countRecentMcqs(history = []) {
@@ -169,7 +195,7 @@ export async function loadMentorChatHistory(chatId, phone = null) {
     }
 }
 
-export async function saveMentorChatTurn({ chatId, phone = null, role, message, waMessageId = null }) {
+export async function saveMentorChatTurn({ chatId, phone = null, role, message, waMessageId = null, botSlug = 'main-student' }) {
     try {
         await supabaseAdmin.from('openwa_chat_messages').insert({
             chat_id: chatId,
@@ -177,20 +203,27 @@ export async function saveMentorChatTurn({ chatId, phone = null, role, message, 
             role,
             message: String(message || '').slice(0, 4000),
             wa_message_id: waMessageId || null,
+            bot_slug: botSlug || 'main-student',
         });
     } catch (err) {
         console.warn('[AI Study Mentor] Failed to save chat turn:', err?.message);
     }
 }
 
-export async function generateAiTextReply(systemPrompt, userText, history = [], maxTokens = 450) {
-    const geminiKey = process.env.GEMINI_API_KEY;
-    if (geminiKey) {
+export async function generateAiTextReply(systemPrompt, userText, history = [], maxTokens = 450, preferredModel = 'gemini-2.5-flash') {
+    const useDeepSeekFirst = preferredModel === 'deepseek-chat';
+
+    const tryGemini = async () => {
+        const geminiKey = process.env.GEMINI_API_KEY;
+        if (!geminiKey) return null;
         const geminiHistory = history.map((h) => ({
             role: h.role,
             parts: [{ text: h.text }],
         }));
-        for (const modelName of ['gemini-2.5-flash', 'gemini-2.5-flash-lite']) {
+        const models = preferredModel === 'gemini-2.5-flash-lite'
+            ? ['gemini-2.5-flash-lite', 'gemini-2.5-flash']
+            : ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
+        for (const modelName of models) {
             try {
                 const genAI = new GoogleGenerativeAI(geminiKey);
                 const model = genAI.getGenerativeModel({
@@ -213,10 +246,12 @@ export async function generateAiTextReply(systemPrompt, userText, history = [], 
                 console.warn(`[AI Study Mentor] ${modelName} failed:`, err?.message);
             }
         }
-    }
+        return null;
+    };
 
-    const deepseekKey = process.env.DEEPSEEK_API_KEY;
-    if (deepseekKey) {
+    const tryDeepSeek = async () => {
+        const deepseekKey = process.env.DEEPSEEK_API_KEY;
+        if (!deepseekKey) return null;
         try {
             const dsMessages = [
                 { role: 'system', content: systemPrompt },
@@ -248,13 +283,62 @@ export async function generateAiTextReply(systemPrompt, userText, history = [], 
         } catch (err) {
             console.warn('[AI Study Mentor] DeepSeek failed:', err?.message);
         }
-    }
+        return null;
+    };
 
-    return null;
+    if (useDeepSeekFirst) {
+        return (await tryDeepSeek()) || (await tryGemini());
+    }
+    return (await tryGemini()) || (await tryDeepSeek());
 }
 
-export async function generateStudyMentorReply(userText, history = [], { platform = 'whatsapp' } = {}) {
-    const catalog = await getCompactStoreCatalog();
+export function buildBotSystemPrompt(botConfig) {
+    if (!botConfig) return STUDY_MENTOR_PROMPT;
+    const topics = Array.isArray(botConfig.quiz_topics) && botConfig.quiz_topics.length > 0
+        ? botConfig.quiz_topics.join('; ')
+        : 'Core syllabus topics';
+    const customBlock = botConfig.system_prompt
+        ? `\n\nSTREAM-SPECIFIC INSTRUCTIONS:\n${botConfig.system_prompt}`
+        : '';
+    const couponNote = botConfig.coupon_code
+        ? `\n- When recommending a paid course/test series, mention coupon code ${botConfig.coupon_code} for instant discount.`
+        : '';
+
+    return `You are Mahesh IES Academy's dedicated AI study mentor for ${botConfig.name} (${botConfig.exam_category} · ${botConfig.subject_stream} · ${botConfig.state}).
+
+STRICT CHAT & ACCURACY RULES (READ CAREFULLY):
+1. IDENTITY & HONESTY:
+   - Do not unpromptedly say "I am an AI". If asked directly ("Are you AI?" / "Bot ah?"), answer honestly in 1 polite line: say you are Mahesh IES Academy's AI study assistant for ${botConfig.subject_stream}, and to speak to Mahesh Sir directly they can say "talk to sir".
+2. KEEP IT ULTRA-SHORT (1–3 short lines, ~20–50 words):
+   - No bullet lists, no bold headers, and no motivational speeches in normal chat.
+   - NEVER use markdown pipe tables (| col | col |) on mobile. Use compact lines (• Item — Key fact) if comparing.
+   - If the student sends a pure closing/thanks/busy message ("Thank you", "Ok sir", "Busy now"), reply with a warm 1-line closing only — DO NOT push a quiz.
+3. TECHNICAL ACCURACY & MCQ RULES (CRITICAL):
+   - NEVER write "wait...", self-contradict, or think out loud. Verify all facts and math silently BEFORE writing.
+   - ANSWER VERIFICATION: When checking a student's "Option X" answer, FIRST check the exact option text for A/B/C/D in your previous message. If correct, start with "Correct — ...". If wrong, start with "Not quite — the correct option is <Letter>) <Exact option text>" and NEVER praise a wrong answer.
+   - SYLLABUS SCOPE: Focus strictly on ${botConfig.exam_category} (${botConfig.subject_stream}, ${botConfig.state}). Key topics: ${topics}. NEVER repeat a question already asked in recent chat history.
+   - NEVER reveal or spoil the answer in the same message where you ask an MCQ! Wait for the student to answer first.
+   - Give 4 distinct short options on separate lines formatted exactly as:
+     A) ...
+     B) ...
+     C) ...
+     D) ...
+   - Do NOT promote courses on every answer. Only recommend 1–2 matching products from the catalog below naturally once every 4–5 MCQs when no store link was recently shared.${couponNote}
+4. LANGUAGE & RESPECT (${botConfig.language_mode}):
+   - Match the user's language and script naturally within the ${botConfig.language_mode} profile. Always use respectful tone.
+   - Treat standalone "S", "Yes", "Ok", "Next", "Continue" after an explanation as "continue with the next question".
+5. SPECIFIC SITUATIONS:
+   - PDF / Material Access: eNotes, Quick Revision Charts, and PYQ E-Booklets are strictly view-only inside the Web Portal (https://maheshiesacademy.edustacks.co.in/student/courses) and Android App (https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile) — no downloadable PDFs.
+   - Free PYQs: Share ${botConfig.free_pyq_url || 'https://maheshiesacademy.edustacks.co.in/questions-bank'}.
+6. NEVER use LaTeX ($...$, $$...$$, \\frac, \\sum, \\sigma). Use plain Unicode math (Δ, Σ, σ, τ, ε, μ, π, √, ², ³, ≤, ≥).${customBlock}`;
+}
+
+export async function generateStudyMentorReply(userText, history = [], { platform = 'whatsapp', botConfig = null } = {}) {
+    const catalog = await getCompactStoreCatalog({
+        keywords: botConfig?.store_keywords || [],
+        utmSource: botConfig?.slug ? `tg_${botConfig.slug}` : null,
+        couponCode: botConfig?.coupon_code || null,
+    });
     const recentMcqs = countRecentMcqs(history);
     const recentPromo = hasRecentStorePromo(history);
     const pivotRule = recentMcqs >= 2 && !recentPromo
@@ -266,6 +350,7 @@ export async function generateStudyMentorReply(userText, history = [], { platfor
     const catalogSection = catalog
         ? `\n\nMAHESH IES ACADEMY STORE CATALOG (use exact ID, price & link when recommending):\n${catalog}`
         : '';
-    const systemPrompt = `${STUDY_MENTOR_PROMPT}${platformHint}${catalogSection}${pivotRule}`;
-    return generateAiTextReply(systemPrompt, userText, history, 450);
+    const basePrompt = botConfig ? buildBotSystemPrompt(botConfig) : STUDY_MENTOR_PROMPT;
+    const systemPrompt = `${basePrompt}${platformHint}${catalogSection}${pivotRule}`;
+    return generateAiTextReply(systemPrompt, userText, history, 450, botConfig?.ai_model || 'gemini-2.5-flash');
 }

@@ -14,10 +14,11 @@ export async function GET(request) {
 
         const { searchParams } = new URL(request.url);
         const channel = searchParams.get('channel') || 'all'; // all | telegram | whatsapp
+        const botSlug = searchParams.get('bot_slug') || 'all';
 
         let query = supabaseAdmin
             .from('openwa_chat_messages')
-            .select('id, chat_id, phone, role, message, created_at')
+            .select('id, chat_id, phone, role, message, bot_slug, created_at')
             .order('created_at', { ascending: false })
             .limit(600);
 
@@ -25,6 +26,9 @@ export async function GET(request) {
             query = query.like('chat_id', 'tg_%');
         } else if (channel === 'whatsapp') {
             query = query.not('chat_id', 'like', 'tg_%');
+        }
+        if (botSlug && botSlug !== 'all') {
+            query = query.eq('bot_slug', botSlug);
         }
 
         const { data, error } = await query;
@@ -38,6 +42,7 @@ export async function GET(request) {
                 threadsMap.set(cid, {
                     chatId: cid,
                     platform: isTelegram ? 'telegram' : 'whatsapp',
+                    botSlug: row.bot_slug || (isTelegram ? 'main-student' : 'whatsapp'),
                     label: row.phone || cid,
                     lastAt: row.created_at,
                     lastMessage: row.message,

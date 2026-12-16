@@ -30,6 +30,7 @@ export default function AIChatLogsPage() {
     const [expandedIds, setExpandedIds] = useState({});
     const [activeTab, setActiveTab] = useState('web'); // 'web' | 'bots'
     const [botChannel, setBotChannel] = useState('all'); // 'all' | 'telegram' | 'whatsapp'
+    const [botSlugFilter, setBotSlugFilter] = useState('all');
     const [botThreads, setBotThreads] = useState([]);
     const [botStats, setBotStats] = useState({ totalUsers: 0, telegramUsers: 0, whatsappUsers: 0, totalMessages: 0 });
     const [botLoading, setBotLoading] = useState(false);
@@ -109,16 +110,27 @@ export default function AIChatLogsPage() {
         }
     }, [activeTab, botChannel, fetchBotChats]);
 
+    const availableBotSlugs = useMemo(() => {
+        const set = new Set();
+        for (const t of botThreads) {
+            if (t.botSlug) set.add(t.botSlug);
+        }
+        return Array.from(set).sort();
+    }, [botThreads]);
+
     const filteredBotThreads = useMemo(() => {
         const q = botSearch.trim().toLowerCase();
-        if (!q) return botThreads;
-        return botThreads.filter(
-            (t) =>
+        return botThreads.filter((t) => {
+            if (botSlugFilter !== 'all' && t.botSlug !== botSlugFilter) return false;
+            if (!q) return true;
+            return (
                 String(t.label || '').toLowerCase().includes(q) ||
                 String(t.chatId || '').toLowerCase().includes(q) ||
+                String(t.botSlug || '').toLowerCase().includes(q) ||
                 (t.messages || []).some((m) => String(m.message || '').toLowerCase().includes(q))
-        );
-    }, [botThreads, botSearch]);
+            );
+        });
+    }, [botThreads, botSearch, botSlugFilter]);
 
     const isRowPurchased = useCallback(
         (row, pid) => {
@@ -300,6 +312,16 @@ export default function AIChatLogsPage() {
                             <option value="telegram">Telegram Only</option>
                             <option value="whatsapp">WhatsApp Only</option>
                         </select>
+                        <select
+                            value={botSlugFilter}
+                            onChange={(e) => setBotSlugFilter(e.target.value)}
+                            className="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
+                        >
+                            <option value="all">All Bots / Streams</option>
+                            {availableBotSlugs.map((slug) => (
+                                <option key={slug} value={slug}>{slug}</option>
+                            ))}
+                        </select>
                     </div>
 
                     {botLoading ? (
@@ -325,6 +347,11 @@ export default function AIChatLogsPage() {
                                                 >
                                                     {t.platform === 'telegram' ? 'Telegram' : 'WhatsApp'}
                                                 </span>
+                                                {t.botSlug && t.platform === 'telegram' && (
+                                                    <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
+                                                        {t.botSlug}
+                                                    </span>
+                                                )}
                                                 <span className="text-sm font-bold text-slate-900">{t.label}</span>
                                                 <span className="text-xs text-slate-400">({t.chatId})</span>
                                             </div>

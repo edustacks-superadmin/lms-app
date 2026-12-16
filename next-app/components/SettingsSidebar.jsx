@@ -83,6 +83,7 @@ const SettingsSidebar = () => {
                     <NavLink to="/settings/integrations" icon={List}>App Integrations</NavLink>
                     <NavLink to="/settings/mobile-app" icon={Smartphone}>Mobile App</NavLink>
                     <NavLink to="/settings/ai-chats" icon={Bot}>AI Chat Logs</NavLink>
+                    <NavLink to="/settings/telegram-bots" icon={Bot}>Telegram AI Bots</NavLink>
                     <NavLink to="/settings/notifications" icon={Bell}>Notifications</NavLink>
 
                     <div className="py-4 px-3">
