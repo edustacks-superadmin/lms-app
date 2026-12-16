@@ -13,6 +13,20 @@ const supabaseAdmin = createClient(
     }
 );
 
+async function findAuthUserByEmail(email) {
+    if (!email) return null;
+    const target = email.trim().toLowerCase();
+    for (let page = 1; page <= 50; page++) {
+        const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage: 1000 });
+        if (error) throw error;
+        const users = data?.users || [];
+        const match = users.find(u => u.email?.toLowerCase() === target);
+        if (match) return match;
+        if (users.length < 1000) break;
+    }
+    return null;
+}
+
 export async function POST(request, { params }) {
     try {
         const { isAdmin } = await getAuthenticatedUser();
@@ -72,13 +86,16 @@ export async function POST(request, { params }) {
                 return NextResponse.json({ success: false, error: authErr.message }, { status: 500 });
             }
         } else {
-            // Check if user already exists in auth.users by email
-            const { data: listData } = await supabaseAdmin.auth.admin.listUsers();
-            const existing = listData?.users?.find(u => u.email?.toLowerCase() === member.email?.toLowerCase());
+            // Paginate through all auth.users to find existing user by email
+            const existing = await findAuthUserByEmail(member.email);
 
             if (existing) {
                 authUserId = existing.id;
-                await supabaseAdmin.auth.admin.updateUserById(authUserId, { password });
+                const { error: updErr } = await supabaseAdmin.auth.admin.updateUserById(authUserId, { password });
+                if (updErr) {
+                    console.error('Error updating existing auth password:', updErr);
+                    return NextResponse.json({ success: false, error: updErr.message }, { status: 500 });
+                }
             } else {
                 // Create new auth user
                 const { data: newUser, error: createErr } = await supabaseAdmin.auth.admin.createUser({
