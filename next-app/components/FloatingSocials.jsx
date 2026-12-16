@@ -1,11 +1,36 @@
 'use client';
 
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useInstitute } from '../context/InstituteContext';
-import { Youtube, Send, Globe, MessageCircle, Radio } from 'lucide-react';
+import { Youtube, Send, Globe, MessageCircle, Radio, X, ChevronLeft } from 'lucide-react';
+
+const STORAGE_KEY = 'floating_socials_closed';
 
 const FloatingSocials = () => {
     const { institute } = useInstitute();
+    const [closed, setClosed] = useState(false);
+
+    useEffect(() => {
+        try {
+            if (sessionStorage.getItem(STORAGE_KEY) === '1') {
+                setClosed(true);
+            }
+        } catch {}
+    }, []);
+
+    const handleClose = () => {
+        setClosed(true);
+        try {
+            sessionStorage.setItem(STORAGE_KEY, '1');
+        } catch {}
+    };
+
+    const handleOpen = () => {
+        setClosed(false);
+        try {
+            sessionStorage.removeItem(STORAGE_KEY);
+        } catch {}
+    };
 
     if (!institute) return null;
 
@@ -19,8 +44,31 @@ const FloatingSocials = () => {
 
     if (socialLinks.length === 0) return null;
 
+    if (closed) {
+        return (
+            <button
+                type="button"
+                onClick={handleOpen}
+                aria-label="Show social links"
+                title="Show social links"
+                className="fixed right-0 top-1/2 -translate-y-1/2 z-50 flex items-center justify-center w-5 h-10 rounded-l-lg bg-slate-800/75 hover:bg-slate-900 text-white shadow-md backdrop-blur-sm transition-all duration-200"
+            >
+                <ChevronLeft size={14} />
+            </button>
+        );
+    }
+
     return (
-        <div className="fixed right-0 top-1/2 -translate-y-1/2 z-50 flex flex-col gap-2 p-2">
+        <div className="fixed right-0 top-1/2 -translate-y-1/2 z-50 flex flex-col items-center gap-2 p-2">
+            <button
+                type="button"
+                onClick={handleClose}
+                aria-label="Close social links"
+                title="Hide social links"
+                className="w-7 h-7 flex items-center justify-center rounded-full bg-slate-800/80 hover:bg-slate-900 text-white shadow-md backdrop-blur-sm transition-all duration-200 hover:scale-110"
+            >
+                <X size={14} />
+            </button>
             {socialLinks.map(({ icon: Icon, url, label, color }) => (
                 <a
                     key={label}

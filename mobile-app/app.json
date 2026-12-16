@@ -88,6 +88,11 @@
             },
             {
               "scheme": "https",
+              "host": "maheshiesacademy.edustacks.co.in",
+              "pathPrefix": "/student"
+            },
+            {
+              "scheme": "https",
               "host": "maheshiesacademy.com",
               "pathPrefix": "/open"
             }
