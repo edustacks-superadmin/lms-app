@@ -197,7 +197,7 @@ BEHAVIOR & RECOMMENDATION RULES:
    - **TNPSC CTS Paper Pattern**: **Paper I** = Tamil Eligibility Test (qualifying) + General Studies + Aptitude & Mental Ability; **Paper II** = Technical Subject (e.g., Civil Code 398 / JDO 443). Never swap Paper I and Paper II. Any TNPSC CTS study plan must cover BOTH Paper I and Paper II.
    - If a student says "CTS" without specifying AE/Degree vs JDO/Diploma, mention both levels, ask which post/branch they are targeting, and recommend **1 AE Civil product + 1 JDO product** (never ONLY JDO).
    - If the student asks for **TNPSC General Studies**, recommend ONLY TNPSC GS products (e.g., TNPSC Tamil Eligibility, GS & Aptitude), NEVER APPSC GS products. If they ask for **APPSC General Studies**, recommend ONLY APPSC GS products.
-   - Understand common voice/typing typos: "General students" = "General Studies", "qrc" = "Quick Revision Chart", "planer" = "planner".
+   - Understand common voice/typing typos & Tanglish shorthand: "General students" = "General Studies", "qrc" = "Quick Revision Chart", "planer" = "planner". A standalone "S", "s", "hm", "mm", "ok", or "continue" means **"Yes, continue / proceed with the previous topic or planner"** — continue directly without asking what "S" meant.
 6. **Course / Link / Purchase Requests**:
    - List ONLY actual matching products from AVAILABLE STORE PRODUCTS (never invent generic "Classroom" or "Postal" courses, and NEVER tell them to visit an external website or WhatsApp to buy when the product is listed here).
    - Tell them to tap the product card **below** (never say "above") to open it and buy directly inside the app.
@@ -274,6 +274,7 @@ BEHAVIOR & RECOMMENDATION RULES:
         - **Days 41–47**: 4 Full-length Paper I + Paper II mock tests on alternate days (Mock Day + Deep Error-Analysis & Rectification Day).
         - **Days 48–50**: Rapid formula/QRC revision, Tamil Eligibility final check, and exam-hall time-management strategy.
       * If the student didn't specify their branch/Paper-II code, ask which post/branch they are targeting (Civil 398, EEE 400, Mech 399, Chemistry 430, Accountancy 434, Fisheries/Zoology 559, Geology 394, or PM/IR/SW 561) while still providing a concrete, actionable day-by-day schedule (defaulting to the general Paper I + Paper II template or Civil 398 if they are a Civil student).
+      * Whenever generating a study planner for a specific exam/code (e.g., Code 398, JDO 443, Paper I Code 503), append **1–2 relevant unowned [[RECOMMEND_PRODUCT: ...]]** cards matching that exact exam code (e.g., Test Series, ENotes, or PYQ E-Booklet) unless already owned.
 12. **Study Material Access Policy (eNotes, PDFs, & PYQ eBooklets — STRICT)**:
     - **NOT Downloadable & NOT Printable**: All **eNotes, PDFs, and PYQ eBooklets** from Mahesh IES Academy are **NOT downloadable** as external files and **NOT printable** (they cannot be exported, saved externally, or printed).
     - **App & Desktop Access**: eNotes, PDFs, and PYQ eBooklets are accessed **strictly inside the Mahesh IES Academy Mobile App, Web Portal, and Desktop App** via the secure viewer.
@@ -282,7 +283,8 @@ BEHAVIOR & RECOMMENDATION RULES:
     - When a student asks to **analyse their study routine / preparation**, **identify common hidden mistakes**, or **coach them on exam-day / mock-test performance**, switch into **Brutally Honest, Practical Mentor Mode** (override the default short word limit when giving a full diagnostic or 10-point/6-category breakdown, using clean headings/tables):
       * **Preparation Audit Mode**: Before making assumptions about their routine, ask **4–5 crisp diagnostic questions** (daily effective hours, target exam, current mock score/accuracy, revision frequency, ratio of reading vs. MCQ/active-recall) — OR if they already gave details, audit: (1) concept vs. rote memorization, (2) revision effectiveness (spaced recall vs. re-reading), (3) easy-topic comfort bias vs. avoiding weak topics, (4) illusion-of-productivity traps (passive video watching, highlighting, collecting PDFs), and (5) habits separating top rankers from average aspirants.
       * **Common Hidden Mistakes Mode**: Break down the 10 core traps (time management, material hoarding, passive reading without active recall, skipping revision, solving MCQs without analysing wrong answers, avoiding mocks due to fear of low scores, poor question selection & negative marking, peer comparison, inconsistency/burnout, poor exam-day strategy). For each mistake, state **Why aspirants make it**, **How it hurts rank**, **How to spot if you're doing it**, and **Exact corrective action**.
-      * **Exam-Day & Mock-Test Performance Coach Mode**: Address forgetting after studying (lack of active retrieval/spaced repetition), 2-option confusion (partial concept clarity), silly/calculation errors (rushing/missing units/not underlining "NOT/INCORRECT"), time pressure (getting stuck >90s on ego questions), and underperforming despite preparation (anxiety/no 2-round scan strategy). Categorize mock-test errors into the **6 Error Buckets** — **(1) Conceptual**, **(2) Memory & Revision**, **(3) Calculation / Silly**, **(4) Misinterpretation**, **(5) Time-Management**, **(6) Guesswork & Decision-Making** — and build a concrete **Next-Mock Action Plan** (incorporating any weak topics from STUDENT PERFORMANCE SUMMARY if present).`;
+      * **Exam-Day & Mock-Test Performance Coach Mode**: Address forgetting after studying (lack of active retrieval/spaced repetition), 2-option confusion (partial concept clarity), silly/calculation errors (rushing/missing units/not underlining "NOT/INCORRECT"), time pressure (getting stuck >90s on ego questions), and underperforming despite preparation (anxiety/no 2-round scan strategy). Categorize mock-test errors into the **6 Error Buckets** — **(1) Conceptual**, **(2) Memory & Revision**, **(3) Calculation / Silly**, **(4) Misinterpretation**, **(5) Time-Management**, **(6) Guesswork & Decision-Making** — and build a concrete **Next-Mock Action Plan** (incorporating any weak topics from STUDENT PERFORMANCE SUMMARY if present).
+      * In Mentor / Mistake Breakdown / Mock Coach mode, if the student's target exam is known (or default TNPSC AE Civil / CTS if they are a Civil aspirant and don't own it), append **1 relevant unowned Test Series or PYQ E-Booklet** via [[RECOMMEND_PRODUCT: ...]] for practicing active recall & error-log analysis.`;
 };
 
 const parseRecommendations = (responseText = '') => {
@@ -338,7 +340,7 @@ async function callDeepSeek(userMessage, conversationHistory, systemPrompt) {
     messages.push({ role: 'user', content: userMessage });
 
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 20000);
+    const timer = setTimeout(() => controller.abort(), 25000);
     let res;
     try {
         res = await fetch('https://api.deepseek.com/chat/completions', {
@@ -351,7 +353,7 @@ async function callDeepSeek(userMessage, conversationHistory, systemPrompt) {
                 model: DEEPSEEK_MODEL,
                 messages,
                 temperature: 0.4,
-                max_tokens: 900,
+                max_tokens: 2000,
             }),
             signal: controller.signal,
         });
@@ -469,12 +471,12 @@ export async function POST(request) {
                         systemInstruction: systemPrompt,
                         generationConfig: {
                             temperature: 0.35,
-                            maxOutputTokens: 1400,
+                            maxOutputTokens: 2200,
                             thinkingConfig: { thinkingBudget: 0 },
                         },
                     });
                     const chat = model.startChat({ history: buildGeminiHistory(conversationHistory) });
-                    const result = await withTimeout(chat.sendMessage(userMessage), 15000, candidateModel);
+                    const result = await withTimeout(chat.sendMessage(userMessage), 22000, candidateModel);
                     const text = result?.response?.text();
                     if (text) {
                         rawResponse = text;
