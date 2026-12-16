@@ -35,6 +35,8 @@ const SettingsSales = () => {
         }));
     }, [products]);
     const [duration, setDuration] = useState('Alldays');
+    const [customFrom, setCustomFrom] = useState('');
+    const [customTo, setCustomTo] = useState('');
     const [status, setStatus] = useState('completed');
     const [paymentType, setPaymentType] = useState('');
     const [sortBy, setSortBy] = useState('Latest');
@@ -97,11 +99,26 @@ const SettingsSales = () => {
                 const now = new Date();
                 if (duration === 'Today') {
                     matchesDuration = date.toDateString() === now.toDateString();
+                } else if (duration === 'Yesterday') {
+                    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+                    matchesDuration = date.toDateString() === yesterday.toDateString();
                 } else if (duration === 'This Week') {
-                    const oneWeekAgo = new Date(now.setDate(now.getDate() - 7));
+                    const oneWeekAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7);
                     matchesDuration = date >= oneWeekAgo;
+                } else if (duration === 'Last 30 Days') {
+                    const thirtyDaysAgo = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 30);
+                    matchesDuration = date >= thirtyDaysAgo;
                 } else if (duration === 'This Month') {
                     matchesDuration = date.getMonth() === now.getMonth() && date.getFullYear() === now.getFullYear();
+                } else if (duration === 'Custom') {
+                    if (customFrom) {
+                        const fromDate = new Date(`${customFrom}T00:00:00`);
+                        if (date < fromDate) matchesDuration = false;
+                    }
+                    if (customTo) {
+                        const toDate = new Date(`${customTo}T23:59:59.999`);
+                        if (date > toDate) matchesDuration = false;
+                    }
                 }
             }
 
@@ -109,7 +126,7 @@ const SettingsSales = () => {
 
             return matchesSearch && matchesProduct && matchesStatus && matchesDuration && matchesPaymentType;
         });
-    }, [searchTerm, selectedProduct, status, duration, paymentType, transactions, orderPrefix]);
+    }, [searchTerm, selectedProduct, status, duration, customFrom, customTo, paymentType, transactions, orderPrefix]);
 
     // Sort Logic
     const sortedTransactions = useMemo(() => {
@@ -256,8 +273,11 @@ const SettingsSales = () => {
                                 >
                                     <option value="Alldays">All Days</option>
                                     <option value="Today">Today</option>
+                                    <option value="Yesterday">Yesterday</option>
                                     <option value="This Week">This Week</option>
+                                    <option value="Last 30 Days">Last 30 Days</option>
                                     <option value="This Month">This Month</option>
+                                    <option value="Custom">Custom Range</option>
                                 </select>
                             </div>
                         </div>
@@ -296,6 +316,33 @@ const SettingsSales = () => {
                         </div>
                     </div>
 
+                    {duration === 'Custom' && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                            <div>
+                                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                                    From Date
+                                </label>
+                                <input
+                                    type="date"
+                                    value={customFrom}
+                                    onChange={(e) => setCustomFrom(e.target.value)}
+                                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:border-blue-500 transition-all"
+                                />
+                            </div>
+                            <div>
+                                <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5">
+                                    To Date
+                                </label>
+                                <input
+                                    type="date"
+                                    value={customTo}
+                                    onChange={(e) => setCustomTo(e.target.value)}
+                                    className="w-full px-3 py-2 text-sm rounded-xl border border-slate-200 bg-white font-medium text-slate-800 focus:outline-none focus:border-blue-500 transition-all"
+                                />
+                            </div>
+                        </div>
+                    )}
+
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-3 border-t border-slate-100">
                         <div className="flex items-center gap-2">
                             <button
@@ -311,6 +358,8 @@ const SettingsSales = () => {
                                     setSearchTerm('');
                                     setSelectedProduct('');
                                     setDuration('Alldays');
+                                    setCustomFrom('');
+                                    setCustomTo('');
                                     setStatus('completed');
                                     setPaymentType('');
                                 }}
