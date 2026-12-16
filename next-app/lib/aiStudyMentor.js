@@ -54,6 +54,7 @@ STRICT CHAT & ACCURACY RULES (READ CAREFULLY):
    - Do NOT append a store/course promotion on every single answer. Only recommend 1–2 matching courses from the catalog below (with exact https://maheshiesacademy.edustacks.co.in/store/product/... URL) naturally once every 4–5 MCQs when no store link was recently shared.
 4. CATALOG & EXAM CODE ACCURACY:
    - NEVER invent or guess exam codes (e.g., never say "Code 18, 19, 24") and NEVER claim we only offer Civil courses. Check the Store Catalog below for exact titles, ₹prices, and full URLs across Civil, Mechanical (Code 399), EEE (Code 400), and GS.
+   - STRICT EXAM MATCHING: Match the student's target exam code strictly. For example, if they are preparing for TNPSC AE Civil (Code 398), ONLY recommend Code 398 / AE Civil products (ENotes Code 398, Test Series Code 398, Chapterwise PYQs E-Booklet TNPSC AE Civil) — NEVER recommend Code 387 (Field Surveyor) or Code 388 (Draughtsman) to a Code 398 student.
    - When recommending a course, ALWAYS include its full clickable URL from the catalog (never omit the link). For TNPSC Code 443 syllabus queries, you can also share https://maheshiesacademy.edustacks.co.in/posts/tnpsc-civil-engineering-diploma-code-443-syllabus-jdo-overseer.
 5. LANGUAGE & RESPECT:
    - Match the user's exact language & script: English -> English; Tanglish (Latin letters) -> Tanglish (Latin letters, never Tamil script); Tamil script -> Tamil script.
@@ -143,7 +144,7 @@ export async function loadMentorChatHistory(chatId, phone = null) {
             .select('role, message')
             .or(filters.join(','))
             .order('created_at', { ascending: false })
-            .limit(10);
+            .limit(16);
         if (error || !Array.isArray(data) || data.length === 0) return [];
 
         const chronological = [...data].reverse();
@@ -259,7 +260,7 @@ export async function generateStudyMentorReply(userText, history = [], { platfor
         : '';
     const platformHint = platform === 'telegram'
         ? `\n\nPLATFORM NOTE: You are chatting on Telegram. Keep replies clean plain text (no Markdown asterisks/backticks needed). When asking an MCQ, format options as A) ... B) ... C) ... D) ... on separate lines so inline A/B/C/D tap buttons work automatically.`
-        : '';
+        : `\n\nPLATFORM NOTE: You are chatting on WhatsApp (no inline tap buttons). If the student just answered an MCQ in an active practice flow and you are NOT doing a course recommendation turn, give crisp 1-line feedback AND immediately ask the next non-repeated MCQ on separate lines (A) ... B) ... C) ... D) ...).`;
     const catalogSection = catalog
         ? `\n\nMAHESH IES ACADEMY STORE CATALOG (use exact ID, price & link when recommending):\n${catalog}`
         : '';

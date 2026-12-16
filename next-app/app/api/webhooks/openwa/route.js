@@ -105,14 +105,34 @@ export async function POST(req) {
         const isFamilyTripGroup = rawChatId === FAMILY_TRIP_GROUP_JID;
         const isGroup = Boolean(msg?.isGroupMsg || rawChatId.includes('@g.us'));
 
-        if (!rawChatId || msg?.fromMe || msg?.key?.fromMe || rawChatId === 'status@broadcast' || (isGroup && !isFamilyTripGroup)) {
+        if (
+            !rawChatId ||
+            msg?.fromMe ||
+            msg?.key?.fromMe ||
+            rawChatId === '0@c.us' ||
+            rawChatId === 'status@broadcast' ||
+            rawChatId.endsWith('@newsletter') ||
+            rawChatId.endsWith('@broadcast') ||
+            (isGroup && !isFamilyTripGroup)
+        ) {
             return NextResponse.json({ ok: true, ignored: true });
         }
 
-        const text = String(
+        const rawBody = String(
             msg?.body || msg?.text || msg?.content || msg?.message?.conversation || msg?.message?.extendedTextMessage?.text || ''
         ).trim();
+        const isBase64Payload = /^(\/9j\/|iVBORw0KGgo|R0lGOD|AAAAIGZ0eXB)/i.test(rawBody) || (rawBody.length > 300 && !/\s/.test(rawBody));
+        const text = isBase64Payload ? '' : rawBody;
+
         if (!text) {
+            const isMediaOnly = Boolean(msg?.hasMedia || ['image', 'ptt', 'audio', 'video', 'document', 'sticker'].includes(msg?.type));
+            if (isMediaOnly && !isGroup && !isDuplicateOrCoolingDown(String(msg?.id?._serialized || msg?.id || ''), rawChatId)) {
+                await sendWhatsAppMessage({
+                    to: rawChatId,
+                    message: 'I can currently read text doubts only — please type your question or options here and I will help right away!',
+                });
+                return NextResponse.json({ ok: true, action: 'media_text_hint', to: rawChatId });
+            }
             return NextResponse.json({ ok: true, ignored: true });
         }
 

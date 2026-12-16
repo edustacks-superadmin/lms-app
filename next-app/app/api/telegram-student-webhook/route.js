@@ -243,8 +243,8 @@ export async function POST(req) {
             }
         }
 
-        // 1. /start command
-        if (rawText === '/start') {
+        // 1. /start command or simple greeting
+        if (rawText === '/start' || /^(hi|hello|hey|vanakkam|start)[!.\s]*$/i.test(rawText)) {
             const name = fromUser?.first_name ? ` ${fromUser.first_name}` : '';
             const welcome = [
                 `Vanakkam${name}! Welcome to Mahesh IES Academy's AI Study Assistant.`,
