@@ -10,6 +10,7 @@ import AdvancedPagination from './AdvancedPagination';
 import QuestionUsages from './QuestionUsages';
 import ClassifyFolderSubjectsModal from './ClassifyFolderSubjectsModal';
 import BulkAIExplanationModal from './BulkAIExplanationModal';
+import CopyQuestionIdBadge from './CopyQuestionIdBadge';
 import { splitDescriptionAndLinks } from './LinkifiedText';
 import { isNatQuestion, parseNatTarget, formatNatAnswerDisplay, resolveMarks } from '../utils/natEvaluator';
 import { buildGoogleQuestionSearchUrl } from '../utils/googleQuestionSearch';
@@ -724,15 +725,7 @@ const FolderQuestions = () => {
                                             </span>
                                         </div>
 
-                                        <a
-                                            href={`/questions/edit/${item.question_id}?returnUrl=${encodeURIComponent(currentUrl)}`}
-                                            target="_blank"
-                                            rel="noopener noreferrer"
-                                            className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs font-mono font-bold bg-slate-100 text-slate-700 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-colors shrink-0"
-                                            title="Click to edit Question"
-                                        >
-                                            ID: #{item.question_id}
-                                        </a>
+                                        <CopyQuestionIdBadge questionId={item.question_id} />
                                         <span className={`inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-bold uppercase tracking-wide shrink-0 ${
                                             isNatQuestion(question)
                                                 ? 'bg-purple-100 text-purple-800 border border-purple-200'

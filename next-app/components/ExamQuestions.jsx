@@ -12,6 +12,7 @@ import SectionManager from './SectionManager';
 import QuestionUsages from './QuestionUsages';
 import BulkAIExplanationModal from './BulkAIExplanationModal';
 import ClassifyFolderSubjectsModal from './ClassifyFolderSubjectsModal';
+import CopyQuestionIdBadge from './CopyQuestionIdBadge';
 import { isNatQuestion } from '../utils/natEvaluator';
 import { buildGoogleQuestionSearchUrl } from '../utils/googleQuestionSearch';
 
@@ -871,15 +872,7 @@ const ExamQuestions = ({ examId }) => {
                                             <span className="text-xs sm:text-sm font-bold text-slate-900 bg-slate-100 px-2 sm:px-2.5 py-0.5 rounded-md min-w-[32px] text-center border border-slate-200 shrink-0">
                                                 {originalIndex}
                                             </span>
-                                            <a
-                                                href={`/questions/edit/${eq.question_id || eq.questions?.id}?returnUrl=${encodeURIComponent(`/exams/${id}/questions`)}`}
-                                                target="_blank"
-                                                rel="noopener noreferrer"
-                                                className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-md text-[11px] sm:text-xs font-mono font-bold bg-slate-100 text-slate-700 hover:text-blue-600 hover:bg-blue-50 border border-slate-200 hover:border-blue-200 transition-colors shrink-0"
-                                                title="Click to edit Question in new tab"
-                                            >
-                                                ID: #{eq.question_id || eq.questions?.id}
-                                            </a>
+                                            <CopyQuestionIdBadge questionId={eq.question_id || eq.questions?.id} />
                                             <span className="inline-flex items-center px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-100 uppercase tracking-wide shrink-0">
                                                 {eq.questions?.question_type?.split(',')[0] || 'MCQ'}
                                             </span>
