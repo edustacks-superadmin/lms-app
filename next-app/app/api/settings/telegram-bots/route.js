@@ -77,9 +77,11 @@ export async function GET() {
 
         const safeBots = (bots || []).map((b) => {
             const ls = leadStats.get(b.slug) || { users: 0, phones: 0 };
+            const hasToken = Boolean(b.bot_token && !String(b.bot_token).startsWith('PENDING_'));
             return {
                 ...b,
-                bot_token_masked: maskToken(b.bot_token),
+                has_token: hasToken,
+                bot_token_masked: hasToken ? maskToken(b.bot_token) : 'Needs @BotFather Token',
                 bot_token: undefined,
                 lead_count: ls.users,
                 phone_count: ls.phones,

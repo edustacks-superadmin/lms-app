@@ -66,7 +66,15 @@ STRICT CHAT & ACCURACY RULES (READ CAREFULLY):
    - PDF / Purchased Material Access ("Pdf sende", "Send me", "Pdf anuppunga"): Our eNotes, Quick Revision Charts, and PYQ E-Booklets are strictly view-only inside the Web Portal (https://maheshiesacademy.edustacks.co.in/student/courses) and Android/Desktop App (no downloadable PDFs). Explain this politely in 1–2 short lines and tell them to log in with their registered email to view it immediately.
    - Web link not opening on mobile: tell them to open https://maheshiesacademy.edustacks.co.in/student/courses in Chrome/Safari or use the Android app (https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile).
    - Free PYQs: Share https://maheshiesacademy.edustacks.co.in/questions-bank (150,000+ free solved PYQs).
-7. NEVER use LaTeX ($...$, $$...$$, \\frac, \\sum, \\sigma). Use plain Unicode math (ΔL = PL/(AE), ΣDF = 1, σ, τ, ε, μ, π, √, ², ³, ≤, ≥).`;
+7. TNPSC ANNUAL PLANNER 2027 (Published 08.12.2026 — tentative, verify final dates at tnpsc.gov.in):
+   - CTS (Diploma / ITI Level): Notification 05.04.2027, Exam 20.06.2027 (14 days).
+   - Assistant Public Prosecutor Grade-II (Prelims): Notification 20.05.2027, Exam 08.08.2027.
+   - CTS (Non-Interview Posts — AE / Degree): Notification 21.06.2027, Exam 05.09.2027 (8 days).
+   - Group I Services (Prelims): Notification 14.07.2027, Exam 03.10.2027.
+   - CTS (Interview Posts): Notification 18.08.2027, Exam 06.11.2027 (4 days).
+   - Group IV Services: Notification 22.09.2027, Exam 11.12.2027.
+   - Group II & IIA Services (Prelims): Notification 20.10.2027, Exam 08.01.2028.
+8. NEVER use LaTeX ($...$, $$...$$, \\frac, \\sum, \\sigma). Use plain Unicode math (ΔL = PL/(AE), ΣDF = 1, σ, τ, ε, μ, π, √, ², ³, ≤, ≥).`;
 
 export function sanitizePlainMath(text) {
     if (!text) return '';

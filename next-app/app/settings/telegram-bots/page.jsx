@@ -433,8 +433,8 @@ export default function TelegramBotsPage() {
                             <div>
                                 <div className="flex items-center gap-2">
                                     <h3 className="font-semibold text-slate-900">{b.name}</h3>
-                                    <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${b.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
-                                        {b.is_active ? 'Active' : 'Paused'}
+                                    <span className={`text-[11px] px-2 py-0.5 rounded-full font-medium ${!b.has_token ? 'bg-amber-50 text-amber-700' : b.is_active ? 'bg-emerald-50 text-emerald-700' : 'bg-slate-100 text-slate-500'}`}>
+                                        {!b.has_token ? 'Needs @BotFather Token' : b.is_active ? 'Active' : 'Paused'}
                                     </span>
                                 </div>
                                 <div className="text-xs text-slate-500 mt-0.5">
