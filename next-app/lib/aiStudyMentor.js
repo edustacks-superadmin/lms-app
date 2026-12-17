@@ -159,7 +159,7 @@ export async function getCompactStoreCatalog({ keywords = [], utmSource = null, 
     const qs = qsParts.length > 0 ? `?${qsParts.join('&')}` : '';
 
     return selected
-        .map((p) => `- ID ${p.id}: ${p.title} (₹${p.price}) -> https://maheshiesacademy.edustacks.co.in/store/product/${p.slug || p.id}${qs}`)
+        .map((p) => `- ID ${p.id}: ${p.title} (₹${p.price}) -> https://maheshiesacademy.edustacks.co.in/store/product/${p.id}${qs}`)
         .join('\n');
 }
 

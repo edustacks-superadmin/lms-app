@@ -1,10 +1,12 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { View, Text, ScrollView, Image, TouchableOpacity, ActivityIndicator, Alert, useWindowDimensions, BackHandler } from 'react-native';
+import { View, Text, ScrollView, Image, TouchableOpacity, ActivityIndicator, Alert, useWindowDimensions, BackHandler, Share } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
+import * as Haptics from 'expo-haptics';
 import RenderHtml from 'react-native-render-html';
 import { useLocalSearchParams, useRouter, useNavigation } from 'expo-router';
 import { supabase } from '../../lib/supabase';
-import { getApiUrl } from '../../config/organization';
+import { getApiUrl, ORG_CONFIG } from '../../config/organization';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -58,7 +60,15 @@ export default function ProductDetails() {
     const [buying, setBuying] = useState(false);
     const [courseContent, setCourseContent] = useState([]);
     const [expandedChapters, setExpandedChapters] = useState({});
+    const [copied, setCopied] = useState(false);
+    const copyTimeoutRef = useRef(null);
     const { width } = useWindowDimensions();
+
+    useEffect(() => {
+        return () => {
+            if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
+        };
+    }, []);
 
     // Auto-refresh product details & pricing when returning to screen
     useFocusEffect(
@@ -73,11 +83,11 @@ export default function ProductDetails() {
 
     const fetchProductDetails = async () => {
         try {
-            const { data, error } = await supabase
-                .from('products')
-                .select('*')
-                .eq('id', id)
-                .single();
+            const rawVal = String(id || '').trim();
+            const isNumeric = /^\d+$/.test(rawVal);
+            let query = supabase.from('products').select('*');
+            query = isNumeric ? query.eq('id', Number(rawVal)) : query.ilike('slug', rawVal);
+            const { data, error } = await query.single();
 
             if (error) throw error;
             setProduct(data);
@@ -97,8 +107,8 @@ export default function ProductDetails() {
                 setProductTags([]);
             }
 
-            // Fetch course content in background
-            fetchCourseContent(id);
+            // Fetch course content in background using numeric product ID
+            fetchCourseContent(data.id);
         } catch (error) {
             console.error('Error fetching product:', error);
             Alert.alert('Error', 'Product not found');
@@ -249,6 +259,37 @@ export default function ProductDetails() {
         ? Math.round(((product.strikethrough_price - product.price) / product.strikethrough_price) * 100)
         : 0;
 
+    const productUrl = `${ORG_CONFIG.webUrl}/store/product/${product.id}`;
+
+    const handleCopyLink = async () => {
+        try {
+            await Clipboard.setStringAsync(productUrl);
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+            setCopied(true);
+            if (copyTimeoutRef.current) clearTimeout(copyTimeoutRef.current);
+            copyTimeoutRef.current = setTimeout(() => setCopied(false), 2000);
+        } catch (err) {
+            console.error('Failed to copy product link:', err);
+            Alert.alert('Error', 'Could not copy link to clipboard.');
+        }
+    };
+
+    const handleShare = async () => {
+        try {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+            const priceLabel = product.price > 0
+                ? (discount > 0 ? `₹${product.price} (${discount}% OFF)` : `₹${product.price}`)
+                : 'Free';
+            await Share.share({
+                title: product.title,
+                message: `${product.title} — ${priceLabel}\n\nCheck it out on ${ORG_CONFIG.name}:\n${productUrl}`,
+                url: productUrl,
+            });
+        } catch (err) {
+            console.error('Error sharing product:', err);
+        }
+    };
+
     const getImageUrl = (imagePath) => {
         if (!imagePath) return null;
         if (imagePath.startsWith('http')) return imagePath;
@@ -282,6 +323,33 @@ export default function ProductDetails() {
                 >
                     <Ionicons name="arrow-back" size={24} color="#1e293b" />
                 </TouchableOpacity>
+
+                <View className="absolute top-4 right-4 z-20 flex-row items-center gap-2">
+                    <TouchableOpacity
+                        onPress={handleCopyLink}
+                        activeOpacity={0.75}
+                        accessibilityLabel="Copy product link"
+                        className="h-10 px-3 bg-white/90 rounded-full flex-row items-center justify-center shadow-sm backdrop-blur-md border border-slate-200/70"
+                    >
+                        <Ionicons
+                            name={copied ? 'checkmark-circle' : 'copy-outline'}
+                            size={19}
+                            color={copied ? '#16a34a' : '#1e293b'}
+                        />
+                        {copied && (
+                            <Text className="ml-1.5 text-xs font-bold text-green-600">Copied!</Text>
+                        )}
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                        onPress={handleShare}
+                        activeOpacity={0.75}
+                        accessibilityLabel="Share product"
+                        className="w-10 h-10 bg-white/90 rounded-full items-center justify-center shadow-sm backdrop-blur-md border border-slate-200/70"
+                    >
+                        <Ionicons name="share-social-outline" size={20} color="#1e293b" />
+                    </TouchableOpacity>
+                </View>
 
                 <ScrollView contentContainerStyle={{ paddingBottom: 140 }}>
                     <View className="w-full bg-white">
