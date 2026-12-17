@@ -104,6 +104,17 @@ const CustomVideoPlayer = forwardRef(({ source, style, ...props }, ref) => {
                     function stopProgressTracking() {
                         if (progressInterval) clearInterval(progressInterval);
                     }
+
+                    window.__lmsSeekBy = function(delta) {
+                        if (player && player.getCurrentTime && player.seekTo) {
+                            player.seekTo(Math.max(0, player.getCurrentTime() + delta), true);
+                        }
+                    };
+                    window.__lmsSetRate = function(rate) {
+                        if (player && player.setPlaybackRate) {
+                            player.setPlaybackRate(rate);
+                        }
+                    };
                 </script>
             </body>
             </html>
@@ -172,6 +183,17 @@ const CustomVideoPlayer = forwardRef(({ source, style, ...props }, ref) => {
                         video.addEventListener('error', function(e) {
                              // handled by onerror attribute as well, but good to have
                         });
+
+                        window.__lmsSeekBy = function(delta) {
+                            if (video && !isNaN(video.currentTime)) {
+                                video.currentTime = Math.max(0, Math.min(video.duration || 1e9, video.currentTime + delta));
+                            }
+                        };
+                        window.__lmsSetRate = function(rate) {
+                            if (video) {
+                                video.playbackRate = rate;
+                            }
+                        };
                     })();
                 </script>
             </body>

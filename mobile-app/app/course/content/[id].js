@@ -1,6 +1,6 @@
 
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, ActivityIndicator, TouchableOpacity, StatusBar, ScrollView } from 'react-native';
+import { View, Text, ActivityIndicator, TouchableOpacity, StatusBar, ScrollView, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { supabase } from '../../../lib/supabase';
@@ -10,15 +10,23 @@ import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FeedbackModal from '../../../components/FeedbackModal';
+import ENotesReader from '../../../components/enotes/ENotesReader';
+import EBookletReader from '../../../components/ebooklet/EBookletReader';
 import { getApiUrl } from '../../../config/organization';
 import * as ScreenCapture from 'expo-screen-capture';
 import { isScreenshotProtectionEnabled } from '../../../lib/configService';
+import {
+    getMemoryContentMeta,
+    loadCachedContentMeta,
+    saveCachedContentMeta,
+} from '../../../utils/contentMetaCache';
 
 export default function ContentPlayer() {
     const { id } = useLocalSearchParams();
     const router = useRouter();
-    const [content, setContent] = useState(null);
-    const [loading, setLoading] = useState(true);
+    const initialMeta = id ? getMemoryContentMeta(id) : null;
+    const [content, setContent] = useState(initialMeta);
+    const [loading, setLoading] = useState(!initialMeta);
 
     // New States for Exam Features
     const [attempts, setAttempts] = useState([]);
@@ -37,7 +45,21 @@ export default function ContentPlayer() {
     const [lastWatchUpdate, setLastWatchUpdate] = useState(0);
     const [lastPosition, setLastPosition] = useState(0);
     const [memberId, setMemberId] = useState(null);
+    const [playbackRate, setPlaybackRate] = useState(1);
     const videoPlayerRef = useRef(null);
+    const { width: winW, height: winH } = useWindowDimensions();
+    const isLandscape = winW > winH;
+    const playerHeight = isLandscape ? Math.max(260, winH - 135) : Math.round((winW * 9) / 16);
+    const playerWidth = isLandscape ? Math.min(winW, Math.round((playerHeight * 16) / 9)) : winW;
+
+    const handleSeekBy = (deltaSec) => {
+        videoPlayerRef.current?.injectJavaScript(`window.__lmsSeekBy && window.__lmsSeekBy(${deltaSec}); true;`);
+    };
+
+    const handleSetRate = (rate) => {
+        setPlaybackRate(rate);
+        videoPlayerRef.current?.injectJavaScript(`window.__lmsSetRate && window.__lmsSetRate(${rate}); true;`);
+    };
 
     useEffect(() => {
         fetchContent();
@@ -79,6 +101,16 @@ export default function ContentPlayer() {
             }
 
             const contentIdNum = parseInt(id, 10);
+
+            // Hydrate cached chapter_contents metadata immediately for instant reader mount
+            if (!content) {
+                const cachedMeta = await loadCachedContentMeta(contentIdNum);
+                if (cachedMeta && cachedMeta.type !== 'exam') {
+                    setContent(cachedMeta);
+                    if (cachedMeta.member_id) setMemberId(cachedMeta.member_id);
+                    setLoading(false);
+                }
+            }
 
             // 1. Run session, cached member ID, and content fetch in parallel (avoid slow auth.getUser() network call)
             const [sessionRes, cachedMid, contentRes] = await Promise.all([
@@ -125,6 +157,9 @@ export default function ContentPlayer() {
             };
 
             setContent(contentWithCourseId);
+            if (data.type !== 'exam') {
+                saveCachedContentMeta(contentIdNum, contentWithCourseId);
+            }
 
             // For non-exam content (video, pdf, ebooklet, enotes), render immediately and sync progress in background
             if (data.type !== 'exam') {
@@ -510,48 +545,41 @@ export default function ContentPlayer() {
     };
 
     const markAsComplete = async () => {
+        if (isMarkingComplete || isCompleted) return;
         try {
             setIsMarkingComplete(true);
-            console.log('=== MARK AS COMPLETE STARTED ===');
 
-            const { data: { user } } = await supabase.auth.getUser();
-            console.log('User:', user?.email, user?.id);
-            if (!user) {
-                console.error('No user found');
-                alert('Please login to mark content as complete');
-                return;
+            let resolvedMemberId = memberId || content?.member_id || null;
+            if (!resolvedMemberId) {
+                const cachedMid = await AsyncStorage.getItem('app_logged_in_member_id').catch(() => null);
+                if (cachedMid) resolvedMemberId = parseInt(cachedMid, 10);
             }
 
-            let { data: member } = await supabase.from('members').select('id').eq('auth_user_id', user.id).single();
-            console.log('Member by auth_user_id:', member);
-
-            if (!member) {
-                const { data: emailMember } = await supabase.from('members').select('id').eq('email', user.email).single();
-                member = emailMember;
-                console.log('Member by email:', member);
+            if (!resolvedMemberId) {
+                const { data: sessionData } = await supabase.auth.getSession();
+                const user = sessionData?.session?.user || null;
+                if (!user) {
+                    alert('Please login to mark content as complete');
+                    return;
+                }
+                let { data: member } = await supabase.from('members').select('id').eq('auth_user_id', user.id).maybeSingle();
+                if (!member && user.email) {
+                    const { data: emailMember } = await supabase.from('members').select('id').ilike('email', user.email.trim()).maybeSingle();
+                    member = emailMember;
+                }
+                if (!member?.id) {
+                    alert('Member record not found. Please contact support.');
+                    return;
+                }
+                resolvedMemberId = member.id;
+                setMemberId(member.id);
             }
 
-            if (!member) {
-                console.error('No member found for user');
-                alert('Member record not found. Please contact support.');
-                return;
-            }
-
-            console.log('Upserting progress:', {
-                member_id: member.id,
-                content_id: parseInt(id),
-                course_id: content.course_id,
-                chapter_id: content.chapter_id,
-                content_type: content.type,
-                content_title: content.title
-            });
-
-            // Upsert content_progress
-            const { data: upsertData, error } = await supabase
+            const upsertPromise = supabase
                 .from('content_progress')
                 .upsert({
-                    member_id: member.id,
-                    content_id: parseInt(id),
+                    member_id: resolvedMemberId,
+                    content_id: parseInt(id, 10),
                     course_id: content.course_id,
                     chapter_id: content.chapter_id,
                     content_type: content.type,
@@ -562,21 +590,18 @@ export default function ContentPlayer() {
                 }, { onConflict: 'member_id, content_id' })
                 .select();
 
-            console.log('Upsert response:', upsertData);
-            console.log('Upsert error:', error);
+            const timeoutPromise = new Promise((_, reject) =>
+                setTimeout(() => reject(new Error('Request timed out. Please try again.')), 10000)
+            );
 
-            if (error) {
-                console.error('Upsert failed:', error);
-                throw error;
-            }
+            const { error } = await Promise.race([upsertPromise, timeoutPromise]);
+            if (error) throw error;
 
-            console.log('=== MARK AS COMPLETE SUCCESS ===');
             setIsCompleted(true);
+            setIsMarkingComplete(false);
             alert('Content marked as complete!');
 
-            // Re-check feedback
-            await checkFeedback();
-
+            checkFeedback().catch(() => {});
         } catch (error) {
             console.error('Error marking complete:', error);
             alert(`Failed to mark as complete: ${error.message}`);
@@ -601,6 +626,55 @@ export default function ContentPlayer() {
                 <TouchableOpacity onPress={() => router.back()} className="mt-4 bg-slate-800 px-4 py-2 rounded-lg">
                     <Text className="text-white">Go Back</Text>
                 </TouchableOpacity>
+            </View>
+        );
+    }
+
+    if (content.type === 'enotes') {
+        return (
+            <View style={{ flex: 1 }}>
+                <Stack.Screen options={{ headerShown: false }} />
+                <ENotesReader
+                    content={content}
+                    onBack={() => router.back()}
+                    isCompleted={isCompleted}
+                    isMarkingComplete={isMarkingComplete}
+                    onMarkComplete={markAsComplete}
+                />
+                <FeedbackModal
+                    visible={showFeedbackModal}
+                    form={feedbackForm}
+                    courseId={content?.course_id}
+                    onClose={() => setShowFeedbackModal(false)}
+                    onSuccess={() => {
+                        setShowFeedbackModal(false);
+                    }}
+                />
+            </View>
+        );
+    }
+
+    if (content.type === 'ebooklet') {
+        return (
+            <View style={{ flex: 1 }}>
+                <Stack.Screen options={{ headerShown: false }} />
+                <EBookletReader
+                    content={content}
+                    memberId={memberId || content.member_id}
+                    onBack={() => router.back()}
+                    isCompleted={isCompleted}
+                    isMarkingComplete={isMarkingComplete}
+                    onMarkComplete={markAsComplete}
+                />
+                <FeedbackModal
+                    visible={showFeedbackModal}
+                    form={feedbackForm}
+                    courseId={content?.course_id}
+                    onClose={() => setShowFeedbackModal(false)}
+                    onSuccess={() => {
+                        setShowFeedbackModal(false);
+                    }}
+                />
             </View>
         );
     }
@@ -650,65 +724,82 @@ export default function ContentPlayer() {
 
             <View className="flex-1 bg-slate-950 px-0">
                 {content.type === 'video' ? (
-                    <View className="flex-1 justify-center">
+                    <View className="flex-1 justify-between items-center bg-black">
                         {videoAccess && (
-                            <View className="bg-slate-800 p-3 mx-4 mt-4 rounded-lg border border-slate-700">
-                                <View className="flex-row justify-between">
-                                    {videoAccess.viewsRemaining !== undefined && videoAccess.viewsRemaining !== null && (
-                                        <Text className="text-blue-400 text-xs font-bold">
-                                            📹 {videoAccess.viewsRemaining} views left
-                                        </Text>
-                                    )}
-                                    {videoAccess.watchTimeRemaining !== undefined && videoAccess.watchTimeRemaining !== null && (
-                                        <Text className="text-blue-400 text-xs font-bold">
-                                            ⏱️ {Math.round(videoAccess.watchTimeRemaining / 60)} mins left
-                                        </Text>
-                                    )}
-                                </View>
+                            <View className="w-full bg-slate-900/90 px-4 py-1.5 border-b border-slate-800 flex-row justify-between items-center">
+                                {videoAccess.viewsRemaining !== undefined && videoAccess.viewsRemaining !== null && (
+                                    <Text className="text-blue-400 text-xs font-bold">
+                                        📹 {videoAccess.viewsRemaining} views left
+                                    </Text>
+                                )}
+                                {videoAccess.watchTimeRemaining !== undefined && videoAccess.watchTimeRemaining !== null && (
+                                    <Text className="text-blue-400 text-xs font-bold">
+                                        ⏱️ {Math.round(videoAccess.watchTimeRemaining / 60)} mins left
+                                    </Text>
+                                )}
                             </View>
                         )}
 
-                        {videoBlocked ? (
-                            <View className="w-full h-72 bg-black justify-center items-center p-8">
-                                <Ionicons name="ban" size={48} color="#ef4444" />
-                                <Text className="text-white font-bold text-xl mt-4">Limit Reached</Text>
-                                <Text className="text-slate-400 text-center mt-2">{videoAccess?.reason || 'You have reached the viewing limit for this video.'}</Text>
-                            </View>
-                        ) : (
-                            <CustomVideoPlayer
-                                ref={videoPlayerRef}
-                                source={{ uri: content.url }}
-                                initialTime={lastPosition}
-                                style={{ width: '100%', height: 300, backgroundColor: 'black' }}
-                                onPlay={() => handleVideoEvents({ type: 'play' })}
-                                onTimeUpdate={(data) => handleVideoEvents(data)}
-                                onEnded={() => handleVideoEvents({ type: 'ended' })}
-                                onError={(error) => {
-                                    console.error('Video Player Error:', error);
-                                    alert('Video Error: ' + error);
-                                }}
-                            />
-                        )}
-                        {!isCompleted && (
-                            <View className="p-4">
+                        <View className="flex-1 w-full justify-center items-center bg-black">
+                            {videoBlocked ? (
+                                <View style={{ width: playerWidth, height: playerHeight }} className="bg-black justify-center items-center p-8">
+                                    <Ionicons name="ban" size={48} color="#ef4444" />
+                                    <Text className="text-white font-bold text-xl mt-4">Limit Reached</Text>
+                                    <Text className="text-slate-400 text-center mt-2">{videoAccess?.reason || 'You have reached the viewing limit for this video.'}</Text>
+                                </View>
+                            ) : (
+                                <CustomVideoPlayer
+                                    ref={videoPlayerRef}
+                                    source={{ uri: content.url }}
+                                    initialTime={lastPosition}
+                                    style={{ width: playerWidth, height: playerHeight, backgroundColor: 'black' }}
+                                    onPlay={() => handleVideoEvents({ type: 'play' })}
+                                    onTimeUpdate={(data) => handleVideoEvents(data)}
+                                    onEnded={() => handleVideoEvents({ type: 'ended' })}
+                                    onError={(error) => {
+                                        console.error('Video Player Error:', error);
+                                        alert('Video Error: ' + error);
+                                    }}
+                                />
+                            )}
+                        </View>
+
+                        {/* Compact Theater Control Bar (Seek + Speed + Mark Done) */}
+                        <View className="w-full bg-slate-900 border-t border-slate-800 px-3 py-2 flex-row items-center justify-between">
+                            <View className="flex-row items-center gap-2">
                                 <TouchableOpacity
-                                    onPress={markAsComplete}
-                                    disabled={isMarkingComplete}
-                                    className="flex-row items-center justify-center p-4 rounded-xl bg-blue-600"
+                                    onPress={() => handleSeekBy(-10)}
+                                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 flex-row items-center"
                                 >
-                                    {isMarkingComplete ? (
-                                        <ActivityIndicator color="white" />
-                                    ) : (
-                                        <>
-                                            <Ionicons name="checkmark-circle-outline" size={24} color="white" />
-                                            <Text className="text-white font-bold ml-2 text-lg">
-                                                Mark as Complete
-                                            </Text>
-                                        </>
-                                    )}
+                                    <Ionicons name="play-back" size={14} color="#cbd5e1" />
+                                    <Text className="text-slate-200 text-xs font-bold ml-1">10s</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    onPress={() => handleSeekBy(10)}
+                                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 flex-row items-center"
+                                >
+                                    <Text className="text-slate-200 text-xs font-bold mr-1">10s</Text>
+                                    <Ionicons name="play-forward" size={14} color="#cbd5e1" />
                                 </TouchableOpacity>
                             </View>
-                        )}
+
+                            <View className="flex-row items-center gap-1.5">
+                                {[1, 1.25, 1.5, 2].map((rate) => {
+                                    const active = playbackRate === rate;
+                                    return (
+                                        <TouchableOpacity
+                                            key={rate}
+                                            onPress={() => handleSetRate(rate)}
+                                            className={`px-2.5 py-1 rounded-lg border ${active ? 'bg-blue-600 border-blue-500' : 'bg-slate-800 border-slate-700'}`}
+                                        >
+                                            <Text className={`text-xs font-bold ${active ? 'text-white' : 'text-slate-300'}`}>
+                                                {rate}x
+                                            </Text>
+                                        </TouchableOpacity>
+                                    );
+                                })}
+                            </View>
+                        </View>
                     </View>
                 ) : content.type === 'pdf' ? (
                     <View className="flex-1">
@@ -1024,84 +1115,6 @@ export default function ContentPlayer() {
                             </View>
                         )}
                     </ScrollView>
-                ) : content.type === 'ebooklet' ? (
-                    <View className="flex-1 bg-white">
-                        <WebView
-                            key={`ebooklet-${content.id}-${memberId || content.member_id || 'guest'}`}
-                            source={{ uri: `${getApiUrl(`/ebooklet/${content.id}?mobile=true${(memberId || content.member_id) ? `&memberId=${memberId || content.member_id}&member_id=${memberId || content.member_id}` : ''}`)}` }}
-                            startInLoadingState={true}
-                            renderLoading={() => (
-                                <View className="flex-1 bg-slate-900 justify-center items-center">
-                                    <ActivityIndicator size="large" color="#3b82f6" />
-                                    <Text className="text-slate-400 text-xs mt-3 font-medium">Loading E-Booklet...</Text>
-                                </View>
-                            )}
-                            injectedJavaScript={`
-                                try {
-                                    var mid = '${memberId || content.member_id || ''}';
-                                    if (mid) {
-                                        localStorage.setItem('ebooklet_active_member_id', mid);
-                                        localStorage.setItem('app_logged_in_member_id', mid);
-                                    }
-                                    var st = document.createElement('style');
-                                    st.innerHTML = 'html, body, body * { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; } input, textarea { -webkit-user-select: text !important; user-select: text !important; }';
-                                    document.head.appendChild(st);
-                                    ['contextmenu', 'copy', 'cut', 'selectstart'].forEach(function(evt) {
-                                        document.addEventListener(evt, function(e) {
-                                            var tag = e.target && e.target.tagName;
-                                            if (tag !== 'INPUT' && tag !== 'TEXTAREA') e.preventDefault();
-                                        }, true);
-                                    });
-                                } catch (e) {}
-                                true;
-                            `}
-                            forceDarkOn={false}
-                            javaScriptEnabled={true}
-                            domStorageEnabled={true}
-                            allowsInlineMediaPlayback={true}
-                            scalesPageToFit={true}
-                            bounces={false}
-                        />
-                    </View>
-                ) : content.type === 'enotes' ? (
-                    <View className="flex-1 bg-white">
-                        <WebView
-                            key={`enotes-${content.id}-${memberId || content.member_id || 'guest'}`}
-                            source={{ uri: `${getApiUrl(`/enotes/${content.id}?mobile=true${(memberId || content.member_id) ? `&memberId=${memberId || content.member_id}&member_id=${memberId || content.member_id}` : ''}`)}` }}
-                            startInLoadingState={true}
-                            renderLoading={() => (
-                                <View className="flex-1 bg-slate-900 justify-center items-center">
-                                    <ActivityIndicator size="large" color="#4f46e5" />
-                                    <Text className="text-slate-400 text-xs mt-3 font-medium">Loading eNotes...</Text>
-                                </View>
-                            )}
-                            forceDarkOn={false}
-                            injectedJavaScript={`
-                                try {
-                                    var mid = '${memberId || content.member_id || ''}';
-                                    if (mid) {
-                                        localStorage.setItem('ebooklet_active_member_id', mid);
-                                        localStorage.setItem('app_logged_in_member_id', mid);
-                                    }
-                                    var st = document.createElement('style');
-                                    st.innerHTML = 'html, body, body * { -webkit-user-select: none !important; user-select: none !important; -webkit-touch-callout: none !important; } input, textarea { -webkit-user-select: text !important; user-select: text !important; }';
-                                    document.head.appendChild(st);
-                                    ['contextmenu', 'copy', 'cut', 'selectstart'].forEach(function(evt) {
-                                        document.addEventListener(evt, function(e) {
-                                            var tag = e.target && e.target.tagName;
-                                            if (tag !== 'INPUT' && tag !== 'TEXTAREA') e.preventDefault();
-                                        }, true);
-                                    });
-                                } catch (e) {}
-                                true;
-                            `}
-                            javaScriptEnabled={true}
-                            domStorageEnabled={true}
-                            allowsInlineMediaPlayback={true}
-                            scalesPageToFit={true}
-                            bounces={false}
-                        />
-                    </View>
                 ) : (
                     <View className="flex-1 justify-center items-center">
                         <Text className="text-slate-400">Unsupported content type</Text>
