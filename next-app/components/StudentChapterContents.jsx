@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../supabaseClient';
-import { FileText, Video, File, ArrowLeft, PlayCircle, Eye, ExternalLink, X, Plus, Minus, RotateCw, Maximize, Minimize, CheckCircle, ChevronRight, Folder, BookOpen } from 'lucide-react';
+import { FileText, Video, File, ArrowLeft, PlayCircle, Eye, ExternalLink, X, Plus, Minus, RotateCw, Maximize, Minimize, CheckCircle, ChevronRight, ChevronLeft, Folder, BookOpen, Clock, Zap, SkipBack, SkipForward } from 'lucide-react';
 import PYQEbookletViewer from './PYQEbookletViewer';
 import ENotesViewer from './ENotesViewer';
 import { pdfjs, Document, Page } from 'react-pdf';
@@ -25,12 +25,57 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const [loading, setLoading] = useState(true);
     const [chapter, setChapter] = useState(null);
     const [videoViewerUrl, setVideoViewerUrl] = useState(null);
+    const [activeVideoContent, setActiveVideoContent] = useState(null);
+    const [videoPlaybackRate, setVideoPlaybackRate] = useState(1);
+    const videoElRef = React.useRef(null);
     const [pdfViewerContent, setPdfViewerContent] = useState(null);
     const [activeEbookletContent, setActiveEbookletContent] = useState(null);
     const [activeENotesContent, setActiveENotesContent] = useState(null);
     const [memberId, setMemberId] = useState(null);
     const [numPages, setNumPages] = useState(null);
 
+    const formatDuration = (sec) => {
+        const s = Number(sec || 0);
+        if (!s || s <= 0) return null;
+        const hrs = Math.floor(s / 3600);
+        const mins = Math.round((s % 3600) / 60);
+        if (hrs > 0) return `${hrs}h ${mins}m`;
+        return `${Math.max(1, mins)} min`;
+    };
+
+    const videoContents = contents.filter((c) => c.type === 'video' && c.url);
+    const activeVideoIdx = activeVideoContent ? videoContents.findIndex((c) => c.id === activeVideoContent.id) : -1;
+
+    const openVideoItem = (item) => {
+        setActiveVideoContent(item);
+        setVideoViewerUrl(item.url);
+        setVideoPlaybackRate(1);
+    };
+
+    const closeVideoModal = () => {
+        setVideoViewerUrl(null);
+        setActiveVideoContent(null);
+    };
+
+    const handleVideoSpeed = (rate) => {
+        setVideoPlaybackRate(rate);
+        if (videoElRef.current) videoElRef.current.playbackRate = rate;
+    };
+
+    const handleVideoSeek = (delta) => {
+        if (videoElRef.current) {
+            videoElRef.current.currentTime = Math.max(0, (videoElRef.current.currentTime || 0) + delta);
+        }
+    };
+
+    useEffect(() => {
+        if (!videoViewerUrl) return;
+        const onKey = (e) => {
+            if (e.key === 'Escape') closeVideoModal();
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [videoViewerUrl]);
     // Viewer State
     const [scale, setScale] = useState(1.5); // Default to 1.5 safely, will adjust in effect
     const [rotation, setRotation] = useState(0);
@@ -210,7 +255,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
 
     const handleContentClick = (content) => {
         if (content.type === 'video') {
-            setVideoViewerUrl(content.url);
+            openVideoItem(content);
         } else if (content.type === 'enotes') {
             setActiveENotesContent(content);
         } else if (content.type === 'ebooklet') {
@@ -414,6 +459,26 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                             <div className="flex items-center flex-wrap gap-2 text-xs font-medium">
                                                 <span className="text-slate-500">{getTypeLabel(content.type)}</span>
 
+                                                {content.type === 'video' && formatDuration(content.duration) && (
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-semibold">
+                                                        <Clock size={11} />
+                                                        {formatDuration(content.duration)}
+                                                    </span>
+                                                )}
+
+                                                {content.type === 'video' && /high-yield/i.test(content.title || '') && (
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[11px] font-semibold">
+                                                        <Zap size={11} />
+                                                        High-Yield
+                                                    </span>
+                                                )}
+
+                                                {content.type === 'video' && /master lecture/i.test(content.title || '') && (
+                                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-semibold">
+                                                        Master Lecture
+                                                    </span>
+                                                )}
+
                                                 {isExam && isAttempted && (
                                                     <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
                                                         <CheckCircle size={12} />
@@ -471,26 +536,94 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                     </div>
                 )}
 
-                {/* Video Viewer Modal */}
+                {/* Video Viewer Modal (Full-Viewport Theater Mode) */}
                 {videoViewerUrl && (
-                    <div className="fixed inset-0 bg-black/95 z-50 flex items-center justify-center p-4 md:p-8 backdrop-blur-sm animate-in fade-in duration-200">
-                        <button
-                            onClick={() => setVideoViewerUrl(null)}
-                            className="absolute top-6 right-6 w-12 h-12 rounded-full bg-white/10 text-white flex items-center justify-center hover:bg-white/20 transition-all cursor-pointer border border-white/10 hover:rotate-90 duration-300 z-50"
-                        >
-                            <X size={24} />
-                        </button>
-                        <div className="w-full max-w-6xl aspect-video bg-black rounded-2xl overflow-hidden shadow-2xl ring-1 ring-white/10">
-                            <video
-                                controls
-                                autoPlay
-                                controlsList="nodownload"
-                                className="w-full h-full object-contain"
+                    <div className="fixed inset-0 bg-slate-950/95 z-[100] flex flex-col justify-between backdrop-blur-md animate-in fade-in duration-200">
+                        <div className="w-full px-4 md:px-6 py-3 bg-slate-900/90 border-b border-white/10 flex items-center justify-between gap-4 shrink-0">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0">
+                                    <Video size={18} />
+                                </div>
+                                <div className="min-w-0">
+                                    <h3 className="text-white text-sm md:text-base font-semibold truncate">
+                                        {activeVideoContent?.title || 'Video Lesson'}
+                                    </h3>
+                                    {formatDuration(activeVideoContent?.duration) && (
+                                        <p className="text-slate-400 text-xs">{formatDuration(activeVideoContent.duration)}</p>
+                                    )}
+                                </div>
+                            </div>
+                            <button
+                                onClick={closeVideoModal}
+                                className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-white/10 shrink-0"
                             >
-                                <source src={videoViewerUrl} type="video/mp4" />
-                                <source src={videoViewerUrl} type="video/webm" />
-                                Your browser does not support the video tag.
-                            </video>
+                                <X size={16} />
+                                <span>Close</span>
+                            </button>
+                        </div>
+
+                        <div className="flex-1 min-h-0 w-full flex items-center justify-center p-2 md:p-4">
+                            <div className="w-full h-full max-w-[1440px] flex items-center justify-center">
+                                <video
+                                    ref={videoElRef}
+                                    key={videoViewerUrl}
+                                    controls
+                                    autoPlay
+                                    controlsList="nodownload"
+                                    onLoadedMetadata={() => {
+                                        if (videoElRef.current) videoElRef.current.playbackRate = videoPlaybackRate;
+                                    }}
+                                    className="max-w-full max-h-full aspect-video bg-black rounded-xl shadow-2xl ring-1 ring-white/10 object-contain"
+                                >
+                                    <source src={videoViewerUrl} type="video/mp4" />
+                                    <source src={videoViewerUrl} type="video/webm" />
+                                    Your browser does not support the video tag.
+                                </video>
+                            </div>
+                        </div>
+
+                        <div className="w-full px-4 md:px-6 py-2.5 bg-slate-900/90 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                            <div className="flex items-center gap-2">
+                                <button
+                                    disabled={activeVideoIdx <= 0}
+                                    onClick={() => activeVideoIdx > 0 && openVideoItem(videoContents[activeVideoIdx - 1])}
+                                    className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-35 disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                                >
+                                    <ChevronLeft size={15} /> Prev Lesson
+                                </button>
+                                <button
+                                    disabled={activeVideoIdx < 0 || activeVideoIdx >= videoContents.length - 1}
+                                    onClick={() => activeVideoIdx >= 0 && activeVideoIdx < videoContents.length - 1 && openVideoItem(videoContents[activeVideoIdx + 1])}
+                                    className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-35 disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center gap-1 transition-colors cursor-pointer"
+                                >
+                                    Next Lesson <ChevronRight size={15} />
+                                </button>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <button
+                                    onClick={() => handleVideoSeek(-10)}
+                                    className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                                >
+                                    <SkipBack size={13} /> 10s
+                                </button>
+                                <button
+                                    onClick={() => handleVideoSeek(10)}
+                                    className="px-2.5 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-semibold flex items-center gap-1 cursor-pointer"
+                                >
+                                    10s <SkipForward size={13} />
+                                </button>
+                                <div className="h-4 w-px bg-white/15 mx-1" />
+                                {[1, 1.25, 1.5, 2].map((rate) => (
+                                    <button
+                                        key={rate}
+                                        onClick={() => handleVideoSpeed(rate)}
+                                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors cursor-pointer ${videoPlaybackRate === rate ? 'bg-blue-600 text-white' : 'bg-white/10 text-slate-300 hover:bg-white/20'}`}
+                                    >
+                                        {rate}x
+                                    </button>
+                                ))}
+                            </div>
                         </div>
                     </div>
                 )}
