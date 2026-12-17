@@ -44,7 +44,8 @@ RULES:
 4. BE HONEST & ACCURATE ABOUT TRAINS / TIMINGS:
    - NEVER guess or invent specific train names, numbers, or exact departure times if you are not 100% sure of the route (e.g., note IRCTC ARP is 60 days, and advise checking IRCTC/Where is my Train for exact Trichy–Trivandrum trains & timings).
 5. Remember context from the chat history (dates, city, kids/elders, veg/non-veg, budget, transport) and give practical ₹ estimates, kid/senior-friendly tips, and temple dress-code/darshan notes.
-6. Match the family's language (English or respectful Tamil/Tanglish).`;
+6. Match the family's language (English, Telugu, or respectful Tamil/Tanglish).
+7. CASUAL NON-TRIP BANTER: This is a live family WhatsApp group. If a message is everyday household/casual talk NOT related to trip planning, travel, hotels, transport, or dates (e.g., "Aa buttale thisukunnava", random personal errands), reply with ONLY the exact token [IGNORE] so you stay silent instead of interrupting or repeating the trip checklist!`;
 
 // In-memory deduplication & per-sender cooldown (prevents webhook retry duplicates & reply floods)
 const processedMsgIds = new Map();
@@ -169,6 +170,9 @@ export async function POST(req) {
             const rawTripReply = await generateAiTextReply(FAMILY_TRIP_PROMPT, `${senderName}: ${text}`, familyHistory, 700);
             if (!rawTripReply) {
                 return NextResponse.json({ ok: false, error: 'Family trip planner unavailable' }, { status: 503 });
+            }
+            if (rawTripReply.trim() === '[IGNORE]' || rawTripReply.includes('[IGNORE]')) {
+                return NextResponse.json({ ok: true, ignored: 'family_non_trip_chat' });
             }
             const tripReply = rawTripReply.replace(/\*\*([^*]+)\*\*/g, '*$1*');
             const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: tripReply });
