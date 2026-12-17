@@ -106,11 +106,40 @@ function buildStartKeyboard(botConfig) {
     };
 }
 
-function pickTopicFromBot(botConfig) {
-    const pool = Array.isArray(botConfig.quiz_topics) && botConfig.quiz_topics.length > 0
+function pickTopicFromBot(botConfig, history = []) {
+    const allTopics = Array.isArray(botConfig.quiz_topics) && botConfig.quiz_topics.length > 0
         ? botConfig.quiz_topics
         : [botConfig.subject_stream || botConfig.exam_category || 'Core Syllabus'];
-    return pool[Math.floor(Math.random() * pool.length)];
+
+    const recentUserText = history
+        .filter((h) => h.role === 'user')
+        .slice(-10)
+        .map((h) => String(h.text || '').toLowerCase())
+        .join(' ');
+
+    const wantsCivil = /\b(civil|aee|ae|overseer|som|rcc|geotech|surveying)\b/i.test(recentUserText)
+        && !/\b(mech|mechanical|eee|electrical)\b/i.test(recentUserText);
+    const wantsMech = /\b(mech|mechanical|thermodynamics|manufacturing)\b/i.test(recentUserText);
+    const wantsEee = /\b(eee|electrical|power system|transformer|circuits)\b/i.test(recentUserText);
+
+    let filtered = allTopics;
+    if (wantsCivil) {
+        const sub = allTopics.filter((t) => !/\b(mechanical|electrical|eee)\b/i.test(t));
+        if (sub.length > 0) filtered = sub;
+    } else if (wantsMech) {
+        const sub = allTopics.filter((t) => !/\b(civil|electrical|eee)\b/i.test(t));
+        if (sub.length > 0) filtered = sub;
+    } else if (wantsEee) {
+        const sub = allTopics.filter((t) => !/\b(civil|mechanical)\b/i.test(t));
+        if (sub.length > 0) filtered = sub;
+    }
+
+    return filtered[Math.floor(Math.random() * filtered.length)];
+}
+
+function extractIndianPhone(text) {
+    const m = String(text || '').match(/(?:\+?91[\s-]?)?([6-9]\d{9})\b/);
+    return m ? m[1] : null;
 }
 
 async function upsertLead({ botSlug, chatId, fromUser, phone = null }) {
@@ -242,7 +271,8 @@ export async function POST(req, context) {
             return NextResponse.json({ ok: true, ignored: 'empty_text' });
         }
 
-        const knownPhone = await upsertLead({ botSlug: slug, chatId, fromUser });
+        const typedPhone = cb ? null : extractIndianPhone(rawText);
+        const knownPhone = await upsertLead({ botSlug: slug, chatId, fromUser, phone: typedPhone });
         const senderLabel = knownPhone
             || (fromUser?.username ? `@${fromUser.username}` : ([fromUser?.first_name, fromUser?.last_name].filter(Boolean).join(' ') || null));
 
@@ -331,8 +361,8 @@ export async function POST(req, context) {
 
         let userPromptText = rawText;
         if (rawText === '/quiz' || rawText === 'cmd:quiz') {
-            const pickedTopic = pickTopicFromBot(botConfig);
-            userPromptText = `Give me 1 high-yield MCQ specifically on "${pickedTopic}" for ${botConfig.exam_category} (${botConfig.subject_stream}) with 4 options (A, B, C, D) on separate lines, without revealing the answer yet.`;
+            const pickedTopic = pickTopicFromBot(botConfig, history);
+            userPromptText = `Give me 1 exam-standard high-yield MCQ specifically on "${pickedTopic}" for ${botConfig.exam_category} (${botConfig.subject_stream}) with 4 options (A, B, C, D) on separate lines, without revealing the answer yet.`;
         } else if (rawText.startsWith('ans:')) {
             userPromptText = `Option ${rawText.slice(4)}`;
         } else if (rawText.startsWith('exam:')) {
