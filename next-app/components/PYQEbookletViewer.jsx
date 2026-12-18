@@ -22,7 +22,8 @@ import {
   Printer,
   Monitor,
   Eye,
-  EyeOff
+  EyeOff,
+  LayoutGrid
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { supabase as browserSupabase } from '../supabaseClient';
@@ -193,6 +194,12 @@ export default function PYQEbookletViewer({
   const [showBookmarkedOnly, setShowBookmarkedOnly] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 1024 : true
+  );
+  const [desktopIndex, setDesktopIndex] = useState(0);
+  const [showPalette, setShowPalette] = useState(true);
+  const [paletteChunk, setPaletteChunk] = useState(0);
   const [viewStateHydrated, setViewStateHydrated] = useState(false);
   const [jumpInput, setJumpInput] = useState('');
   const [isJumpModalOpen, setIsJumpModalOpen] = useState(false);
@@ -313,8 +320,19 @@ export default function PYQEbookletViewer({
   const containerRef = useRef(null);
 
   useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const update = () => setIsDesktop(mq.matches);
+    update();
+    mq.addEventListener('change', update);
+    return () => mq.removeEventListener('change', update);
+  }, []);
+
+  useEffect(() => {
     if (!viewStateHydrated) return;
     setCurrentPage(1);
+    setDesktopIndex(0);
+    setPaletteChunk(0);
   }, [searchQuery, selectedParentSubject, selectedChildSubject, selectedFolder, showBookmarkedOnly]);
 
   // Track scroll position for Back to Top button
@@ -743,6 +761,10 @@ export default function PYQEbookletViewer({
         if (typeof parsed?.lastPage === 'number' && parsed.lastPage >= 1) {
           setCurrentPage(parsed.lastPage);
         }
+        if (typeof parsed?.lastIndex === 'number' && parsed.lastIndex >= 0) {
+          setDesktopIndex(parsed.lastIndex);
+          setPaletteChunk(Math.floor(parsed.lastIndex / 100));
+        }
       }
     } catch (_) {}
     setViewStateHydrated(true);
@@ -755,17 +777,47 @@ export default function PYQEbookletViewer({
   const rangeEnd = Math.min(pageStartIdx + pageSize, filteredQuestions.length);
 
   const safeObsIndex = filteredQuestions.length === 0 ? 0 : Math.max(0, Math.min(obsIndex, filteredQuestions.length - 1));
+  const safeDesktopIndex = filteredQuestions.length === 0 ? 0 : Math.max(0, Math.min(desktopIndex, filteredQuestions.length - 1));
 
   const displayedQuestions = useMemo(() => {
     if (pendingPrint) return filteredQuestions;
     if (obsMode) {
       return filteredQuestions.length > 0 ? [filteredQuestions[safeObsIndex]] : [];
     }
+    if (isDesktop) {
+      return filteredQuestions.length > 0 ? [filteredQuestions[safeDesktopIndex]] : [];
+    }
     return filteredQuestions.slice(pageStartIdx, pageStartIdx + pageSize);
-  }, [filteredQuestions, pageStartIdx, pageSize, pendingPrint, obsMode, safeObsIndex]);
+  }, [filteredQuestions, pageStartIdx, pageSize, pendingPrint, obsMode, safeObsIndex, isDesktop, safeDesktopIndex]);
+
+  const goDesktopQuestion = (nextIdx) => {
+    if (filteredQuestions.length === 0) return;
+    const clamped = Math.max(0, Math.min(nextIdx, filteredQuestions.length - 1));
+    setDesktopIndex(clamped);
+    setPaletteChunk(Math.floor(clamped / 100));
+    containerRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    if (!isDesktop || obsMode) return;
+    const handleKeyDown = (e) => {
+      const tag = document.activeElement?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || reportingQuestion || isJumpModalOpen) return;
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        goDesktopQuestion(safeDesktopIndex + 1);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        goDesktopQuestion(safeDesktopIndex - 1);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isDesktop, obsMode, safeDesktopIndex, filteredQuestions.length, reportingQuestion, isJumpModalOpen]);
 
   const enterObsMode = () => {
-    setObsIndex(Math.max(0, Math.min(pageStartIdx, Math.max(0, filteredQuestions.length - 1))));
+    const startIdx = isDesktop ? safeDesktopIndex : pageStartIdx;
+    setObsIndex(Math.max(0, Math.min(startIdx, Math.max(0, filteredQuestions.length - 1))));
     setObsRevealAnswer(false);
     setObsSelectedOption(null);
     setObsMode(true);
@@ -803,16 +855,16 @@ export default function PYQEbookletViewer({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [obsMode, safeObsIndex, filteredQuestions.length, reportingQuestion, isJumpModalOpen]);
 
-  // Persist pagination state
+  // Persist pagination & desktop index state
   useEffect(() => {
     if (!viewStateHydrated || !contentId || typeof window === 'undefined') return;
     try {
       localStorage.setItem(
         `ebooklet_view_${contentId}`,
-        JSON.stringify({ lastPage: safePage, pageSize })
+        JSON.stringify({ lastPage: safePage, pageSize, lastIndex: safeDesktopIndex })
       );
     } catch (_) {}
-  }, [contentId, viewStateHydrated, safePage, pageSize]);
+  }, [contentId, viewStateHydrated, safePage, pageSize, safeDesktopIndex]);
 
   const goToPage = (page) => {
     const clamped = Math.max(1, Math.min(page, totalPages));
@@ -830,6 +882,13 @@ export default function PYQEbookletViewer({
     const matchIdx = filteredQuestions.findIndex((q) => q.position === num);
     const resolvedIdx = matchIdx !== -1 ? matchIdx : (num <= filteredQuestions.length ? num - 1 : -1);
     if (resolvedIdx === -1) return;
+
+    if (isDesktop && !obsMode) {
+      goDesktopQuestion(resolvedIdx);
+      setJumpInput('');
+      setIsJumpModalOpen(false);
+      return;
+    }
 
     const targetPage = Math.floor(resolvedIdx / pageSize) + 1;
     const targetCardId = `q-card-${filteredQuestions[resolvedIdx].position}`;
@@ -1287,24 +1346,48 @@ export default function PYQEbookletViewer({
                 </button>
               </div>
 
-              <span className="text-xs font-semibold px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full border border-slate-200 whitespace-nowrap shrink-0">
-                Page {safePage}/{totalPages} • Q{rangeStart}–{rangeEnd} ({filteredQuestions.length})
-              </span>
+              {isDesktop ? (
+                <>
+                  <span className="text-xs font-semibold px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full border border-slate-200 whitespace-nowrap shrink-0 tabular-nums">
+                    Q{filteredQuestions.length === 0 ? 0 : safeDesktopIndex + 1} / {filteredQuestions.length}
+                  </span>
 
-              <select
-                value={pageSize}
-                onChange={(e) => {
-                  const nextSize = Number(e.target.value);
-                  setPageSize(nextSize);
-                  setCurrentPage(1);
-                }}
-                aria-label="Questions per page"
-                className="text-xs font-semibold bg-white border border-slate-200 rounded-md px-2 py-1 text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer shrink-0"
-              >
-                <option value={10}>10 / page</option>
-                <option value={20}>20 / page</option>
-                <option value={50}>50 / page</option>
-              </select>
+                  <button
+                    type="button"
+                    onClick={() => setShowPalette((prev) => !prev)}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                      showPalette
+                        ? 'border-indigo-300 bg-indigo-600 text-white hover:bg-indigo-700'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                    }`}
+                    title={showPalette ? 'Hide Question Palette' : 'Show Question Palette'}
+                  >
+                    <LayoutGrid size={13} />
+                    <span>Palette</span>
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className="text-xs font-semibold px-2.5 py-1 bg-slate-100 text-slate-700 rounded-full border border-slate-200 whitespace-nowrap shrink-0">
+                    Page {safePage}/{totalPages} • Q{rangeStart}–{rangeEnd} ({filteredQuestions.length})
+                  </span>
+
+                  <select
+                    value={pageSize}
+                    onChange={(e) => {
+                      const nextSize = Number(e.target.value);
+                      setPageSize(nextSize);
+                      setCurrentPage(1);
+                    }}
+                    aria-label="Questions per page"
+                    className="text-xs font-semibold bg-white border border-slate-200 rounded-md px-2 py-1 text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer shrink-0"
+                  >
+                    <option value={10}>10 / page</option>
+                    <option value={20}>20 / page</option>
+                    <option value={50}>50 / page</option>
+                  </select>
+                </>
+              )}
 
               <div className="inline-flex items-center rounded-md border border-slate-200 bg-slate-100 p-0.5 text-[11px] font-bold shrink-0">
                 <button
@@ -1655,7 +1738,9 @@ export default function PYQEbookletViewer({
         ref={printContentRef}
         className={obsMode
           ? `${obsAspect === '9:16' ? 'max-w-md' : 'max-w-[1440px]'} mx-auto px-2 sm:px-4 pt-4 sm:pt-6 pb-6 flex flex-col gap-4 transition-all`
-          : 'max-w-7xl mx-auto px-0 sm:px-5 mt-1 sm:mt-4 space-y-2 sm:space-y-3.5'}
+          : isDesktop
+            ? 'max-w-[1440px] mx-auto px-5 mt-4 pb-8'
+            : 'max-w-7xl mx-auto px-0 sm:px-5 mt-1 sm:mt-4 space-y-2 sm:space-y-3.5'}
       >
         {filteredQuestions.length === 0 ? (
           <div className="text-center py-10 bg-white rounded-none sm:rounded-xl border-y sm:border border-slate-200 p-6">
@@ -1690,12 +1775,15 @@ export default function PYQEbookletViewer({
             </div>
           </div>
         ) : (
-          displayedQuestions.map((q) => {
+          <div className={isDesktop && !obsMode && !pendingPrint ? 'flex items-start gap-4' : ''}>
+            <div className={isDesktop && !obsMode && !pendingPrint ? 'flex-1 min-w-0 space-y-3' : 'space-y-2 sm:space-y-3.5'}>
+          {displayedQuestions.map((q) => {
             // Filter out non-functional Option E placeholder unless marked correct
             const cleanedOptions = (q.options || []).filter(
               opt => !(opt.label?.toLowerCase() === 'e' && /answer not known/i.test(opt.text || '') && !opt.is_correct)
             );
             const isNat = isNatQuestion(q) || cleanedOptions.length === 0;
+            const isDesktopSplit = isDesktop && !obsMode && !pendingPrint;
 
             return (
               <article
@@ -1836,8 +1924,15 @@ export default function PYQEbookletViewer({
                   })()}
                 </div>
 
-                {/* Unified Question Content */}
-                <div className={obsMode ? 'px-4 pt-4 pb-3.5 sm:px-6 sm:pt-5 sm:pb-4' : 'px-3 pt-3 pb-2.5 sm:px-4 sm:pt-3.5 sm:pb-3'}>
+                {/* Unified Question Content + Solution (Split-screen on Desktop, Stacked on Mobile/OBS/Print) */}
+                <div className={isDesktopSplit ? 'grid grid-cols-1 lg:grid-cols-12 items-stretch' : ''}>
+                <div className={
+                  obsMode
+                    ? 'px-4 pt-4 pb-3.5 sm:px-6 sm:pt-5 sm:pb-4'
+                    : isDesktopSplit
+                      ? 'lg:col-span-6 p-5 border-b lg:border-b-0 lg:border-r border-slate-200 flex flex-col justify-start'
+                      : 'px-3 pt-3 pb-2.5 sm:px-4 sm:pt-3.5 sm:pb-3'
+                }>
                   {/* Question Prompt */}
                   <div
                     className={obsMode
@@ -1884,7 +1979,11 @@ export default function PYQEbookletViewer({
                       </div>
                     </div>
                   ) : (
-                    <div className={`grid gap-2 ${obsMode && obsAspect === '9:16' ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'} ${obsMode ? 'gap-2.5' : 'gap-1.5'}`}>
+                    <div className={`grid ${
+                      isDesktopSplit
+                        ? 'grid-cols-1 gap-2'
+                        : `${obsMode && obsAspect === '9:16' ? 'grid-cols-1' : 'grid-cols-1 sm:grid-cols-2'} ${obsMode ? 'gap-2.5' : 'gap-1.5'}`
+                    }`}>
                       {cleanedOptions.map((opt) => {
                         const isMatchedOpt = Boolean(
                           searchQuery &&
@@ -1946,11 +2045,14 @@ export default function PYQEbookletViewer({
                   )}
                 </div>
 
-                {/* Guaranteed Solution Card - Seamless Unified Section (hidden until revealed in OBS Mode) */}
+                {/* Guaranteed Solution Card - Seamless Unified Section (Right side on Desktop, Bottom on Mobile/OBS/Print) */}
                 {(!obsMode || obsRevealAnswer) && (
-                <div className={obsMode
-                  ? 'px-5 py-4 sm:px-7 sm:py-5 bg-emerald-50/40 border-t-2 border-emerald-200'
-                  : 'px-3 py-2.5 sm:px-4 sm:py-3 bg-emerald-50/40 border-t-2 border-emerald-200'
+                <div className={
+                  obsMode
+                    ? 'px-5 py-4 sm:px-7 sm:py-5 bg-emerald-50/40 border-t-2 border-emerald-200'
+                    : isDesktopSplit
+                      ? 'lg:col-span-6 p-5 bg-emerald-50/35 flex flex-col lg:max-h-[calc(100vh-260px)] lg:overflow-y-auto'
+                      : 'px-3 py-2.5 sm:px-4 sm:py-3 bg-emerald-50/40 border-t-2 border-emerald-200'
                 }>
                   <div className="flex items-center justify-between mb-2">
                     <span className={`${obsMode ? 'text-xs' : 'text-[11px]'} font-bold uppercase tracking-wider text-indigo-700 flex items-center gap-1.5`}>
@@ -2001,6 +2103,7 @@ export default function PYQEbookletViewer({
                   )}
                 </div>
                 )}
+                </div>
 
                 {/* Subtle Academy Branding Footer in Recording Mode */}
                 {obsMode && (
@@ -2011,6 +2114,153 @@ export default function PYQEbookletViewer({
               </article>
             );
           })
+          }
+
+          {/* Desktop Single-Question Prev / Next Controls */}
+          {isDesktop && !obsMode && !pendingPrint && filteredQuestions.length > 0 && (
+            <div className="flex items-center justify-between gap-3 pt-1 print:hidden">
+              <button
+                type="button"
+                onClick={() => goDesktopQuestion(safeDesktopIndex - 1)}
+                disabled={safeDesktopIndex <= 0}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 text-slate-700 rounded-xl text-xs font-semibold hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-200 disabled:opacity-40 disabled:cursor-not-allowed shadow-2xs transition-colors cursor-pointer"
+              >
+                <ChevronLeft size={15} />
+                <span>Previous</span>
+              </button>
+
+              <div className="text-xs font-medium text-slate-500 flex items-center gap-2">
+                <span>
+                  Question <strong className="text-slate-800">{safeDesktopIndex + 1}</strong> of{' '}
+                  <strong className="text-slate-800">{filteredQuestions.length}</strong>
+                </span>
+                <span className="hidden xl:inline text-[11px] text-slate-400">• Use ← → keys</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => goDesktopQuestion(safeDesktopIndex + 1)}
+                disabled={safeDesktopIndex >= filteredQuestions.length - 1}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 text-white rounded-xl text-xs font-semibold hover:bg-indigo-700 disabled:opacity-40 disabled:cursor-not-allowed shadow-xs transition-colors cursor-pointer"
+              >
+                <span>Next</span>
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          )}
+            </div>
+
+            {/* Desktop Question Palette Sidebar */}
+            {isDesktop && !obsMode && !pendingPrint && showPalette && (() => {
+              const CHUNK_SIZE = 100;
+              const totalChunks = Math.max(1, Math.ceil(filteredQuestions.length / CHUNK_SIZE));
+              const safeChunk = Math.max(0, Math.min(paletteChunk, totalChunks - 1));
+              const chunkStart = safeChunk * CHUNK_SIZE;
+              const chunkEnd = Math.min(chunkStart + CHUNK_SIZE, filteredQuestions.length);
+              const chunkQuestions = filteredQuestions.slice(chunkStart, chunkEnd);
+
+              return (
+                <aside className="w-64 xl:w-72 shrink-0 sticky top-28 bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden print:hidden">
+                  <div className="px-3.5 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <LayoutGrid size={14} className="text-indigo-600 shrink-0" />
+                      <span className="text-xs font-bold text-slate-800 truncate">Question Palette</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <span className="text-[10.5px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 tabular-nums">
+                        {filteredQuestions.length}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowPalette(false)}
+                        className="p-0.5 text-slate-400 hover:text-slate-600 rounded transition-colors cursor-pointer"
+                        title="Hide Question Palette"
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  </div>
+
+                  {totalChunks > 1 && (
+                    <div className="px-3 py-2 border-b border-slate-100 bg-white flex items-center justify-between gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setPaletteChunk(Math.max(0, safeChunk - 1))}
+                        disabled={safeChunk <= 0}
+                        className="p-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-35 cursor-pointer"
+                        title="Previous 100"
+                      >
+                        <ChevronLeft size={13} />
+                      </button>
+                      <select
+                        value={safeChunk}
+                        onChange={(e) => setPaletteChunk(Number(e.target.value))}
+                        aria-label="Question range"
+                        className="flex-1 text-[11px] font-semibold bg-slate-50 border border-slate-200 rounded-md px-2 py-1 text-slate-700 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+                      >
+                        {Array.from({ length: totalChunks }, (_, i) => {
+                          const s = i * CHUNK_SIZE + 1;
+                          const e = Math.min((i + 1) * CHUNK_SIZE, filteredQuestions.length);
+                          return (
+                            <option key={i} value={i}>
+                              Q{s} – Q{e}
+                            </option>
+                          );
+                        })}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => setPaletteChunk(Math.min(totalChunks - 1, safeChunk + 1))}
+                        disabled={safeChunk >= totalChunks - 1}
+                        className="p-1 rounded border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-35 cursor-pointer"
+                        title="Next 100"
+                      >
+                        <ChevronRight size={13} />
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="p-3 max-h-[calc(100vh-290px)] overflow-y-auto">
+                    <div className="grid grid-cols-5 gap-1.5">
+                      {chunkQuestions.map((pq, offset) => {
+                        const globalIdx = chunkStart + offset;
+                        const isActive = globalIdx === safeDesktopIndex;
+                        return (
+                          <button
+                            key={`${pq.original_folder_id}_${pq.id}`}
+                            type="button"
+                            onClick={() => goDesktopQuestion(globalIdx)}
+                            title={`Q${pq.position}${pq.is_bookmarked ? ' (Bookmarked)' : ''}`}
+                            className={`h-8 rounded-lg text-[11px] font-bold transition-all cursor-pointer tabular-nums border ${
+                              isActive
+                                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs ring-2 ring-indigo-300'
+                                : pq.is_bookmarked
+                                  ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                                  : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-indigo-50 hover:text-indigo-700 hover:border-indigo-300'
+                            }`}
+                          >
+                            {globalIdx + 1}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  <div className="px-3 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[10px] font-medium text-slate-500">
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-xs bg-indigo-600 inline-block" /> Current
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-xs bg-amber-100 border border-amber-400 inline-block" /> Bookmarked
+                    </span>
+                    <span className="inline-flex items-center gap-1">
+                      <span className="w-2.5 h-2.5 rounded-xs bg-slate-100 border border-slate-300 inline-block" /> Other
+                    </span>
+                  </div>
+                </aside>
+              );
+            })()}
+          </div>
         )}
 
         {/* OBS Mode Prev / Reveal / Next Controls */}
@@ -2047,8 +2297,8 @@ export default function PYQEbookletViewer({
           </div>
         )}
 
-        {/* Pagination Controls */}
-        {!obsMode && filteredQuestions.length > 0 && (
+        {/* Pagination Controls (Mobile/Tablet only; Desktop uses 1-question-at-a-time + Question Palette) */}
+        {!obsMode && !isDesktop && filteredQuestions.length > 0 && (
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 pb-10 px-3 sm:px-0 print:hidden">
             <div className="text-xs font-medium text-slate-500">
               Showing <span className="font-bold text-slate-800">Q{rangeStart}–{rangeEnd}</span> of{' '}
@@ -2128,7 +2378,7 @@ export default function PYQEbookletViewer({
           </button>
         )}
 
-        {!obsMode && (
+        {!obsMode && !isDesktop && (
           <button
             onClick={() => setIsJumpModalOpen(true)}
             className="flex items-center gap-1.5 px-3.5 py-2 bg-indigo-600 text-white rounded-full shadow-lg hover:bg-indigo-700 hover:shadow-xl transition-all cursor-pointer text-xs font-bold tracking-wide"
