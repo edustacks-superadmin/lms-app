@@ -816,6 +816,7 @@ export default function PYQEbookletViewer({
   }, [isDesktop, obsMode, safeDesktopIndex, filteredQuestions.length, reportingQuestion, isJumpModalOpen]);
 
   const enterObsMode = () => {
+    if (!isStrictAdmin) return;
     const startIdx = isDesktop ? safeDesktopIndex : pageStartIdx;
     setObsIndex(Math.max(0, Math.min(startIdx, Math.max(0, filteredQuestions.length - 1))));
     setObsRevealAnswer(false);
@@ -1418,16 +1419,18 @@ export default function PYQEbookletViewer({
                 </button>
               </div>
 
-              <button
-                type="button"
-                onClick={enterObsMode}
-                disabled={filteredQuestions.length === 0}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                title="Show 1 MCQ at a time for OBS recording"
-              >
-                <Monitor size={13} />
-                <span>OBS Mode</span>
-              </button>
+              {isStrictAdmin && (
+                <button
+                  type="button"
+                  onClick={enterObsMode}
+                  disabled={filteredQuestions.length === 0}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 disabled:opacity-50 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                  title="Show 1 MCQ at a time for OBS recording (Admin only)"
+                >
+                  <Monitor size={13} />
+                  <span>OBS Mode</span>
+                </button>
+              )}
 
               {isStrictAdmin && (
                 <button
