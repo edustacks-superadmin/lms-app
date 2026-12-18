@@ -30,7 +30,11 @@ import {
     Play,
     Pause,
     SkipBack,
-    SkipForward
+    SkipForward,
+    Presentation,
+    PenTool,
+    Eraser,
+    CircleDot
 } from 'lucide-react';
 import { marked } from 'marked';
 import MathText from './MathText';
@@ -331,6 +335,36 @@ export default function ENotesViewer({
     });
 
     const [isFullscreen, setIsFullscreen] = useState(false);
+    const [presenterMode, setPresenterMode] = useState(false);
+    const [presenterTool, setPresenterTool] = useState('none'); // 'none' | 'laser' | 'pen'
+    const laserRef = useRef(null);
+    const presenterCanvasRef = useRef(null);
+    const isDrawingRef = useRef(false);
+    const effectiveZoom = textZoom;
+    const clearPresenterCanvas = () => {
+        const canvas = presenterCanvasRef.current;
+        if (canvas) {
+            const ctx = canvas.getContext('2d');
+            if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+        }
+    };
+    const togglePresenterMode = () => {
+        const next = !presenterMode;
+        setPresenterMode(next);
+        if (next) {
+            setShowDesktopToc(false);
+            if (containerRef.current && !document.fullscreenElement) {
+                containerRef.current.requestFullscreen().then(() => setIsFullscreen(true)).catch(() => {});
+            }
+        } else {
+            setPresenterTool('none');
+            if (laserRef.current) laserRef.current.style.display = 'none';
+            clearPresenterCanvas();
+            if (document.fullscreenElement) {
+                document.exitFullscreen().then(() => setIsFullscreen(false)).catch(() => {});
+            }
+        }
+    };
     const [showTypographyMenu, setShowTypographyMenu] = useState(false);
     const [showDesktopToc, setShowDesktopToc] = useState(() => !isMobileView);
     const [showMobileToc, setShowMobileToc] = useState(false);
@@ -722,8 +756,15 @@ export default function ENotesViewer({
                 scrollToTopic(activeHeadingIndex - 1);
             } else if (e.key === 'ArrowRight' && activeHeadingIndex < renderedHeadings.length - 1) {
                 scrollToTopic(activeHeadingIndex + 1);
+            } else if (presenterMode && (e.key === 'l' || e.key === 'L')) {
+                setPresenterTool(p => p === 'laser' ? 'none' : 'laser');
+            } else if (presenterMode && (e.key === 'p' || e.key === 'P')) {
+                setPresenterTool(p => p === 'pen' ? 'none' : 'pen');
+            } else if (presenterMode && (e.key === 'c' || e.key === 'C')) {
+                clearPresenterCanvas();
             } else if (e.key === 'Escape') {
-                if (showTypographyMenu) setShowTypographyMenu(false);
+                if (presenterMode && presenterTool !== 'none') setPresenterTool('none');
+                else if (showTypographyMenu) setShowTypographyMenu(false);
                 else if (showMobileToc) setShowMobileToc(false);
                 else if (onClose && !isEmbedded) onClose();
             }
@@ -731,7 +772,26 @@ export default function ENotesViewer({
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [activeHeadingIndex, renderedHeadings.length, onClose, isEmbedded, showTypographyMenu, showMobileToc]);
+    }, [activeHeadingIndex, renderedHeadings.length, onClose, isEmbedded, showTypographyMenu, showMobileToc, presenterMode, presenterTool]);
+
+    useEffect(() => {
+        if (!presenterMode) return;
+        const resizeCanvas = () => {
+            const canvas = presenterCanvasRef.current;
+            if (!canvas) return;
+            canvas.width = canvas.clientWidth || window.innerWidth;
+            canvas.height = canvas.clientHeight || window.innerHeight;
+        };
+        resizeCanvas();
+        window.addEventListener('resize', resizeCanvas);
+        return () => window.removeEventListener('resize', resizeCanvas);
+    }, [presenterMode]);
+
+    useEffect(() => {
+        const onFsChange = () => setIsFullscreen(!!document.fullscreenElement);
+        document.addEventListener('fullscreenchange', onFsChange);
+        return () => document.removeEventListener('fullscreenchange', onFsChange);
+    }, []);
 
     const toggleBookmark = (key) => {
         setBookmarkedHeadings(prev => {
@@ -1308,13 +1368,83 @@ export default function ENotesViewer({
     return (
         <div
             ref={containerRef}
+            onMouseMove={presenterMode && presenterTool === 'laser' ? (e) => {
+                if (laserRef.current) {
+                    laserRef.current.style.display = 'block';
+                    laserRef.current.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0) translate(-50%, -50%)`;
+                }
+            } : undefined}
+            onMouseLeave={presenterMode && presenterTool === 'laser' ? () => {
+                if (laserRef.current) laserRef.current.style.display = 'none';
+            } : undefined}
             className={`flex flex-col font-sans transition-colors duration-200 ${theme.wrapper} ${
                 isEmbedded
                     ? 'w-full rounded-2xl border border-slate-200 shadow-sm min-h-[680px]'
                     : 'fixed inset-0 z-[99999] h-screen w-screen overflow-hidden'
-            }`}
+            } ${presenterMode && presenterTool === 'laser' ? 'cursor-none' : ''}`}
         >
-            {/* Slim Adaptive Top Header */}
+            {/* Slim Adaptive Top Header (or Branded Presenter Header) */}
+            {presenterMode ? (
+                <header className="bg-[#0B2C5D] text-white shrink-0 px-6 py-2.5 z-30 flex items-center justify-between gap-4 shadow-md">
+                    <div className="min-w-0 flex items-center gap-2 text-sm sm:text-base font-extrabold tracking-wide uppercase truncate">
+                        <span className="shrink-0 text-amber-300">
+                            {/general studies|gs|polity|history|geography|economy|aptitude|mental ability|அலகு/i.test(`${eNotesData?.title || ''} ${content?.title || ''} ${chapterTitle || ''}`)
+                                ? 'GENERAL STUDIES'
+                                : 'CIVIL ENGINEERING'}
+                        </span>
+                        <span className="opacity-60">•</span>
+                        <span className="truncate text-white">
+                            {String(eNotesData?.title || content?.title || chapterTitle || 'eNotes').replace(/^\s*\d+\.\s*/, '').replace(/\s*[—–-]\s*Comprehensive\s+eNotes$/i, '').trim()}
+                        </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <div className="bg-[#F59E0B] text-[#0B1B36] px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-extrabold max-w-xl truncate shadow-sm inline-flex items-center gap-2">
+                            <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse shrink-0" title="Live Teaching" />
+                            <span className="truncate">
+                                {activeHeadingIndex + 1}/{totalHeadings}
+                                {(() => {
+                                    const sub = renderedHeadings[activeHeadingIndex]?.subHeadings?.find(s => s.id === activeSubheadingId)?.title;
+                                    return sub ? ` • ${sub}` : '';
+                                })()}
+                            </span>
+                        </div>
+                        <div className="flex items-center gap-1 opacity-35 hover:opacity-100 transition-opacity duration-200">
+                            <button
+                                onClick={() => setPresenterTool(p => p === 'laser' ? 'none' : 'laser')}
+                                className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
+                                    presenterTool === 'laser' ? 'bg-red-600 text-white' : 'bg-white/10 hover:bg-white/20 text-white'
+                                }`}
+                                title="Red Laser Pointer (L)"
+                            >
+                                <CircleDot size={15} />
+                            </button>
+                            <button
+                                onClick={() => setPresenterTool(p => p === 'pen' ? 'none' : 'pen')}
+                                className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
+                                    presenterTool === 'pen' ? 'bg-amber-400 text-slate-950' : 'bg-white/10 hover:bg-white/20 text-white'
+                                }`}
+                                title="Highlighter Pen (P)"
+                            >
+                                <PenTool size={15} />
+                            </button>
+                            <button
+                                onClick={clearPresenterCanvas}
+                                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer transition-colors"
+                                title="Clear Drawings (C)"
+                            >
+                                <Eraser size={15} />
+                            </button>
+                            <button
+                                onClick={togglePresenterMode}
+                                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer transition-colors"
+                                title="Exit Presenter Mode"
+                            >
+                                <X size={15} />
+                            </button>
+                        </div>
+                    </div>
+                </header>
+            ) : (
             <header className={`border-b shadow-2xs shrink-0 px-2.5 py-1.5 sm:px-5 sm:py-2 z-30 ${theme.header}`}>
                 <div className="flex items-center justify-between gap-2">
                     {/* Left: Close / Outline Toggle / Title + Compact Topic Jump */}
@@ -1572,6 +1702,21 @@ export default function ENotesViewer({
                             </button>
                         )}
 
+                        {isAdmin && !isMobileView && (
+                            <button
+                                onClick={togglePresenterMode}
+                                className={`flex items-center gap-1 px-2 py-1 rounded-md border text-xs font-semibold cursor-pointer transition-colors ${
+                                    presenterMode
+                                        ? 'bg-amber-500 border-amber-500 text-slate-950 shadow-sm'
+                                        : `${theme.mutedBg} hover:text-amber-600`
+                                }`}
+                                title="Presenter Mode: Wider frame + larger text for video recording (Admin Only)"
+                            >
+                                <Presentation size={14} />
+                                <span className="hidden xl:inline">{presenterMode ? 'Presenting' : 'Presenter'}</span>
+                            </button>
+                        )}
+
                         {isAdmin && (
                             <button
                                 onClick={handlePrintPdf}
@@ -1613,6 +1758,7 @@ export default function ENotesViewer({
                     />
                 </div>
             </header>
+            )}
 
             {/* Collapsible Audio Revision Player Bar */}
             {showAudioPlayer && activeAudioTrack && (
@@ -1757,7 +1903,11 @@ export default function ENotesViewer({
                 <main
                     ref={contentScrollRef}
                     onScroll={handleScroll}
-                    className={`flex-1 min-w-0 overflow-y-auto overflow-x-hidden px-1 py-2.5 sm:px-5 sm:py-5 md:px-6 scroll-smooth ${theme.main}`}
+                    className={`flex-1 min-w-0 overflow-y-auto overflow-x-hidden scroll-smooth ${
+                        presenterMode
+                            ? 'px-2 py-2 sm:px-4 sm:py-3 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+                            : 'px-1 py-2.5 sm:px-5 sm:py-5 md:px-6'
+                    } ${theme.main}`}
                 >
                     {resumedBanner && (
                         <div className="max-w-7xl mx-auto mb-3 flex items-center justify-center">
@@ -1785,8 +1935,11 @@ export default function ENotesViewer({
 
                     <div
                         ref={printContentRef}
-                        className={`w-full max-w-7xl mx-auto pb-20 space-y-4 sm:space-y-5 ${getFontFamilyClass()} ${(isMobileView || !isAdmin) ? 'select-none' : ''}`}
-                        style={(isMobileView || !isAdmin) ? { userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } : undefined}
+                        className={`w-full ${presenterMode ? 'max-w-none' : 'max-w-7xl'} mx-auto pb-20 space-y-4 sm:space-y-5 ${getFontFamilyClass()} ${(isMobileView || !isAdmin) ? 'select-none' : ''}`}
+                        style={{
+                            ...((isMobileView || !isAdmin) ? { userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' } : {}),
+                            ...(presenterMode ? { zoom: 1.6 } : {}),
+                        }}
                         onCopy={(isMobileView || !isAdmin) ? (e) => e.preventDefault() : undefined}
                         onCut={(isMobileView || !isAdmin) ? (e) => e.preventDefault() : undefined}
                         onContextMenu={(isMobileView || !isAdmin) ? (e) => e.preventDefault() : undefined}
@@ -1839,15 +1992,17 @@ export default function ENotesViewer({
                                             )}
                                         </div>
 
-                                        <button
-                                            onClick={() => toggleBookmark(h.topicKey)}
-                                            className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
-                                                isSaved ? 'bg-red-500/15 border-red-400 text-red-600' : `${theme.mutedBg} opacity-65 hover:opacity-100`
-                                            }`}
-                                            title="Bookmark section"
-                                        >
-                                            <Bookmark size={14} className={isSaved ? 'fill-current' : ''} />
-                                        </button>
+                                        {!presenterMode && (
+                                            <button
+                                                onClick={() => toggleBookmark(h.topicKey)}
+                                                className={`p-1.5 rounded-lg border transition-colors cursor-pointer shrink-0 ${
+                                                    isSaved ? 'bg-red-500/15 border-red-400 text-red-600' : `${theme.mutedBg} opacity-65 hover:opacity-100`
+                                                }`}
+                                                title="Bookmark section"
+                                            >
+                                                <Bookmark size={14} className={isSaved ? 'fill-current' : ''} />
+                                            </button>
+                                        )}
                                     </section>
                                 );
                             }
@@ -1894,6 +2049,7 @@ export default function ENotesViewer({
                                                     )}
                                                 </div>
 
+                                                {!presenterMode && (
                                                 <div className="flex items-center gap-1 shrink-0">
                                                     <button
                                                         onClick={() => toggleCompleted(h.topicKey)}
@@ -1927,6 +2083,7 @@ export default function ENotesViewer({
                                                         </button>
                                                     )}
                                                 </div>
+                                                )}
                                             </div>
 
                                             <h2
@@ -1957,8 +2114,8 @@ export default function ENotesViewer({
                                             }`}>
                                                 <button
                                                     type="button"
-                                                    onClick={toggleTakeawaysCollapsed}
-                                                    className="w-full flex items-center justify-between gap-2 cursor-pointer text-left"
+                                                    onClick={presenterMode ? undefined : toggleTakeawaysCollapsed}
+                                                    className={`w-full flex items-center justify-between gap-2 text-left ${presenterMode ? 'cursor-default' : 'cursor-pointer'}`}
                                                 >
                                                     <div className="flex items-center gap-1.5">
                                                         <div className={`w-5 h-5 rounded-md text-white flex items-center justify-center shrink-0 ${
@@ -1970,18 +2127,20 @@ export default function ENotesViewer({
                                                             isQrc ? 'text-amber-800 dark:text-amber-300' : 'text-red-600'
                                                         }`}>
                                                             {isQrc ? '⚡ Rapid Formula & Fact Matrix' : 'High-Yield Exam Takeaways'}
-                                                            {takeawaysCollapsed ? ` (${h.keyTakeaways.length})` : ''}
+                                                            {!presenterMode && takeawaysCollapsed ? ` (${h.keyTakeaways.length})` : ''}
                                                         </h3>
                                                     </div>
-                                                    <ChevronDown
-                                                        size={14}
-                                                        className={`transition-transform duration-200 ${theme.subtext} ${takeawaysCollapsed ? '-rotate-90' : ''}`}
-                                                    />
+                                                    {!presenterMode && (
+                                                        <ChevronDown
+                                                            size={14}
+                                                            className={`transition-transform duration-200 ${theme.subtext} ${takeawaysCollapsed ? '-rotate-90' : ''}`}
+                                                        />
+                                                    )}
                                                 </button>
-                                                {!takeawaysCollapsed && (
+                                                {(presenterMode || !takeawaysCollapsed) && (
                                                     <ul
                                                         className="space-y-1.5 mt-2"
-                                                        style={{ fontSize: `${(14 * textZoom).toFixed(1)}px` }}
+                                                        style={{ fontSize: `${(14 * effectiveZoom).toFixed(1)}px` }}
                                                     >
                                                         {h.keyTakeaways.map((takeaway, tIdx) => (
                                                             <li key={tIdx} className="flex items-start gap-2 leading-relaxed font-medium">
@@ -2025,7 +2184,7 @@ export default function ENotesViewer({
                                             }`}>
                                                 <div
                                                     className={`enotes-prose max-w-none [&_img]:cursor-zoom-in leading-relaxed ${getFontFamilyClass()}`}
-                                                    style={{ fontSize: `${(16 * textZoom).toFixed(1)}px` }}
+                                                    style={{ fontSize: `${(16 * effectiveZoom).toFixed(1)}px` }}
                                                     onClick={(e) => {
                                                         if (e.target && e.target.tagName === 'IMG') {
                                                             setZoomImage({
@@ -2075,6 +2234,61 @@ export default function ENotesViewer({
                     </div>
                 </main>
             </div>
+
+            {presenterMode && (
+                <footer className="bg-[#0F172A] text-slate-300 shrink-0 px-6 py-2 z-30 flex items-center justify-between gap-4 text-xs sm:text-sm font-semibold border-t border-slate-800">
+                    <div className="shrink-0">
+                        {institute?.name || 'Mahesh IES Academy'}{institute?.city ? `, ${institute.city}` : ', Chennai'}{institute?.phone ? ` • M: ${institute.phone}` : ' • M: 7658951142'}
+                    </div>
+                    <div className="truncate text-slate-200 text-right">
+                        {eNotesData?.targetExams || (/general studies|gs|polity|history|geography|economy|aptitude|mental ability|அலகு/i.test(`${eNotesData?.title || ''} ${content?.title || ''} ${chapterTitle || ''}`)
+                            ? 'Useful for: TNPSC • APPSC • UPSC • SSC • RRB & All State PSC / Govt Exams'
+                            : 'Useful for: TNPSC • APPSC • SSC JE • RRB JE • ESE • GATE • ISRO & All State PSC / Govt Engg Exams')}
+                    </div>
+                </footer>
+            )}
+
+            {presenterMode && (
+                <canvas
+                    ref={presenterCanvasRef}
+                    onMouseDown={(e) => {
+                        if (presenterTool !== 'pen') return;
+                        const canvas = presenterCanvasRef.current;
+                        const ctx = canvas?.getContext('2d');
+                        if (!ctx) return;
+                        const rect = canvas.getBoundingClientRect();
+                        isDrawingRef.current = true;
+                        ctx.beginPath();
+                        ctx.moveTo(e.clientX - rect.left, e.clientY - rect.top);
+                    }}
+                    onMouseMove={(e) => {
+                        if (presenterTool !== 'pen' || !isDrawingRef.current) return;
+                        const canvas = presenterCanvasRef.current;
+                        const ctx = canvas?.getContext('2d');
+                        if (!ctx) return;
+                        const rect = canvas.getBoundingClientRect();
+                        ctx.strokeStyle = 'rgba(234, 88, 12, 0.85)';
+                        ctx.lineWidth = 4;
+                        ctx.lineCap = 'round';
+                        ctx.lineJoin = 'round';
+                        ctx.lineTo(e.clientX - rect.left, e.clientY - rect.top);
+                        ctx.stroke();
+                    }}
+                    onMouseUp={() => { isDrawingRef.current = false; }}
+                    onMouseLeave={() => { isDrawingRef.current = false; }}
+                    className={`fixed inset-x-0 top-[52px] bottom-[38px] w-full h-[calc(100vh-90px)] z-[110] ${
+                        presenterTool === 'pen' ? 'pointer-events-auto cursor-crosshair' : 'pointer-events-none'
+                    }`}
+                />
+            )}
+
+            {presenterMode && presenterTool === 'laser' && (
+                <div
+                    ref={laserRef}
+                    className="fixed top-0 left-0 pointer-events-none z-[120] w-4 h-4 rounded-full bg-red-600 shadow-[0_0_12px_4px_rgba(220,38,38,0.85)] ring-2 ring-white/80"
+                    style={{ display: 'none', willChange: 'transform' }}
+                />
+            )}
 
             {zoomImage && (
                 <div

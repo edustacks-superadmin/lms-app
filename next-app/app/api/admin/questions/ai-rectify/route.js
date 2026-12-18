@@ -114,6 +114,45 @@ function createImagePlaceholderRegistry() {
     return { strip, restore, tokenToUri };
 }
 
+function normalizeMathSpacing(html) {
+    if (!html || typeof html !== 'string') return html;
+
+    const mathBlockRe = /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\))/g;
+    let out = '';
+    let lastIndex = 0;
+    let match;
+
+    while ((match = mathBlockRe.exec(html)) !== null) {
+        let before = html.slice(lastIndex, match.index);
+        const math = match[0];
+
+        // Replace literal "\n" outside math (e.g. "$$\nis") with a space
+        before = before.replace(/\\n(?![a-zA-Z]*\{)/g, ' ');
+
+        // Ensure space after previous math block if followed by a word character
+        if (lastIndex > 0 && /^[a-zA-Z0-9\u0B80-\u0BFF\u0C00-\u0C7F\u0900-\u097F]/.test(before)) {
+            before = ' ' + before;
+        }
+
+        // Ensure space before current math block if preceded by a word character or %
+        if (/[a-zA-Z0-9\u0B80-\u0BFF\u0C00-\u0C7F\u0900-\u097F%]$/.test(before)) {
+            before += ' ';
+        }
+
+        out += before + math;
+        lastIndex = mathBlockRe.lastIndex;
+    }
+
+    let tail = html.slice(lastIndex);
+    tail = tail.replace(/\\n(?![a-zA-Z]*\{)/g, ' ');
+    if (lastIndex > 0 && /^[a-zA-Z0-9\u0B80-\u0BFF\u0C00-\u0C7F\u0900-\u097F]/.test(tail)) {
+        tail = ' ' + tail;
+    }
+    out += tail;
+
+    return out;
+}
+
 export async function POST(request) {
     try {
         const body = await request.json();
@@ -340,7 +379,7 @@ Return valid JSON ONLY matching this exact structure:
 
         if (rectified) {
             if (rectified.question_text) {
-                rectified.question_text = formatQuestionHtml(rectified.question_text);
+                rectified.question_text = normalizeMathSpacing(formatQuestionHtml(rectified.question_text));
                 // If a text-only fallback dropped an original image placeholder, preserve the original <img> tag
                 const usedVision = /^(gemini|anthropic)/i.test(provider || '');
                 if (!usedVision && imgRegistry.tokenToUri.size > 0) {
@@ -355,7 +394,9 @@ Return valid JSON ONLY matching this exact structure:
                 rectified.question_text = imgRegistry.restore(rectified.question_text);
             }
             if (rectified.explanation) {
-                rectified.explanation = normalizeStructuredExplanationHtml(imgRegistry.restore(rectified.explanation));
+                rectified.explanation = normalizeMathSpacing(
+                    normalizeStructuredExplanationHtml(imgRegistry.restore(rectified.explanation))
+                );
             }
             if (Array.isArray(rectified.options)) {
                 rectified.options = await ensureBilingualOptionsPreserved({
@@ -368,7 +409,7 @@ Return valid JSON ONLY matching this exact structure:
                 });
                 rectified.options = rectified.options.map((opt) => ({
                     ...opt,
-                    option_text: imgRegistry.restore(opt?.option_text || '')
+                    option_text: normalizeMathSpacing(imgRegistry.restore(opt?.option_text || ''))
                 }));
             }
         }
