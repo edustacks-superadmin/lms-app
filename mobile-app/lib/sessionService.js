@@ -23,13 +23,16 @@ export const getDeviceInfo = () => {
     }
 };
 
-// Get IP address and location
+// Get IP address and location (with short timeout so login never stalls)
 export const getIPInfo = async () => {
     try {
-        // Try primary API
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 1500) : null;
         const response = await fetch('https://ipapi.co/json/', {
-            headers: { 'Accept': 'application/json' }
+            headers: { 'Accept': 'application/json' },
+            ...(controller ? { signal: controller.signal } : {})
         });
+        if (timer) clearTimeout(timer);
 
         if (!response.ok) {
             throw new Error('API request failed');
@@ -52,10 +55,14 @@ export const getIPInfo = async () => {
     }
 };
 
-// Record new session on login
+let recordingSession = false;
+export const isRecordingSession = () => recordingSession;
+
 // Record new session on login
 export const recordSession = async (userId) => {
+    recordingSession = true;
     try {
+        await AsyncStorage.removeItem('app_active_session_id');
         const deviceInfo = getDeviceInfo();
 
         // Try to get IP info, but don't fail if it doesn't work
@@ -140,6 +147,8 @@ export const recordSession = async (userId) => {
     } catch (error) {
         console.error('Error recording session:', error);
         return null;
+    } finally {
+        recordingSession = false;
     }
 };
 
@@ -228,6 +237,7 @@ export const deleteSession = async (sessionId) => {
 // Check if current session is valid (Single device policy)
 export const checkSessionValidity = async () => {
     try {
+        if (recordingSession) return true;
         const { data: { user } } = await supabase.auth.getUser();
         if (!user) return true; // Not logged in, so "valid" state in terms of no conflict
 

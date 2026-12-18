@@ -1978,6 +1978,26 @@ export default function ENotesViewer({
                                                         className={`transition-transform duration-200 ${theme.subtext} ${takeawaysCollapsed ? '-rotate-90' : ''}`}
                                                     />
                                                 </button>
+                                                {h.takeawaysAudioUrl && (
+                                                    <div className={`mt-2.5 flex flex-wrap items-center gap-2 rounded-lg border px-2.5 py-1.5 ${
+                                                        readingTheme === 'dark'
+                                                            ? 'bg-slate-900/70 border-rose-900/40 text-slate-200'
+                                                            : readingTheme === 'sepia'
+                                                                ? 'bg-[#fff9ef] border-[#e2c9a6] text-[#4e3819]'
+                                                                : 'bg-white/90 border-red-200/80 text-slate-700'
+                                                    }`}>
+                                                        <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide shrink-0 text-red-600 dark:text-rose-400">
+                                                            <Headphones size={13} />
+                                                            <span>Audio Revision</span>
+                                                        </div>
+                                                        <audio
+                                                            controls
+                                                            preload="none"
+                                                            src={h.takeawaysAudioUrl}
+                                                            className="h-8 flex-1 min-w-[200px]"
+                                                        />
+                                                    </div>
+                                                )}
                                                 {!takeawaysCollapsed && (
                                                     <ul
                                                         className="space-y-1.5 mt-2"
