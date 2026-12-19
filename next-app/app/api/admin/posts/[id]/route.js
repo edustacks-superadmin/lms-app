@@ -1,32 +1,32 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { supabaseAdmin } from '@/lib/supabaseAdmin';
 
 export async function GET(request, { params }) {
     try {
         const { id } = await params;
+        const postId = parseInt(id, 10);
         const { searchParams } = new URL(request.url);
         const instituteId = searchParams.get('instituteId') || searchParams.get('institute_id');
 
         if (!instituteId) {
             return NextResponse.json({ error: 'Institute ID is required' }, { status: 400 });
         }
+        if (isNaN(postId)) {
+            return NextResponse.json({ error: 'Invalid post ID' }, { status: 400 });
+        }
 
-        const post = await prisma.posts.findUnique({
-            where: {
-                id: parseInt(id),
-                institute_id: BigInt(instituteId)
-            },
-            include: {
-                post_batches: true,
-                post_tags: {
-                    include: {
-                        tags: {
-                            select: { id: true, name: true, color: true }
-                        }
-                    }
-                }
-            }
-        });
+        const { data: post, error: postErr } = await supabaseAdmin
+            .from('posts')
+            .select('*, post_batches(*), post_tags(tags(id, name, color))')
+            .eq('id', postId)
+            .eq('institute_id', Number(instituteId))
+            .maybeSingle();
+
+        if (postErr) {
+            console.error('API Get Post Error:', postErr);
+            return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
+        }
 
         if (!post) {
             return NextResponse.json({ error: 'Post not found or access denied' }, { status: 404 });
@@ -34,29 +34,27 @@ export async function GET(request, { params }) {
 
         let categoryData = null;
         if (post.category_id) {
-            categoryData = await prisma.categories.findUnique({
-                where: { id: post.category_id },
-                select: { id: true, name: true, color: true }
-            });
+            const { data: cat } = await supabaseAdmin
+                .from('categories')
+                .select('id, name, color')
+                .eq('id', post.category_id)
+                .maybeSingle();
+            categoryData = cat;
         }
 
-        // Serialize BigInt
         const serialized = {
             ...post,
-            institute_id: post.institute_id.toString(),
+            institute_id: post.institute_id?.toString(),
             categoryName: categoryData?.name || 'Uncategorized',
             categoryColor: categoryData?.color || '#00838f',
-            // Transform post_tags to include tag details directly
-            post_tags: post.post_tags.map(pt => ({
-                id: pt.tags.id,
-                name: pt.tags.name,
-                color: pt.tags.color
-            })),
+            post_tags: (post.post_tags || [])
+                .map(pt => pt?.tags)
+                .filter(Boolean)
+                .map(t => ({ id: t.id, name: t.name, color: t.color })),
             allowedProducts: post.allowed_products || [],
-            batches: post.post_batches?.map(pb => pb.batch_id) || [],
-            // Ensure dates are strings
-            created_at: post.created_at.toISOString(),
-            updated_at: post.updated_at?.toISOString()
+            batches: (post.post_batches || []).map(pb => pb.batch_id),
+            created_at: post.created_at ? new Date(post.created_at).toISOString() : null,
+            updated_at: post.updated_at ? new Date(post.updated_at).toISOString() : null
         };
 
         return NextResponse.json(serialized);

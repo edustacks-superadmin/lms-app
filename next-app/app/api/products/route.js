@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
+import { supabaseAdmin } from '@/lib/supabaseAdmin';
 
 export async function GET(request) {
     const { searchParams } = new URL(request.url);
@@ -10,41 +10,36 @@ export async function GET(request) {
     }
 
     try {
-        // Use raw SQL to query products
-        const products = await prisma.$queryRawUnsafe(
-            `SELECT * FROM "products" WHERE "institute_id" = $1 ORDER BY "created_at" DESC`,
-            parseInt(instituteId)
-        );
+        const { data: products, error: prodErr } = await supabaseAdmin
+            .from('products')
+            .select('*')
+            .eq('institute_id', parseInt(instituteId, 10))
+            .order('created_at', { ascending: false });
 
-        console.log(`Products API: Found ${products.length} products for institute ${instituteId}`);
+        if (prodErr) throw prodErr;
 
-        // Extract all tag IDs across products
         const allTagIds = [...new Set(
-            products.flatMap(p => Array.isArray(p.tags) ? p.tags.map(Number) : [])
+            (products || []).flatMap(p => Array.isArray(p.tags) ? p.tags.map(Number) : [])
         )].filter(id => !isNaN(id) && id > 0);
 
         let tagsMap = {};
         if (allTagIds.length > 0) {
-            const tags = await prisma.tags.findMany({
-                where: { id: { in: allTagIds } },
-                select: { id: true, name: true, color: true }
-            });
-            tags.forEach(t => {
+            const { data: tags } = await supabaseAdmin
+                .from('tags')
+                .select('id, name, color')
+                .in('id', allTagIds);
+            (tags || []).forEach(t => {
                 tagsMap[t.id] = { id: t.id, name: t.name, color: t.color };
             });
         }
 
-        // Merge tags into products and serialize BigInts
-        const serializedProducts = products.map(product => {
-            const serialized = JSON.parse(JSON.stringify(product, (key, value) =>
-                typeof value === 'bigint'
-                    ? value.toString()
-                    : value
-            ));
+        const serializedProducts = (products || []).map(product => {
             const pTags = Array.isArray(product.tags) ? product.tags.map(Number) : [];
-            serialized.tags = pTags;
-            serialized.product_tags = pTags.map(id => tagsMap[id]).filter(Boolean);
-            return serialized;
+            return {
+                ...product,
+                tags: pTags,
+                product_tags: pTags.map(id => tagsMap[id]).filter(Boolean)
+            };
         });
 
         return NextResponse.json(serializedProducts);
