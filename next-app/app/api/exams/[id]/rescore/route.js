@@ -107,7 +107,7 @@ export async function POST(request, { params }) {
         if (qIds.length > 0) {
             await prisma.$executeRaw`
                 UPDATE questions q
-                SET percentage_correct = ROUND((s.correct_cnt::numeric / NULLIF(s.total_cnt, 0)) * 100, 2)::text
+                SET percentage_correct = ROUND((s.correct_cnt::numeric / NULLIF(s.total_cnt, 0)) * 100, 2)
                 FROM (
                     SELECT
                         question_id,
