@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useProductCategories } from '../context/ProductCategoryContext';
 import { useTags } from '../context/TagContext';
 import MultiSelect from './MultiSelect';
+import SearchableSelect from './SearchableSelect';
 
 const AdminStoreSidebar = () => {
     const router = useRouter();
@@ -23,16 +24,22 @@ const AdminStoreSidebar = () => {
         fetchTags();
     }, []);
 
-    const handleCategoryChange = (e) => {
-        const categoryId = e.target.value;
+    const handleCategoryChange = (categoryId) => {
         const newParams = new URLSearchParams(searchParams?.toString() || '');
         if (categoryId) {
-            newParams.set('category', categoryId);
+            newParams.set('category', String(categoryId));
         } else {
             newParams.delete('category');
         }
         router.push(`/admin/store?${newParams.toString()}`);
     };
+
+    const categoryOptions = React.useMemo(() => {
+        return (categories || []).map(cat => ({
+            id: String(cat.id),
+            label: `${cat.name} (${cat.productCount})`
+        }));
+    }, [categories]);
 
     const menuItems = [
         { name: 'All Products', icon: Package, status: '', path: '/admin/store' },
@@ -84,7 +91,7 @@ const AdminStoreSidebar = () => {
 
     return (
         <aside className="w-64 bg-white border-r border-slate-200 h-[calc(100vh-64px)] fixed top-16 left-0 overflow-y-auto hidden lg:block shrink-0 z-40">
-            <div className="p-6">
+            <div className="p-6 pb-24">
                 {/* Create Button */}
                 <button
                     onClick={() => router.push('/admin/store/create')}
@@ -163,16 +170,14 @@ const AdminStoreSidebar = () => {
                 <div className="space-y-4">
                     <div>
                         <label className="block text-sm font-medium text-slate-700 mb-1.5">Category</label>
-                        <select
-                            className="w-full px-3 py-2 bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 transition-all text-sm"
+                        <SearchableSelect
+                            options={categoryOptions}
                             value={currentCategory}
                             onChange={handleCategoryChange}
-                        >
-                            <option value="">All Categories</option>
-                            {categories.map(cat => (
-                                <option key={cat.id} value={cat.id}>{cat.name} ({cat.productCount})</option>
-                            ))}
-                        </select>
+                            placeholder="All Categories"
+                            searchPlaceholder="Search category or code..."
+                            emptyLabel="All Categories"
+                        />
                     </div>
 
                     <div>
