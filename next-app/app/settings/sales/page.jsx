@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo, useEffect } from 'react';
-import { Search, Filter, Download, Calendar, DollarSign, ShoppingBag, X, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { Search, Filter, Download, Calendar, DollarSign, ShoppingBag, X, RefreshCw, CheckCircle2, Trash2 } from 'lucide-react';
 import { useProducts } from '../../../context/ProductContext';
 import { useTransactions } from '../../../context/TransactionContext';
 import { useInstitute } from '../../../context/InstituteContext';
@@ -42,6 +42,7 @@ const SettingsSales = () => {
     const [sortBy, setSortBy] = useState('Latest');
     const [perPage, setPerPage] = useState(20);
     const [processingId, setProcessingId] = useState(null);
+    const [deletingId, setDeletingId] = useState(null);
     const [reconciling, setReconciling] = useState(false);
     const [paymentIdInput, setPaymentIdInput] = useState('');
     const [reconcileNotice, setReconcileNotice] = useState(null);
@@ -77,6 +78,33 @@ const SettingsSales = () => {
             setReconcileNotice({ type: 'error', text: err?.message || 'Network error checking Razorpay.' });
         } finally {
             setReconciling(false);
+        }
+    };
+
+    const handleDeleteOrder = async (t) => {
+        const displayId = `${orderPrefix}${t.id}`;
+        const confirmed = window.confirm(
+            `Delete order ${displayId} (${t.user_email || 'Unknown'}, ₹${(t.amount || 0).toFixed(2)})?\n\nThis removes the order record from Sales Report. Existing course enrollments are not removed automatically.`
+        );
+        if (!confirmed) return;
+
+        setDeletingId(t.id);
+        setReconcileNotice(null);
+        try {
+            const res = await fetch(`/api/admin/orders/${t.id}`, { method: 'DELETE' });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+                setReconcileNotice({ type: 'error', text: data?.error || `Failed to delete order ${displayId}.` });
+            } else {
+                setReconcileNotice({ type: 'success', text: `Order ${displayId} deleted successfully.` });
+                if (fetchTransactions) {
+                    await fetchTransactions(institute?.id);
+                }
+            }
+        } catch (err) {
+            setReconcileNotice({ type: 'error', text: err?.message || 'Network error deleting order.' });
+        } finally {
+            setDeletingId(null);
         }
     };
 
@@ -511,6 +539,9 @@ const SettingsSales = () => {
                                 <th className="px-5 py-4 text-xs font-extrabold text-slate-600 uppercase tracking-wider whitespace-nowrap text-right min-w-[110px]">
                                     Price
                                 </th>
+                                <th className="px-5 py-4 text-xs font-extrabold text-slate-600 uppercase tracking-wider whitespace-nowrap text-center min-w-[90px]">
+                                    Action
+                                </th>
                             </tr>
                         </thead>
                         <tbody className="divide-y divide-slate-100">
@@ -562,6 +593,17 @@ const SettingsSales = () => {
                                         </td>
                                         <td className="px-5 py-4 text-sm sm:text-base font-black text-slate-900 text-right whitespace-nowrap">
                                             ₹ {(t.amount || 0).toFixed(2)}
+                                        </td>
+                                        <td className="px-5 py-4 text-center whitespace-nowrap">
+                                            <button
+                                                type="button"
+                                                onClick={() => handleDeleteOrder(t)}
+                                                disabled={deletingId === t.id}
+                                                title={`Delete order ${orderPrefix}${t.id}`}
+                                                className="inline-flex items-center justify-center p-2 rounded-lg text-rose-600 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-40 transition-colors cursor-pointer"
+                                            >
+                                                <Trash2 size={16} />
+                                            </button>
                                         </td>
                                     </tr>
                                 );
