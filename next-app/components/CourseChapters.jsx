@@ -458,6 +458,7 @@ const CourseChapters = () => {
         if (source.droppableId === 'chapters-list' && destination.droppableId === 'chapters-list') {
             const items = Array.from(rootChapters);
             const [reorderedItem] = items.splice(source.index, 1);
+            if (!reorderedItem) return;
             items.splice(destination.index, 0, reorderedItem);
             await reorderChapters(items);
             return;
@@ -470,6 +471,7 @@ const CourseChapters = () => {
 
             const items = Array.from(siblings);
             const [reorderedItem] = items.splice(source.index, 1);
+            if (!reorderedItem) return;
             items.splice(destination.index, 0, reorderedItem);
 
             await reorderChapters(items);
@@ -1298,11 +1300,11 @@ const CourseChapters = () => {
                                 <Droppable droppableId="chapters-list" type="CHAPTER">
                                     {(provided) => (
                                         <div {...provided.droppableProps} ref={provided.innerRef} className="space-y-0.5">
-                                            {rootChapters.map(chapter => {
+                                            {rootChapters.map((chapter, index) => {
                                                 const childChapters = chapters.filter(c => c.parent_id === chapter.id).sort((a, b) => a.order - b.order);
                                                 const isSelected = selectedChapterId === chapter.id;
                                                 return (
-                                                    <Draggable key={chapter.id} draggableId={`chapter-${chapter.id}`} index={chapter.order || 0}>
+                                                    <Draggable key={chapter.id} draggableId={`chapter-${chapter.id}`} index={index}>
                                                         {(provided, snapshot) => (
                                                             <div ref={provided.innerRef} {...provided.draggableProps}>
                                                                 <div

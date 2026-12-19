@@ -193,13 +193,16 @@ export const ChapterProvider = ({ children }) => {
     };
 
     const reorderChapters = async (reorderedChapters) => {
+        const cleanChapters = (reorderedChapters || []).filter(Boolean);
+        if (cleanChapters.length === 0) return { success: true };
+
         // Optimistic update: Update the order of the passed chapters in the main state
         setChapters(prev => {
             const updatedChapters = prev.map(ch => {
-                const found = reorderedChapters.find(c => c.id === ch.id);
+                const found = cleanChapters.find(c => c.id === ch.id);
                 if (found) {
-                    // Update order based on index in reorderedChapters
-                    return { ...ch, order: reorderedChapters.indexOf(found) };
+                    // Update order based on index in cleanChapters
+                    return { ...ch, order: cleanChapters.indexOf(found) };
                 }
                 return ch;
             });
@@ -207,7 +210,7 @@ export const ChapterProvider = ({ children }) => {
         });
 
         try {
-            const updates = reorderedChapters.map((chapter, index) => ({
+            const updates = cleanChapters.map((chapter, index) => ({
                 id: chapter.id,
                 order: index
             }));
