@@ -299,16 +299,17 @@ const ProductForm = ({ id: propId }) => {
             if (res.success) {
                 const productId = isEdit ? id : res.data[0].id;
 
-                // Update Bundle Content
-                if (selectedCourses.length > 0) {
-                    try {
-                        await fetch(`/api/admin/store/products/${productId}/courses`, {
-                            method: 'POST',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({ courseIds: selectedCourses.map(c => c.id) })
-                        });
-                    } catch (err) {
-                        console.error("Failed to update courses bundle", err);
+                // Update Bundle Content (always sync on edit so removing all courses is saved)
+                if (isEdit || selectedCourses.length > 0) {
+                    const bundleRes = await fetch(`/api/admin/products/${productId}/courses`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ courseIds: selectedCourses.map(c => c.id) })
+                    });
+                    if (!bundleRes.ok) {
+                        const bundleErr = await bundleRes.json().catch(() => ({}));
+                        showToast(bundleErr.error || 'Product saved, but failed to update bundle courses', 'error');
+                        return;
                     }
                 }
 
