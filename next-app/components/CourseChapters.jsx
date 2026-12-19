@@ -849,8 +849,8 @@ const CourseChapters = () => {
                             )}
                         </div>
 
-                        {/* Desktop Hover Actions (8 buttons) */}
-                        <div className="hidden md:flex items-center opacity-0 group-hover:opacity-100 transition-opacity gap-1 shrink-0">
+                        {/* Desktop Actions (8 buttons - always visible) */}
+                        <div className="hidden md:flex items-center gap-1 shrink-0">
                             <button
                                 type="button"
                                 onClick={() => handleTogglePreview(content, chapterId)}
@@ -1087,8 +1087,8 @@ const CourseChapters = () => {
                         </div>
                     </div>
 
-                    {/* Desktop Chapter Actions (hover) */}
-                    <div className={`hidden md:flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity ${isRoot ? '' : 'scale-90'}`}>
+                    {/* Desktop Chapter Actions (always visible) */}
+                    <div className={`hidden md:flex items-center gap-1 ${isRoot ? '' : 'scale-90'}`}>
                         <div className="relative">
                             <button
                                 onClick={(e) => { e.stopPropagation(); setOpenDropdownId(openDropdownId === chapter.id ? null : chapter.id); }}
