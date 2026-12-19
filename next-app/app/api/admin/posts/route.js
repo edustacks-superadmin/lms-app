@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import prisma from '@/lib/prisma'; // Adjust path if needed: lib/prisma.js is at root/lib/prisma.js -> ../../../../lib/prisma.js from app/api/admin/posts
+import prisma from '@/lib/prisma';
+import { supabaseAdmin } from '@/lib/supabaseAdmin';
 
 export async function GET(request) {
     try {
         const { searchParams } = new URL(request.url);
 
-        // Extract params
         const page = parseInt(searchParams.get('page')) || 1;
         const limit = parseInt(searchParams.get('limit')) || 10;
         const instituteId = searchParams.get('institute_id');
@@ -13,7 +13,6 @@ export async function GET(request) {
         const status = searchParams.get('status') || ''; // 'published', 'draft', 'deleted'
         const accessControl = searchParams.get('access_control'); // 'Public', 'Private'
         const featured = searchParams.get('featured'); // 'true'
-
         const categoryId = searchParams.get('category_id');
         const tags = searchParams.get('tags'); // comma separated ids
         const sortBy = searchParams.get('sort_by') || 'newest';
@@ -22,123 +21,118 @@ export async function GET(request) {
             return NextResponse.json({ error: 'Institute ID is required' }, { status: 400 });
         }
 
-        const skip = (page - 1) * limit;
+        const instId = Number(instituteId);
+        const from = (page - 1) * limit;
+        const to = from + limit - 1;
 
-        // Build Base Where Clause (Common for stats and main query)
-        const baseWhere = {
-            institute_id: parseInt(instituteId),
-        };
-
-        // Search Logic
-        if (search) {
-            baseWhere.OR = [
-                { title: { contains: search, mode: 'insensitive' } },
-                { summary: { contains: search, mode: 'insensitive' } },
-                { description: { contains: search, mode: 'insensitive' } }
-            ];
-        }
-
-        // Category Filter
-        if (categoryId) {
-            baseWhere.category_id = parseInt(categoryId);
-        }
-
-        // Tags Filter
+        // Optional tags filter: resolve matching post_ids once
+        let tagFilteredPostIds = null;
         if (tags) {
             const tagIds = tags.split(',').map(Number).filter(Boolean);
             if (tagIds.length > 0) {
-                baseWhere.post_tags = {
-                    some: {
-                        tag_id: { in: tagIds }
-                    }
-                };
+                const { data: ptRows } = await supabaseAdmin
+                    .from('post_tags')
+                    .select('post_id')
+                    .in('tag_id', tagIds);
+                tagFilteredPostIds = [...new Set((ptRows || []).map(r => r.post_id))];
+                if (tagFilteredPostIds.length === 0) {
+                    return NextResponse.json({
+                        posts: [],
+                        metadata: { total: 0, page, limit, totalPages: 0 },
+                        stats: { published: 0, draft: 0, public: 0, private: 0, featured: 0, total: 0 }
+                    });
+                }
             }
         }
 
-        // Main Query Where Clause
-        const where = { ...baseWhere };
+        const applyBaseFilters = (q) => {
+            q = q.eq('institute_id', instId);
+            if (search) {
+                const esc = search.replace(/[%_,]/g, '');
+                q = q.or(`title.ilike.%${esc}%,summary.ilike.%${esc}%,description.ilike.%${esc}%`);
+            }
+            if (categoryId) q = q.eq('category_id', Number(categoryId));
+            if (tagFilteredPostIds) q = q.in('id', tagFilteredPostIds);
+            return q;
+        };
 
-        // Status Logic for Main Query
+        let mainQ = applyBaseFilters(
+            supabaseAdmin
+                .from('posts')
+                .select('*, post_tags(tags(*)), post_batches(*)', { count: 'exact' })
+        );
+
         if (status === 'deleted') {
-            where.is_deleted = true;
+            mainQ = mainQ.eq('is_deleted', true);
         } else {
-            where.is_deleted = false;
-            if (status) {
-                where.status = status; // 'published' or 'draft'
-            }
-            // Access Control Filter
-            if (accessControl) {
-                where.access_control = accessControl;
-            }
-            // Featured Filter
-            if (featured === 'true') {
-                where.is_featured = true;
-            }
+            mainQ = mainQ.eq('is_deleted', false);
+            if (status) mainQ = mainQ.eq('status', status);
+            if (accessControl) mainQ = mainQ.eq('access_control', accessControl);
+            if (featured === 'true') mainQ = mainQ.eq('is_featured', true);
         }
 
-        // Sorting
-        let orderBy = {};
         switch (sortBy) {
-            case 'newest':
-                orderBy = { publication_date: 'desc' };
-                break;
             case 'oldest':
-                orderBy = { publication_date: 'asc' };
+                mainQ = mainQ.order('publication_date', { ascending: true });
                 break;
             case 'title_asc':
-                orderBy = { title: 'asc' };
+                mainQ = mainQ.order('title', { ascending: true });
                 break;
             case 'title_desc':
-                orderBy = { title: 'desc' };
+                mainQ = mainQ.order('title', { ascending: false });
                 break;
             default:
-                orderBy = { publication_date: 'desc' };
+                mainQ = mainQ.order('publication_date', { ascending: false });
         }
 
-        // Stats Base Where (Non-deleted)
-        const statsBase = { ...baseWhere, is_deleted: false };
+        mainQ = mainQ.range(from, to);
 
-        // Execute Queries
-        const [posts, total, publishedCount, draftCount, publicCount, privateCount, featuredCount, totalStatsCount] = await Promise.all([
-            prisma.posts.findMany({
-                where,
-                skip,
-                take: limit,
-                orderBy,
-                include: {
-                    post_tags: {
-                        include: {
-                            tags: true
-                        }
-                    },
-                    post_batches: true,
-                }
-            }),
-            prisma.posts.count({ where }),
-            prisma.posts.count({ where: { ...statsBase, status: 'published' } }),
-            prisma.posts.count({ where: { ...statsBase, status: 'draft' } }),
-            prisma.posts.count({ where: { ...statsBase, access_control: 'Public' } }),
-            prisma.posts.count({ where: { ...statsBase, access_control: 'Private' } }),
-            prisma.posts.count({ where: { ...statsBase, is_featured: true } }),
-            prisma.posts.count({ where: statsBase })
+        const countBase = (extra = {}) => {
+            let q = applyBaseFilters(
+                supabaseAdmin.from('posts').select('id', { count: 'exact', head: true })
+            ).eq('is_deleted', false);
+            for (const [k, v] of Object.entries(extra)) q = q.eq(k, v);
+            return q;
+        };
+
+        const [
+            mainRes,
+            publishedRes,
+            draftRes,
+            publicRes,
+            privateRes,
+            featuredRes,
+            totalStatsRes
+        ] = await Promise.all([
+            mainQ,
+            countBase({ status: 'published' }),
+            countBase({ status: 'draft' }),
+            countBase({ access_control: 'Public' }),
+            countBase({ access_control: 'Private' }),
+            countBase({ is_featured: true }),
+            countBase()
         ]);
 
-        // Format response similar to PostContext transformation
+        if (mainRes.error) throw mainRes.error;
+
+        const posts = mainRes.data || [];
+        const total = mainRes.count || 0;
+
         const formattedPosts = posts.map(post => ({
             ...post,
-            institute_id: post.institute_id?.toString(), // Serialize BigInt
+            institute_id: post.institute_id?.toString(),
             id: post.id,
             title: post.title,
-            batches: post.post_batches.map(pb => pb.batch_id),
-            post_tags: post.post_tags
-                .filter(pt => pt.tags)
+            batches: (post.post_batches || []).map(pb => pb.batch_id),
+            post_tags: (post.post_tags || [])
+                .filter(pt => pt?.tags)
                 .map(pt => ({
                     ...pt.tags,
                     institute_id: pt.tags.institute_id?.toString()
                 })),
             commentCount: 0,
             _count: undefined,
-            post_batches: undefined,
+            post_batches: undefined
         }));
 
         return NextResponse.json({
@@ -150,12 +144,12 @@ export async function GET(request) {
                 totalPages: Math.ceil(total / limit)
             },
             stats: {
-                published: publishedCount,
-                draft: draftCount,
-                public: publicCount,
-                private: privateCount,
-                featured: featuredCount,
-                total: totalStatsCount
+                published: publishedRes.count || 0,
+                draft: draftRes.count || 0,
+                public: publicRes.count || 0,
+                private: privateRes.count || 0,
+                featured: featuredRes.count || 0,
+                total: totalStatsRes.count || 0
             }
         });
 

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
@@ -60,51 +61,43 @@ export async function GET(request) {
             return NextResponse.json({ items: [], count: 0 });
         }
 
-        // Get member ID
-        const member = await prisma.members.findFirst({
-            where: {
-                OR: [
-                    { auth_user_id: user.id },
-                    { email: user.email }
-                ]
-            },
-            select: { id: true }
-        });
+        // Get member ID (fast HTTPS via supabaseAdmin)
+        const orFilters = [];
+        if (user.id) orFilters.push(`auth_user_id.eq.${user.id}`);
+        if (user.email) orFilters.push(`email.eq.${user.email}`);
+        const { data: member, error: memberErr } = await supabaseAdmin
+            .from('members')
+            .select('id')
+            .or(orFilters.join(','))
+            .limit(1)
+            .maybeSingle();
 
+        if (memberErr) throw memberErr;
         if (!member) {
             return NextResponse.json({ items: [], count: 0 });
         }
 
         // Get cart items with product details
-        const cartItems = await prisma.cart_items.findMany({
-            where: { member_id: member.id },
-            include: {
-                products: {
-                    select: {
-                        id: true,
-                        title: true,
-                        price: true,
-                        strikethrough_price: true,
-                        image: true,
-                        slug: true
-                    }
-                }
-            },
-            orderBy: { created_at: 'desc' }
-        });
+        const { data: cartItems, error: cartErr } = await supabaseAdmin
+            .from('cart_items')
+            .select('id, product_id, created_at, products(id, title, price, strikethrough_price, image, slug)')
+            .eq('member_id', member.id)
+            .order('created_at', { ascending: false });
 
-        // Calculate total
-        const total = cartItems.reduce((sum, item) => {
+        if (cartErr) throw cartErr;
+
+        const validItems = (cartItems || []).filter(item => item.products);
+        const total = validItems.reduce((sum, item) => {
             return sum + (Number(item.products.price) || 0);
         }, 0);
 
         return NextResponse.json({
-            items: cartItems.map(item => ({
+            items: validItems.map(item => ({
                 id: item.id,
                 product_id: item.product_id,
                 ...item.products
             })),
-            count: cartItems.length,
+            count: validItems.length,
             total
         });
     } catch (error) {

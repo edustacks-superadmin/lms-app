@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { getInstituteFromRequest } from '../../../../lib/server/getInstituteFromRequest';
 
 export const dynamic = 'force-dynamic';
@@ -14,12 +15,15 @@ export async function GET(request) {
 
         let settings = null;
 
-        // Try direct lookup by instituteId if provided
+        // Fast direct lookup by instituteId via supabaseAdmin
         if (instituteIdParam) {
             try {
-                settings = await prisma.institute_settings.findUnique({
-                    where: { id: BigInt(instituteIdParam) }
-                });
+                const { data } = await supabaseAdmin
+                    .from('institute_settings')
+                    .select('*')
+                    .eq('id', Number(instituteIdParam))
+                    .maybeSingle();
+                settings = data;
             } catch (err) {
                 console.warn('Config: Direct instituteId lookup failed:', err.message);
             }
