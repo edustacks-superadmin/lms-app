@@ -1228,7 +1228,7 @@ const CourseChapters = () => {
 
 
     return (
-        <div className="w-full max-w-6xl mx-auto px-0 sm:px-6 pt-1 sm:pt-6 pb-20">
+        <div className="w-full max-w-[1700px] 2xl:max-w-[1900px] mx-auto px-0 sm:px-6 pt-1 sm:pt-6 pb-20">
             {/* Header */}
             <div className="px-3 sm:px-0 flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-4 mb-3 sm:mb-8">
                 <div className="min-w-0 flex-1">
