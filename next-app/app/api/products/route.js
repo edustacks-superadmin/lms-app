@@ -14,6 +14,7 @@ export async function GET(request) {
             .from('products')
             .select('*')
             .eq('institute_id', parseInt(instituteId, 10))
+            .order('display_order', { ascending: true, nullsFirst: false })
             .order('created_at', { ascending: false });
 
         if (prodErr) throw prodErr;
