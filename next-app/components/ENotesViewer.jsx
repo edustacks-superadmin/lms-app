@@ -2061,14 +2061,30 @@ export default function ENotesViewer({
                                         <MathText>{renderMarkdownNotes(activeSlide.subtitle)}</MathText>
                                     </p>
                                 )}
-                                <div className="bg-red-50/70 border border-red-200 rounded-2xl p-6 sm:p-8">
-                                    <ul className="space-y-4 sm:space-y-5 list-disc pl-7">
-                                        {(activeSlide.points || []).map((pt, pIdx) => (
-                                            <li key={pIdx} className="text-xl sm:text-3xl text-slate-800 leading-snug font-medium">
-                                                <MathText>{renderMarkdownNotes(pt)}</MathText>
-                                            </li>
-                                        ))}
-                                    </ul>
+                                <div className={`grid gap-6 items-center ${activeSlide.imageUrl ? 'grid-cols-1 xl:grid-cols-12' : 'grid-cols-1'}`}>
+                                    <div className={`${activeSlide.imageUrl ? 'xl:col-span-7' : ''} bg-red-50/70 border border-red-200 rounded-2xl p-6 sm:p-8`}>
+                                        <ul className="space-y-4 sm:space-y-5 list-disc pl-7">
+                                            {(activeSlide.points || []).map((pt, pIdx) => (
+                                                <li key={pIdx} className="text-xl sm:text-3xl text-slate-800 leading-snug font-medium">
+                                                    <MathText>{renderMarkdownNotes(pt)}</MathText>
+                                                </li>
+                                            ))}
+                                        </ul>
+                                    </div>
+                                    {activeSlide.imageUrl && (
+                                        <figure className="xl:col-span-5 bg-white border border-slate-200 rounded-2xl p-3 shadow-sm text-center">
+                                            <img
+                                                src={activeSlide.imageUrl}
+                                                alt={activeSlide.imageCaption || activeSlide.title || 'Diagram'}
+                                                className="w-full max-h-[420px] object-contain mx-auto rounded-xl"
+                                            />
+                                            {activeSlide.imageCaption && (
+                                                <figcaption className="mt-2 text-xs sm:text-sm font-semibold text-slate-600">
+                                                    {activeSlide.imageCaption}
+                                                </figcaption>
+                                            )}
+                                        </figure>
+                                    )}
                                 </div>
                             </div>
 
