@@ -38,6 +38,7 @@ import {
 } from 'lucide-react';
 import { marked } from 'marked';
 import MathText from './MathText';
+import PresenterSlideVisual from './PresenterSlideVisual';
 import { useAuth } from '../context/AuthContext';
 import { useInstitute } from '../context/InstituteContext';
 import {
@@ -2061,17 +2062,31 @@ export default function ENotesViewer({
                                         <MathText>{renderMarkdownNotes(activeSlide.subtitle)}</MathText>
                                     </p>
                                 )}
-                                <div className={`grid gap-6 items-center ${activeSlide.imageUrl ? 'grid-cols-1 xl:grid-cols-12' : 'grid-cols-1'}`}>
-                                    <div className={`${activeSlide.imageUrl ? 'xl:col-span-7' : ''} bg-red-50/70 border border-red-200 rounded-2xl p-6 sm:p-8`}>
-                                        <ul className="space-y-4 sm:space-y-5 list-disc pl-7">
-                                            {(activeSlide.points || []).map((pt, pIdx) => (
-                                                <li key={pIdx} className="text-xl sm:text-3xl text-slate-800 leading-snug font-medium">
-                                                    <MathText>{renderMarkdownNotes(pt)}</MathText>
-                                                </li>
-                                            ))}
-                                        </ul>
+                                <div className={`grid gap-6 items-center ${(activeSlide.imageUrl || activeSlide.visualType) ? 'grid-cols-1 xl:grid-cols-12' : 'grid-cols-1'}`}>
+                                    <div className={`${(activeSlide.imageUrl || activeSlide.visualType) ? 'xl:col-span-7' : ''} space-y-4`}>
+                                        {(activeSlide.points || []).some(p => String(p).trim().startsWith('$$')) && (
+                                            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border-2 border-blue-200 rounded-2xl px-6 py-4 text-center text-2xl sm:text-4xl font-bold text-slate-900 shadow-xs">
+                                                <MathText>{renderMarkdownNotes((activeSlide.points || []).find(p => String(p).trim().startsWith('$$')))}</MathText>
+                                            </div>
+                                        )}
+                                        <div className="bg-red-50/70 border border-red-200 rounded-2xl p-6 sm:p-8">
+                                            <ul className="space-y-4 sm:space-y-5 list-none pl-0">
+                                                {(activeSlide.points || [])
+                                                    .filter(p => !String(p).trim().startsWith('$$'))
+                                                    .map((pt, pIdx) => (
+                                                        <li key={pIdx} className="flex items-start gap-3 text-xl sm:text-2xl 2xl:text-3xl text-slate-800 leading-snug font-medium">
+                                                            <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#991B1B] text-white text-sm sm:text-base font-black flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
+                                                                {pIdx + 1}
+                                                            </span>
+                                                            <div className="flex-1 min-w-0">
+                                                                <MathText>{renderMarkdownNotes(pt)}</MathText>
+                                                            </div>
+                                                        </li>
+                                                    ))}
+                                            </ul>
+                                        </div>
                                     </div>
-                                    {activeSlide.imageUrl && (
+                                    {activeSlide.imageUrl ? (
                                         <figure className="xl:col-span-5 bg-white border border-slate-200 rounded-2xl p-3 shadow-sm text-center">
                                             <img
                                                 src={activeSlide.imageUrl}
@@ -2084,7 +2099,18 @@ export default function ENotesViewer({
                                                 </figcaption>
                                             )}
                                         </figure>
-                                    )}
+                                    ) : activeSlide.visualType ? (
+                                        <div className="xl:col-span-5">
+                                            <PresenterSlideVisual visualType={activeSlide.visualType} />
+                                        </div>
+                                    ) : null}
+                                </div>
+                                {/* Subtle slide progress bar */}
+                                <div className="mt-6 w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                                    <div
+                                        className="h-full bg-gradient-to-r from-[#991B1B] to-[#F59E0B] transition-all duration-500 rounded-full"
+                                        style={{ width: `${((slideIndex + 1) / activeTopicSlides.length) * 100}%` }}
+                                    />
                                 </div>
                             </div>
 
