@@ -2054,18 +2054,18 @@ export default function ENotesViewer({
                                     ) : null}
                                 </div>
                                 <h2 className="text-3xl sm:text-5xl font-black text-[#991B1B] leading-tight mb-4">
-                                    <MathText text={activeSlide.title || ''} />
+                                    <MathText>{renderMarkdownNotes(activeSlide.title || '')}</MathText>
                                 </h2>
                                 {activeSlide.subtitle && (
                                     <p className="text-lg sm:text-2xl text-slate-600 mb-6 leading-snug">
-                                        <MathText text={activeSlide.subtitle} />
+                                        <MathText>{renderMarkdownNotes(activeSlide.subtitle)}</MathText>
                                     </p>
                                 )}
                                 <div className="bg-red-50/70 border border-red-200 rounded-2xl p-6 sm:p-8">
                                     <ul className="space-y-4 sm:space-y-5 list-disc pl-7">
                                         {(activeSlide.points || []).map((pt, pIdx) => (
                                             <li key={pIdx} className="text-xl sm:text-3xl text-slate-800 leading-snug font-medium">
-                                                <MathText text={pt} />
+                                                <MathText>{renderMarkdownNotes(pt)}</MathText>
                                             </li>
                                         ))}
                                     </ul>
