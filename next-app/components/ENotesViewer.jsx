@@ -2071,8 +2071,8 @@ export default function ENotesViewer({
                                         <MathText>{renderMarkdownNotes(activeSlide.subtitle)}</MathText>
                                     </div>
                                 )}
-                                <div className={`grid gap-6 items-center ${(activeSlide.imageUrl || activeSlide.visualType) ? 'grid-cols-1 xl:grid-cols-12' : 'grid-cols-1'}`}>
-                                    <div className={`${(activeSlide.imageUrl || activeSlide.visualType) ? 'xl:col-span-7' : ''} space-y-4`}>
+                                <div className={`grid gap-6 items-start ${(activeSlide.imageUrl || activeSlide.visualType) ? 'grid-cols-1 xl:grid-cols-12' : 'grid-cols-1'}`}>
+                                    <div className={`${(activeSlide.imageUrl || activeSlide.visualType) ? 'xl:col-span-6' : ''} space-y-4`}>
                                         {(activeSlide.points || []).some(p => String(p).trim().startsWith('$$')) && (
                                             <div className="bg-blue-200 border-2 border-blue-500 rounded-2xl px-6 py-4 text-center text-2xl sm:text-4xl font-bold text-slate-950 shadow-sm">
                                                 <MathText>{renderMarkdownNotes((activeSlide.points || []).find(p => String(p).trim().startsWith('$$')))}</MathText>
@@ -2094,11 +2094,11 @@ export default function ENotesViewer({
                                         </div>
                                     </div>
                                     {activeSlide.imageUrl ? (
-                                        <figure className="xl:col-span-5 bg-white border border-slate-200 rounded-2xl p-3 shadow-sm text-center">
+                                        <figure className="xl:col-span-6 bg-white border border-slate-200 rounded-2xl p-2 shadow-sm text-center">
                                             <img
                                                 src={activeSlide.imageUrl}
                                                 alt={activeSlide.imageCaption || activeSlide.title || 'Diagram'}
-                                                className="w-full max-h-[420px] object-contain mx-auto rounded-xl"
+                                                className="w-full max-h-[68vh] object-contain mx-auto rounded-xl"
                                             />
                                             {activeSlide.imageCaption && (
                                                 <figcaption className="mt-2 text-xs sm:text-sm font-semibold text-slate-600">
@@ -2107,7 +2107,7 @@ export default function ENotesViewer({
                                             )}
                                         </figure>
                                     ) : activeSlide.visualType ? (
-                                        <div className="xl:col-span-5">
+                                        <div className="xl:col-span-6">
                                             <PresenterSlideVisual visualType={activeSlide.visualType} />
                                         </div>
                                     ) : null}
