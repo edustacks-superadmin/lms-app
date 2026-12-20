@@ -25,7 +25,7 @@ export default function PresenterSlideVisual({ visualType }) {
     switch (visualType) {
         case 'properties':
             return (
-                <div className="bg-gradient-to-br from-slate-50 to-blue-50/70 border border-blue-200 rounded-2xl p-6 flex flex-col gap-5 shadow-sm">
+                <div className="bg-blue-100 border-2 border-blue-400 rounded-2xl p-6 flex flex-col gap-5 shadow-sm">
                     <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-blue-700">
                         <Droplets size={16} />
                         <span>Density Comparison (4°C)</span>
@@ -111,7 +111,7 @@ export default function PresenterSlideVisual({ visualType }) {
 
         case 'kinematic':
             return (
-                <div className="bg-gradient-to-br from-indigo-50 to-sky-50 border border-indigo-200 rounded-2xl p-6 flex flex-col gap-4 shadow-sm">
+                <div className="bg-indigo-100 border-2 border-indigo-400 rounded-2xl p-6 flex flex-col gap-4 shadow-sm">
                     <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-indigo-700">
                         <Gauge size={16} />
                         <span>Quick Unit &amp; Dimension Card</span>
@@ -142,7 +142,7 @@ export default function PresenterSlideVisual({ visualType }) {
         case 'temp-viscosity':
             return (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div className="bg-gradient-to-br from-rose-50 to-amber-50 border border-rose-200 rounded-2xl p-5 flex flex-col items-center text-center shadow-sm">
+                    <div className="bg-rose-100 border-2 border-rose-400 rounded-2xl p-5 flex flex-col items-center text-center shadow-sm">
                         <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center mb-3">
                             <Flame size={26} />
                         </div>
@@ -158,7 +158,7 @@ export default function PresenterSlideVisual({ visualType }) {
                             Cohesion weakens.<br />Heated honey/oil flows faster.
                         </p>
                     </div>
-                    <div className="bg-gradient-to-br from-sky-50 to-indigo-50 border border-sky-200 rounded-2xl p-5 flex flex-col items-center text-center shadow-sm">
+                    <div className="bg-sky-100 border-2 border-sky-400 rounded-2xl p-5 flex flex-col items-center text-center shadow-sm">
                         <div className="w-12 h-12 rounded-2xl bg-sky-100 text-sky-600 flex items-center justify-center mb-3">
                             <Wind size={26} />
                         </div>
@@ -183,7 +183,7 @@ export default function PresenterSlideVisual({ visualType }) {
 
         case 'surface-tension':
             return (
-                <div className="bg-gradient-to-br from-sky-50 to-blue-50 border border-sky-200 rounded-2xl p-5 shadow-sm space-y-4">
+                <div className="bg-sky-100 border-2 border-sky-400 rounded-2xl p-5 shadow-sm space-y-4">
                     <div className="text-xs font-black uppercase tracking-wider text-sky-700 text-center">
                         Visual Memory Ratio — 2 : 4 : 8
                     </div>
@@ -242,15 +242,15 @@ export default function PresenterSlideVisual({ visualType }) {
             return (
                 <div className="grid grid-cols-2 gap-4">
                     {[
-                        { label: 'Dynamic', value: '1 P = 0.1 Pa·s', color: 'bg-blue-50 border-blue-200 text-blue-800' },
-                        { label: 'Kinematic', value: '1 St = 10⁻⁴ m²/s', color: 'bg-indigo-50 border-indigo-200 text-indigo-800' },
-                        { label: 'Dimension', value: 'L² T⁻¹', color: 'bg-violet-50 border-violet-200 text-violet-800' },
-                        { label: 'ST Ratio', value: '2 : 4 : 8', color: 'bg-amber-50 border-amber-200 text-amber-800' },
-                        { label: 'Manometer', value: 'd > 12 mm', color: 'bg-emerald-50 border-emerald-200 text-emerald-800' },
-                        { label: 'Cavitation', value: 'Keep p > pᵥ', color: 'bg-rose-50 border-rose-200 text-rose-800' }
+                        { label: 'Dynamic', value: '1 P = 0.1 Pa·s', color: 'bg-blue-100 border-blue-400 text-blue-950' },
+                        { label: 'Kinematic', value: '1 St = 10⁻⁴ m²/s', color: 'bg-indigo-100 border-indigo-400 text-indigo-950' },
+                        { label: 'Dimension', value: 'L² T⁻¹', color: 'bg-violet-100 border-violet-400 text-violet-950' },
+                        { label: 'ST Ratio', value: '2 : 4 : 8', color: 'bg-amber-100 border-amber-400 text-amber-950' },
+                        { label: 'Manometer', value: 'd > 12 mm', color: 'bg-emerald-100 border-emerald-400 text-emerald-950' },
+                        { label: 'Cavitation', value: 'Keep p > pᵥ', color: 'bg-rose-100 border-rose-400 text-rose-950' }
                     ].map((card, i) => (
                         <div key={i} className={`rounded-2xl border-2 p-5 text-center shadow-sm ${card.color}`}>
-                            <div className="flex items-center justify-center gap-1.5 text-xs font-black uppercase tracking-wider opacity-80">
+                            <div className="flex items-center justify-center gap-1.5 text-xs font-black uppercase tracking-wider opacity-90">
                                 <CheckCircle2 size={14} />
                                 {card.label}
                             </div>

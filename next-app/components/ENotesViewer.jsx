@@ -2065,20 +2065,20 @@ export default function ENotesViewer({
                                 <div className={`grid gap-6 items-center ${(activeSlide.imageUrl || activeSlide.visualType) ? 'grid-cols-1 xl:grid-cols-12' : 'grid-cols-1'}`}>
                                     <div className={`${(activeSlide.imageUrl || activeSlide.visualType) ? 'xl:col-span-7' : ''} space-y-4`}>
                                         {(activeSlide.points || []).some(p => String(p).trim().startsWith('$$')) && (
-                                            <div className="bg-gradient-to-r from-blue-50 to-indigo-50 border-2 border-blue-200 rounded-2xl px-6 py-4 text-center text-2xl sm:text-4xl font-bold text-slate-900 shadow-xs">
+                                            <div className="bg-blue-100 border-2 border-blue-400 rounded-2xl px-6 py-4 text-center text-2xl sm:text-4xl font-bold text-slate-950 shadow-sm">
                                                 <MathText>{renderMarkdownNotes((activeSlide.points || []).find(p => String(p).trim().startsWith('$$')))}</MathText>
                                             </div>
                                         )}
-                                        <div className="bg-red-50/70 border border-red-200 rounded-2xl p-6 sm:p-8 space-y-4 sm:space-y-5">
+                                        <div className="bg-rose-100/90 border-2 border-rose-300 rounded-2xl p-6 sm:p-8 space-y-4 sm:space-y-5 shadow-sm">
                                             {(activeSlide.points || [])
                                                 .filter(p => !String(p).trim().startsWith('$$'))
                                                 .map((pt, pIdx) => (
-                                                    <div key={pIdx} className="flex items-start gap-3.5 text-xl sm:text-2xl 2xl:text-3xl text-slate-800 leading-snug font-medium">
-                                                        <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#991B1B] text-white text-sm sm:text-base font-black flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
+                                                    <div key={pIdx} className="flex items-start gap-3.5 text-xl sm:text-2xl 2xl:text-3xl text-slate-900 leading-snug font-medium">
+                                                        <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#991B1B] text-white text-sm sm:text-base font-black flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
                                                             {pIdx + 1}
                                                         </span>
                                                         <div className="flex-1 min-w-0">
-                                                            <MathText>{renderMarkdownNotes(pt)}</MathText>
+                                                            <MathText>{renderMarkdownNotes(String(pt).replace(/^\*\*\d+\.\s*/, '**'))}</MathText>
                                                         </div>
                                                     </div>
                                                 ))}
