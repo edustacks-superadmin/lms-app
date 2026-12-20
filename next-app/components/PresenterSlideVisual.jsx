@@ -1896,6 +1896,59 @@ export default function PresenterSlideVisual({ visualType }) {
                 </div>
             );
 
+        case 'fm10-borda':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Internal Borda&apos;s (Re-Entrant) Mouthpiece</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Running Free (C<sub>d</sub> = 0.50) vs Running Full (C<sub>d</sub> = 0.707)</div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        {/* TOP PANEL: RUNNING FREE */}
+                        <rect x="8" y="8" width="444" height="126" rx="10" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="1.5" />
+                        <text x="20" y="27" fill="#1E3A8A" fontSize="11" fontWeight="800">1. RUNNING FREE (Does NOT touch walls)</text>
+                        <rect x="336" y="16" width="104" height="20" rx="5" fill="#1D4ED8" />
+                        <text x="388" y="30" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="800">C<tspan dy="2" fontSize="7.5">d</tspan><tspan dy="-2"> = C</tspan><tspan dy="2" fontSize="7.5">c</tspan><tspan dy="-2"> = 0.50</tspan></text>
+                        {/* Tank water */}
+                        <rect x="20" y="38" width="150" height="84" fill="#BAE6FD" stroke="#0284C7" strokeWidth="1.4" />
+                        {/* Tank wall */}
+                        <rect x="170" y="34" width="10" height="24" fill="#475569" />
+                        <rect x="170" y="102" width="10" height="22" fill="#475569" />
+                        {/* Re-entrant pipe projecting inward */}
+                        <rect x="116" y="54" width="136" height="6" fill="#334155" />
+                        <rect x="116" y="98" width="136" height="6" fill="#334155" />
+                        {/* Contracting jet passing cleanly out without touching pipe walls */}
+                        <path d="M116,60 Q148,70 176,70 L324,70 L324,88 L176,88 Q148,88 116,98 Z" fill="#0284C7" fillOpacity="0.88" />
+                        {/* Air gap callout */}
+                        <text x="284" y="64" textAnchor="middle" fill="#991B1B" fontSize="8.5" fontWeight="800">Air Gap</text>
+                        <text x="378" y="83" textAnchor="middle" fill="#0C4A6E" fontSize="10" fontWeight="800">Jet Area = 0.5 a</text>
+                        <text x="64" y="84" textAnchor="middle" fill="#0C4A6E" fontSize="10" fontWeight="800">Tank</text>
+
+                        {/* BOTTOM PANEL: RUNNING FULL */}
+                        <rect x="8" y="144" width="444" height="126" rx="10" fill="#ECFDF5" stroke="#10B981" strokeWidth="1.5" />
+                        <text x="20" y="163" fill="#065F46" fontSize="11" fontWeight="800">2. RUNNING FULL (Fills entire exit section)</text>
+                        <rect x="314" y="152" width="126" height="20" rx="5" fill="#047857" />
+                        <text x="377" y="166" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="800">C<tspan dy="2" fontSize="7.5">d</tspan><tspan dy="-2"> = 1/&radic;2 &approx; 0.707</tspan></text>
+                        {/* Tank water */}
+                        <rect x="20" y="174" width="150" height="84" fill="#BAE6FD" stroke="#0284C7" strokeWidth="1.4" />
+                        {/* Tank wall */}
+                        <rect x="170" y="170" width="10" height="24" fill="#475569" />
+                        <rect x="170" y="238" width="10" height="22" fill="#475569" />
+                        {/* Re-entrant pipe projecting inward */}
+                        <rect x="116" y="190" width="156" height="6" fill="#334155" />
+                        <rect x="116" y="234" width="156" height="6" fill="#334155" />
+                        {/* Jet contracts at vena contracta then expands to fill entire pipe exit */}
+                        <path d="M116,196 Q146,204 170,204 Q202,204 226,196 L326,196 L326,234 L226,234 Q202,226 170,226 Q146,226 116,234 Z" fill="#0284C7" fillOpacity="0.88" />
+                        {/* Eddy swirl zones */}
+                        <circle cx="188" cy="200" r="4.5" fill="none" stroke="#DC2626" strokeWidth="1.4" strokeDasharray="2,1.5" />
+                        <circle cx="188" cy="230" r="4.5" fill="none" stroke="#DC2626" strokeWidth="1.4" strokeDasharray="2,1.5" />
+                        <text x="382" y="218" textAnchor="middle" fill="#065F46" fontSize="10" fontWeight="800">Full Exit (Area = a)</text>
+                        <text x="64" y="220" textAnchor="middle" fill="#0C4A6E" fontSize="10" fontWeight="800">Tank</text>
+                        <text x="200" y="258" textAnchor="middle" fill="#334155" fontSize="9.5" fontWeight="700">Eddy loss after vena contracta expands jet to fill pipe</text>
+                    </svg>
+                </div>
+            );
+
         default:
             return null;
     }
