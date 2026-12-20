@@ -240,7 +240,7 @@ export default function PresenterSlideVisual({ visualType }) {
         case 'roadmap':
         case 'recap':
             return (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-2 gap-4">
                     {[
                         { label: 'Dynamic', value: '1 P = 0.1 Pa·s', color: 'bg-blue-50 border-blue-200 text-blue-800' },
                         { label: 'Kinematic', value: '1 St = 10⁻⁴ m²/s', color: 'bg-indigo-50 border-indigo-200 text-indigo-800' },
@@ -249,12 +249,12 @@ export default function PresenterSlideVisual({ visualType }) {
                         { label: 'Manometer', value: 'd > 12 mm', color: 'bg-emerald-50 border-emerald-200 text-emerald-800' },
                         { label: 'Cavitation', value: 'Keep p > pᵥ', color: 'bg-rose-50 border-rose-200 text-rose-800' }
                     ].map((card, i) => (
-                        <div key={i} className={`rounded-2xl border p-4 text-center shadow-xs ${card.color}`}>
-                            <div className="flex items-center justify-center gap-1 text-[10px] font-black uppercase tracking-wider opacity-75">
-                                <CheckCircle2 size={12} />
+                        <div key={i} className={`rounded-2xl border-2 p-5 text-center shadow-sm ${card.color}`}>
+                            <div className="flex items-center justify-center gap-1.5 text-xs font-black uppercase tracking-wider opacity-80">
+                                <CheckCircle2 size={14} />
                                 {card.label}
                             </div>
-                            <div className="text-lg font-black mt-1">{card.value}</div>
+                            <div className="text-xl sm:text-2xl font-black mt-1.5">{card.value}</div>
                         </div>
                     ))}
                 </div>

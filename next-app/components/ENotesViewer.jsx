@@ -2069,21 +2069,19 @@ export default function ENotesViewer({
                                                 <MathText>{renderMarkdownNotes((activeSlide.points || []).find(p => String(p).trim().startsWith('$$')))}</MathText>
                                             </div>
                                         )}
-                                        <div className="bg-red-50/70 border border-red-200 rounded-2xl p-6 sm:p-8">
-                                            <ul className="space-y-4 sm:space-y-5 list-none pl-0">
-                                                {(activeSlide.points || [])
-                                                    .filter(p => !String(p).trim().startsWith('$$'))
-                                                    .map((pt, pIdx) => (
-                                                        <li key={pIdx} className="flex items-start gap-3 text-xl sm:text-2xl 2xl:text-3xl text-slate-800 leading-snug font-medium">
-                                                            <span className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-[#991B1B] text-white text-sm sm:text-base font-black flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
-                                                                {pIdx + 1}
-                                                            </span>
-                                                            <div className="flex-1 min-w-0">
-                                                                <MathText>{renderMarkdownNotes(pt)}</MathText>
-                                                            </div>
-                                                        </li>
-                                                    ))}
-                                            </ul>
+                                        <div className="bg-red-50/70 border border-red-200 rounded-2xl p-6 sm:p-8 space-y-4 sm:space-y-5">
+                                            {(activeSlide.points || [])
+                                                .filter(p => !String(p).trim().startsWith('$$'))
+                                                .map((pt, pIdx) => (
+                                                    <div key={pIdx} className="flex items-start gap-3.5 text-xl sm:text-2xl 2xl:text-3xl text-slate-800 leading-snug font-medium">
+                                                        <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#991B1B] text-white text-sm sm:text-base font-black flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
+                                                            {pIdx + 1}
+                                                        </span>
+                                                        <div className="flex-1 min-w-0">
+                                                            <MathText>{renderMarkdownNotes(pt)}</MathText>
+                                                        </div>
+                                                    </div>
+                                                ))}
                                         </div>
                                     </div>
                                     {activeSlide.imageUrl ? (
