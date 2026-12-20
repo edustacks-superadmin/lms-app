@@ -920,6 +920,259 @@ export default function PresenterSlideVisual({ visualType }) {
                 </div>
             );
 
+        case 'fm11-rect-notch':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Rectangular Notch / Sharp-Crested Weir</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Front View &mdash; Elemental Strip Integration</div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrRN" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F172A" />
+                            </marker>
+                            <marker id="arrRNRed" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#B91C1C" />
+                            </marker>
+                        </defs>
+                        {/* Notch plate body */}
+                        <rect x="34" y="44" width="392" height="196" rx="6" fill="#CBD5E1" stroke="#334155" strokeWidth="2.5" />
+                        {/* Rectangular opening */}
+                        <rect x="116" y="44" width="228" height="150" fill="#FFFFFF" stroke="#0F172A" strokeWidth="2" />
+                        {/* Water filling notch up to y=74 */}
+                        <rect x="116" y="74" width="228" height="120" fill="#7DD3FC" fillOpacity="0.88" stroke="#0284C7" strokeWidth="1.5" />
+                        {/* Free water surface line */}
+                        <line x1="100" y1="74" x2="360" y2="74" stroke="#0369A1" strokeWidth="2.5" />
+                        <polygon points="154,74 148,64 160,64" fill="#0369A1" />
+                        <text x="166" y="67" fill="#0369A1" fontSize="11" fontWeight="800">Water Surface</text>
+                        {/* Elemental strip at depth h, thickness dh */}
+                        <rect x="117" y="128" width="226" height="18" fill="#1D4ED8" fillOpacity="0.82" stroke="#1E3A8A" strokeWidth="1.2" />
+                        <text x="230" y="141" textAnchor="middle" fill="#FFFFFF" fontSize="10.5" fontWeight="800">Elemental Strip (Area = b &middot; dh)</text>
+                        {/* Depth h arrow (surface y=74 to strip y=128) */}
+                        <line x1="90" y1="76" x2="90" y2="126" stroke="#B91C1C" strokeWidth="1.8" markerStart="url(#arrRNRed)" markerEnd="url(#arrRNRed)" />
+                        <rect x="64" y="92" width="22" height="18" rx="4" fill="#FEE2E2" stroke="#DC2626" strokeWidth="1" />
+                        <text x="75" y="105" textAnchor="middle" fill="#B91C1C" fontSize="11.5" fontWeight="800">h</text>
+                        {/* Thickness dh arrow */}
+                        <line x1="358" y1="128" x2="358" y2="146" stroke="#1E3A8A" strokeWidth="1.8" />
+                        <text x="366" y="141" fill="#1E3A8A" fontSize="11" fontWeight="800">dh</text>
+                        {/* Total head H arrow (surface y=74 to crest y=194) */}
+                        <line x1="388" y1="76" x2="388" y2="192" stroke="#0F172A" strokeWidth="2" markerStart="url(#arrRN)" markerEnd="url(#arrRN)" />
+                        <rect x="394" y="124" width="24" height="20" rx="4" fill="#FEF3C7" stroke="#D97706" strokeWidth="1" />
+                        <text x="406" y="138" textAnchor="middle" fill="#92400E" fontSize="12" fontWeight="800">H</text>
+                        {/* Width b arrow */}
+                        <line x1="118" y1="214" x2="342" y2="214" stroke="#0F172A" strokeWidth="2" markerStart="url(#arrRN)" markerEnd="url(#arrRN)" />
+                        <rect x="216" y="204" width="28" height="20" rx="4" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1" />
+                        <text x="230" y="218" textAnchor="middle" fill="#0F172A" fontSize="12" fontWeight="800">b</text>
+                        {/* Crest label */}
+                        <line x1="116" y1="194" x2="344" y2="194" stroke="#991B1B" strokeWidth="3.5" />
+                        <text x="230" y="262" textAnchor="middle" fill="#334155" fontSize="11.5" fontWeight="800">Sharp Crest / Sill (Integrate h = 0 to H) &nbsp;|&nbsp; C<tspan dy="2.5" fontSize="8.5">d</tspan><tspan dy="-2.5"> = 0.60 &ndash; 0.62</tspan></text>
+                    </svg>
+                </div>
+            );
+
+        case 'fm11-v-notch':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Triangular Notch / V-Notch</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Best for Small Discharges &amp; Constant C<sub>d</sub></div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrVN" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F172A" />
+                            </marker>
+                            <marker id="arrVNRed" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#B91C1C" />
+                            </marker>
+                        </defs>
+                        {/* Plate */}
+                        <rect x="34" y="38" width="392" height="202" rx="6" fill="#CBD5E1" stroke="#334155" strokeWidth="2.5" />
+                        {/* V-notch cutout: apex at (230, 206), top corners at (104, 38) and (356, 38) */}
+                        <polygon points="104,38 356,38 230,206" fill="#FFFFFF" stroke="#0F172A" strokeWidth="2.2" />
+                        {/* Water inside V-notch up to y=74 -> x from 131 to 329 */}
+                        <polygon points="131,74 329,74 230,206" fill="#7DD3FC" fillOpacity="0.9" stroke="#0284C7" strokeWidth="1.5" />
+                        <line x1="116" y1="74" x2="344" y2="74" stroke="#0369A1" strokeWidth="2.5" />
+                        <text x="230" y="64" textAnchor="middle" fill="#0369A1" fontSize="11" fontWeight="800">Water Surface</text>
+                        {/* Elemental strip at y=128..144 -> width interpolates linearly */}
+                        <polygon points="171.5,128 288.5,128 276.5,144 183.5,144" fill="#1D4ED8" fillOpacity="0.86" stroke="#1E3A8A" strokeWidth="1.2" />
+                        <text x="230" y="139.5" textAnchor="middle" fill="#FFFFFF" fontSize="9.5" fontWeight="800">dh strip</text>
+                        {/* Centerline */}
+                        <line x1="230" y1="74" x2="230" y2="218" stroke="#475569" strokeWidth="1.4" strokeDasharray="5,4" />
+                        {/* Angle arc for theta at apex */}
+                        <path d="M206,174 A40,40 0 0 1 254,174" fill="none" stroke="#B91C1C" strokeWidth="2" />
+                        <text x="213" y="164" textAnchor="middle" fill="#B91C1C" fontSize="10" fontWeight="800">&theta;/2</text>
+                        <text x="247" y="164" textAnchor="middle" fill="#B91C1C" fontSize="10" fontWeight="800">&theta;/2</text>
+                        {/* Depth h arrow */}
+                        <line x1="94" y1="76" x2="94" y2="126" stroke="#B91C1C" strokeWidth="1.8" markerStart="url(#arrVNRed)" markerEnd="url(#arrVNRed)" />
+                        <rect x="66" y="92" width="22" height="18" rx="4" fill="#FEE2E2" stroke="#DC2626" strokeWidth="1" />
+                        <text x="77" y="105" textAnchor="middle" fill="#B91C1C" fontSize="11.5" fontWeight="800">h</text>
+                        {/* H - h arrow */}
+                        <line x1="94" y1="130" x2="94" y2="204" stroke="#065F46" strokeWidth="1.8" />
+                        <text x="64" y="172" textAnchor="middle" fill="#065F46" fontSize="10.5" fontWeight="800">H &minus; h</text>
+                        {/* Total head H */}
+                        <line x1="382" y1="76" x2="382" y2="204" stroke="#0F172A" strokeWidth="2" markerStart="url(#arrVN)" markerEnd="url(#arrVN)" />
+                        <rect x="390" y="130" width="24" height="20" rx="4" fill="#FEF3C7" stroke="#D97706" strokeWidth="1" />
+                        <text x="402" y="144" textAnchor="middle" fill="#92400E" fontSize="12" fontWeight="800">H</text>
+                        {/* Apex dot */}
+                        <circle cx="230" cy="206" r="4" fill="#991B1B" />
+                        <text x="230" y="226" textAnchor="middle" fill="#991B1B" fontSize="11" fontWeight="800">Vertex Angle &theta; (90&deg; standard)</text>
+                        <text x="230" y="262" textAnchor="middle" fill="#0F172A" fontSize="11.5" fontWeight="800">For &theta; = 90&deg;, C<tspan dy="2.5" fontSize="8.5">d</tspan><tspan dy="-2.5"> = 0.60 &rArr; Q = 1.417 H</tspan><tspan dy="-4" fontSize="8.5">5/2</tspan></text>
+                    </svg>
+                </div>
+            );
+
+        case 'fm11-francis-weir':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Francis Formula &mdash; End Contractions (n = 2)</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Effective Crest Length L<sub>eff</sub> = L &minus; 0.1 n H</div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrFW" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F172A" />
+                            </marker>
+                            <marker id="arrFWRed" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626" />
+                            </marker>
+                        </defs>
+                        {/* Outer channel walls */}
+                        <rect x="28" y="42" width="404" height="176" rx="6" fill="#CBD5E1" stroke="#334155" strokeWidth="2.5" />
+                        {/* Physical weir opening L (x=96..364) */}
+                        <rect x="96" y="42" width="268" height="142" fill="#FFFFFF" stroke="#0F172A" strokeWidth="2" />
+                        {/* Water filling physical width */}
+                        <rect x="96" y="72" width="268" height="112" fill="#E0F2FE" />
+                        {/* Contracted effective nappe (x=136..324) */}
+                        <rect x="136" y="72" width="188" height="112" fill="#38BDF8" fillOpacity="0.88" stroke="#0369A1" strokeWidth="2" />
+                        {/* Left contraction zone 0.1H */}
+                        <rect x="96" y="72" width="40" height="112" fill="#FCA5A5" fillOpacity="0.7" stroke="#DC2626" strokeWidth="1.5" strokeDasharray="4,3" />
+                        <text x="116" y="130" textAnchor="middle" fill="#991B1B" fontSize="9.5" fontWeight="900">0.1H</text>
+                        {/* Right contraction zone 0.1H */}
+                        <rect x="324" y="72" width="40" height="112" fill="#FCA5A5" fillOpacity="0.7" stroke="#DC2626" strokeWidth="1.5" strokeDasharray="4,3" />
+                        <text x="344" y="130" textAnchor="middle" fill="#991B1B" fontSize="9.5" fontWeight="900">0.1H</text>
+                        {/* Inward contraction arrows */}
+                        <line x1="80" y1="100" x2="128" y2="100" stroke="#DC2626" strokeWidth="2" markerEnd="url(#arrFWRed)" />
+                        <line x1="380" y1="100" x2="332" y2="100" stroke="#DC2626" strokeWidth="2" markerEnd="url(#arrFWRed)" />
+                        {/* Labels */}
+                        <text x="230" y="124" textAnchor="middle" fill="#0F172A" fontSize="11.5" fontWeight="800">Effective Nappe</text>
+                        <text x="230" y="140" textAnchor="middle" fill="#0C4A6E" fontSize="11" fontWeight="800">L<tspan dy="2.5" fontSize="8">eff</tspan><tspan dy="-2.5"> = L &minus; 0.1 n H</tspan></text>
+                        {/* Total Crest Length L */}
+                        <line x1="98" y1="202" x2="362" y2="202" stroke="#0F172A" strokeWidth="2" markerStart="url(#arrFW)" markerEnd="url(#arrFW)" />
+                        <rect x="190" y="192" width="80" height="19" rx="4" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1" />
+                        <text x="230" y="205.5" textAnchor="middle" fill="#0F172A" fontSize="11" fontWeight="800">Crest L</text>
+                        {/* Head H */}
+                        <line x1="400" y1="74" x2="400" y2="182" stroke="#0F172A" strokeWidth="2" markerStart="url(#arrFW)" markerEnd="url(#arrFW)" />
+                        <text x="412" y="132" fill="#0F172A" fontSize="12" fontWeight="800">H</text>
+                        {/* Bottom summary */}
+                        <rect x="34" y="228" width="392" height="40" rx="8" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="1.4" />
+                        <text x="230" y="246" textAnchor="middle" fill="#1E3A8A" fontSize="11" fontWeight="800">n = 2 for standard contracted weir &rArr; L<tspan dy="2.5" fontSize="8">eff</tspan><tspan dy="-2.5"> = L &minus; 0.2 H</tspan></text>
+                        <text x="230" y="261" textAnchor="middle" fill="#334155" fontSize="10.5" fontWeight="700">With Approach Velocity V<tspan dy="2" fontSize="8">a</tspan><tspan dy="-2">: use (H + h</tspan><tspan dy="2" fontSize="8">a</tspan><tspan dy="-2">)</tspan><tspan dy="-3" fontSize="8">3/2</tspan><tspan dy="3"> &minus; h</tspan><tspan dy="2" fontSize="8">a</tspan><tspan dy="-2"></tspan><tspan dy="-3" fontSize="8">3/2</tspan><tspan dy="3">, h</tspan><tspan dy="2" fontSize="8">a</tspan><tspan dy="-2"> = V</tspan><tspan dy="2" fontSize="8">a</tspan><tspan dy="-2"></tspan><tspan dy="-3" fontSize="8">2</tspan><tspan dy="3">/2g</tspan></text>
+                    </svg>
+                </div>
+            );
+
+        case 'fm11-cippoletti-weir':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Cippoletti Trapezoidal Weir</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Exact Side Slope 1H : 4V (Self-Correcting End Contractions)</div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrCW" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F172A" />
+                            </marker>
+                        </defs>
+                        {/* Plate */}
+                        <rect x="34" y="42" width="392" height="190" rx="6" fill="#CBD5E1" stroke="#334155" strokeWidth="2.5" />
+                        {/* Trapezoidal cutout: bottom crest (146,192)-(314,192) L=168; height=132 -> 1H:4V => dx=33 */}
+                        <polygon points="113,60 347,60 314,192 146,192" fill="#FFFFFF" stroke="#0F172A" strokeWidth="2.2" />
+                        {/* Central rectangular water part */}
+                        <rect x="146" y="72" width="168" height="120" fill="#38BDF8" fillOpacity="0.88" stroke="#0284C7" strokeWidth="1.5" />
+                        {/* Left & Right triangular side wings */}
+                        <polygon points="116,72 146,72 146,192" fill="#FBBF24" fillOpacity="0.85" stroke="#B45309" strokeWidth="1.8" />
+                        <polygon points="314,72 344,72 314,192" fill="#FBBF24" fillOpacity="0.85" stroke="#B45309" strokeWidth="1.8" />
+                        {/* Water surface line */}
+                        <line x1="100" y1="72" x2="360" y2="72" stroke="#0369A1" strokeWidth="2.5" />
+                        <text x="230" y="132" textAnchor="middle" fill="#0F172A" fontSize="11.5" fontWeight="800">Rectangular Core</text>
+                        <text x="230" y="148" textAnchor="middle" fill="#0C4A6E" fontSize="10.5" fontWeight="700">(No L &minus; 0.2H needed!)</text>
+                        {/* Slope triangle callout on right side */}
+                        <line x1="344" y1="72" x2="378" y2="72" stroke="#991B1B" strokeWidth="1.8" />
+                        <line x1="378" y1="72" x2="378" y2="192" stroke="#991B1B" strokeWidth="1.8" />
+                        <text x="361" y="65" textAnchor="middle" fill="#991B1B" fontSize="10.5" fontWeight="900">1 H</text>
+                        <text x="394" y="136" fill="#991B1B" fontSize="10.5" fontWeight="900">4 V</text>
+                        {/* Angle theta label */}
+                        <text x="323" y="176" fill="#78350F" fontSize="10.5" fontWeight="800">&theta;</text>
+                        {/* Crest length L */}
+                        <line x1="148" y1="210" x2="312" y2="210" stroke="#0F172A" strokeWidth="2" markerStart="url(#arrCW)" markerEnd="url(#arrCW)" />
+                        <text x="230" y="226" textAnchor="middle" fill="#0F172A" fontSize="11.5" fontWeight="800">Crest Length L</text>
+                        {/* Left wing callout */}
+                        <text x="86" y="128" textAnchor="middle" fill="#92400E" fontSize="9.5" fontWeight="800">Side Wing</text>
+                        <text x="86" y="140" textAnchor="middle" fill="#92400E" fontSize="9" fontWeight="700">= 1 Contr.</text>
+                        {/* Bottom formula badge */}
+                        <rect x="44" y="240" width="372" height="28" rx="7" fill="#FEF3C7" stroke="#D97706" strokeWidth="1.4" />
+                        <text x="230" y="258.5" textAnchor="middle" fill="#78350F" fontSize="11.5" fontWeight="800">tan &theta; = 1/4 = 0.25 &nbsp;|&nbsp; Q = 1.864 L H<tspan dy="-4" fontSize="8.5">3/2</tspan><tspan dy="4"> (C</tspan><tspan dy="2.5" fontSize="8.5">d</tspan><tspan dy="-2.5"> = 0.632)</tspan></text>
+                    </svg>
+                </div>
+            );
+
+        case 'fm11-broad-crested':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Broad-Crested Weir (Side Elevation)</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Control Section &mdash; Critical Depth h = (2/3) H</div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrBC" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F172A" />
+                            </marker>
+                            <marker id="arrBCBlue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#1D4ED8" />
+                            </marker>
+                        </defs>
+                        {/* Total Energy Line (TEL) at y=58 */}
+                        <line x1="26" y1="58" x2="365" y2="58" stroke="#DC2626" strokeWidth="2.2" strokeDasharray="6,4" />
+                        <text x="120" y="48" textAnchor="middle" fill="#B91C1C" fontSize="11" fontWeight="800">Total Energy Line (TEL)</text>
+                        {/* Water profile: upstream subcritical y=66 -> drops to critical y=104 over crest -> supercritical y=184 */}
+                        <path d="M26,66 L138,66 Q162,74 176,104 L318,104 Q346,112 368,184 L434,184 L434,228 L26,228 Z" fill="#7DD3FC" fillOpacity="0.88" stroke="#0284C7" strokeWidth="2" />
+                        {/* Weir masonry block */}
+                        <rect x="148" y="168" width="184" height="60" fill="#94A3B8" stroke="#1E293B" strokeWidth="2.5" />
+                        {/* Channel bed */}
+                        <line x1="24" y1="228" x2="436" y2="228" stroke="#0F172A" strokeWidth="3.5" />
+                        {/* Crest top line */}
+                        <line x1="148" y1="168" x2="332" y2="168" stroke="#0F172A" strokeWidth="3" />
+                        {/* Dimension H (TEL y=58 to crest y=168) */}
+                        <line x1="118" y1="60" x2="118" y2="166" stroke="#0F172A" strokeWidth="2" markerStart="url(#arrBC)" markerEnd="url(#arrBC)" />
+                        <line x1="112" y1="168" x2="148" y2="168" stroke="#475569" strokeWidth="1.2" strokeDasharray="3,3" />
+                        <rect x="92" y="106" width="22" height="20" rx="4" fill="#FEF3C7" stroke="#D97706" strokeWidth="1" />
+                        <text x="103" y="120" textAnchor="middle" fill="#92400E" fontSize="12" fontWeight="800">H</text>
+                        {/* Dimension V^2/2g = H/3 (TEL y=58 to water surface y=104) */}
+                        <line x1="240" y1="60" x2="240" y2="102" stroke="#B91C1C" strokeWidth="1.8" markerStart="url(#arrBC)" markerEnd="url(#arrBC)" />
+                        <text x="250" y="85" fill="#B91C1C" fontSize="10.5" fontWeight="800">V&sup2;/2g = H/3</text>
+                        {/* Dimension h = 2/3 H (surface y=104 to crest y=168) */}
+                        <line x1="240" y1="106" x2="240" y2="166" stroke="#065F46" strokeWidth="2" markerStart="url(#arrBC)" markerEnd="url(#arrBC)" />
+                        <text x="250" y="140" fill="#065F46" fontSize="11" fontWeight="800">h = (2/3) H</text>
+                        {/* Crest width B */}
+                        <line x1="150" y1="198" x2="330" y2="198" stroke="#0F172A" strokeWidth="2" markerStart="url(#arrBC)" markerEnd="url(#arrBC)" />
+                        <rect x="196" y="188" width="88" height="20" rx="4" fill="#FFFFFF" stroke="#0F172A" strokeWidth="1" />
+                        <text x="240" y="202" textAnchor="middle" fill="#0F172A" fontSize="11" fontWeight="800">B &gt; 0.4 H</text>
+                        {/* Flow regime labels */}
+                        <text x="66" y="106" textAnchor="middle" fill="#1E3A8A" fontSize="10" fontWeight="800">Subcritical</text>
+                        <line x1="40" y1="118" x2="86" y2="118" stroke="#1D4ED8" strokeWidth="2.2" markerEnd="url(#arrBCBlue)" />
+                        <text x="394" y="172" textAnchor="middle" fill="#991B1B" fontSize="10" fontWeight="800">Supercritical</text>
+                        {/* Bottom formula badge */}
+                        <rect x="44" y="240" width="372" height="28" rx="7" fill="#ECFDF5" stroke="#059669" strokeWidth="1.4" />
+                        <text x="230" y="258.5" textAnchor="middle" fill="#065F46" fontSize="11.5" fontWeight="800">Q<tspan dy="2.5" fontSize="8.5">max</tspan><tspan dy="-2.5"> = 1.705 C</tspan><tspan dy="2.5" fontSize="8.5">d</tspan><tspan dy="-2.5"> L H</tspan><tspan dy="-4" fontSize="8.5">3/2</tspan><tspan dy="4"> &nbsp;(at critical depth)</tspan></text>
+                    </svg>
+                </div>
+            );
+
         default:
             return null;
     }
