@@ -1730,6 +1730,55 @@ export default function PresenterSlideVisual({ visualType }) {
                 </div>
             );
 
+        case 'fm6-pitot-tube':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Pitot Tube &mdash; Stagnation Head Principle</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Velocity Head h = V<sup>2</sup> / 2g = H<sub>stag</sub> &minus; h<sub>static</sub></div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrPTBlue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#0369A1" />
+                            </marker>
+                            <marker id="arrPTRed" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#DC2626" />
+                            </marker>
+                        </defs>
+                        {/* Horizontal pipe body */}
+                        <rect x="20" y="138" width="420" height="84" fill="#BAE6FD" stroke="#1E293B" strokeWidth="3" />
+                        {/* Static piezometer tube (left) */}
+                        <rect x="118" y="64" width="18" height="76" fill="#FFFFFF" stroke="#1E293B" strokeWidth="2.5" />
+                        <rect x="119.5" y="96" width="15" height="44" fill="#38BDF8" />
+                        <line x1="118" y1="96" x2="290" y2="96" stroke="#0284C7" strokeWidth="1.8" strokeDasharray="5,4" />
+                        <text x="127" y="54" textAnchor="middle" fill="#0369A1" fontSize="10" fontWeight="800">Static Tube</text>
+                        {/* L-shaped Pitot tube (right) facing incoming flow */}
+                        <path d="M236,180 L306,180 L306,36" fill="none" stroke="#1E293B" strokeWidth="18" strokeLinejoin="round" />
+                        <path d="M236,180 L306,180 L306,36" fill="none" stroke="#FFFFFF" strokeWidth="12" strokeLinejoin="round" />
+                        <path d="M236,180 L306,180 L306,52" fill="none" stroke="#0EA5E9" strokeWidth="11" strokeLinejoin="round" />
+                        <line x1="296" y1="52" x2="365" y2="52" stroke="#DC2626" strokeWidth="1.8" strokeDasharray="5,4" />
+                        <text x="306" y="25" textAnchor="middle" fill="#991B1B" fontSize="10" fontWeight="800">Pitot Tube (Total)</text>
+                        {/* Flow arrows */}
+                        <line x1="40" y1="180" x2="178" y2="180" stroke="#0369A1" strokeWidth="3.2" markerEnd="url(#arrPTBlue)" />
+                        <text x="72" y="169" textAnchor="middle" fill="#0C4A6E" fontSize="12" fontWeight="900">Flow V</text>
+                        {/* Stagnation point dot */}
+                        <circle cx="232" cy="180" r="6" fill="#DC2626" stroke="#FFFFFF" strokeWidth="1.8" />
+                        <text x="210" y="206" textAnchor="middle" fill="#991B1B" fontSize="10" fontWeight="800">Stagnation (V = 0)</text>
+                        {/* Differential head h = V^2/2g bracket */}
+                        <line x1="348" y1="54" x2="348" y2="94" stroke="#DC2626" strokeWidth="2.2" markerStart="url(#arrPTRed)" markerEnd="url(#arrPTRed)" />
+                        <rect x="356" y="61" width="84" height="24" rx="5" fill="#FEE2E2" stroke="#DC2626" strokeWidth="1.2" />
+                        <text x="398" y="77" textAnchor="middle" fill="#991B1B" fontSize="11" fontWeight="900">h = V&sup2;/2g</text>
+                        {/* h_static label */}
+                        <text x="166" y="88" fill="#0369A1" fontSize="10" fontWeight="800">h<tspan dy="2" fontSize="7.5">static</tspan></text>
+                        <text x="398" y="45" textAnchor="middle" fill="#991B1B" fontSize="10" fontWeight="800">H<tspan dy="2" fontSize="7.5">stag</tspan></text>
+                        {/* Bottom summary bar */}
+                        <rect x="28" y="234" width="404" height="32" rx="8" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="1.4" />
+                        <text x="230" y="254" textAnchor="middle" fill="#1E3A8A" fontSize="11.5" fontWeight="800">V = C<tspan dy="2" fontSize="8">v</tspan><tspan dy="-2"> &radic;(2gh) &nbsp;|&nbsp; C</tspan><tspan dy="2" fontSize="8">v</tspan><tspan dy="-2"> &approx; 0.98 &ndash; 1.0 (Local Point Velocity)</tspan></text>
+                    </svg>
+                </div>
+            );
+
         default:
             return null;
     }
