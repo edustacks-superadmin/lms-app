@@ -793,6 +793,12 @@ export default function ENotesViewer({
                 e.preventDefault();
                 if (slideIndex < activeTopicSlides.length - 1) setSlideIndex((i) => i + 1);
                 else if (activeHeadingIndex < renderedHeadings.length - 1) scrollToTopic(activeHeadingIndex + 1);
+            } else if (presenterMode && e.key === 'ArrowUp' && activeHeadingIndex > 0) {
+                e.preventDefault();
+                scrollToTopic(activeHeadingIndex - 1);
+            } else if (presenterMode && e.key === 'ArrowDown' && activeHeadingIndex < renderedHeadings.length - 1) {
+                e.preventDefault();
+                scrollToTopic(activeHeadingIndex + 1);
             } else if (e.key === 'ArrowLeft' && activeHeadingIndex > 0) {
                 scrollToTopic(activeHeadingIndex - 1);
             } else if (e.key === 'ArrowRight' && activeHeadingIndex < renderedHeadings.length - 1) {
@@ -2039,7 +2045,10 @@ export default function ENotesViewer({
                             />
                             {/* Clean 16:9 Slide Card (top-anchored so title never jumps between slides) */}
                             <div className="flex-1 min-w-0 bg-white rounded-2xl border border-slate-200 border-l-8 border-l-[#991B1B] shadow-md flex flex-col justify-start px-6 pt-8 pb-6 sm:px-12 sm:pt-10 sm:pb-8 overflow-y-auto">
-                                <div className="flex items-center gap-3 mb-4">
+                                <div className="flex flex-wrap items-center gap-3 mb-4">
+                                    <span className="text-xs sm:text-sm font-extrabold text-amber-950 bg-amber-200 border border-amber-500 px-3 py-1 rounded-lg uppercase tracking-wide max-w-[460px] truncate" title={renderedHeadings[activeHeadingIndex]?.heading || ''}>
+                                        SEC {activeHeadingIndex + 1} / {renderedHeadings.length} &bull; {(renderedHeadings[activeHeadingIndex]?.heading || '').replace(/^\d+\.\s*/, '')}
+                                    </span>
                                     <span className="text-sm sm:text-base font-extrabold text-slate-500 uppercase tracking-wider">
                                         SLIDE {slideIndex + 1} / {activeTopicSlides.length}
                                     </span>
