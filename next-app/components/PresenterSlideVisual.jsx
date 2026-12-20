@@ -1835,6 +1835,67 @@ export default function PresenterSlideVisual({ visualType }) {
                 </div>
             );
 
+        case 'fm10-vena-contracta':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Sharp-Edged Orifice &amp; Vena Contracta</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Section C&ndash;C at x &approx; d / 2 &nbsp;|&nbsp; Minimum Jet Area a<sub>c</sub></div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrVC" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F172A" />
+                            </marker>
+                            <marker id="arrVCBlue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#0369A1" />
+                            </marker>
+                        </defs>
+                        {/* Tank water body */}
+                        <rect x="24" y="38" width="144" height="190" fill="#BAE6FD" stroke="#0284C7" strokeWidth="1.5" />
+                        {/* Free surface */}
+                        <line x1="24" y1="38" x2="168" y2="38" stroke="#0369A1" strokeWidth="2.5" />
+                        <polygon points="62,38 56,29 68,29" fill="#0369A1" />
+                        <text x="98" y="30" textAnchor="middle" fill="#0369A1" fontSize="10.5" fontWeight="800">Water Surface</text>
+                        {/* Tank wall with sharp orifice gap (y=114..186 => d=72) */}
+                        <rect x="168" y="24" width="14" height="90" fill="#475569" stroke="#0F172A" strokeWidth="2" />
+                        <rect x="168" y="186" width="14" height="44" fill="#475569" stroke="#0F172A" strokeWidth="2" />
+                        {/* Tank bottom */}
+                        <line x1="22" y1="228" x2="184" y2="228" stroke="#0F172A" strokeWidth="3.5" />
+                        {/* Centerline */}
+                        <line x1="24" y1="150" x2="430" y2="150" stroke="#475569" strokeWidth="1.2" strokeDasharray="5,4" />
+                        {/* Contracting jet from orifice (x=182, y=114..186) to vena contracta (x=276, y=128..172) */}
+                        <path d="M182,114 Q232,126 276,128 L422,128 L422,172 L276,172 Q232,174 182,186 Z" fill="#38BDF8" fillOpacity="0.9" stroke="#0369A1" strokeWidth="2" />
+                        {/* Converging streamlines inside tank */}
+                        <path d="M84,96 Q146,102 182,122 Q232,132 276,134 L402,134" fill="none" stroke="#1E3A8A" strokeWidth="1.5" markerEnd="url(#arrVCBlue)" />
+                        <path d="M84,204 Q146,198 182,178 Q232,168 276,166 L402,166" fill="none" stroke="#1E3A8A" strokeWidth="1.5" markerEnd="url(#arrVCBlue)" />
+                        <line x1="84" y1="150" x2="402" y2="150" stroke="#1E3A8A" strokeWidth="1.6" markerEnd="url(#arrVCBlue)" />
+                        {/* Vena contracta section C-C line */}
+                        <line x1="276" y1="92" x2="276" y2="210" stroke="#DC2626" strokeWidth="2.4" strokeDasharray="5,3" />
+                        <text x="276" y="84" textAnchor="middle" fill="#991B1B" fontSize="11" fontWeight="900">C</text>
+                        <text x="276" y="222" textAnchor="middle" fill="#991B1B" fontSize="11" fontWeight="900">C</text>
+                        <rect x="292" y="92" width="128" height="24" rx="5" fill="#FEE2E2" stroke="#DC2626" strokeWidth="1.2" />
+                        <text x="356" y="108" textAnchor="middle" fill="#991B1B" fontSize="10.5" fontWeight="800">Vena Contracta (a<tspan dy="2" fontSize="7.5">c</tspan><tspan dy="-2">)</tspan></text>
+                        {/* Head H arrow */}
+                        <line x1="56" y1="40" x2="56" y2="148" stroke="#0F172A" strokeWidth="2" markerStart="url(#arrVC)" markerEnd="url(#arrVC)" />
+                        <rect x="34" y="86" width="22" height="20" rx="4" fill="#FEF3C7" stroke="#D97706" strokeWidth="1" />
+                        <text x="45" y="100" textAnchor="middle" fill="#92400E" fontSize="12" fontWeight="800">H</text>
+                        {/* Distance d/2 arrow */}
+                        <line x1="184" y1="206" x2="274" y2="206" stroke="#B91C1C" strokeWidth="1.8" markerStart="url(#arrVC)" markerEnd="url(#arrVC)" />
+                        <rect x="206" y="196" width="46" height="19" rx="4" fill="#FFFFFF" stroke="#DC2626" strokeWidth="1" />
+                        <text x="229" y="209.5" textAnchor="middle" fill="#991B1B" fontSize="10.5" fontWeight="800">&approx; d / 2</text>
+                        {/* Diameter d label */}
+                        <text x="150" y="154" textAnchor="middle" fill="#0F172A" fontSize="11" fontWeight="800">d (a)</text>
+                        {/* Purely axial note */}
+                        <text x="358" y="190" textAnchor="middle" fill="#0C4A6E" fontSize="10" fontWeight="800">Parallel Streamlines</text>
+                        <text x="358" y="202" textAnchor="middle" fill="#0C4A6E" fontSize="9.5" fontWeight="700">(Purely Axial Velocity)</text>
+                        {/* Bottom summary bar */}
+                        <rect x="24" y="238" width="412" height="28" rx="7" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="1.4" />
+                        <text x="230" y="256" textAnchor="middle" fill="#1E3A8A" fontSize="11.5" fontWeight="800">C<tspan dy="2" fontSize="8">c</tspan><tspan dy="-2"> = a</tspan><tspan dy="2" fontSize="8">c</tspan><tspan dy="-2"> / a &approx; 0.61 &ndash; 0.64 &nbsp;|&nbsp; V</tspan><tspan dy="2" fontSize="8">th</tspan><tspan dy="-2"> = &radic;(2gH)</tspan></text>
+                    </svg>
+                </div>
+            );
+
         default:
             return null;
     }
