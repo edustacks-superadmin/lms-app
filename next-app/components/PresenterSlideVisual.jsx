@@ -2004,6 +2004,68 @@ export default function PresenterSlideVisual({ visualType }) {
                 </div>
             );
 
+        case 'hm4-thoma-cavitation':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Thoma&apos;s Cavitation Factor (&sigma;)</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">&sigma; = (H<sub>atm</sub> &minus; H<sub>vap</sub> &minus; H<sub>s</sub>) / H &nbsp;|&nbsp; Safe when &sigma; &gt; &sigma;<sub>c</sub></div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrTC" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F172A" />
+                            </marker>
+                        </defs>
+                        {/* Left side: Turbine runner + cavitation zone */}
+                        <rect x="44" y="26" width="128" height="44" rx="8" fill="#64748B" stroke="#0F172A" strokeWidth="2.5" />
+                        <text x="108" y="53" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="900">Runner Blades</text>
+                        {/* Tailrace */}
+                        <rect x="20" y="158" width="190" height="46" fill="#BAE6FD" stroke="#0284C7" strokeWidth="1.5" />
+                        <line x1="20" y1="158" x2="210" y2="158" stroke="#0369A1" strokeWidth="2.5" />
+                        <text x="58" y="177" textAnchor="middle" fill="#0369A1" fontSize="9.5" fontWeight="800">Tailrace</text>
+                        {/* Expanding draft tube */}
+                        <polygon points="82,70 134,70 162,188 54,188" fill="#38BDF8" fillOpacity="0.88" stroke="#1E293B" strokeWidth="2.5" />
+                        {/* Cavitation danger zone bubbles right at blade exit / draft tube inlet */}
+                        <circle cx="94" cy="80" r="6" fill="#FEE2E2" stroke="#DC2626" strokeWidth="2" />
+                        <circle cx="114" cy="88" r="5" fill="#FEE2E2" stroke="#DC2626" strokeWidth="2" />
+                        <circle cx="102" cy="98" r="4.5" fill="#FEE2E2" stroke="#DC2626" strokeWidth="2" />
+                        <circle cx="122" cy="76" r="4" fill="#FEE2E2" stroke="#DC2626" strokeWidth="1.8" />
+                        <rect x="148" y="72" width="106" height="36" rx="6" fill="#FEE2E2" stroke="#DC2626" strokeWidth="1.4" />
+                        <text x="201" y="88" textAnchor="middle" fill="#991B1B" fontSize="9.5" fontWeight="900">CAVITATION ZONE</text>
+                        <text x="201" y="101" textAnchor="middle" fill="#B91C1C" fontSize="8.5" fontWeight="700">p &le; p<tspan dy="1.5" fontSize="6.5">v</tspan><tspan dy="-1.5"> (Pitting)</tspan></text>
+                        {/* H_s bracket */}
+                        <line x1="28" y1="72" x2="28" y2="156" stroke="#B91C1C" strokeWidth="2" markerStart="url(#arrTC)" markerEnd="url(#arrTC)" />
+                        <text x="38" y="120" fill="#991B1B" fontSize="11" fontWeight="900">H<tspan dy="2" fontSize="8">s</tspan></text>
+                        {/* Right side: Head Margin Bar Comparison */}
+                        <rect x="274" y="20" width="166" height="176" rx="10" fill="#F8FAFC" stroke="#64748B" strokeWidth="1.6" />
+                        <text x="357" y="40" textAnchor="middle" fill="#0F172A" fontSize="10.5" fontWeight="800">HEAD MARGIN</text>
+                        {/* Bar representing H_b */}
+                        <rect x="294" y="54" width="38" height="122" rx="4" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.8" />
+                        <text x="313" y="118" textAnchor="middle" fill="#1E3A8A" fontSize="10.5" fontWeight="900">H<tspan dy="2" fontSize="7.5">b</tspan></text>
+                        {/* H_s portion */}
+                        <rect x="348" y="114" width="38" height="62" rx="4" fill="#FECACA" stroke="#DC2626" strokeWidth="1.8" />
+                        <text x="367" y="149" textAnchor="middle" fill="#991B1B" fontSize="10.5" fontWeight="900">H<tspan dy="2" fontSize="7.5">s</tspan></text>
+                        {/* Available margin H_b - H_s */}
+                        <rect x="348" y="54" width="38" height="58" rx="4" fill="#A7F3D0" stroke="#059669" strokeWidth="1.8" />
+                        <text x="367" y="80" textAnchor="middle" fill="#065F46" fontSize="9" fontWeight="900">H<tspan dy="1.5" fontSize="7">b</tspan><tspan dy="-1.5">&minus;H</tspan><tspan dy="1.5" fontSize="7">s</tspan></text>
+                        <text x="367" y="94" textAnchor="middle" fill="#065F46" fontSize="8" fontWeight="800">(Safe)</text>
+                        <text x="412" y="86" textAnchor="middle" fill="#047857" fontSize="8.5" fontWeight="800">&gt; 0</text>
+                        <text x="412" y="146" textAnchor="middle" fill="#B91C1C" fontSize="8.5" fontWeight="800">Raise</text>
+                        <text x="412" y="157" textAnchor="middle" fill="#B91C1C" fontSize="8.5" fontWeight="800">Lower</text>
+
+                        {/* Bottom safety criterion strip */}
+                        <rect x="18" y="216" width="208" height="48" rx="8" fill="#D1FAE5" stroke="#059669" strokeWidth="1.8" />
+                        <text x="122" y="236" textAnchor="middle" fill="#065F46" fontSize="12" fontWeight="900">&sigma; &gt; &sigma;<tspan dy="2" fontSize="8.5">c</tspan><tspan dy="-2"> &nbsp; SAFE</tspan></text>
+                        <text x="122" y="253" textAnchor="middle" fill="#047857" fontSize="9.5" fontWeight="700">No cavitation &bull; Smooth operation</text>
+
+                        <rect x="234" y="216" width="208" height="48" rx="8" fill="#FFE4E6" stroke="#E11D48" strokeWidth="1.8" />
+                        <text x="338" y="236" textAnchor="middle" fill="#9F1239" fontSize="12" fontWeight="900">&sigma; &le; &sigma;<tspan dy="2" fontSize="8.5">c</tspan><tspan dy="-2"> &nbsp; DANGER</tspan></text>
+                        <text x="338" y="253" textAnchor="middle" fill="#BE123C" fontSize="9.5" fontWeight="700">Bubble implosion, noise &amp; pitting</text>
+                    </svg>
+                </div>
+            );
+
         default:
             return null;
     }
