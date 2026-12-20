@@ -1996,9 +1996,9 @@ export default function ENotesViewer({
                     onScroll={handleScroll}
                     className={`flex-1 min-w-0 overflow-y-auto overflow-x-hidden scroll-smooth ${
                         presenterMode
-                            ? 'px-2 py-2 sm:px-4 sm:py-3 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
-                            : 'px-1 py-2.5 sm:px-5 sm:py-5 md:px-6'
-                    } ${theme.main}`}
+                            ? 'px-2 py-2 sm:px-4 sm:py-3 bg-slate-300 [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden'
+                            : `px-1 py-2.5 sm:px-5 sm:py-5 md:px-6 ${theme.main}`
+                    }`}
                 >
                     {resumedBanner && (
                         <div className="max-w-7xl mx-auto mb-3 flex items-center justify-center">
@@ -2065,11 +2065,11 @@ export default function ENotesViewer({
                                 <div className={`grid gap-6 items-center ${(activeSlide.imageUrl || activeSlide.visualType) ? 'grid-cols-1 xl:grid-cols-12' : 'grid-cols-1'}`}>
                                     <div className={`${(activeSlide.imageUrl || activeSlide.visualType) ? 'xl:col-span-7' : ''} space-y-4`}>
                                         {(activeSlide.points || []).some(p => String(p).trim().startsWith('$$')) && (
-                                            <div className="bg-blue-100 border-2 border-blue-400 rounded-2xl px-6 py-4 text-center text-2xl sm:text-4xl font-bold text-slate-950 shadow-sm">
+                                            <div className="bg-blue-200 border-2 border-blue-500 rounded-2xl px-6 py-4 text-center text-2xl sm:text-4xl font-bold text-slate-950 shadow-sm">
                                                 <MathText>{renderMarkdownNotes((activeSlide.points || []).find(p => String(p).trim().startsWith('$$')))}</MathText>
                                             </div>
                                         )}
-                                        <div className="bg-rose-100/90 border-2 border-rose-300 rounded-2xl p-6 sm:p-8 space-y-4 sm:space-y-5 shadow-sm">
+                                        <div className="bg-rose-200 border-2 border-rose-400 rounded-2xl p-6 sm:p-8 space-y-4 sm:space-y-5 shadow-sm">
                                             {(activeSlide.points || [])
                                                 .filter(p => !String(p).trim().startsWith('$$'))
                                                 .map((pt, pIdx) => (
