@@ -1606,6 +1606,71 @@ export default function PresenterSlideVisual({ visualType }) {
                 </div>
             );
 
+        case 'fm5-euler-element':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Euler&apos;s Equation &mdash; Fluid Element on Streamline</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Force Balance (&Sigma;F<sub>s</sub> = m &middot; a<sub>s</sub>): Pressure + Gravity = Inertia</div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrEBlue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#1D4ED8" />
+                            </marker>
+                            <marker id="arrERed" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#DC2626" />
+                            </marker>
+                            <marker id="arrEGreen" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#047857" />
+                            </marker>
+                        </defs>
+                        {/* Curved streamline passing through element */}
+                        <path d="M24,202 Q210,148 436,48" fill="none" stroke="#0284C7" strokeWidth="2.5" strokeDasharray="6,4" />
+                        <text x="396" y="42" textAnchor="middle" fill="#0369A1" fontSize="11" fontWeight="800">Streamline (s)</text>
+
+                        {/* Tilted cylindrical fluid element rotated -24 deg centered at (230, 128) */}
+                        <g transform="translate(230, 128) rotate(-24)">
+                            {/* Element body */}
+                            <rect x="-78" y="-22" width="156" height="44" rx="4" fill="#BAE6FD" fillOpacity="0.92" stroke="#1E3A8A" strokeWidth="2.4" />
+                            {/* End caps ellipses */}
+                            <ellipse cx="-78" cy="0" rx="8" ry="22" fill="#7DD3FC" stroke="#1E3A8A" strokeWidth="2" />
+                            <ellipse cx="78" cy="0" rx="8" ry="22" fill="#38BDF8" stroke="#1E3A8A" strokeWidth="2" />
+                            <text x="0" y="5" textAnchor="middle" fill="#0F172A" fontSize="12" fontWeight="800">dA &times; ds</text>
+                            {/* Forward pressure force p dA */}
+                            <line x1="-132" y1="0" x2="-88" y2="0" stroke="#1D4ED8" strokeWidth="3.5" markerEnd="url(#arrEBlue)" />
+                            <text x="-136" y="-12" textAnchor="middle" fill="#1E3A8A" fontSize="11.5" fontWeight="900">p &middot; dA</text>
+                            {/* Opposing pressure force (p + dp) dA */}
+                            <line x1="138" y1="0" x2="90" y2="0" stroke="#DC2626" strokeWidth="3.5" markerEnd="url(#arrERed)" />
+                            <text x="128" y="-14" textAnchor="middle" fill="#B91C1C" fontSize="11" fontWeight="900">(p + dp) dA</text>
+                            {/* Length ds bracket above */}
+                            <line x1="-76" y1="-34" x2="76" y2="-34" stroke="#334155" strokeWidth="1.6" />
+                            <line x1="-78" y1="-26" x2="-78" y2="-39" stroke="#334155" strokeWidth="1.2" />
+                            <line x1="78" y1="-26" x2="78" y2="-39" stroke="#334155" strokeWidth="1.2" />
+                            <rect x="-16" y="-45" width="32" height="17" rx="4" fill="#FFFFFF" stroke="#475569" strokeWidth="1" />
+                            <text x="0" y="-33" textAnchor="middle" fill="#0F172A" fontSize="11" fontWeight="800">ds</text>
+                        </g>
+
+                        {/* Gravity weight vector straight down from center (230, 128) */}
+                        <line x1="230" y1="128" x2="230" y2="210" stroke="#047857" strokeWidth="3.5" markerEnd="url(#arrEGreen)" />
+                        <text x="242" y="198" fill="#065F46" fontSize="11.5" fontWeight="900">dW = &rho;g dA ds</text>
+                        {/* Angle theta to vertical / dz indicator */}
+                        <line x1="230" y1="128" x2="262" y2="128" stroke="#64748B" strokeWidth="1.3" strokeDasharray="3,3" />
+                        <text x="205" y="176" fill="#065F46" fontSize="11" fontWeight="800">&theta;</text>
+                        <path d="M230,160 A32,32 0 0 1 215,156" fill="none" stroke="#047857" strokeWidth="1.6" />
+                        {/* Elevation dz indicator on left */}
+                        <text x="58" y="218" fill="#475569" fontSize="10.5" fontWeight="800">cos &theta; = dz / ds</text>
+                        {/* Center dot */}
+                        <circle cx="230" cy="128" r="4.5" fill="#0F172A" />
+
+                        {/* Bottom Euler formula badge */}
+                        <rect x="28" y="228" width="404" height="38" rx="8" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="1.5" />
+                        <text x="230" y="245" textAnchor="middle" fill="#1E3A8A" fontSize="11" fontWeight="800">Inviscid &amp; Steady Flow along Streamline (Dividing by &rho; dA ds)</text>
+                        <text x="230" y="260" textAnchor="middle" fill="#0F172A" fontSize="12" fontWeight="900">dp / &rho; + V dV + g dz = 0</text>
+                    </svg>
+                </div>
+            );
+
         default:
             return null;
     }
