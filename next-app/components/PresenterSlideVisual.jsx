@@ -1671,6 +1671,65 @@ export default function PresenterSlideVisual({ visualType }) {
                 </div>
             );
 
+        case 'fm6-pipe-bend':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Forces on a Pipe Bend (Angle &theta;)</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Control Volume Free-Body Diagram &amp; Thrust Block</div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrPB1Blue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#1D4ED8" />
+                            </marker>
+                            <marker id="arrPB1Red" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#DC2626" />
+                            </marker>
+                            <marker id="arrPB1Green" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#047857" />
+                            </marker>
+                        </defs>
+                        {/* Horizontal reference line */}
+                        <line x1="36" y1="168" x2="365" y2="168" stroke="#94A3B8" strokeWidth="1.5" strokeDasharray="5,4" />
+                        {/* Pipe bend outer wall & water core (curves from (88,168) right to (200,168) then bends up-right at 38 deg) */}
+                        <path d="M88,168 L194,168 Q236,168 268,142 L346,80" fill="none" stroke="#1E293B" strokeWidth="48" strokeLinecap="butt" />
+                        <path d="M88,168 L194,168 Q236,168 268,142 L346,80" fill="none" stroke="#7DD3FC" strokeWidth="36" strokeLinecap="butt" />
+                        {/* Concrete anchor/thrust block hatching behind bend */}
+                        <rect x="218" y="176" width="54" height="32" rx="4" fill="#CBD5E1" stroke="#475569" strokeWidth="1.8" />
+                        <text x="245" y="196" textAnchor="middle" fill="#1E293B" fontSize="9.5" fontWeight="800">Anchor</text>
+                        {/* Inlet Section 1 labels */}
+                        <line x1="88" y1="140" x2="88" y2="196" stroke="#0F172A" strokeWidth="2.5" strokeDasharray="3,2" />
+                        <text x="88" y="213" textAnchor="middle" fill="#0F172A" fontSize="11" fontWeight="800">Sec 1 (A<tspan dy="2" fontSize="8">1</tspan><tspan dy="-2">)</tspan></text>
+                        {/* p1 A1 force pushing right */}
+                        <line x1="22" y1="168" x2="78" y2="168" stroke="#1D4ED8" strokeWidth="3.8" markerEnd="url(#arrPB1Blue)" />
+                        <text x="48" y="156" textAnchor="middle" fill="#1E3A8A" fontSize="11.5" fontWeight="900">p<tspan dy="2" fontSize="8">1</tspan><tspan dy="-2">A</tspan><tspan dy="2" fontSize="8">1</tspan></text>
+                        {/* V1 inside pipe */}
+                        <line x1="112" y1="168" x2="174" y2="168" stroke="#0369A1" strokeWidth="3" markerEnd="url(#arrPB1Blue)" />
+                        <text x="142" y="159" textAnchor="middle" fill="#0C4A6E" fontSize="11" fontWeight="800">V<tspan dy="2" fontSize="8">1</tspan></text>
+                        {/* Outlet Section 2 */}
+                        <text x="366" y="114" fill="#0F172A" fontSize="11" fontWeight="800">Sec 2 (A<tspan dy="2" fontSize="8">2</tspan><tspan dy="-2">)</tspan></text>
+                        {/* V2 exiting pipe up-right */}
+                        <line x1="286" y1="128" x2="338" y2="86" stroke="#0369A1" strokeWidth="3" markerEnd="url(#arrPB1Blue)" />
+                        <text x="294" y="96" fill="#0C4A6E" fontSize="11" fontWeight="800">V<tspan dy="2" fontSize="8">2</tspan></text>
+                        {/* p2 A2 pressure force pushing inward back along outlet */}
+                        <line x1="396" y1="40" x2="352" y2="75" stroke="#DC2626" strokeWidth="3.8" markerEnd="url(#arrPB1Red)" />
+                        <text x="394" y="72" textAnchor="middle" fill="#B91C1C" fontSize="11.5" fontWeight="900">p<tspan dy="2" fontSize="8">2</tspan><tspan dy="-2">A</tspan><tspan dy="2" fontSize="8">2</tspan></text>
+                        {/* Angle theta arc */}
+                        <path d="M292,168 A48,48 0 0 0 282,138" fill="none" stroke="#0F172A" strokeWidth="1.8" />
+                        <text x="304" y="156" fill="#0F172A" fontSize="12" fontWeight="900">&theta;</text>
+                        {/* Resultant reaction arrows F_x, F_y */}
+                        <line x1="168" y1="196" x2="214" y2="196" stroke="#047857" strokeWidth="3" markerEnd="url(#arrPB1Green)" />
+                        <text x="150" y="200" textAnchor="middle" fill="#065F46" fontSize="11" fontWeight="800">F<tspan dy="2" fontSize="8">x</tspan></text>
+                        <line x1="245" y1="212" x2="245" y2="232" stroke="#047857" strokeWidth="3" />
+                        <text x="262" y="226" fill="#065F46" fontSize="11" fontWeight="800">F<tspan dy="2" fontSize="8">y</tspan></text>
+                        {/* Bottom summary bar */}
+                        <rect x="24" y="236" width="412" height="32" rx="8" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="1.4" />
+                        <text x="230" y="256" textAnchor="middle" fill="#1E3A8A" fontSize="11.5" fontWeight="800">Resultant Anchor Thrust: R = &radic;(F<tspan dy="2" fontSize="8">x</tspan><tspan dy="-5" fontSize="8">2</tspan><tspan dy="3"> + F</tspan><tspan dy="2" fontSize="8">y</tspan><tspan dy="-5" fontSize="8">2</tspan><tspan dy="3">) &nbsp;|&nbsp; tan &alpha; = F</tspan><tspan dy="2" fontSize="8">y</tspan><tspan dy="-2"> / F</tspan><tspan dy="2" fontSize="8">x</tspan></text>
+                    </svg>
+                </div>
+            );
+
         default:
             return null;
     }
