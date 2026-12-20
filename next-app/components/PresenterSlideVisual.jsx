@@ -12,15 +12,165 @@ import {
     Wind,
     ArrowDown,
     ArrowUp,
-    Zap
+    Zap,
+    BookOpen,
+    Calculator,
+    Target,
+    Sparkles
 } from 'lucide-react';
+
+const CARD_PALETTES = [
+    'bg-blue-200 border-blue-500 text-blue-950',
+    'bg-indigo-200 border-indigo-500 text-indigo-950',
+    'bg-emerald-200 border-emerald-500 text-emerald-950',
+    'bg-amber-200 border-amber-500 text-amber-950',
+    'bg-violet-200 border-violet-500 text-violet-950',
+    'bg-rose-200 border-rose-500 text-rose-950'
+];
+
+function stripMarkdownAndLatex(text) {
+    return String(text || '')
+        .replace(/\$\$[\s\S]*?\$\$/g, '')
+        .replace(/\$([^$]+)\$/g, (_, tex) => tex
+            .replace(/\\text\{([^}]*)\}/g, '$1')
+            .replace(/\\mathbf\{([^}]*)\}/g, '$1')
+            .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '$1/$2')
+            .replace(/\\sqrt\{([^}]*)\}/g, '√($1)')
+            .replace(/\\rho/g, 'ρ').replace(/\\mu/g, 'μ').replace(/\\nu/g, 'ν')
+            .replace(/\\sigma/g, 'σ').replace(/\\tau/g, 'τ').replace(/\\theta/g, 'θ')
+            .replace(/\\gamma/g, 'γ').replace(/\\alpha/g, 'α').replace(/\\beta/g, 'β')
+            .replace(/\\pi/g, 'π').replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+            .replace(/\\eta/g, 'η').replace(/\\phi/g, 'φ').replace(/\\psi/g, 'ψ')
+            .replace(/\\omega/g, 'ω').replace(/\\lambda/g, 'λ')
+            .replace(/\\times/g, '×').replace(/\\cdot/g, '·').replace(/\\le/g, '≤')
+            .replace(/\\ge/g, '≥').replace(/\\approx/g, '≈').replace(/\\pm/g, '±')
+            .replace(/\\to/g, '→').replace(/\\implies/g, '⇒').replace(/\\infty/g, '∞')
+            .replace(/\\bar\{([^}]*)\}/g, '$1̄')
+            .replace(/\\left|\\right|\\quad|\\qquad|\\,/g, ' ')
+            .replace(/[{}]/g, '')
+            .replace(/\s{2,}/g, ' ')
+            .trim()
+        )
+        .replace(/\*\*([^*]+)\*\*/g, '$1')
+        .replace(/\*([^*]+)\*/g, '$1')
+        .replace(/\s{2,}/g, ' ')
+        .trim();
+}
+
+function extractCardItems(slide) {
+    const items = [];
+    for (const pt of (slide?.points || [])) {
+        const trimmed = String(pt || '').trim();
+        if (!trimmed || trimmed.startsWith('$$')) continue;
+        const m = trimmed.match(/^\*\*([^*]+?)\*\*\s*(?:[:—–-]\s*)?(.*)$/);
+        if (m) {
+            const label = stripMarkdownAndLatex(m[1]).replace(/[:—–-]\s*$/, '').trim();
+            const detail = stripMarkdownAndLatex(m[2] || '').trim();
+            items.push({ label, detail });
+        } else {
+            items.push({ label: '', detail: stripMarkdownAndLatex(trimmed) });
+        }
+    }
+    return items.slice(0, 6);
+}
+
+function AutoSlideVisual({ slide, slideIndex = 0, totalSlides = 0 }) {
+    if (!slide) return null;
+    const badge = String(slide.badge || '').toUpperCase();
+    const isOverview = badge.includes('OVERVIEW') || slideIndex === 0;
+    const isRecap = badge.includes('CHEAT') || badge.includes('RECAP') || (totalSlides > 1 && slideIndex === totalSlides - 1);
+    const isFormula = badge.includes('FORMULA') || badge.includes('UNIT');
+    const items = extractCardItems(slide);
+    const hasNotes = Array.isArray(slide.speakerNotes) && slide.speakerNotes.length > 0;
+    const hasDisplayEq = (slide.points || []).some(p => String(p || '').trim().startsWith('$$'));
+
+    if (isOverview || isRecap) {
+        return (
+            <div className="bg-slate-100 border-2 border-slate-400 rounded-2xl p-4 shadow-sm flex flex-col gap-3">
+                <div className="flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-widest text-slate-700">
+                    {isRecap ? <Sparkles size={15} className="text-amber-600" /> : <BookOpen size={15} className="text-blue-700" />}
+                    <span>{isRecap ? 'Rapid Revision Checklist' : 'Lecture Roadmap'}</span>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                    {(items.length ? items : [{ label: 'Topic', detail: slide.title }]).map((item, i) => (
+                        <div key={i} className={`rounded-xl border-2 px-3.5 py-3 shadow-sm ${CARD_PALETTES[i % CARD_PALETTES.length]}`}>
+                            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider opacity-85">
+                                <CheckCircle2 size={13} className="shrink-0" />
+                                <span className="truncate">{item.label || `Point ${i + 1}`}</span>
+                            </div>
+                            {item.detail && (
+                                <div className="text-xs font-semibold mt-1 leading-snug line-clamp-2 opacity-90">
+                                    {item.detail}
+                                </div>
+                            )}
+                        </div>
+                    ))}
+                </div>
+            </div>
+        );
+    }
+
+    if (isFormula) {
+        return (
+            <div className="bg-gradient-to-br from-slate-900 to-blue-950 border-2 border-slate-600 rounded-2xl p-5 text-white shadow-md flex flex-col gap-3">
+                <div className="flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-widest text-amber-300">
+                    <Calculator size={15} />
+                    <span>{hasDisplayEq ? 'Exam Quick-Check' : 'Key Formula Notes'}</span>
+                </div>
+                <div className="space-y-2.5">
+                    {items.slice(0, 4).map((item, i) => (
+                        <div key={i} className="bg-white/10 border border-white/20 rounded-xl px-4 py-2.5 flex items-start gap-2.5">
+                            <span className="w-6 h-6 rounded-full bg-amber-400 text-slate-950 text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
+                                {i + 1}
+                            </span>
+                            <div className="min-w-0">
+                                {item.label && <div className="text-[11px] uppercase tracking-wider font-bold text-sky-300">{item.label}</div>}
+                                <div className="text-xs font-semibold text-slate-100 leading-snug line-clamp-2">{item.detail || item.label}</div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+                <div className="bg-emerald-500/20 border border-emerald-400/50 rounded-xl px-3 py-2 text-center text-[11px] font-bold text-emerald-200 tracking-wide">
+                    Verify SI Units &amp; Boundary Conditions
+                </div>
+            </div>
+        );
+    }
+
+    return (
+        <div className="bg-blue-200 border-2 border-blue-500 rounded-2xl p-5 shadow-sm flex flex-col gap-3">
+            <div className="flex items-center justify-center gap-2 text-xs font-bold uppercase tracking-widest text-blue-900">
+                <Target size={15} />
+                <span>High-Yield Concept Card</span>
+            </div>
+            <div className="grid grid-cols-1 gap-2.5">
+                {items.slice(0, 4).map((item, i) => (
+                    <div key={i} className="bg-white border border-blue-300 rounded-xl px-4 py-2.5 shadow-xs flex items-start gap-2.5">
+                        <span className="w-6 h-6 rounded-full bg-blue-700 text-white text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                            {i + 1}
+                        </span>
+                        <div className="min-w-0">
+                            {item.label && <div className="text-xs font-extrabold text-blue-950">{item.label}</div>}
+                            {item.detail && <div className="text-xs font-medium text-slate-700 leading-snug line-clamp-2">{item.detail}</div>}
+                        </div>
+                    </div>
+                ))}
+            </div>
+            <div className="bg-slate-900 text-amber-300 rounded-xl px-3 py-2 text-center text-[11px] font-bold tracking-wider uppercase">
+                {hasNotes ? 'TNPSC • GATE • ESE Exam Focus' : 'Quick Concept Snapshot'}
+            </div>
+        </div>
+    );
+}
 
 /**
  * Rich, crisp SVG/React visual panel rendered on the right side of
  * Presenter Mode slides when no static imageUrl is attached.
  */
-export default function PresenterSlideVisual({ visualType }) {
-    if (!visualType) return null;
+export default function PresenterSlideVisual({ visualType, slide, slideIndex, totalSlides }) {
+    if (!visualType) {
+        return <AutoSlideVisual slide={slide} slideIndex={slideIndex} totalSlides={totalSlides} />;
+    }
 
     switch (visualType) {
         case 'properties':
@@ -574,6 +724,6 @@ export default function PresenterSlideVisual({ visualType }) {
             );
 
         default:
-            return null;
+            return <AutoSlideVisual slide={slide} slideIndex={slideIndex} totalSlides={totalSlides} />;
     }
 }

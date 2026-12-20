@@ -2062,8 +2062,8 @@ export default function ENotesViewer({
                                         <MathText>{renderMarkdownNotes(activeSlide.subtitle)}</MathText>
                                     </p>
                                 )}
-                                <div className={`grid gap-6 items-center ${(activeSlide.imageUrl || activeSlide.visualType) ? 'grid-cols-1 xl:grid-cols-12' : 'grid-cols-1'}`}>
-                                    <div className={`${(activeSlide.imageUrl || activeSlide.visualType) ? 'xl:col-span-7' : ''} space-y-4`}>
+                                <div className="grid gap-6 items-center grid-cols-1 xl:grid-cols-12">
+                                    <div className="xl:col-span-7 space-y-4">
                                         {(activeSlide.points || []).some(p => String(p).trim().startsWith('$$')) && (
                                             <div className="bg-blue-200 border-2 border-blue-500 rounded-2xl px-6 py-4 text-center text-2xl sm:text-4xl font-bold text-slate-950 shadow-sm">
                                                 <MathText>{renderMarkdownNotes((activeSlide.points || []).find(p => String(p).trim().startsWith('$$')))}</MathText>
@@ -2097,11 +2097,16 @@ export default function ENotesViewer({
                                                 </figcaption>
                                             )}
                                         </figure>
-                                    ) : activeSlide.visualType ? (
+                                    ) : (
                                         <div className="xl:col-span-5">
-                                            <PresenterSlideVisual visualType={activeSlide.visualType} />
+                                            <PresenterSlideVisual
+                                                visualType={activeSlide.visualType}
+                                                slide={activeSlide}
+                                                slideIndex={slideIndex}
+                                                totalSlides={activeTopicSlides.length}
+                                            />
                                         </div>
-                                    ) : null}
+                                    )}
                                 </div>
                                 {/* Subtle slide progress bar pinned cleanly at bottom */}
                                 <div className="mt-auto pt-6">
