@@ -179,10 +179,8 @@ function AutoSlideVisual({ slide, slideIndex = 0, totalSlides = 0 }) {
  * Rich, crisp SVG/React visual panel rendered on the right side of
  * Presenter Mode slides when no static imageUrl is attached.
  */
-export default function PresenterSlideVisual({ visualType, slide, slideIndex, totalSlides }) {
-    if (!visualType) {
-        return <AutoSlideVisual slide={slide} slideIndex={slideIndex} totalSlides={totalSlides} />;
-    }
+export default function PresenterSlideVisual({ visualType }) {
+    if (!visualType) return null;
 
     switch (visualType) {
         case 'properties':
@@ -736,6 +734,6 @@ export default function PresenterSlideVisual({ visualType, slide, slideIndex, to
             );
 
         default:
-            return <AutoSlideVisual slide={slide} slideIndex={slideIndex} totalSlides={totalSlides} />;
+            return null;
     }
 }
