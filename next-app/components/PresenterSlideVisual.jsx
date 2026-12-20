@@ -733,6 +733,193 @@ export default function PresenterSlideVisual({ visualType }) {
                 </div>
             );
 
+        case 'fm4-streamlines':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2.5">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Streamline, Pathline &amp; Streakline</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Flow Visualization Lines in Fluid Kinematics</div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrVBlue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#DC2626" />
+                            </marker>
+                            <marker id="arrPath" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#047857" />
+                            </marker>
+                        </defs>
+                        {/* Panel 1: Streamline */}
+                        <rect x="8" y="8" width="444" height="78" rx="10" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="1.5" />
+                        <text x="20" y="27" fill="#1E3A8A" fontSize="11.5" fontWeight="800">1. STREAMLINE (Tangent to velocity V at instant t)</text>
+                        <path d="M28,66 Q160,22 280,58 T434,42" fill="none" stroke="#1D4ED8" strokeWidth="3" />
+                        <line x1="92" y1="49" x2="142" y2="38" stroke="#DC2626" strokeWidth="2.5" markerEnd="url(#arrVBlue)" />
+                        <circle cx="92" cy="49" r="3.5" fill="#1E3A8A" />
+                        <text x="114" y="59" fill="#B91C1C" fontSize="10.5" fontWeight="800">V&#8321;</text>
+                        <line x1="224" y1="44" x2="274" y2="57" stroke="#DC2626" strokeWidth="2.5" markerEnd="url(#arrVBlue)" />
+                        <circle cx="224" cy="44" r="3.5" fill="#1E3A8A" />
+                        <text x="249" y="42" fill="#B91C1C" fontSize="10.5" fontWeight="800">V&#8322;</text>
+                        <line x1="348" y1="68" x2="396" y2="57" stroke="#DC2626" strokeWidth="2.5" markerEnd="url(#arrVBlue)" />
+                        <circle cx="348" cy="68" r="3.5" fill="#1E3A8A" />
+                        <text x="372" y="79" fill="#B91C1C" fontSize="10.5" fontWeight="800">V&#8323;</text>
+
+                        {/* Panel 2: Pathline */}
+                        <rect x="8" y="98" width="444" height="78" rx="10" fill="#ECFDF5" stroke="#10B981" strokeWidth="1.5" />
+                        <text x="20" y="117" fill="#065F46" fontSize="11.5" fontWeight="800">2. PATHLINE (Single particle trajectory over time)</text>
+                        <path d="M36,158 C120,122 195,172 285,134 S385,148 424,132" fill="none" stroke="#047857" strokeWidth="2.8" strokeDasharray="6,4" markerEnd="url(#arrPath)" />
+                        <circle cx="36" cy="158" r="5" fill="#059669" stroke="#FFFFFF" strokeWidth="1.5" />
+                        <text x="36" y="171" textAnchor="middle" fill="#065F46" fontSize="9.5" fontWeight="800">t&#8320;</text>
+                        <circle cx="152" cy="144" r="5" fill="#059669" stroke="#FFFFFF" strokeWidth="1.5" />
+                        <text x="152" y="135" textAnchor="middle" fill="#065F46" fontSize="9.5" fontWeight="800">t&#8321;</text>
+                        <circle cx="276" cy="138" r="5" fill="#059669" stroke="#FFFFFF" strokeWidth="1.5" />
+                        <text x="276" y="129" textAnchor="middle" fill="#065F46" fontSize="9.5" fontWeight="800">t&#8322;</text>
+                        <circle cx="390" cy="142" r="5" fill="#059669" stroke="#FFFFFF" strokeWidth="1.5" />
+                        <text x="390" y="160" textAnchor="middle" fill="#065F46" fontSize="9.5" fontWeight="800">t&#8323;</text>
+
+                        {/* Panel 3: Streakline */}
+                        <rect x="8" y="188" width="444" height="82" rx="10" fill="#FFFBEB" stroke="#F59E0B" strokeWidth="1.5" />
+                        <text x="20" y="207" fill="#92400E" fontSize="11.5" fontWeight="800">3. STREAKLINE (Locus of particles passing fixed point P)</text>
+                        <rect x="34" y="232" width="38" height="24" rx="4" fill="#475569" />
+                        <text x="53" y="248" textAnchor="middle" fill="#FFFFFF" fontSize="9" fontWeight="800">Dye</text>
+                        <circle cx="78" cy="244" r="4.5" fill="#DC2626" />
+                        <text x="78" y="262" textAnchor="middle" fill="#991B1B" fontSize="9.5" fontWeight="800">P</text>
+                        <path d="M78,244 Q165,214 250,248 T428,224" fill="none" stroke="#D97706" strokeWidth="3" />
+                        <circle cx="132" cy="231" r="4" fill="#F59E0B" stroke="#78350F" strokeWidth="1.2" />
+                        <circle cx="192" cy="231" r="4" fill="#F59E0B" stroke="#78350F" strokeWidth="1.2" />
+                        <circle cx="262" cy="251" r="4" fill="#F59E0B" stroke="#78350F" strokeWidth="1.2" />
+                        <circle cx="338" cy="248" r="4" fill="#F59E0B" stroke="#78350F" strokeWidth="1.2" />
+                        <circle cx="408" cy="229" r="4" fill="#F59E0B" stroke="#78350F" strokeWidth="1.2" />
+                    </svg>
+                    <div className="bg-rose-50 border border-rose-300 rounded-lg py-1.5 px-2.5 text-center text-[10.5px] font-extrabold text-rose-900">
+                        STEADY FLOW: Streamline &equiv; Pathline &equiv; Streakline (All 3 coincide!)
+                    </div>
+                </div>
+            );
+
+        case 'fm4-flownet':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Flow Net &amp; Orthogonality (&phi; &perp; &psi;)</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">(dy/dx)<sub>&phi;</sub> &times; (dy/dx)<sub>&psi;</sub> = &minus;1 &nbsp;|&nbsp; Curvilinear Squares</div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrFlowNet" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#1D4ED8" />
+                            </marker>
+                        </defs>
+                        {/* Soil / domain background */}
+                        <rect x="28" y="34" width="404" height="202" rx="10" fill="#F8FAFC" stroke="#94A3B8" strokeWidth="1.5" />
+                        {/* Streamlines (psi = const, solid blue horizontal curves) */}
+                        <path d="M36,74 Q230,52 424,74" fill="none" stroke="#1D4ED8" strokeWidth="2.8" markerEnd="url(#arrFlowNet)" />
+                        <path d="M36,134 Q230,112 424,134" fill="none" stroke="#1D4ED8" strokeWidth="2.8" markerEnd="url(#arrFlowNet)" />
+                        <path d="M36,194 Q230,172 424,194" fill="none" stroke="#1D4ED8" strokeWidth="2.8" markerEnd="url(#arrFlowNet)" />
+                        {/* Equipotential lines (phi = const, dashed red orthogonal curves) */}
+                        <line x1="98" y1="36" x2="98" y2="234" stroke="#DC2626" strokeWidth="2.2" strokeDasharray="6,4" />
+                        <line x1="186" y1="36" x2="186" y2="234" stroke="#DC2626" strokeWidth="2.2" strokeDasharray="6,4" />
+                        <line x1="274" y1="36" x2="274" y2="234" stroke="#DC2626" strokeWidth="2.2" strokeDasharray="6,4" />
+                        <line x1="362" y1="36" x2="362" y2="234" stroke="#DC2626" strokeWidth="2.2" strokeDasharray="6,4" />
+                        {/* Highlighted flow square */}
+                        <rect x="186" y="124" width="88" height="60" fill="#DBEAFE" fillOpacity="0.45" />
+                        {/* 90-degree orthogonality markers */}
+                        <rect x="98" y="59" width="11" height="11" fill="none" stroke="#0F172A" strokeWidth="1.6" />
+                        <rect x="186" y="114" width="11" height="11" fill="none" stroke="#0F172A" strokeWidth="1.6" />
+                        <rect x="274" y="114" width="11" height="11" fill="none" stroke="#0F172A" strokeWidth="1.6" />
+                        <rect x="362" y="177" width="11" height="11" fill="none" stroke="#0F172A" strokeWidth="1.6" />
+                        <text x="206" y="111" fill="#0F172A" fontSize="10.5" fontWeight="800">90&deg;</text>
+                        <text x="230" y="158" textAnchor="middle" fill="#1E3A8A" fontSize="10.5" fontWeight="800">&Delta;q = const</text>
+                        {/* Labels for phi lines */}
+                        <text x="98" y="24" textAnchor="middle" fill="#B91C1C" fontSize="11.5" fontWeight="800">&phi;&#8321;</text>
+                        <text x="186" y="24" textAnchor="middle" fill="#B91C1C" fontSize="11.5" fontWeight="800">&phi;&#8322;</text>
+                        <text x="274" y="24" textAnchor="middle" fill="#B91C1C" fontSize="11.5" fontWeight="800">&phi;&#8323;</text>
+                        <text x="362" y="24" textAnchor="middle" fill="#B91C1C" fontSize="11.5" fontWeight="800">&phi;&#8324;</text>
+                        {/* Labels for psi lines */}
+                        <text x="14" y="78" fill="#1E40AF" fontSize="11.5" fontWeight="800">&psi;&#8321;</text>
+                        <text x="14" y="138" fill="#1E40AF" fontSize="11.5" fontWeight="800">&psi;&#8322;</text>
+                        <text x="14" y="198" fill="#1E40AF" fontSize="11.5" fontWeight="800">&psi;&#8323;</text>
+                        {/* Flow direction & Head drop */}
+                        <text x="230" y="256" textAnchor="middle" fill="#334155" fontSize="11" fontWeight="700">Constant head drop &Delta;&phi; between adjacent equipotential lines</text>
+                    </svg>
+                    <div className="flex items-center justify-center gap-5 text-[10.5px] font-bold text-slate-700 border-t border-slate-200 pt-1.5">
+                        <span className="flex items-center gap-1.5"><span className="w-4 h-0.5 bg-blue-700 inline-block" /> Streamlines (&psi; = const)</span>
+                        <span className="flex items-center gap-1.5"><span className="w-4 h-0.5 border-t-2 border-dashed border-red-600 inline-block" /> Equipotential (&phi; = const)</span>
+                        <span className="text-slate-900">&perp; Always 90&deg;</span>
+                    </div>
+                </div>
+            );
+
+        case 'fm7-pipes-series-parallel':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2.5">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Compound Pipes: Series vs Parallel</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Discharge (Q) &amp; Friction Head Loss (h<sub>f</sub>) Rules</div>
+                    </div>
+                    <svg viewBox="0 0 460 282" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrPipeQ" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#FFFFFF" />
+                            </marker>
+                        </defs>
+                        {/* TOP PANEL: PIPES IN SERIES */}
+                        <rect x="8" y="8" width="444" height="122" rx="10" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="1.6" />
+                        <text x="20" y="28" fill="#1E3A8A" fontSize="11.5" fontWeight="800">1. PIPES IN SERIES (End-to-End)</text>
+                        <rect x="330" y="16" width="110" height="20" rx="5" fill="#1D4ED8" />
+                        <text x="385" y="30" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="800">Q = Q&#8321; = Q&#8322; = Q&#8323;</text>
+                        {/* Pipe 1 (wide) */}
+                        <rect x="32" y="48" width="132" height="36" fill="#3B82F6" stroke="#1E3A8A" strokeWidth="2.2" />
+                        <text x="98" y="70" textAnchor="middle" fill="#FFFFFF" fontSize="11" fontWeight="800">L&#8321;, d&#8321;</text>
+                        {/* Pipe 2 (narrow) */}
+                        <rect x="164" y="57" width="132" height="18" fill="#2563EB" stroke="#1E3A8A" strokeWidth="2.2" />
+                        <text x="230" y="70" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="800">L&#8322;, d&#8322;</text>
+                        {/* Pipe 3 (medium) */}
+                        <rect x="296" y="51" width="132" height="30" fill="#60A5FA" stroke="#1E3A8A" strokeWidth="2.2" />
+                        <text x="362" y="70" textAnchor="middle" fill="#0F172A" fontSize="11" fontWeight="800">L&#8323;, d&#8323;</text>
+                        {/* Flow arrow */}
+                        <line x1="16" y1="66" x2="31" y2="66" stroke="#1E3A8A" strokeWidth="3" />
+                        <line x1="428" y1="66" x2="444" y2="66" stroke="#1E3A8A" strokeWidth="3" />
+                        {/* Formula badge */}
+                        <rect x="86" y="96" width="288" height="24" rx="6" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.2" />
+                        <text x="230" y="112" textAnchor="middle" fill="#1E3A8A" fontSize="11.5" fontWeight="800">
+                            Total Loss: h<tspan dy="3" fontSize="8.5">f</tspan><tspan dy="-3"> = h</tspan><tspan dy="3" fontSize="8.5">f1</tspan><tspan dy="-3"> + h</tspan><tspan dy="3" fontSize="8.5">f2</tspan><tspan dy="-3"> + h</tspan><tspan dy="3" fontSize="8.5">f3</tspan>
+                        </text>
+
+                        {/* BOTTOM PANEL: PIPES IN PARALLEL */}
+                        <rect x="8" y="142" width="444" height="132" rx="10" fill="#ECFDF5" stroke="#10B981" strokeWidth="1.6" />
+                        <text x="20" y="162" fill="#065F46" fontSize="11.5" fontWeight="800">2. PIPES IN PARALLEL (Branched)</text>
+                        <rect x="306" y="150" width="134" height="20" rx="5" fill="#047857" />
+                        <text x="373" y="164" textAnchor="middle" fill="#FFFFFF" fontSize="10" fontWeight="800">
+                            h<tspan dy="2.5" fontSize="7.5">f</tspan><tspan dy="-2.5"> = h</tspan><tspan dy="2.5" fontSize="7.5">f1</tspan><tspan dy="-2.5"> = h</tspan><tspan dy="2.5" fontSize="7.5">f2</tspan><tspan dy="-2.5"> = h</tspan><tspan dy="2.5" fontSize="7.5">f3</tspan>
+                        </text>
+                        {/* Inlet & Outlet manifolds */}
+                        <line x1="36" y1="208" x2="96" y2="208" stroke="#065F46" strokeWidth="12" />
+                        <line x1="96" y1="184" x2="96" y2="232" stroke="#065F46" strokeWidth="10" strokeLinecap="round" />
+                        <line x1="364" y1="184" x2="364" y2="232" stroke="#065F46" strokeWidth="10" strokeLinecap="round" />
+                        <line x1="364" y1="208" x2="424" y2="208" stroke="#065F46" strokeWidth="12" />
+                        {/* Branch 1 */}
+                        <rect x="96" y="177" width="268" height="14" fill="#34D399" stroke="#065F46" strokeWidth="1.8" />
+                        <text x="230" y="187.5" textAnchor="middle" fill="#022C22" fontSize="9.5" fontWeight="800">Pipe 1 (Q&#8321;)</text>
+                        {/* Branch 2 */}
+                        <rect x="96" y="201" width="268" height="14" fill="#10B981" stroke="#065F46" strokeWidth="1.8" />
+                        <text x="230" y="211.5" textAnchor="middle" fill="#FFFFFF" fontSize="9.5" fontWeight="800">Pipe 2 (Q&#8322;)</text>
+                        {/* Branch 3 */}
+                        <rect x="96" y="225" width="268" height="14" fill="#6EE7B7" stroke="#065F46" strokeWidth="1.8" />
+                        <text x="230" y="235.5" textAnchor="middle" fill="#022C22" fontSize="9.5" fontWeight="800">Pipe 3 (Q&#8323;)</text>
+                        {/* Junction dots */}
+                        <circle cx="96" cy="208" r="5" fill="#FDE047" stroke="#065F46" strokeWidth="1.5" />
+                        <text x="80" y="198" fill="#065F46" fontSize="10" fontWeight="800">A</text>
+                        <circle cx="364" cy="208" r="5" fill="#FDE047" stroke="#065F46" strokeWidth="1.5" />
+                        <text x="373" y="198" fill="#065F46" fontSize="10" fontWeight="800">B</text>
+                        <text x="58" y="197" textAnchor="middle" fill="#065F46" fontSize="10" fontWeight="800">Q</text>
+                        <text x="404" y="197" textAnchor="middle" fill="#065F46" fontSize="10" fontWeight="800">Q</text>
+                        {/* Formula badge */}
+                        <rect x="86" y="246" width="288" height="22" rx="6" fill="#D1FAE5" stroke="#059669" strokeWidth="1.2" />
+                        <text x="230" y="261" textAnchor="middle" fill="#065F46" fontSize="11.5" fontWeight="800">Total Discharge: Q = Q&#8321; + Q&#8322; + Q&#8323;</text>
+                    </svg>
+                </div>
+            );
+
         default:
             return null;
     }
