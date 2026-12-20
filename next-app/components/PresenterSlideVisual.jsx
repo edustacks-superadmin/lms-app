@@ -31,26 +31,36 @@ const CARD_PALETTES = [
 function stripMarkdownAndLatex(text) {
     return String(text || '')
         .replace(/\$\$[\s\S]*?\$\$/g, '')
-        .replace(/\$([^$]+)\$/g, (_, tex) => tex
-            .replace(/\\text\{([^}]*)\}/g, '$1')
-            .replace(/\\mathbf\{([^}]*)\}/g, '$1')
-            .replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '$1/$2')
-            .replace(/\\sqrt\{([^}]*)\}/g, '√($1)')
-            .replace(/\\rho/g, 'ρ').replace(/\\mu/g, 'μ').replace(/\\nu/g, 'ν')
-            .replace(/\\sigma/g, 'σ').replace(/\\tau/g, 'τ').replace(/\\theta/g, 'θ')
-            .replace(/\\gamma/g, 'γ').replace(/\\alpha/g, 'α').replace(/\\beta/g, 'β')
-            .replace(/\\pi/g, 'π').replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
-            .replace(/\\eta/g, 'η').replace(/\\phi/g, 'φ').replace(/\\psi/g, 'ψ')
-            .replace(/\\omega/g, 'ω').replace(/\\lambda/g, 'λ')
-            .replace(/\\times/g, '×').replace(/\\cdot/g, '·').replace(/\\le/g, '≤')
-            .replace(/\\ge/g, '≥').replace(/\\approx/g, '≈').replace(/\\pm/g, '±')
-            .replace(/\\to/g, '→').replace(/\\implies/g, '⇒').replace(/\\infty/g, '∞')
-            .replace(/\\bar\{([^}]*)\}/g, '$1̄')
-            .replace(/\\left|\\right|\\quad|\\qquad|\\,/g, ' ')
-            .replace(/[{}]/g, '')
-            .replace(/\s{2,}/g, ' ')
-            .trim()
-        )
+        .replace(/\$([^$]+)\$/g, (_, rawTex) => {
+            let tex = rawTex
+                .replace(/\\text\{([^}]*)\}/g, '$1')
+                .replace(/\\mathbf\{([^}]*)\}/g, '$1')
+                .replace(/\\mathrm\{([^}]*)\}/g, '$1')
+                .replace(/\\overline\{([^}]*)\}/g, '$1̄')
+                .replace(/\\bar\{([^}]*)\}/g, '$1̄')
+                .replace(/\\forall/g, 'V');
+            // Unwrap nested \frac{a}{b} up to 3 levels deep
+            for (let pass = 0; pass < 3; pass++) {
+                tex = tex.replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '($1)/($2)');
+            }
+            return tex
+                .replace(/\\sqrt\{([^{}]*)\}/g, '√($1)')
+                .replace(/\\rho/g, 'ρ').replace(/\\mu/g, 'μ').replace(/\\nu/g, 'ν')
+                .replace(/\\sigma/g, 'σ').replace(/\\tau/g, 'τ').replace(/\\theta/g, 'θ')
+                .replace(/\\gamma/g, 'γ').replace(/\\alpha/g, 'α').replace(/\\beta/g, 'β')
+                .replace(/\\pi/g, 'π').replace(/\\Delta/g, 'Δ').replace(/\\delta/g, 'δ')
+                .replace(/\\eta/g, 'η').replace(/\\phi/g, 'φ').replace(/\\psi/g, 'ψ')
+                .replace(/\\omega/g, 'ω').replace(/\\lambda/g, 'λ').replace(/\\infty/g, '∞')
+                .replace(/\\times/g, '×').replace(/\\cdot/g, '·').replace(/\\le/g, '≤')
+                .replace(/\\ge/g, '≥').replace(/\\approx/g, '≈').replace(/\\pm/g, '±')
+                .replace(/\\to/g, '→').replace(/\\implies/g, '⇒').replace(/\\partial/g, '∂')
+                .replace(/\\left|\\right|\\quad|\\qquad|\\,|\\;/g, ' ')
+                .replace(/\\[a-zA-Z]+/g, '')
+                .replace(/[{}]/g, '')
+                .replace(/_/g, ' ')
+                .replace(/\s{2,}/g, ' ')
+                .trim();
+        })
         .replace(/\*\*([^*]+)\*\*/g, '$1')
         .replace(/\*([^*]+)\*/g, '$1')
         .replace(/\s{2,}/g, ' ')
