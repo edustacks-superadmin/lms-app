@@ -1173,6 +1173,334 @@ export default function PresenterSlideVisual({ visualType }) {
                 </div>
             );
 
+        case 'hm1-stationary-jet':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Jet Impinging on Stationary Plates</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Mass Flow Rate: m&#775; = &rho; a V</div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrJet1" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#0369A1" />
+                            </marker>
+                            <marker id="arrJetRed1" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#DC2626" />
+                            </marker>
+                        </defs>
+                        {/* Case 1: Normal flat plate */}
+                        <rect x="8" y="8" width="142" height="258" rx="10" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="1.5" />
+                        <text x="79" y="27" textAnchor="middle" fill="#1E3A8A" fontSize="11" fontWeight="800">1. Normal Flat</text>
+                        <rect x="18" y="106" width="56" height="16" fill="#38BDF8" stroke="#0284C7" strokeWidth="1.5" />
+                        <line x1="26" y1="114" x2="68" y2="114" stroke="#0369A1" strokeWidth="2.5" markerEnd="url(#arrJet1)" />
+                        <text x="42" y="99" textAnchor="middle" fill="#0369A1" fontSize="10.5" fontWeight="800">V, a</text>
+                        {/* Plate */}
+                        <rect x="78" y="54" width="10" height="120" fill="#475569" stroke="#0F172A" strokeWidth="1.5" />
+                        {/* Deflected jet up & down */}
+                        <line x1="74" y1="104" x2="74" y2="62" stroke="#0284C7" strokeWidth="2.2" markerEnd="url(#arrJet1)" />
+                        <line x1="74" y1="124" x2="74" y2="166" stroke="#0284C7" strokeWidth="2.2" markerEnd="url(#arrJet1)" />
+                        {/* Force arrow */}
+                        <line x1="92" y1="114" x2="128" y2="114" stroke="#DC2626" strokeWidth="3" markerEnd="url(#arrJetRed1)" />
+                        <text x="112" y="103" textAnchor="middle" fill="#B91C1C" fontSize="10" fontWeight="800">F<tspan dy="2" fontSize="7.5">x</tspan></text>
+                        <rect x="18" y="200" width="122" height="50" rx="7" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.2" />
+                        <text x="79" y="220" textAnchor="middle" fill="#1E3A8A" fontSize="10" fontWeight="700">90&deg; to jet</text>
+                        <text x="79" y="239" textAnchor="middle" fill="#0F172A" fontSize="11.5" fontWeight="900">F<tspan dy="2" fontSize="8">x</tspan><tspan dy="-2"> = &rho;aV&sup2;</tspan></text>
+
+                        {/* Case 2: Inclined flat plate */}
+                        <rect x="159" y="8" width="142" height="258" rx="10" fill="#ECFDF5" stroke="#10B981" strokeWidth="1.5" />
+                        <text x="230" y="27" textAnchor="middle" fill="#065F46" fontSize="11" fontWeight="800">2. Inclined (&theta;)</text>
+                        <rect x="169" y="106" width="52" height="16" fill="#38BDF8" stroke="#0284C7" strokeWidth="1.5" />
+                        <line x1="176" y1="114" x2="216" y2="114" stroke="#0369A1" strokeWidth="2.5" markerEnd="url(#arrJet1)" />
+                        <text x="193" y="99" textAnchor="middle" fill="#0369A1" fontSize="10.5" fontWeight="800">V, a</text>
+                        {/* Inclined plate */}
+                        <line x1="210" y1="162" x2="254" y2="66" stroke="#475569" strokeWidth="9" strokeLinecap="round" />
+                        <text x="208" y="136" fill="#065F46" fontSize="11" fontWeight="800">&theta;</text>
+                        {/* Normal force arrow */}
+                        <line x1="236" y1="116" x2="274" y2="132" stroke="#DC2626" strokeWidth="3" markerEnd="url(#arrJetRed1)" />
+                        <text x="266" y="114" textAnchor="middle" fill="#B91C1C" fontSize="10" fontWeight="800">F<tspan dy="2" fontSize="7.5">n</tspan></text>
+                        <rect x="169" y="200" width="122" height="50" rx="7" fill="#D1FAE5" stroke="#059669" strokeWidth="1.2" />
+                        <text x="230" y="220" textAnchor="middle" fill="#065F46" fontSize="10" fontWeight="700">Angle &theta; to jet</text>
+                        <text x="230" y="239" textAnchor="middle" fill="#0F172A" fontSize="11" fontWeight="900">F<tspan dy="2" fontSize="8">n</tspan><tspan dy="-2"> = &rho;aV&sup2; sin&theta;</tspan></text>
+
+                        {/* Case 3: Curved symmetrical vane (180 deg) */}
+                        <rect x="310" y="8" width="142" height="258" rx="10" fill="#FEF3C7" stroke="#F59E0B" strokeWidth="1.5" />
+                        <text x="381" y="27" textAnchor="middle" fill="#92400E" fontSize="11" fontWeight="800">3. Curved (180&deg;)</text>
+                        <rect x="320" y="106" width="52" height="16" fill="#38BDF8" stroke="#0284C7" strokeWidth="1.5" />
+                        <line x1="326" y1="114" x2="366" y2="114" stroke="#0369A1" strokeWidth="2.5" markerEnd="url(#arrJet1)" />
+                        <text x="342" y="99" textAnchor="middle" fill="#0369A1" fontSize="10.5" fontWeight="800">V</text>
+                        {/* Curved cup */}
+                        <path d="M352,66 Q418,114 352,162" fill="none" stroke="#475569" strokeWidth="8" strokeLinecap="round" />
+                        {/* Return deflected arrows */}
+                        <line x1="354" y1="74" x2="324" y2="74" stroke="#0284C7" strokeWidth="2.2" markerEnd="url(#arrJet1)" />
+                        <line x1="354" y1="154" x2="324" y2="154" stroke="#0284C7" strokeWidth="2.2" markerEnd="url(#arrJet1)" />
+                        {/* Force arrow */}
+                        <line x1="396" y1="114" x2="432" y2="114" stroke="#DC2626" strokeWidth="3" markerEnd="url(#arrJetRed1)" />
+                        <text x="415" y="103" textAnchor="middle" fill="#B91C1C" fontSize="10" fontWeight="800">2F</text>
+                        <rect x="320" y="200" width="122" height="50" rx="7" fill="#FDE68A" stroke="#D97706" strokeWidth="1.2" />
+                        <text x="381" y="220" textAnchor="middle" fill="#92400E" fontSize="10" fontWeight="700">180&deg; deflection</text>
+                        <text x="381" y="239" textAnchor="middle" fill="#0F172A" fontSize="11.5" fontWeight="900">F<tspan dy="2" fontSize="8">x</tspan><tspan dy="-2"> = 2&rho;aV&sup2;</tspan></text>
+                    </svg>
+                </div>
+            );
+
+        case 'hm1-moving-plate':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Single Moving Flat Plate</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Relative Velocity = (V &minus; u) &nbsp;|&nbsp; &eta;<sub>max</sub> = 8/27 (&approx; 29.6%)</div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrMPBlue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#0369A1" />
+                            </marker>
+                            <marker id="arrMPRed" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#DC2626" />
+                            </marker>
+                            <marker id="arrMPGreen" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#047857" />
+                            </marker>
+                        </defs>
+                        {/* Nozzle */}
+                        <polygon points="28,100 84,114 84,134 28,148" fill="#475569" stroke="#0F172A" strokeWidth="2" />
+                        <text x="54" y="92" textAnchor="middle" fill="#334155" fontSize="11" fontWeight="800">Nozzle</text>
+                        {/* Water jet */}
+                        <rect x="84" y="114" width="154" height="20" fill="#38BDF8" stroke="#0284C7" strokeWidth="1.5" />
+                        <line x1="100" y1="124" x2="210" y2="124" stroke="#0369A1" strokeWidth="3" markerEnd="url(#arrMPBlue)" />
+                        <rect x="128" y="84" width="76" height="22" rx="5" fill="#E0F2FE" stroke="#0284C7" strokeWidth="1" />
+                        <text x="166" y="99" textAnchor="middle" fill="#0369A1" fontSize="11" fontWeight="800">Jet V, area a</text>
+                        {/* Moving flat plate */}
+                        <rect x="240" y="54" width="16" height="140" rx="3" fill="#64748B" stroke="#0F172A" strokeWidth="2" />
+                        {/* Splash arrows */}
+                        <line x1="234" y1="104" x2="234" y2="56" stroke="#0284C7" strokeWidth="2.4" markerEnd="url(#arrMPBlue)" />
+                        <line x1="234" y1="144" x2="234" y2="192" stroke="#0284C7" strokeWidth="2.4" markerEnd="url(#arrMPBlue)" />
+                        {/* Plate velocity u arrow */}
+                        <line x1="262" y1="124" x2="344" y2="124" stroke="#047857" strokeWidth="3.5" markerEnd="url(#arrMPGreen)" />
+                        <rect x="278" y="92" width="106" height="22" rx="5" fill="#D1FAE5" stroke="#059669" strokeWidth="1.2" />
+                        <text x="331" y="107" textAnchor="middle" fill="#065F46" fontSize="11" fontWeight="800">Plate speed u</text>
+                        {/* Force arrow */}
+                        <line x1="262" y1="156" x2="338" y2="156" stroke="#DC2626" strokeWidth="3" markerEnd="url(#arrMPRed)" />
+                        <text x="352" y="160" fill="#B91C1C" fontSize="11" fontWeight="800">F<tspan dy="2" fontSize="8">x</tspan><tspan dy="-2"> = &rho;a(V&minus;u)&sup2;</tspan></text>
+                        {/* Rollers underneath */}
+                        <circle cx="248" cy="204" r="7" fill="#CBD5E1" stroke="#0F172A" strokeWidth="1.8" />
+                        <line x1="184" y1="212" x2="340" y2="212" stroke="#334155" strokeWidth="2.5" strokeDasharray="6,4" />
+                        {/* Bottom comparison strip */}
+                        <rect x="28" y="226" width="404" height="40" rx="8" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="1.5" />
+                        <text x="230" y="244" textAnchor="middle" fill="#1E3A8A" fontSize="11.5" fontWeight="800">Striking Mass Flow: m&#775; = &rho; a (V &minus; u) &nbsp;|&nbsp; Peak at u = V / 3</text>
+                        <text x="230" y="259" textAnchor="middle" fill="#B91C1C" fontSize="11" fontWeight="800">Maximum Theoretical Efficiency: &eta;<tspan dy="2" fontSize="8">max</tspan><tspan dy="-2"> = 8 / 27 &approx; 29.6%</tspan></text>
+                    </svg>
+                </div>
+            );
+
+        case 'hm1-series-wheel':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Series of Plates &amp; Vanes on Wheel</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Full Mass Intercepted: m&#775; = &rho; a V &nbsp;(Peak at u = V / 2)</div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrSWBlue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#0369A1" />
+                            </marker>
+                        </defs>
+                        {/* Wheel center (230, 108) */}
+                        <circle cx="230" cy="108" r="68" fill="#F1F5F9" stroke="#334155" strokeWidth="3" />
+                        <circle cx="230" cy="108" r="14" fill="#475569" stroke="#0F172A" strokeWidth="2" />
+                        {/* Radial blades (series around rim) */}
+                        {[0, 45, 90, 135, 180, 225, 270, 315].map(deg => {
+                            const rad = (deg * Math.PI) / 180;
+                            const x1 = 230 + 68 * Math.cos(rad);
+                            const y1 = 108 + 68 * Math.sin(rad);
+                            const x2 = 230 + 96 * Math.cos(rad);
+                            const y2 = 108 + 96 * Math.sin(rad);
+                            return <line key={deg} x1={x1} y1={y1} x2={x2} y2={y2} stroke="#1E293B" strokeWidth="6" strokeLinecap="round" />;
+                        })}
+                        {/* Jet striking bottom blade at y=190 */}
+                        <rect x="46" y="182" width="178" height="16" fill="#38BDF8" stroke="#0284C7" strokeWidth="1.5" />
+                        <line x1="60" y1="190" x2="196" y2="190" stroke="#0369A1" strokeWidth="3" markerEnd="url(#arrSWBlue)" />
+                        <text x="118" y="175" textAnchor="middle" fill="#0369A1" fontSize="11" fontWeight="800">Jet V (&rho;aV)</text>
+                        {/* Rotation arrow */}
+                        <path d="M276,62 A68,68 0 0 1 298,104" fill="none" stroke="#DC2626" strokeWidth="3" />
+                        <text x="328" y="76" fill="#B91C1C" fontSize="11" fontWeight="800">&omega; (u = V/2)</text>
+                        {/* Bottom comparison boxes */}
+                        <rect x="20" y="216" width="204" height="52" rx="9" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="1.6" />
+                        <text x="122" y="236" textAnchor="middle" fill="#1E3A8A" fontSize="11" fontWeight="800">Flat Plates in Series</text>
+                        <text x="122" y="256" textAnchor="middle" fill="#0F172A" fontSize="11.5" fontWeight="900">&eta;<tspan dy="2" fontSize="8">max</tspan><tspan dy="-2"> = 50% (at u = V/2)</tspan></text>
+
+                        <rect x="236" y="216" width="204" height="52" rx="9" fill="#D1FAE5" stroke="#059669" strokeWidth="1.6" />
+                        <text x="338" y="236" textAnchor="middle" fill="#065F46" fontSize="11" fontWeight="800">Curved Vanes (180&deg;)</text>
+                        <text x="338" y="256" textAnchor="middle" fill="#0F172A" fontSize="11.5" fontWeight="900">&eta;<tspan dy="2" fontSize="8">max</tspan><tspan dy="-2"> = 100% (at u = V/2)</tspan></text>
+                    </svg>
+                </div>
+            );
+
+        case 'hm1-velocity-triangle':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Rotor Velocity Triangle</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Vector Relation: V = u + V<sub>r</sub> &nbsp;|&nbsp; Components V<sub>w</sub> &amp; V<sub>f</sub></div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrVTA" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#1D4ED8" />
+                            </marker>
+                            <marker id="arrVTG" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#047857" />
+                            </marker>
+                            <marker id="arrVTR" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#DC2626" />
+                            </marker>
+                            <marker id="arrVTO" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#D97706" />
+                            </marker>
+                        </defs>
+                        {/* Base line (tangential direction) at y=200 */}
+                        <line x1="34" y1="200" x2="424" y2="200" stroke="#94A3B8" strokeWidth="1.5" strokeDasharray="4,4" />
+                        {/* Blade tip point B=(190, 200), Apex C=(374, 58), Origin A=(58, 200) */}
+                        {/* Vertical flow component V_f from (374, 200) to (374, 58) */}
+                        <line x1="374" y1="200" x2="374" y2="62" stroke="#D97706" strokeWidth="3.5" markerEnd="url(#arrVTO)" />
+                        <text x="386" y="136" fill="#B45309" fontSize="13" fontWeight="900">V<tspan dy="2.5" fontSize="9">f</tspan></text>
+                        <text x="412" y="136" fill="#92400E" fontSize="10" fontWeight="700">(Flow)</text>
+                        {/* Right angle box */}
+                        <rect x="362" y="188" width="12" height="12" fill="none" stroke="#0F172A" strokeWidth="1.6" />
+                        {/* Absolute velocity V from A(58,200) to C(374,58) */}
+                        <line x1="58" y1="200" x2="369" y2="60" stroke="#1D4ED8" strokeWidth="4" markerEnd="url(#arrVTA)" />
+                        <text x="190" y="114" fill="#1E3A8A" fontSize="14" fontWeight="900">V</text>
+                        <text x="160" y="128" fill="#1E40AF" fontSize="10" fontWeight="700">(Absolute)</text>
+                        {/* Blade velocity u from A(58,200) to B(190,200) */}
+                        <line x1="58" y1="200" x2="186" y2="200" stroke="#047857" strokeWidth="4" markerEnd="url(#arrVTG)" />
+                        <text x="142" y="191" textAnchor="middle" fill="#065F46" fontSize="13.5" fontWeight="900">u</text>
+                        {/* Relative velocity V_r from B(190,200) to C(374,58) */}
+                        <line x1="190" y1="200" x2="370" y2="61" stroke="#DC2626" strokeWidth="4" markerEnd="url(#arrVTR)" />
+                        <text x="274" y="152" fill="#B91C1C" fontSize="13.5" fontWeight="900">V<tspan dy="2.5" fontSize="9">r</tspan></text>
+                        <text x="260" y="168" fill="#991B1B" fontSize="10" fontWeight="700">(Relative)</text>
+                        {/* Whirl component V_w dimension below base */}
+                        <line x1="58" y1="224" x2="374" y2="224" stroke="#1E3A8A" strokeWidth="2" markerEnd="url(#arrVTA)" />
+                        <line x1="58" y1="204" x2="58" y2="232" stroke="#475569" strokeWidth="1.2" />
+                        <line x1="374" y1="204" x2="374" y2="232" stroke="#475569" strokeWidth="1.2" />
+                        <rect x="166" y="214" width="100" height="20" rx="5" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1" />
+                        <text x="216" y="228" textAnchor="middle" fill="#1E3A8A" fontSize="11" fontWeight="800">V<tspan dy="2" fontSize="8">w</tspan><tspan dy="-2"> (Whirl)</tspan></text>
+                        {/* Angle alpha at A */}
+                        <path d="M98,200 A40,40 0 0 0 94,183" fill="none" stroke="#1D4ED8" strokeWidth="2" />
+                        <text x="108" y="186" fill="#1D4ED8" fontSize="12" fontWeight="800">&alpha;</text>
+                        {/* Angle beta at B */}
+                        <path d="M228,200 A38,38 0 0 0 220,176" fill="none" stroke="#DC2626" strokeWidth="2" />
+                        <text x="234" y="186" fill="#B91C1C" fontSize="12" fontWeight="800">&beta;</text>
+                        {/* Bottom note */}
+                        <text x="230" y="262" textAnchor="middle" fill="#334155" fontSize="11" fontWeight="800">V<tspan dy="2" fontSize="8">w</tspan><tspan dy="-2"> drives Torque &amp; Work &nbsp;|&nbsp; V</tspan><tspan dy="2" fontSize="8">f</tspan><tspan dy="-2"> governs Discharge Q</tspan></text>
+                    </svg>
+                </div>
+            );
+
+        case 'hm2-hydro-plant':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Hydro-Electric Power Plant Layout</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Water Flow: Reservoir &rarr; Penstock &rarr; Surge Tank &rarr; Turbine &rarr; Tailrace</div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrHP" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#FFFFFF" />
+                            </marker>
+                        </defs>
+                        {/* Sky / mountain slope */}
+                        <polygon points="10,236 10,72 130,72 178,128 286,188 450,236" fill="#D6D3D1" stroke="#57534E" strokeWidth="1.5" />
+                        {/* Reservoir water */}
+                        <rect x="10" y="72" width="112" height="84" fill="#38BDF8" fillOpacity="0.9" stroke="#0284C7" strokeWidth="1.5" />
+                        <text x="66" y="64" textAnchor="middle" fill="#0369A1" fontSize="11" fontWeight="800">Reservoir</text>
+                        {/* Dam wall */}
+                        <polygon points="122,56 138,56 154,178 122,178" fill="#64748B" stroke="#1E293B" strokeWidth="2" />
+                        <text x="132" y="47" textAnchor="middle" fill="#1E293B" fontSize="10" fontWeight="800">Dam</text>
+                        {/* Trash Rack at inlet */}
+                        <line x1="118" y1="112" x2="118" y2="148" stroke="#991B1B" strokeWidth="4" strokeDasharray="3,2" />
+                        <text x="72" y="138" textAnchor="middle" fill="#991B1B" fontSize="9.5" fontWeight="800">Trash Rack</text>
+                        {/* Penstock pipe */}
+                        <path d="M122,130 L246,130 L328,196" fill="none" stroke="#1E293B" strokeWidth="18" strokeLinejoin="round" />
+                        <path d="M122,130 L246,130 L328,196" fill="none" stroke="#0EA5E9" strokeWidth="11" strokeLinejoin="round" />
+                        <text x="200" y="114" textAnchor="middle" fill="#0C4A6E" fontSize="10.5" fontWeight="800">Penstock</text>
+                        {/* Surge Tank */}
+                        <rect x="234" y="48" width="24" height="82" fill="#E0F2FE" stroke="#1E293B" strokeWidth="2.5" />
+                        <rect x="235.5" y="76" width="21" height="53" fill="#38BDF8" />
+                        <rect x="204" y="24" width="84" height="20" rx="5" fill="#FEF3C7" stroke="#D97706" strokeWidth="1.2" />
+                        <text x="246" y="38" textAnchor="middle" fill="#92400E" fontSize="10" fontWeight="800">Surge Tank</text>
+                        {/* Powerhouse */}
+                        <rect x="314" y="156" width="66" height="68" rx="4" fill="#FDE68A" stroke="#92400E" strokeWidth="2" />
+                        <text x="347" y="173" textAnchor="middle" fill="#78350F" fontSize="9" fontWeight="800">Powerhouse</text>
+                        {/* Turbine circle */}
+                        <circle cx="342" cy="198" r="14" fill="#2563EB" stroke="#0F172A" strokeWidth="2" />
+                        <text x="342" y="202" textAnchor="middle" fill="#FFFFFF" fontSize="9" fontWeight="900">T</text>
+                        {/* Draft tube */}
+                        <polygon points="348,208 386,216 386,232 348,220" fill="#0284C7" stroke="#0F172A" strokeWidth="1.5" />
+                        <text x="366" y="249" textAnchor="middle" fill="#0C4A6E" fontSize="9.5" fontWeight="800">Draft Tube</text>
+                        {/* Tailrace */}
+                        <rect x="386" y="216" width="64" height="20" fill="#38BDF8" stroke="#0284C7" strokeWidth="1.5" />
+                        <text x="418" y="210" textAnchor="middle" fill="#0369A1" fontSize="10" fontWeight="800">Tailrace</text>
+                        {/* Gross Head H line */}
+                        <line x1="18" y1="72" x2="18" y2="216" stroke="#DC2626" strokeWidth="1.5" strokeDasharray="4,3" />
+                        <text x="40" y="196" fill="#991B1B" fontSize="10" fontWeight="800">Gross Head H</text>
+                        {/* Ground baseline */}
+                        <line x1="8" y1="236" x2="452" y2="236" stroke="#0F172A" strokeWidth="3" />
+                        {/* Sequence pills */}
+                        <text x="230" y="268" textAnchor="middle" fill="#334155" fontSize="10.5" fontWeight="800">Surge tank relieves water hammer by reducing effective penstock length</text>
+                    </svg>
+                </div>
+            );
+
+        case 'hm3-pelton-bucket':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Pelton Wheel Bucket &amp; Splitter Geometry</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Deflection: 160&deg;&ndash;165&deg; &nbsp;|&nbsp; Residual Exit Angle &beta;<sub>2</sub> = 10&deg;&ndash;15&deg;</div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrPBBlue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#0369A1" />
+                            </marker>
+                            <marker id="arrPBRed" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#DC2626" />
+                            </marker>
+                        </defs>
+                        {/* Incoming water jet d from bottom/left pointing up to splitter */}
+                        <rect x="218" y="168" width="24" height="62" fill="#38BDF8" stroke="#0284C7" strokeWidth="1.8" />
+                        <line x1="230" y1="224" x2="230" y2="128" stroke="#0369A1" strokeWidth="3.5" markerEnd="url(#arrPBBlue)" />
+                        <text x="230" y="246" textAnchor="middle" fill="#0369A1" fontSize="11" fontWeight="800">Incoming Jet (diameter d, velocity V)</text>
+                        {/* Double hemispherical Pelton bucket plan view */}
+                        {/* Left cup */}
+                        <path d="M230,114 C224,62 126,56 122,126 C120,164 148,186 164,192" fill="none" stroke="#475569" strokeWidth="10" strokeLinecap="round" />
+                        {/* Right cup */}
+                        <path d="M230,114 C236,62 334,56 338,126 C340,164 312,186 296,192" fill="none" stroke="#475569" strokeWidth="10" strokeLinecap="round" />
+                        {/* Sharp splitter ridge */}
+                        <polygon points="230,102 222,130 238,130" fill="#DC2626" stroke="#7F1D1D" strokeWidth="1.5" />
+                        <rect x="180" y="26" width="100" height="22" rx="6" fill="#FEE2E2" stroke="#DC2626" strokeWidth="1.2" />
+                        <text x="230" y="41" textAnchor="middle" fill="#991B1B" fontSize="11" fontWeight="800">Sharp Splitter</text>
+                        <line x1="230" y1="48" x2="230" y2="100" stroke="#DC2626" strokeWidth="1.5" strokeDasharray="3,3" />
+                        {/* Split water jets exiting at beta_2 = 10-15 deg */}
+                        <line x1="142" y1="158" x2="108" y2="210" stroke="#0284C7" strokeWidth="3.2" markerEnd="url(#arrPBBlue)" />
+                        <line x1="318" y1="158" x2="352" y2="210" stroke="#0284C7" strokeWidth="3.2" markerEnd="url(#arrPBBlue)" />
+                        {/* Vertical dashed reference lines for beta_2 */}
+                        <line x1="142" y1="158" x2="142" y2="214" stroke="#475569" strokeWidth="1.2" strokeDasharray="3,3" />
+                        <line x1="318" y1="158" x2="318" y2="214" stroke="#475569" strokeWidth="1.2" strokeDasharray="3,3" />
+                        <text x="74" y="186" textAnchor="middle" fill="#991B1B" fontSize="10.5" fontWeight="800">&beta;&#8322; = 10&deg;&ndash;15&deg;</text>
+                        <text x="386" y="186" textAnchor="middle" fill="#991B1B" fontSize="10.5" fontWeight="800">&beta;&#8322; = 10&deg;&ndash;15&deg;</text>
+                        <text x="164" y="116" textAnchor="middle" fill="#0C4A6E" fontSize="10" fontWeight="800">50% Jet</text>
+                        <text x="296" y="116" textAnchor="middle" fill="#0C4A6E" fontSize="10" fontWeight="800">50% Jet</text>
+                        {/* Bottom Tygun formula badge */}
+                        <rect x="34" y="252" width="392" height="22" rx="6" fill="#FEF3C7" stroke="#D97706" strokeWidth="1.2" />
+                        <text x="230" y="267" textAnchor="middle" fill="#78350F" fontSize="11" fontWeight="800">Tygun&apos;s Formula: Z = 15 + D / (2d) = 15 + 0.5 m &nbsp;(m = Jet Ratio D/d)</text>
+                    </svg>
+                </div>
+            );
+
         default:
             return null;
     }
