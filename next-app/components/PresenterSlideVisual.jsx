@@ -38,7 +38,9 @@ function stripMarkdownAndLatex(text) {
                 .replace(/\\mathrm\{([^}]*)\}/g, '$1')
                 .replace(/\\overline\{([^}]*)\}/g, '$1̄')
                 .replace(/\\bar\{([^}]*)\}/g, '$1̄')
-                .replace(/\\forall/g, 'V');
+                .replace(/\\forall/g, 'V')
+                // Flatten simple subscript/superscript braces first so \frac{a_{sub}}{b_{sub}} matches cleanly
+                .replace(/([_^])\{([^{}]*)\}/g, '$1$2');
             // Unwrap nested \frac{a}{b} up to 3 levels deep
             for (let pass = 0; pass < 3; pass++) {
                 tex = tex.replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g, '($1)/($2)');

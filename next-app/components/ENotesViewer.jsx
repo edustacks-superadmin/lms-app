@@ -2058,9 +2058,9 @@ export default function ENotesViewer({
                                     <MathText>{renderMarkdownNotes(activeSlide.title || '')}</MathText>
                                 </h2>
                                 {activeSlide.subtitle && (
-                                    <p className="text-lg sm:text-2xl text-slate-600 mb-6 leading-snug">
+                                    <div className="text-lg sm:text-2xl text-slate-600 mb-6 leading-snug">
                                         <MathText>{renderMarkdownNotes(activeSlide.subtitle)}</MathText>
-                                    </p>
+                                    </div>
                                 )}
                                 <div className="grid gap-6 items-center grid-cols-1 xl:grid-cols-12">
                                     <div className="xl:col-span-7 space-y-4">
