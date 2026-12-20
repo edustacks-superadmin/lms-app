@@ -2037,8 +2037,8 @@ export default function ENotesViewer({
                                     }
                                 }}
                             />
-                            {/* Clean 16:9 Slide Card */}
-                            <div className="flex-1 min-w-0 bg-white rounded-2xl border border-slate-200 border-l-8 border-l-[#991B1B] shadow-md flex flex-col justify-center px-6 py-8 sm:px-12 sm:py-10 overflow-y-auto">
+                            {/* Clean 16:9 Slide Card (top-anchored so title never jumps between slides) */}
+                            <div className="flex-1 min-w-0 bg-white rounded-2xl border border-slate-200 border-l-8 border-l-[#991B1B] shadow-md flex flex-col justify-start px-6 pt-8 pb-6 sm:px-12 sm:pt-10 sm:pb-8 overflow-y-auto">
                                 <div className="flex items-center gap-3 mb-4">
                                     <span className="text-sm sm:text-base font-extrabold text-slate-500 uppercase tracking-wider">
                                         SLIDE {slideIndex + 1} / {activeTopicSlides.length}
@@ -2103,12 +2103,14 @@ export default function ENotesViewer({
                                         </div>
                                     ) : null}
                                 </div>
-                                {/* Subtle slide progress bar */}
-                                <div className="mt-6 w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                                    <div
-                                        className="h-full bg-gradient-to-r from-[#991B1B] to-[#F59E0B] transition-all duration-500 rounded-full"
-                                        style={{ width: `${((slideIndex + 1) / activeTopicSlides.length) * 100}%` }}
-                                    />
+                                {/* Subtle slide progress bar pinned cleanly at bottom */}
+                                <div className="mt-auto pt-6">
+                                    <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                                        <div
+                                            className="h-full bg-gradient-to-r from-[#991B1B] to-[#F59E0B] transition-all duration-500 rounded-full"
+                                            style={{ width: `${((slideIndex + 1) / activeTopicSlides.length) * 100}%` }}
+                                        />
+                                    </div>
                                 </div>
                             </div>
 
