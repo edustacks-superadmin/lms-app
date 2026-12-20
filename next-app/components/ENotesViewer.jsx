@@ -2072,9 +2072,9 @@ export default function ENotesViewer({
                                     </div>
                                 )}
                                 <div className={`grid gap-6 items-start ${(activeSlide.imageUrl || activeSlide.visualType) ? 'grid-cols-1 xl:grid-cols-12' : 'grid-cols-1'}`}>
-                                    <div className={`${(activeSlide.imageUrl || activeSlide.visualType) ? 'xl:col-span-6' : ''} space-y-4`}>
+                                    <div className={`${(activeSlide.imageUrl || activeSlide.visualType) ? 'xl:col-span-6' : ''} min-w-0 space-y-4`}>
                                         {(activeSlide.points || []).some(p => String(p).trim().startsWith('$$')) && (
-                                            <div className="bg-blue-200 border-2 border-blue-500 rounded-2xl px-6 py-4 text-center text-2xl sm:text-4xl font-bold text-slate-950 shadow-sm">
+                                            <div className={`bg-blue-200 border-2 border-blue-500 rounded-2xl ${(activeSlide.imageUrl || activeSlide.visualType) ? 'px-4 py-3 text-lg sm:text-xl 2xl:text-2xl' : 'px-6 py-4 text-2xl sm:text-4xl'} text-center font-bold text-slate-950 shadow-sm overflow-x-auto`}>
                                                 <MathText>{renderMarkdownNotes((activeSlide.points || []).find(p => String(p).trim().startsWith('$$')))}</MathText>
                                             </div>
                                         )}
