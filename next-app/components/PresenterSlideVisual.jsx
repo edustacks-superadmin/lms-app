@@ -1779,6 +1779,62 @@ export default function PresenterSlideVisual({ visualType }) {
                 </div>
             );
 
+        case 'fm7-minor-losses':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Minor Head Losses in Pipe Systems</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Geometry Changes &amp; Eddy Separation (h<sub>L</sub> = k V<sup>2</sup> / 2g)</div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        {/* 1. Sudden Expansion (top-left) */}
+                        <rect x="8" y="8" width="218" height="126" rx="10" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="1.5" />
+                        <text x="117" y="27" textAnchor="middle" fill="#1E3A8A" fontSize="11" fontWeight="800">1. Sudden Expansion</text>
+                        <rect x="24" y="56" width="66" height="28" fill="#38BDF8" stroke="#1E3A8A" strokeWidth="2" />
+                        <rect x="90" y="38" width="120" height="64" fill="#7DD3FC" stroke="#1E3A8A" strokeWidth="2" />
+                        {/* Eddy swirl zones */}
+                        <circle cx="104" cy="48" r="6" fill="none" stroke="#DC2626" strokeWidth="1.5" strokeDasharray="3,2" />
+                        <circle cx="104" cy="92" r="6" fill="none" stroke="#DC2626" strokeWidth="1.5" strokeDasharray="3,2" />
+                        <text x="56" y="74" textAnchor="middle" fill="#0F172A" fontSize="10" fontWeight="800">V&#8321;</text>
+                        <text x="160" y="74" textAnchor="middle" fill="#0F172A" fontSize="10" fontWeight="800">V&#8322; (Eddies)</text>
+                        <text x="117" y="122" textAnchor="middle" fill="#1E3A8A" fontSize="11" fontWeight="900">h<tspan dy="2" fontSize="8">e</tspan><tspan dy="-2"> = (V</tspan><tspan dy="2" fontSize="8">1</tspan><tspan dy="-2"> &minus; V</tspan><tspan dy="2" fontSize="8">2</tspan><tspan dy="-2">)</tspan><tspan dy="-4" fontSize="8">2</tspan><tspan dy="4"> / 2g</tspan></text>
+
+                        {/* 2. Sudden Contraction (top-right) */}
+                        <rect x="234" y="8" width="218" height="126" rx="10" fill="#FEF3C7" stroke="#F59E0B" strokeWidth="1.5" />
+                        <text x="343" y="27" textAnchor="middle" fill="#92400E" fontSize="11" fontWeight="800">2. Sudden Contraction</text>
+                        <rect x="250" y="38" width="84" height="64" fill="#7DD3FC" stroke="#1E3A8A" strokeWidth="2" />
+                        <rect x="334" y="56" width="102" height="28" fill="#38BDF8" stroke="#1E3A8A" strokeWidth="2" />
+                        {/* Vena contracta neck */}
+                        <path d="M334,58 Q356,65 376,58" fill="none" stroke="#DC2626" strokeWidth="1.8" />
+                        <path d="M334,82 Q356,75 376,82" fill="none" stroke="#DC2626" strokeWidth="1.8" />
+                        <text x="358" y="49" textAnchor="middle" fill="#991B1B" fontSize="8.5" fontWeight="800">Vena Contracta</text>
+                        <text x="290" y="74" textAnchor="middle" fill="#0F172A" fontSize="10" fontWeight="800">V&#8321;</text>
+                        <text x="408" y="74" textAnchor="middle" fill="#0F172A" fontSize="10" fontWeight="800">V&#8322;</text>
+                        <text x="343" y="122" textAnchor="middle" fill="#78350F" fontSize="11" fontWeight="900">h<tspan dy="2" fontSize="8">c</tspan><tspan dy="-2"> = 0.5 V</tspan><tspan dy="2" fontSize="8">2</tspan><tspan dy="-4" fontSize="8">2</tspan><tspan dy="4"> / 2g &nbsp;(C</tspan><tspan dy="2" fontSize="8">c</tspan><tspan dy="-2"> &approx; 0.62)</tspan></text>
+
+                        {/* 3. Sharp Pipe Entrance (bottom-left) */}
+                        <rect x="8" y="144" width="218" height="126" rx="10" fill="#ECFDF5" stroke="#10B981" strokeWidth="1.5" />
+                        <text x="117" y="163" textAnchor="middle" fill="#065F46" fontSize="11" fontWeight="800">3. Pipe Entrance (Sharp)</text>
+                        <rect x="24" y="174" width="68" height="66" fill="#7DD3FC" stroke="#0284C7" strokeWidth="2" />
+                        <rect x="92" y="193" width="116" height="28" fill="#38BDF8" stroke="#1E3A8A" strokeWidth="2" />
+                        <line x1="92" y1="172" x2="92" y2="242" stroke="#1E293B" strokeWidth="4" />
+                        <text x="58" y="211" textAnchor="middle" fill="#0C4A6E" fontSize="9.5" fontWeight="800">Tank</text>
+                        <text x="150" y="211" textAnchor="middle" fill="#0F172A" fontSize="10" fontWeight="800">Pipe (V)</text>
+                        <text x="117" y="258" textAnchor="middle" fill="#065F46" fontSize="11.5" fontWeight="900">h<tspan dy="2" fontSize="8">i</tspan><tspan dy="-2"> = 0.5 V&sup2; / 2g</tspan></text>
+
+                        {/* 4. Pipe Exit (bottom-right) */}
+                        <rect x="234" y="144" width="218" height="126" rx="10" fill="#FFE4E6" stroke="#F43F5E" strokeWidth="1.5" />
+                        <text x="343" y="163" textAnchor="middle" fill="#9F1239" fontSize="11" fontWeight="800">4. Pipe Exit (to Reservoir)</text>
+                        <rect x="250" y="193" width="116" height="28" fill="#38BDF8" stroke="#1E3A8A" strokeWidth="2" />
+                        <rect x="366" y="174" width="68" height="66" fill="#7DD3FC" stroke="#0284C7" strokeWidth="2" />
+                        <line x1="366" y1="172" x2="366" y2="242" stroke="#1E293B" strokeWidth="4" />
+                        <text x="308" y="211" textAnchor="middle" fill="#0F172A" fontSize="10" fontWeight="800">Pipe (V)</text>
+                        <text x="400" y="211" textAnchor="middle" fill="#9F1239" fontSize="9.5" fontWeight="800">Full KE Lost</text>
+                        <text x="343" y="258" textAnchor="middle" fill="#9F1239" fontSize="11.5" fontWeight="900">h<tspan dy="2" fontSize="8">o</tspan><tspan dy="-2"> = 1.0 V&sup2; / 2g</tspan></text>
+                    </svg>
+                </div>
+            );
+
         default:
             return null;
     }
