@@ -337,6 +337,10 @@ export default function ENotesViewer({
     const [isFullscreen, setIsFullscreen] = useState(false);
     const [presenterMode, setPresenterMode] = useState(false);
     const [presenterTool, setPresenterTool] = useState('none'); // 'none' | 'laser' | 'pen'
+    const [slideIndex, setSlideIndex] = useState(0);
+    const [showSpeakerNotes, setShowSpeakerNotes] = useState(false);
+    const [isSlideAutoPlaying, setIsSlideAutoPlaying] = useState(false);
+    const slideAudioRef = useRef(null);
     const laserRef = useRef(null);
     const presenterCanvasRef = useRef(null);
     const isDrawingRef = useRef(false);
@@ -358,6 +362,11 @@ export default function ENotesViewer({
             }
         } else {
             setPresenterTool('none');
+            setIsSlideAutoPlaying(false);
+            if (slideAudioRef.current) {
+                slideAudioRef.current.pause();
+                slideAudioRef.current.currentTime = 0;
+            }
             if (laserRef.current) laserRef.current.style.display = 'none';
             clearPresenterCanvas();
             if (document.fullscreenElement) {
@@ -578,6 +587,29 @@ export default function ENotesViewer({
         () => renderedHeadings.filter((h) => Boolean(h.audioUrl)),
         [renderedHeadings]
     );
+    const activeTopicSlides = useMemo(() => {
+        const h = renderedHeadings[activeHeadingIndex];
+        return Array.isArray(h?.slides) ? h.slides : [];
+    }, [renderedHeadings, activeHeadingIndex]);
+    const activeSlide = activeTopicSlides[slideIndex] || activeTopicSlides[0] || null;
+
+    useEffect(() => {
+        setSlideIndex(0);
+        setIsSlideAutoPlaying(false);
+        if (slideAudioRef.current) {
+            slideAudioRef.current.pause();
+            slideAudioRef.current.currentTime = 0;
+        }
+    }, [activeHeadingIndex]);
+
+    useEffect(() => {
+        if (!presenterMode || !isSlideAutoPlaying || !activeSlide?.audioUrl) return;
+        const el = slideAudioRef.current;
+        if (!el) return;
+        el.src = activeSlide.audioUrl;
+        el.currentTime = 0;
+        el.play().catch(() => setIsSlideAutoPlaying(false));
+    }, [presenterMode, isSlideAutoPlaying, activeSlide?.audioUrl, slideIndex]);
     const activeAudioPos = Math.max(0, audioTracks.findIndex((t) => t.index === audioTopicIdx));
     const activeAudioTrack = audioTracks[activeAudioPos] || null;
 
@@ -752,10 +784,20 @@ export default function ENotesViewer({
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') {
                 return;
             }
-            if (e.key === 'ArrowLeft' && activeHeadingIndex > 0) {
+            if (presenterMode && activeTopicSlides.length > 0 && e.key === 'ArrowLeft') {
+                e.preventDefault();
+                if (slideIndex > 0) setSlideIndex((i) => i - 1);
+                else if (activeHeadingIndex > 0) scrollToTopic(activeHeadingIndex - 1);
+            } else if (presenterMode && activeTopicSlides.length > 0 && (e.key === 'ArrowRight' || e.key === ' ')) {
+                e.preventDefault();
+                if (slideIndex < activeTopicSlides.length - 1) setSlideIndex((i) => i + 1);
+                else if (activeHeadingIndex < renderedHeadings.length - 1) scrollToTopic(activeHeadingIndex + 1);
+            } else if (e.key === 'ArrowLeft' && activeHeadingIndex > 0) {
                 scrollToTopic(activeHeadingIndex - 1);
             } else if (e.key === 'ArrowRight' && activeHeadingIndex < renderedHeadings.length - 1) {
                 scrollToTopic(activeHeadingIndex + 1);
+            } else if (presenterMode && (e.key === 'n' || e.key === 'N')) {
+                setShowSpeakerNotes(v => !v);
             } else if (presenterMode && (e.key === 'l' || e.key === 'L')) {
                 setPresenterTool(p => p === 'laser' ? 'none' : 'laser');
             } else if (presenterMode && (e.key === 'p' || e.key === 'P')) {
@@ -772,7 +814,7 @@ export default function ENotesViewer({
 
         window.addEventListener('keydown', handleKeyDown);
         return () => window.removeEventListener('keydown', handleKeyDown);
-    }, [activeHeadingIndex, renderedHeadings.length, onClose, isEmbedded, showTypographyMenu, showMobileToc, presenterMode, presenterTool]);
+    }, [activeHeadingIndex, renderedHeadings.length, onClose, isEmbedded, showTypographyMenu, showMobileToc, presenterMode, presenterTool, activeTopicSlides.length, slideIndex]);
 
     useEffect(() => {
         if (!presenterMode) return;
@@ -1401,13 +1443,61 @@ export default function ENotesViewer({
                         <div className="bg-[#F59E0B] text-[#0B1B36] px-3.5 py-1.5 rounded-full text-xs sm:text-sm font-extrabold max-w-xl truncate shadow-sm inline-flex items-center gap-2">
                             <span className="w-2.5 h-2.5 rounded-full bg-red-600 animate-pulse shrink-0" title="Live Teaching" />
                             <span className="truncate">
-                                {activeHeadingIndex + 1}/{totalHeadings}
-                                {(() => {
-                                    const sub = renderedHeadings[activeHeadingIndex]?.subHeadings?.find(s => s.id === activeSubheadingId)?.title;
-                                    return sub ? ` • ${sub}` : '';
-                                })()}
+                                {activeTopicSlides.length > 0
+                                    ? `Slide ${slideIndex + 1}/${activeTopicSlides.length}${activeSlide?.title ? ` • ${activeSlide.title}` : ''}`
+                                    : `${activeHeadingIndex + 1}/${totalHeadings}${(() => {
+                                        const sub = renderedHeadings[activeHeadingIndex]?.subHeadings?.find(s => s.id === activeSubheadingId)?.title;
+                                        return sub ? ` • ${sub}` : '';
+                                    })()}`}
                             </span>
                         </div>
+                        {activeTopicSlides.length > 0 && (
+                            <div className="flex items-center gap-1 opacity-60 hover:opacity-100 transition-opacity duration-200">
+                                <button
+                                    onClick={() => setSlideIndex((i) => Math.max(0, i - 1))}
+                                    disabled={slideIndex <= 0}
+                                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30 text-white cursor-pointer transition-colors"
+                                    title="Previous Slide (←)"
+                                >
+                                    <ChevronLeft size={15} />
+                                </button>
+                                <button
+                                    onClick={() => {
+                                        if (!activeSlide?.audioUrl) return;
+                                        if (isSlideAutoPlaying) {
+                                            setIsSlideAutoPlaying(false);
+                                            slideAudioRef.current?.pause();
+                                        } else {
+                                            setIsSlideAutoPlaying(true);
+                                        }
+                                    }}
+                                    disabled={!activeSlide?.audioUrl}
+                                    className={`p-1.5 rounded-lg cursor-pointer transition-colors disabled:opacity-30 ${
+                                        isSlideAutoPlaying ? 'bg-emerald-500 text-white' : 'bg-white/10 hover:bg-white/20 text-white'
+                                    }`}
+                                    title={isSlideAutoPlaying ? 'Pause Synced Audio' : 'Play Synced Slides'}
+                                >
+                                    {isSlideAutoPlaying ? <Pause size={15} /> : <Play size={15} />}
+                                </button>
+                                <button
+                                    onClick={() => setSlideIndex((i) => Math.min(activeTopicSlides.length - 1, i + 1))}
+                                    disabled={slideIndex >= activeTopicSlides.length - 1}
+                                    className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 disabled:opacity-30 text-white cursor-pointer transition-colors"
+                                    title="Next Slide (→ / Space)"
+                                >
+                                    <ChevronRight size={15} />
+                                </button>
+                                <button
+                                    onClick={() => setShowSpeakerNotes(v => !v)}
+                                    className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
+                                        showSpeakerNotes ? 'bg-amber-400 text-slate-950' : 'bg-white/10 hover:bg-white/20 text-white'
+                                    }`}
+                                    title="Toggle Speaker Notes (N)"
+                                >
+                                    <FileText size={15} />
+                                </button>
+                            </div>
+                        )}
                         <div className="flex items-center gap-1 opacity-35 hover:opacity-100 transition-opacity duration-200">
                             <button
                                 onClick={() => setPresenterTool(p => p === 'laser' ? 'none' : 'laser')}
@@ -1933,6 +2023,97 @@ export default function ENotesViewer({
                         </div>
                     )}
 
+                    {presenterMode && activeSlide ? (
+                        <div className="h-full w-full flex flex-col lg:flex-row items-stretch justify-center gap-3 p-2 sm:p-4">
+                            <audio
+                                ref={slideAudioRef}
+                                className="hidden"
+                                onEnded={() => {
+                                    if (slideIndex < activeTopicSlides.length - 1) {
+                                        setSlideIndex((i) => i + 1);
+                                    } else {
+                                        setIsSlideAutoPlaying(false);
+                                    }
+                                }}
+                            />
+                            {/* Clean 16:9 Slide Card */}
+                            <div className="flex-1 min-w-0 bg-white rounded-2xl border border-slate-200 border-l-8 border-l-[#991B1B] shadow-md flex flex-col justify-center px-6 py-8 sm:px-12 sm:py-10 overflow-y-auto">
+                                <div className="flex items-center gap-3 mb-4">
+                                    <span className="text-sm sm:text-base font-extrabold text-slate-500 uppercase tracking-wider">
+                                        SLIDE {slideIndex + 1} / {activeTopicSlides.length}
+                                    </span>
+                                    {activeSlide.badge && (
+                                        <span className="text-xs sm:text-sm font-extrabold text-blue-700 bg-blue-100 px-3 py-1 rounded-lg uppercase tracking-wide">
+                                            {activeSlide.badge}
+                                        </span>
+                                    )}
+                                    {activeSlide.duration ? (
+                                        <span className="text-xs sm:text-sm font-bold text-slate-400">
+                                            • {Math.round(activeSlide.duration)}s
+                                        </span>
+                                    ) : null}
+                                </div>
+                                <h2 className="text-3xl sm:text-5xl font-black text-[#991B1B] leading-tight mb-4">
+                                    <MathText text={activeSlide.title || ''} />
+                                </h2>
+                                {activeSlide.subtitle && (
+                                    <p className="text-lg sm:text-2xl text-slate-600 mb-6 leading-snug">
+                                        <MathText text={activeSlide.subtitle} />
+                                    </p>
+                                )}
+                                <div className="bg-red-50/70 border border-red-200 rounded-2xl p-6 sm:p-8">
+                                    <ul className="space-y-4 sm:space-y-5 list-disc pl-7">
+                                        {(activeSlide.points || []).map((pt, pIdx) => (
+                                            <li key={pIdx} className="text-xl sm:text-3xl text-slate-800 leading-snug font-medium">
+                                                <MathText text={pt} />
+                                            </li>
+                                        ))}
+                                    </ul>
+                                </div>
+                            </div>
+
+                            {/* Collapsible Bilingual Speaker Notes Panel (Hotkey: N) */}
+                            {showSpeakerNotes && (
+                                <aside className="w-full lg:w-[400px] shrink-0 bg-slate-900 text-slate-100 rounded-2xl border border-slate-700 shadow-lg flex flex-col overflow-hidden">
+                                    <div className="px-4 py-3 border-b border-slate-700 flex items-center justify-between">
+                                        <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-300">
+                                            <FileText size={14} />
+                                            <span>Speaker Notes (TA / EN)</span>
+                                        </div>
+                                        <button
+                                            onClick={() => setShowSpeakerNotes(false)}
+                                            className="p-1 rounded-md hover:bg-white/10 text-slate-300 cursor-pointer"
+                                            title="Hide Notes (N)"
+                                        >
+                                            <X size={14} />
+                                        </button>
+                                    </div>
+                                    <div className="flex-1 overflow-y-auto p-4 space-y-3">
+                                        {(activeSlide.speakerNotes || []).map((seg, sIdx) => (
+                                            <div
+                                                key={sIdx}
+                                                className={`p-3 rounded-xl border text-sm leading-relaxed ${
+                                                    seg.lang === 'en'
+                                                        ? 'bg-blue-950/60 border-blue-700/60 text-blue-50'
+                                                        : 'bg-amber-950/40 border-amber-700/50 text-amber-50'
+                                                }`}
+                                            >
+                                                <span className={`inline-block text-[10px] font-black uppercase px-2 py-0.5 rounded mb-1.5 ${
+                                                    seg.lang === 'en' ? 'bg-blue-600 text-white' : 'bg-amber-500 text-slate-950'
+                                                }`}>
+                                                    {seg.lang === 'en' ? 'EN • Formula' : 'TA • Explain'}
+                                                </span>
+                                                <p>{seg.text}</p>
+                                            </div>
+                                        ))}
+                                        {(!activeSlide.speakerNotes || activeSlide.speakerNotes.length === 0) && (
+                                            <p className="text-xs text-slate-400">No speaker notes added for this slide yet.</p>
+                                        )}
+                                    </div>
+                                </aside>
+                            )}
+                        </div>
+                    ) : (
                     <div
                         ref={printContentRef}
                         className={`w-full ${presenterMode ? 'max-w-none' : 'max-w-7xl'} mx-auto pb-20 space-y-4 sm:space-y-5 ${getFontFamilyClass()} ${(isMobileView || !isAdmin) ? 'select-none' : ''}`}
@@ -2232,6 +2413,7 @@ export default function ENotesViewer({
                             </div>
                         )}
                     </div>
+                    )}
                 </main>
             </div>
 
