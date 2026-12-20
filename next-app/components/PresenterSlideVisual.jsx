@@ -242,19 +242,21 @@ export default function PresenterSlideVisual({ visualType }) {
             return (
                 <div className="grid grid-cols-2 gap-4">
                     {[
-                        { label: 'Dynamic', value: '1 P = 0.1 Pa·s', color: 'bg-blue-200 border-blue-500 text-blue-950' },
-                        { label: 'Kinematic', value: '1 St = 10⁻⁴ m²/s', color: 'bg-indigo-200 border-indigo-500 text-indigo-950' },
-                        { label: 'Dimension', value: 'L² T⁻¹', color: 'bg-violet-200 border-violet-500 text-violet-950' },
-                        { label: 'ST Ratio', value: '2 : 4 : 8', color: 'bg-amber-200 border-amber-500 text-amber-950' },
-                        { label: 'Manometer', value: 'd > 12 mm', color: 'bg-emerald-200 border-emerald-500 text-emerald-950' },
-                        { label: 'Cavitation', value: 'Keep p > pᵥ', color: 'bg-rose-200 border-rose-500 text-rose-950' }
+                        { label: 'Dynamic', value: <>1 P = 0.1 Pa&middot;s</>, color: 'bg-blue-200 border-blue-500 text-blue-950' },
+                        { label: 'Kinematic', value: <>1 St = 10<sup>&minus;4</sup> m<sup>2</sup>/s</>, color: 'bg-indigo-200 border-indigo-500 text-indigo-950' },
+                        { label: 'Dimension', value: <>L<sup>2</sup> T<sup>&minus;1</sup></>, color: 'bg-violet-200 border-violet-500 text-violet-950' },
+                        { label: 'ST Ratio', value: <>2 : 4 : 8</>, color: 'bg-amber-200 border-amber-500 text-amber-950' },
+                        { label: 'Manometer', value: <>d &gt; 12 mm</>, color: 'bg-emerald-200 border-emerald-500 text-emerald-950' },
+                        { label: 'Cavitation', value: <>Keep p &gt; p<sub>v</sub></>, color: 'bg-rose-200 border-rose-500 text-rose-950' }
                     ].map((card, i) => (
-                        <div key={i} className={`rounded-2xl border-2 p-5 text-center shadow-sm ${card.color}`}>
-                            <div className="flex items-center justify-center gap-1.5 text-xs font-black uppercase tracking-wider opacity-90">
+                        <div key={i} className={`rounded-2xl border-2 px-5 py-4 text-center shadow-sm ${card.color}`}>
+                            <div className="flex items-center justify-center gap-1.5 text-xs font-semibold uppercase tracking-widest opacity-80">
                                 <CheckCircle2 size={14} />
                                 {card.label}
                             </div>
-                            <div className="text-xl sm:text-2xl font-black mt-1.5">{card.value}</div>
+                            <div className="text-xl sm:text-2xl font-bold tracking-tight tabular-nums mt-1.5 leading-tight">
+                                {card.value}
+                            </div>
                         </div>
                     ))}
                 </div>
