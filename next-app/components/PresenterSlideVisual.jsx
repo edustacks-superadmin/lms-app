@@ -344,57 +344,134 @@ export default function PresenterSlideVisual({ visualType }) {
 
         case 'fm2-utube':
             return (
-                <div className="bg-gradient-to-br from-slate-900 to-blue-950 border-2 border-slate-600 rounded-2xl p-5 text-white shadow-md flex flex-col gap-3">
-                    <div className="text-xs font-bold uppercase tracking-widest text-amber-300 text-center">
-                        Differential U-Tube Manometer
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Differential U-Tube Manometer</div>
+                        <div className="text-[11px] font-semibold text-slate-200">p<sub>A</sub> &minus; p<sub>B</sub> = &rho;<sub>m</sub>gh + &rho;<sub>2</sub>gy &minus; &rho;<sub>1</sub>g(x + h)</div>
                     </div>
-                    <svg viewBox="0 0 420 225" className="w-full h-auto block">
-                        <circle cx="70" cy="58" r="24" fill="#38BDF8" stroke="#FFFFFF" strokeWidth="3" />
-                        <text x="70" y="64" textAnchor="middle" fill="#0F172A" fontSize="17" fontWeight="900">A</text>
-                        <circle cx="350" cy="86" r="24" fill="#38BDF8" stroke="#FFFFFF" strokeWidth="3" />
-                        <text x="350" y="92" textAnchor="middle" fill="#0F172A" fontSize="17" fontWeight="900">B</text>
-                        <path d="M94,58 L138,58 L138,180 A72,38 0 0 0 282,180 L282,86 L326,86" fill="none" stroke="#CBD5E1" strokeWidth="22" strokeLinecap="round" strokeLinejoin="round" />
-                        <path d="M94,58 L138,58 L138,162" fill="none" stroke="#38BDF8" strokeWidth="14" />
-                        <path d="M138,162 L138,180 A72,38 0 0 0 282,180 L282,126" fill="none" stroke="#94A3B8" strokeWidth="14" />
-                        <path d="M282,126 L282,86 L326,86" fill="none" stroke="#60A5FA" strokeWidth="14" />
-                        <line x1="108" y1="162" x2="314" y2="162" stroke="#FCD34D" strokeWidth="2.5" strokeDasharray="6,4" />
-                        <text x="210" y="155" textAnchor="middle" fill="#FCD34D" fontSize="12" fontWeight="800">Datum (Same Fluid)</text>
-                        <text x="58" y="122" fill="#A7F3D0" fontSize="14" fontWeight="800">&darr; +&rho;gh</text>
-                        <text x="304" y="148" fill="#FDA4AF" fontSize="14" fontWeight="800">&uarr; &minus;&rho;gh</text>
+                    <svg viewBox="0 0 460 304" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrDark" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F172A" />
+                            </marker>
+                            <marker id="arrRed" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#B91C1C" />
+                            </marker>
+                        </defs>
+                        {/* Outer glass walls */}
+                        <path d="M72,92 L132,92 L132,232 A78,34 0 0 0 288,232 L288,68 L352,68" fill="none" stroke="#1E293B" strokeWidth="26" strokeLinejoin="round" />
+                        <path d="M72,92 L132,92 L132,232 A78,34 0 0 0 288,232 L288,68 L352,68" fill="none" stroke="#FFFFFF" strokeWidth="20" strokeLinejoin="round" />
+                        {/* Fluid 1 (left, sky blue) from A down to Datum y=214 */}
+                        <path d="M72,92 L132,92 L132,214" fill="none" stroke="#38BDF8" strokeWidth="18" strokeLinejoin="round" />
+                        {/* Heavy manometric fluid rho_m (dark slate/silver Hg) from y=214 around bottom up to y=132 */}
+                        <path d="M132,214 L132,232 A78,34 0 0 0 288,232 L288,132" fill="none" stroke="#64748B" strokeWidth="18" strokeLinejoin="round" />
+                        {/* Fluid 2 (right, emerald-teal) from y=132 up to B at y=68 */}
+                        <path d="M288,132 L288,68 L352,68" fill="none" stroke="#34D399" strokeWidth="18" strokeLinejoin="round" />
+                        {/* Meniscus interface markers */}
+                        <line x1="122" y1="214" x2="142" y2="214" stroke="#0F172A" strokeWidth="2.5" />
+                        <line x1="278" y1="132" x2="298" y2="132" stroke="#0F172A" strokeWidth="2.5" />
+                        {/* Datum line X-X */}
+                        <line x1="92" y1="214" x2="365" y2="214" stroke="#B91C1C" strokeWidth="2" strokeDasharray="6,4" />
+                        <text x="106" y="232" fill="#B91C1C" fontSize="11.5" fontWeight="800">X</text>
+                        <text x="370" y="218" fill="#B91C1C" fontSize="11.5" fontWeight="800">X (Datum)</text>
+                        {/* Level guide lines */}
+                        <line x1="72" y1="92" x2="194" y2="92" stroke="#475569" strokeWidth="1.2" strokeDasharray="3,3" />
+                        <line x1="194" y1="132" x2="395" y2="132" stroke="#475569" strokeWidth="1.2" strokeDasharray="3,3" />
+                        <line x1="352" y1="68" x2="405" y2="68" stroke="#475569" strokeWidth="1.2" strokeDasharray="3,3" />
+                        {/* Dimension: x + h (left of left limb) */}
+                        <line x1="100" y1="95" x2="100" y2="211" stroke="#0F172A" strokeWidth="1.6" markerStart="url(#arrDark)" markerEnd="url(#arrDark)" />
+                        <rect x="61" y="140" width="35" height="20" rx="4" fill="#E0F2FE" stroke="#0284C7" strokeWidth="1" />
+                        <text x="78" y="154" textAnchor="middle" fill="#0369A1" fontSize="11" fontWeight="800">x + h</text>
+                        {/* Dimension: x (between y=92 and y=132) */}
+                        <line x1="184" y1="95" x2="184" y2="129" stroke="#0F172A" strokeWidth="1.6" markerStart="url(#arrDark)" markerEnd="url(#arrDark)" />
+                        <text x="193" y="116" fill="#0F172A" fontSize="12" fontWeight="800">x</text>
+                        {/* Dimension: h (between y=132 and y=214) */}
+                        <line x1="322" y1="135" x2="322" y2="211" stroke="#B91C1C" strokeWidth="1.8" markerStart="url(#arrRed)" markerEnd="url(#arrRed)" />
+                        <rect x="328" y="162" width="22" height="20" rx="4" fill="#FEE2E2" stroke="#DC2626" strokeWidth="1" />
+                        <text x="339" y="176" textAnchor="middle" fill="#B91C1C" fontSize="12" fontWeight="800">h</text>
+                        {/* Dimension: y (between y=68 and y=132) */}
+                        <line x1="392" y1="71" x2="392" y2="129" stroke="#0F172A" strokeWidth="1.6" markerStart="url(#arrDark)" markerEnd="url(#arrDark)" />
+                        <rect x="398" y="90" width="22" height="20" rx="4" fill="#D1FAE5" stroke="#059669" strokeWidth="1" />
+                        <text x="409" y="104" textAnchor="middle" fill="#065F46" fontSize="12" fontWeight="800">y</text>
+                        {/* Pipe A & B */}
+                        <circle cx="52" cy="92" r="24" fill="#38BDF8" stroke="#0F172A" strokeWidth="3" />
+                        <text x="52" y="98" textAnchor="middle" fill="#0F172A" fontSize="17" fontWeight="900">A</text>
+                        <text x="52" y="58" textAnchor="middle" fill="#0369A1" fontSize="11" fontWeight="800">Fluid 1 (&rho;&#8321;)</text>
+                        <circle cx="352" cy="68" r="22" fill="#34D399" stroke="#0F172A" strokeWidth="3" />
+                        <text x="352" y="74" textAnchor="middle" fill="#0F172A" fontSize="16" fontWeight="900">B</text>
+                        <text x="352" y="36" textAnchor="middle" fill="#065F46" fontSize="11" fontWeight="800">Fluid 2 (&rho;&#8322;)</text>
+                        {/* Mercury label */}
+                        <rect x="130" y="276" width="160" height="22" rx="6" fill="#F1F5F9" stroke="#64748B" strokeWidth="1" />
+                        <text x="210" y="291" textAnchor="middle" fill="#1E293B" fontSize="11.5" fontWeight="800">Heavy Fluid: Mercury (&rho;m)</text>
                     </svg>
-                    <div className="grid grid-cols-2 gap-3 text-center">
-                        <div className="bg-white/10 border border-white/20 rounded-xl p-2.5">
-                            <div className="text-[11px] uppercase tracking-wider text-slate-300 font-semibold">Going Down</div>
-                            <div className="text-lg font-bold text-emerald-300 mt-0.5">+ &rho; g h</div>
-                        </div>
-                        <div className="bg-white/10 border border-white/20 rounded-xl p-2.5">
-                            <div className="text-[11px] uppercase tracking-wider text-slate-300 font-semibold">Going Up</div>
-                            <div className="text-lg font-bold text-rose-300 mt-0.5">&minus; &rho; g h</div>
-                        </div>
+                    <div className="flex items-center justify-center gap-4 text-[10.5px] font-bold text-slate-700 border-t border-slate-200 pt-1.5">
+                        <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-sky-400 inline-block" /> &rho;<sub>1</sub> (Down: +)</span>
+                        <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-slate-500 inline-block" /> &rho;<sub>m</sub> Hg (Up: &minus;)</span>
+                        <span className="flex items-center gap-1"><span className="w-2.5 h-2.5 rounded-sm bg-emerald-400 inline-block" /> &rho;<sub>2</sub> (Up: &minus;)</span>
                     </div>
                 </div>
             );
 
         case 'fm2-inverted':
             return (
-                <div className="bg-sky-200 border-2 border-sky-500 rounded-2xl p-5 flex flex-col gap-3 shadow-sm">
-                    <div className="text-xs font-bold uppercase tracking-widest text-sky-900 text-center">
-                        Inverted U-Tube (Light Fluid, S &lt; 1)
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Inverted U-Tube Manometer (Light Fluid, S &lt; 1)</div>
+                        <div className="text-[11px] font-semibold text-slate-200">p<sub>A</sub> &minus; p<sub>B</sub> = &rho;<sub>1</sub>gh<sub>1</sub> &minus; &rho;<sub>m</sub>gh &minus; &rho;<sub>2</sub>gh<sub>2</sub></div>
                     </div>
-                    <svg viewBox="0 0 420 220" className="w-full h-auto block">
-                        <path d="M96,174 L138,174 L138,56 A72,34 0 0 1 282,56 L282,150 L324,150" fill="none" stroke="#FFFFFF" strokeWidth="22" strokeLinecap="round" strokeLinejoin="round" />
-                        <path d="M96,174 L138,174 L138,94" fill="none" stroke="#2563EB" strokeWidth="14" />
-                        <path d="M282,118 L282,150 L324,150" fill="none" stroke="#0EA5E9" strokeWidth="14" />
-                        <path d="M138,94 L138,56 A72,34 0 0 1 282,56 L282,118" fill="none" stroke="#FBBF24" strokeWidth="14" />
-                        <circle cx="72" cy="174" r="22" fill="#2563EB" stroke="#0F172A" strokeWidth="3" />
-                        <text x="72" y="180" textAnchor="middle" fill="#FFFFFF" fontSize="16" fontWeight="900">A</text>
-                        <circle cx="348" cy="150" r="22" fill="#0EA5E9" stroke="#0F172A" strokeWidth="3" />
-                        <text x="348" y="156" textAnchor="middle" fill="#0F172A" fontSize="16" fontWeight="900">B</text>
-                        <text x="210" y="16" textAnchor="middle" fill="#92400E" fontSize="14" fontWeight="800">Light Oil / Air (S &lt; 1)</text>
-                        <line x1="110" y1="94" x2="310" y2="94" stroke="#991B1B" strokeWidth="2" strokeDasharray="5,4" />
+                    <svg viewBox="0 0 460 280" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrDark2" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#0F172A" />
+                            </marker>
+                            <marker id="arrRed2" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#B91C1C" />
+                            </marker>
+                        </defs>
+                        {/* Label clear above arch */}
+                        <rect x="132" y="8" width="156" height="22" rx="6" fill="#FEF3C7" stroke="#D97706" strokeWidth="1.2" />
+                        <text x="210" y="23" textAnchor="middle" fill="#92400E" fontSize="11" fontWeight="800">Light Oil / Air (&rho;&#8336;, S &lt; 1)</text>
+                        {/* Outer glass walls */}
+                        <path d="M74,232 L134,232 L134,76 A76,34 0 0 1 286,76 L286,214 L348,214" fill="none" stroke="#1E293B" strokeWidth="26" strokeLinejoin="round" />
+                        <path d="M74,232 L134,232 L134,76 A76,34 0 0 1 286,76 L286,214 L348,214" fill="none" stroke="#FFFFFF" strokeWidth="20" strokeLinejoin="round" />
+                        {/* Light fluid rho_m on top from left interface (y=96) over arch down to right interface (y=160) */}
+                        <path d="M134,96 L134,76 A76,34 0 0 1 286,76 L286,160" fill="none" stroke="#FBBF24" strokeWidth="18" strokeLinejoin="round" />
+                        {/* Fluid 1 (left, blue) from A (y=232) up to left interface (y=96) */}
+                        <path d="M74,232 L134,232 L134,96" fill="none" stroke="#38BDF8" strokeWidth="18" strokeLinejoin="round" />
+                        {/* Fluid 2 (right, teal) from right interface (y=160) down to B (y=214) */}
+                        <path d="M286,160 L286,214 L348,214" fill="none" stroke="#34D399" strokeWidth="18" strokeLinejoin="round" />
+                        {/* Meniscus markers */}
+                        <line x1="124" y1="96" x2="144" y2="96" stroke="#0F172A" strokeWidth="2.5" />
+                        <line x1="276" y1="160" x2="296" y2="160" stroke="#0F172A" strokeWidth="2.5" />
+                        {/* Datum line X-X at left interface y=96 */}
+                        <line x1="90" y1="96" x2="365" y2="96" stroke="#B91C1C" strokeWidth="2" strokeDasharray="6,4" />
+                        <text x="77" y="100" fill="#B91C1C" fontSize="11.5" fontWeight="800">X</text>
+                        <text x="370" y="100" fill="#B91C1C" fontSize="11.5" fontWeight="800">X (Datum)</text>
+                        {/* Level guide for right interface y=160 */}
+                        <line x1="286" y1="160" x2="405" y2="160" stroke="#475569" strokeWidth="1.2" strokeDasharray="3,3" />
+                        <line x1="348" y1="214" x2="405" y2="214" stroke="#475569" strokeWidth="1.2" strokeDasharray="3,3" />
+                        {/* Dimension h1 (left: y=96 to y=232) */}
+                        <line x1="104" y1="99" x2="104" y2="229" stroke="#0F172A" strokeWidth="1.6" markerStart="url(#arrDark2)" markerEnd="url(#arrDark2)" />
+                        <rect x="74" y="154" width="24" height="20" rx="4" fill="#E0F2FE" stroke="#0284C7" strokeWidth="1" />
+                        <text x="86" y="168" textAnchor="middle" fill="#0369A1" fontSize="11.5" fontWeight="800">h&#8321;</text>
+                        {/* Dimension h (between Datum y=96 and right interface y=160) */}
+                        <line x1="322" y1="99" x2="322" y2="157" stroke="#B91C1C" strokeWidth="1.8" markerStart="url(#arrRed2)" markerEnd="url(#arrRed2)" />
+                        <rect x="328" y="118" width="22" height="20" rx="4" fill="#FEF3C7" stroke="#D97706" strokeWidth="1" />
+                        <text x="339" y="132" textAnchor="middle" fill="#92400E" fontSize="12" fontWeight="800">h</text>
+                        {/* Dimension h2 (between right interface y=160 and B y=214) */}
+                        <line x1="392" y1="163" x2="392" y2="211" stroke="#0F172A" strokeWidth="1.6" markerStart="url(#arrDark2)" markerEnd="url(#arrDark2)" />
+                        <rect x="398" y="177" width="24" height="20" rx="4" fill="#D1FAE5" stroke="#059669" strokeWidth="1" />
+                        <text x="410" y="191" textAnchor="middle" fill="#065F46" fontSize="11.5" fontWeight="800">h&#8322;</text>
+                        {/* Pipe A & B */}
+                        <circle cx="52" cy="232" r="23" fill="#38BDF8" stroke="#0F172A" strokeWidth="3" />
+                        <text x="52" y="238" textAnchor="middle" fill="#0F172A" fontSize="16" fontWeight="900">A</text>
+                        <text x="52" y="270" textAnchor="middle" fill="#0369A1" fontSize="11" fontWeight="800">Fluid 1 (&rho;&#8321;)</text>
+                        <circle cx="352" cy="214" r="23" fill="#34D399" stroke="#0F172A" strokeWidth="3" />
+                        <text x="352" y="220" textAnchor="middle" fill="#0F172A" fontSize="16" fontWeight="900">B</text>
+                        <text x="352" y="253" textAnchor="middle" fill="#065F46" fontSize="11" fontWeight="800">Fluid 2 (&rho;&#8322;)</text>
                     </svg>
-                    <div className="bg-slate-900 text-amber-300 rounded-xl py-2.5 px-3 text-center text-xs font-bold tracking-wider">
-                        IDEAL FOR SMALL PRESSURE DIFFERENCES (&Delta;p)
+                    <div className="bg-sky-50 border border-sky-200 rounded-lg py-1 px-2 text-center text-[10.5px] font-bold text-sky-900">
+                        Best for <strong>small &Delta;p</strong> &mdash; light fluid gives large, easy-to-read deflection h
                     </div>
                 </div>
             );
@@ -427,35 +504,71 @@ export default function PresenterSlideVisual({ visualType }) {
 
         case 'fm2-curved':
             return (
-                <div className="bg-gradient-to-br from-slate-900 to-blue-950 border-2 border-slate-600 rounded-2xl p-5 text-white shadow-md flex flex-col gap-3">
-                    <div className="text-xs font-bold uppercase tracking-widest text-amber-300 text-center">
-                        Curved Gate Force Resolution
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Hydrostatic Force on Curved Gate AB</div>
+                        <div className="text-[11px] font-semibold text-slate-200">F<sub>R</sub> = &radic;(F<sub>H</sub><sup>2</sup> + F<sub>V</sub><sup>2</sup>) &nbsp;|&nbsp; Passes through Center of Curvature O</div>
                     </div>
-                    <svg viewBox="0 0 400 220" className="w-full h-auto block">
-                        <line x1="20" y1="34" x2="360" y2="34" stroke="#38BDF8" strokeWidth="2.5" strokeDasharray="6,4" />
-                        <text x="26" y="24" fill="#7DD3FC" fontSize="13" fontWeight="700">Free Surface</text>
-                        <path d="M120,34 L250,34 L250,174 A130,130 0 0 1 120,44 Z" fill="#38BDF8" fillOpacity="0.35" />
-                        <path d="M250,44 A130,130 0 0 1 120,174" fill="none" stroke="#FBBF24" strokeWidth="7" strokeLinecap="round" />
-                        <line x1="56" y1="128" x2="150" y2="128" stroke="#60A5FA" strokeWidth="4" />
-                        <polygon points="154,128 141,122 141,134" fill="#60A5FA" />
-                        <text x="64" y="118" fill="#93C5FD" fontSize="17" fontWeight="800">F H</text>
-                        <line x1="206" y1="44" x2="206" y2="112" stroke="#34D399" strokeWidth="4" />
-                        <polygon points="206,118 200,105 212,105" fill="#34D399" />
-                        <text x="216" y="84" fill="#6EE7B7" fontSize="17" fontWeight="800">F V</text>
-                        <line x1="154" y1="128" x2="282" y2="188" stroke="#F43F5E" strokeWidth="4.5" />
-                        <polygon points="290,192 276,192 281,181" fill="#F43F5E" />
-                        <text x="296" y="196" fill="#FDA4AF" fontSize="19" fontWeight="900">F R</text>
-                        <circle cx="154" cy="128" r="5" fill="#FFFFFF" />
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrBlue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#1D4ED8" />
+                            </marker>
+                            <marker id="arrGreen" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#047857" />
+                            </marker>
+                            <marker id="arrRedF" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#DC2626" />
+                            </marker>
+                        </defs>
+                        {/* Free Surface at y=46 */}
+                        <line x1="28" y1="46" x2="365" y2="46" stroke="#0284C7" strokeWidth="2.5" />
+                        <polygon points="62,46 56,37 68,37" fill="#0284C7" />
+                        <line x1="54" y1="51" x2="70" y2="51" stroke="#0284C7" strokeWidth="1.5" />
+                        <text x="76" y="39" fill="#0369A1" fontSize="11.5" fontWeight="800">Free Liquid Surface</text>
+                        {/* Exact water column ABOVE curved gate AB (center O=(150,86), R=126) */}
+                        {/* A = (276, 86), B = (150, 212) */}
+                        <path d="M150,46 L276,46 L276,86 A126,126 0 0 1 150,212 L150,46 Z" fill="#BAE6FD" fillOpacity="0.9" stroke="#0284C7" strokeWidth="1.2" />
+                        {/* Subtle hatching on water left of vertical projection (x=150) */}
+                        <line x1="150" y1="86" x2="150" y2="212" stroke="#1D4ED8" strokeWidth="2.5" strokeDasharray="5,4" />
+                        <text x="142" y="138" textAnchor="end" fill="#1E40AF" fontSize="10.5" fontWeight="800" transform="rotate(-90 138 150)">Vertical Projection (A&#8346;)</text>
+                        {/* Curved gate AB (quarter circle centered at O(150,86), R=126) */}
+                        <path d="M276,86 A126,126 0 0 1 150,212" fill="none" stroke="#B45309" strokeWidth="9" strokeLinecap="round" />
+                        <path d="M276,86 A126,126 0 0 1 150,212" fill="none" stroke="#FBBF24" strokeWidth="4" strokeLinecap="round" />
+                        <text x="285" y="90" fill="#0F172A" fontSize="13" fontWeight="900">A</text>
+                        <text x="143" y="232" fill="#0F172A" fontSize="13" fontWeight="900">B</text>
+                        {/* Center of curvature O */}
+                        <circle cx="150" cy="86" r="4.5" fill="#0F172A" />
+                        <text x="132" y="81" fill="#0F172A" fontSize="13" fontWeight="900">O</text>
+                        <line x1="150" y1="86" x2="276" y2="86" stroke="#475569" strokeWidth="1.3" strokeDasharray="4,4" />
+                        <text x="213" y="79" textAnchor="middle" fill="#334155" fontSize="11" fontWeight="700">R</text>
+                        {/* Point of action P on curved gate at 42 deg below horizontal */}
+                        {/* P = (150 + 126*cos(42), 86 + 126*sin(42)) = (243.6, 170.3) */}
+                        <line x1="150" y1="86" x2="244" y2="170" stroke="#DC2626" strokeWidth="1.5" strokeDasharray="4,4" />
+                        {/* F_H horizontal force arrow pointing right to P */}
+                        <line x1="244" y1="170" x2="344" y2="170" stroke="#1D4ED8" strokeWidth="3.5" markerEnd="url(#arrBlue)" />
+                        <text x="352" y="175" fill="#1E40AF" fontSize="14" fontWeight="900">F&#8341;</text>
+                        {/* F_V vertical force arrow pointing straight down from P */}
+                        <line x1="244" y1="170" x2="244" y2="250" stroke="#047857" strokeWidth="3.5" markerEnd="url(#arrGreen)" />
+                        <text x="212" y="252" fill="#065F46" fontSize="14" fontWeight="900">F&#8348;</text>
+                        {/* Dashed parallelogram closing lines */}
+                        <line x1="344" y1="170" x2="344" y2="250" stroke="#64748B" strokeWidth="1.2" strokeDasharray="3,3" />
+                        <line x1="244" y1="250" x2="344" y2="250" stroke="#64748B" strokeWidth="1.2" strokeDasharray="3,3" />
+                        {/* F_R resultant vector diagonal (passes through O!) */}
+                        <line x1="244" y1="170" x2="341" y2="248" stroke="#DC2626" strokeWidth="4" markerEnd="url(#arrRedF)" />
+                        <text x="350" y="258" fill="#B91C1C" fontSize="15" fontWeight="900">F&#7523;</text>
+                        {/* Angle alpha arc */}
+                        <path d="M278,170 A34,34 0 0 1 271,191" fill="none" stroke="#B91C1C" strokeWidth="1.8" />
+                        <text x="284" y="189" fill="#B91C1C" fontSize="12" fontWeight="800">&alpha;</text>
+                        {/* Weight of column label inside shaded water */}
+                        <text x="206" y="104" textAnchor="middle" fill="#0369A1" fontSize="11" fontWeight="800">Water Column</text>
+                        <text x="206" y="118" textAnchor="middle" fill="#0369A1" fontSize="10.5" fontWeight="700">(W = &rho;gV)</text>
+                        {/* Intersection dot P */}
+                        <circle cx="244" cy="170" r="5" fill="#DC2626" stroke="#FFFFFF" strokeWidth="1.5" />
                     </svg>
-                    <div className="grid grid-cols-2 gap-3 text-center">
-                        <div className="bg-white/10 border border-white/20 rounded-xl p-2.5">
-                            <div className="text-[11px] uppercase tracking-wider text-slate-300 font-semibold">F H</div>
-                            <div className="text-base font-bold text-sky-300 mt-0.5">Vertical Proj.</div>
-                        </div>
-                        <div className="bg-white/10 border border-white/20 rounded-xl p-2.5">
-                            <div className="text-[11px] uppercase tracking-wider text-slate-300 font-semibold">F V</div>
-                            <div className="text-base font-bold text-emerald-300 mt-0.5">Liquid Weight</div>
-                        </div>
+                    <div className="grid grid-cols-2 gap-2 text-[10.5px] font-bold text-center">
+                        <div className="bg-blue-50 border border-blue-200 text-blue-900 rounded-lg py-1">F<sub>H</sub> = &rho;gA<sub>p</sub>h&#772;<sub>p</sub> (Right)</div>
+                        <div className="bg-emerald-50 border border-emerald-200 text-emerald-900 rounded-lg py-1">F<sub>V</sub> = &rho;gV<sub>col</sub> (Down)</div>
                     </div>
                 </div>
             );
