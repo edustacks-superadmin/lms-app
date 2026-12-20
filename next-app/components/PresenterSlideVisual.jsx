@@ -1949,6 +1949,61 @@ export default function PresenterSlideVisual({ visualType }) {
                 </div>
             );
 
+        case 'hm4-draft-tube':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Conical Draft Tube (Reaction Turbine)</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Airtight Expanding Pipe: Converts V<sub>2</sub><sup>2</sup>/2g &rarr; Pressure Head</div>
+                    </div>
+                    <svg viewBox="0 0 460 278" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrDT" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+                                <path d="M 0 1 L 10 5 L 0 9 z" fill="#B91C1C" />
+                            </marker>
+                            <marker id="arrDTBlue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#0369A1" />
+                            </marker>
+                        </defs>
+                        {/* Reaction turbine runner housing */}
+                        <rect x="148" y="18" width="124" height="44" rx="8" fill="#64748B" stroke="#0F172A" strokeWidth="2.5" />
+                        <text x="210" y="45" textAnchor="middle" fill="#FFFFFF" fontSize="11.5" fontWeight="900">Turbine Runner</text>
+                        {/* Tailrace water pool */}
+                        <rect x="28" y="176" width="404" height="54" fill="#BAE6FD" stroke="#0284C7" strokeWidth="1.5" />
+                        <line x1="28" y1="176" x2="432" y2="176" stroke="#0369A1" strokeWidth="2.5" />
+                        <polygon points="74,176 68,167 80,167" fill="#0369A1" />
+                        <text x="86" y="169" fill="#0369A1" fontSize="10.5" fontWeight="800">Tailrace Level</text>
+                        {/* Conical expanding draft tube (top narrower x=182..238, bottom wider x=150..270) */}
+                        <polygon points="182,62 238,62 272,208 148,208" fill="#38BDF8" fillOpacity="0.9" stroke="#1E293B" strokeWidth="3" />
+                        {/* Flow arrows downward */}
+                        <line x1="210" y1="74" x2="210" y2="132" stroke="#0C4A6E" strokeWidth="3.2" markerEnd="url(#arrDTBlue)" />
+                        <line x1="210" y1="146" x2="210" y2="196" stroke="#0C4A6E" strokeWidth="2.5" markerEnd="url(#arrDTBlue)" />
+                        {/* Section 2 (top) */}
+                        <line x1="158" y1="62" x2="328" y2="62" stroke="#B91C1C" strokeWidth="1.6" strokeDasharray="4,3" />
+                        <text x="128" y="66" textAnchor="middle" fill="#991B1B" fontSize="10.5" fontWeight="800">Sec 2 (V<tspan dy="2" fontSize="7.5">2</tspan><tspan dy="-2">)</tspan></text>
+                        {/* Section 3 (exit, submerged) */}
+                        <line x1="128" y1="208" x2="328" y2="208" stroke="#0F172A" strokeWidth="1.6" strokeDasharray="4,3" />
+                        <text x="104" y="212" textAnchor="middle" fill="#0F172A" fontSize="10.5" fontWeight="800">Sec 3 (V<tspan dy="2" fontSize="7.5">3</tspan><tspan dy="-2">)</tspan></text>
+                        {/* Suction head H_s bracket between Sec 2 (y=62) and Tailrace (y=176) */}
+                        <line x1="308" y1="64" x2="308" y2="174" stroke="#B91C1C" strokeWidth="2.2" markerStart="url(#arrDT)" markerEnd="url(#arrDT)" />
+                        <rect x="316" y="108" width="44" height="22" rx="5" fill="#FEE2E2" stroke="#DC2626" strokeWidth="1.2" />
+                        <text x="338" y="123" textAnchor="middle" fill="#991B1B" fontSize="11.5" fontWeight="900">H<tspan dy="2" fontSize="8">s</tspan></text>
+                        {/* Diverging velocity note */}
+                        <rect x="316" y="28" width="124" height="58" rx="7" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="1.2" />
+                        <text x="378" y="46" textAnchor="middle" fill="#1E3A8A" fontSize="9.5" fontWeight="800">Common Types:</text>
+                        <text x="378" y="60" textAnchor="middle" fill="#334155" fontSize="9" fontWeight="700">1. Conical Diffuser</text>
+                        <text x="378" y="72" textAnchor="middle" fill="#334155" fontSize="9" fontWeight="700">2. Elbow &bull; 3. Moody</text>
+                        {/* Sub-atmospheric note */}
+                        <rect x="32" y="96" width="112" height="36" rx="6" fill="#FEF3C7" stroke="#D97706" strokeWidth="1.2" />
+                        <text x="88" y="112" textAnchor="middle" fill="#92400E" fontSize="9.5" fontWeight="800">V<tspan dy="2" fontSize="7.5">3</tspan><tspan dy="-2"> &lt; V</tspan><tspan dy="2" fontSize="7.5">2</tspan></text>
+                        <text x="88" y="125" textAnchor="middle" fill="#78350F" fontSize="8.5" fontWeight="700">p<tspan dy="2" fontSize="7">2</tspan><tspan dy="-2"> &lt; p</tspan><tspan dy="2" fontSize="7">atm</tspan><tspan dy="-2"> (Suction)</tspan></text>
+                        {/* Bottom equation bar */}
+                        <rect x="24" y="238" width="412" height="30" rx="7" fill="#ECFDF5" stroke="#059669" strokeWidth="1.4" />
+                        <text x="230" y="257" textAnchor="middle" fill="#065F46" fontSize="10.8" fontWeight="800">p<tspan dy="2" fontSize="7.5">2</tspan><tspan dy="-2">/&rho;g = p</tspan><tspan dy="2" fontSize="7.5">atm</tspan><tspan dy="-2">/&rho;g &minus; H</tspan><tspan dy="2" fontSize="7.5">s</tspan><tspan dy="-2"> &minus; (V</tspan><tspan dy="2" fontSize="7.5">2</tspan><tspan dy="-4" fontSize="7.5">2</tspan><tspan dy="2"> &minus; V</tspan><tspan dy="2" fontSize="7.5">3</tspan><tspan dy="-4" fontSize="7.5">2</tspan><tspan dy="2">)/2g + h</tspan><tspan dy="2" fontSize="7.5">f</tspan></text>
+                    </svg>
+                </div>
+            );
+
         default:
             return null;
     }
