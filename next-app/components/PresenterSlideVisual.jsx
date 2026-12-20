@@ -1501,6 +1501,111 @@ export default function PresenterSlideVisual({ visualType }) {
                 </div>
             );
 
+        case 'hm3-inlet-triangle':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Pelton Wheel &mdash; Inlet Velocity Triangle</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">Tangential Entry (&alpha;<sub>1</sub> = 0&deg;) &mdash; Strictly Collinear Vectors</div>
+                    </div>
+                    <svg viewBox="0 0 460 265" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrPIBlue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#1D4ED8" />
+                            </marker>
+                            <marker id="arrPIGreen" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#047857" />
+                            </marker>
+                            <marker id="arrPIRed" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#DC2626" />
+                            </marker>
+                        </defs>
+                        {/* Bucket pitch circle curve at bottom */}
+                        <path d="M40,210 Q230,148 420,210" fill="none" stroke="#94A3B8" strokeWidth="2.5" strokeDasharray="6,4" />
+                        <text x="230" y="206" textAnchor="middle" fill="#475569" fontSize="10.5" fontWeight="700">Runner Pitch Circle (Tangent Line)</text>
+                        {/* Small bucket sketch at right */}
+                        <path d="M388,108 Q418,136 388,164" fill="none" stroke="#475569" strokeWidth="7" strokeLinecap="round" />
+                        <text x="418" y="138" fill="#334155" fontSize="9.5" fontWeight="800">Bucket</text>
+                        {/* Total V_1 = V_w1 vector (top track y=84) */}
+                        <line x1="48" y1="84" x2="372" y2="84" stroke="#1D4ED8" strokeWidth="4.5" markerEnd="url(#arrPIBlue)" />
+                        <line x1="48" y1="84" x2="48" y2="146" stroke="#64748B" strokeWidth="1.2" strokeDasharray="3,3" />
+                        <line x1="376" y1="84" x2="376" y2="146" stroke="#64748B" strokeWidth="1.2" strokeDasharray="3,3" />
+                        <rect x="150" y="50" width="126" height="24" rx="6" fill="#DBEAFE" stroke="#2563EB" strokeWidth="1.2" />
+                        <text x="213" y="66" textAnchor="middle" fill="#1E3A8A" fontSize="12" fontWeight="900">V<tspan dy="2.5" fontSize="8.5">1</tspan><tspan dy="-2.5"> = V</tspan><tspan dy="2.5" fontSize="8.5">w1</tspan><tspan dy="-2.5"> (Jet)</tspan></text>
+                        {/* Collinear u_1 + V_r1 track (y=136) */}
+                        <line x1="48" y1="136" x2="184" y2="136" stroke="#047857" strokeWidth="4.5" markerEnd="url(#arrPIGreen)" />
+                        <rect x="78" y="106" width="76" height="22" rx="5" fill="#D1FAE5" stroke="#059669" strokeWidth="1.2" />
+                        <text x="116" y="121" textAnchor="middle" fill="#065F46" fontSize="11.5" fontWeight="800">u<tspan dy="2" fontSize="8">1</tspan><tspan dy="-2"> (Bucket)</tspan></text>
+
+                        <line x1="192" y1="136" x2="372" y2="136" stroke="#DC2626" strokeWidth="4.5" markerEnd="url(#arrPIRed)" />
+                        <rect x="224" y="106" width="118" height="22" rx="5" fill="#FEE2E2" stroke="#DC2626" strokeWidth="1.2" />
+                        <text x="283" y="121" textAnchor="middle" fill="#991B1B" fontSize="11.5" fontWeight="800">V<tspan dy="2" fontSize="8">r1</tspan><tspan dy="-2"> = V</tspan><tspan dy="2" fontSize="8">1</tspan><tspan dy="-2"> &minus; u</tspan><tspan dy="2" fontSize="8">1</tspan></text>
+                        {/* Node dots */}
+                        <circle cx="48" cy="136" r="4.5" fill="#0F172A" />
+                        <circle cx="188" cy="136" r="4.5" fill="#0F172A" />
+                        <circle cx="376" cy="136" r="4.5" fill="#0F172A" />
+                        {/* Bottom summary bar */}
+                        <rect x="28" y="222" width="404" height="32" rx="8" fill="#EFF6FF" stroke="#3B82F6" strokeWidth="1.4" />
+                        <text x="230" y="242" textAnchor="middle" fill="#1E3A8A" fontSize="11.5" fontWeight="800">&alpha;<tspan dy="2" fontSize="8">1</tspan><tspan dy="-2"> = 0&deg; &nbsp;|&nbsp; V</tspan><tspan dy="2" fontSize="8">f1</tspan><tspan dy="-2"> = 0 &nbsp;|&nbsp; V</tspan><tspan dy="2" fontSize="8">w1</tspan><tspan dy="-2"> = V</tspan><tspan dy="2" fontSize="8">1</tspan><tspan dy="-2"> &nbsp;|&nbsp; V</tspan><tspan dy="2" fontSize="8">r1</tspan><tspan dy="-2"> = V</tspan><tspan dy="2" fontSize="8">1</tspan><tspan dy="-2"> &minus; u</tspan></text>
+                    </svg>
+                </div>
+            );
+
+        case 'hm3-outlet-triangle':
+            return (
+                <div className="bg-white border-2 border-slate-500 rounded-2xl p-4 shadow-md flex flex-col gap-2">
+                    <div className="bg-slate-900 text-white rounded-xl py-1.5 px-3 text-center">
+                        <div className="text-[11px] font-extrabold uppercase tracking-wider text-amber-300">Pelton Wheel &mdash; Outlet Velocity Triangle</div>
+                        <div className="text-[10.5px] font-semibold text-slate-200">With Blade Friction: V<sub>r2</sub> = k V<sub>r1</sub> = k (V<sub>1</sub> &minus; u)</div>
+                    </div>
+                    <svg viewBox="0 0 460 272" className="w-full h-auto block">
+                        <defs>
+                            <marker id="arrPOBlue" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#1D4ED8" />
+                            </marker>
+                            <marker id="arrPOGreen" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#047857" />
+                            </marker>
+                            <marker id="arrPORed" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#DC2626" />
+                            </marker>
+                            <marker id="arrPOAmber" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+                                <path d="M0,0 L10,5 L0,10 z" fill="#D97706" />
+                            </marker>
+                        </defs>
+                        {/* Bucket exit edge */}
+                        <path d="M352,44 Q396,62 380,96" fill="none" stroke="#475569" strokeWidth="7" strokeLinecap="round" />
+                        <text x="410" y="64" fill="#334155" fontSize="9.5" fontWeight="800">Exit</text>
+                        {/* Reference horizontal line at y=96 */}
+                        <line x1="40" y1="96" x2="420" y2="96" stroke="#94A3B8" strokeWidth="1.4" strokeDasharray="4,4" />
+                        {/* Origin D=(376,96) -> Horizontal base going left to E=(92,96) */}
+                        {/* V_r2 from D(376,96) down-left to F(126,184) */}
+                        <line x1="376" y1="96" x2="132" y2="182" stroke="#DC2626" strokeWidth="4" markerEnd="url(#arrPORed)" />
+                        <text x="196" y="130" textAnchor="middle" fill="#B91C1C" fontSize="13" fontWeight="900">V<tspan dy="2.5" fontSize="9">r2</tspan><tspan dy="-2.5"> = kV</tspan><tspan dy="2.5" fontSize="9">r1</tspan></text>
+                        {/* u_2 from G(222,184) pointing RIGHT to F? Standard Pelton triangle: */}
+                        {/* From exit tip D(376,96): V_r2 down-left to F(126,184); u_2 goes RIGHT from F(126,184) to H(264,184); V_2 from D(376,96) to H(264,184) */}
+                        <line x1="126" y1="184" x2="258" y2="184" stroke="#047857" strokeWidth="4" markerEnd="url(#arrPOGreen)" />
+                        <text x="192" y="203" textAnchor="middle" fill="#065F46" fontSize="12.5" fontWeight="900">u<tspan dy="2" fontSize="8.5">2</tspan><tspan dy="-2"> = u</tspan></text>
+                        {/* V_2 absolute velocity from D(376,96) to H(264,184) */}
+                        <line x1="376" y1="96" x2="268" y2="181" stroke="#1D4ED8" strokeWidth="3.8" markerEnd="url(#arrPOBlue)" />
+                        <text x="342" y="152" fill="#1E3A8A" fontSize="12.5" fontWeight="900">V<tspan dy="2" fontSize="8.5">2</tspan></text>
+                        {/* Vertical V_f2 from D(376,96) down to (376,184) */}
+                        <line x1="376" y1="96" x2="376" y2="180" stroke="#D97706" strokeWidth="2.8" strokeDasharray="5,3" markerEnd="url(#arrPOAmber)" />
+                        <text x="394" y="146" fill="#B45309" fontSize="11.5" fontWeight="800">V<tspan dy="2" fontSize="8">f2</tspan></text>
+                        {/* Horizontal base extension for V_w2 */}
+                        <line x1="264" y1="184" x2="376" y2="184" stroke="#1E3A8A" strokeWidth="2.5" strokeDasharray="4,3" />
+                        <text x="320" y="203" textAnchor="middle" fill="#1E3A8A" fontSize="11.5" fontWeight="800">V<tspan dy="2" fontSize="8">w2</tspan></text>
+                        {/* Angle beta_2 / phi at D */}
+                        <path d="M332,96 A44,44 0 0 0 335,111" fill="none" stroke="#DC2626" strokeWidth="2" />
+                        <text x="304" y="109" fill="#B91C1C" fontSize="11.5" fontWeight="800">&beta;<tspan dy="2" fontSize="8">2</tspan></text>
+                        {/* Bottom summary */}
+                        <rect x="24" y="220" width="412" height="42" rx="8" fill="#FEF3C7" stroke="#D97706" strokeWidth="1.4" />
+                        <text x="230" y="238" textAnchor="middle" fill="#78350F" fontSize="11" fontWeight="800">V<tspan dy="2" fontSize="8">w2</tspan><tspan dy="-2"> = V</tspan><tspan dy="2" fontSize="8">r2</tspan><tspan dy="-2"> cos &beta;</tspan><tspan dy="2" fontSize="8">2</tspan><tspan dy="-2"> &minus; u &nbsp;|&nbsp; Friction factor k = 0.85 to 0.95</tspan></text>
+                        <text x="230" y="254" textAnchor="middle" fill="#334155" fontSize="10.5" fontWeight="700">Work / s / unit weight = (V<tspan dy="2" fontSize="7.5">w1</tspan><tspan dy="-2"> + V</tspan><tspan dy="2" fontSize="7.5">w2</tspan><tspan dy="-2">) u / g</tspan></text>
+                    </svg>
+                </div>
+            );
+
         default:
             return null;
     }
