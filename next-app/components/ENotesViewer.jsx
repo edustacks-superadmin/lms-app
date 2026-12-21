@@ -2323,7 +2323,9 @@ export default function ENotesViewer({
                                                     h.isMajorNumbered ? theme.headingMajor : theme.headingSub
                                                 }`}
                                             >
-                                                {h.heading}
+                                                {/^\d+(?:\.\d+)*[\.\)]/.test(String(h.heading || '').trim())
+                                                    ? h.heading
+                                                    : `${h.tocTitle?.prefix || `${idx + 1}.`} ${h.heading}`}
                                             </h2>
 
                                             {h.summary && (
