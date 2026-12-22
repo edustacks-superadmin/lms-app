@@ -331,6 +331,26 @@ export async function POST(req) {
             ].filter(Boolean).join('\n');
 
             await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'user', message: userMediaLog, waMessageId: msgId });
+
+            // If voice note asked to set/view/stop a study reminder or daily quiz, route to real DB reminder handler
+            const voiceIntentText = [mediaResult?.transcript, mediaInfo.caption].filter(Boolean).join(' ').trim();
+            if (isAudio && voiceIntentText && isReminderIntent(voiceIntentText)) {
+                const remRes = await handleReminderIntent({
+                    text: voiceIntentText,
+                    platform: 'whatsapp',
+                    chatId: rawChatId,
+                    studentLabel: contactLabel,
+                    history,
+                });
+                if (remRes?.handled && remRes.reply) {
+                    const sendRem = await sendWhatsAppMessage({ to: rawChatId, message: remRes.reply });
+                    if (sendRem.success) {
+                        await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'model', message: remRes.reply, waMessageId: sendRem.messageId });
+                    }
+                    return NextResponse.json({ ok: sendRem.success, action: 'voice_student_reminder', to: rawChatId });
+                }
+            }
+
             const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: mediaReply });
             if (sendRes.success) {
                 await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'model', message: mediaReply, waMessageId: sendRes.messageId });

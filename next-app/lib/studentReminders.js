@@ -1,9 +1,9 @@
 import { supabaseAdmin } from '@/lib/supabase';
 import { generateAiTextReply } from '@/lib/aiStudyMentor';
 
-const REMINDER_CREATE_RE = /\b(remind\s+me|set\s+(?:a\s+)?reminder|daily\s+quiz|daily\s+mcq|morning\s+quiz|study\s+reminder)\b/i;
-const REMINDER_STOP_RE = /\b(stop|cancel|disable|turn\s+off|pause|delete)\s+(?:all\s+)?(?:my\s+)?(reminders?|daily\s+quiz|daily\s+mcq)\b/i;
-const REMINDER_LIST_RE = /\b(my|show|list|view|check)\s+(?:all\s+)?(reminders?|daily\s+quiz|streak)\b/i;
+const REMINDER_CREATE_RE = /\b(remind(?:er)?(?:\s+me)?|set\s+(?:a\s+)?reminder|alarm|daily\s+quiz|daily\s+mcq|morning\s+quiz|study\s+reminder|nyabagam|gurthu)\b/i;
+const REMINDER_STOP_RE = /\b(stop|cancel|disable|turn\s+off|pause|delete|venam|vendam|oddu)\s+(?:all\s+)?(?:my\s+)?(reminders?|alarms?|daily\s+quiz|daily\s+mcq)\b/i;
+const REMINDER_LIST_RE = /\b(my|show|list|view|check)\s+(?:all\s+)?(reminders?|alarms?|daily\s+quiz|streak)\b/i;
 
 export function isReminderIntent(text) {
     const t = String(text || '').trim();
