@@ -685,7 +685,7 @@ export default function Store() {
                     <View className="flex-row items-center justify-between mt-2">
                         {/* Left: Price, Strikethrough & % OFF badge */}
                         <View className="flex-row items-center flex-wrap gap-1.5 flex-1 mr-2">
-                            <Text className="text-[14.5px] font-black text-slate-900">
+                            <Text style={{ color: colors.text }} className="text-[14.5px] font-black">
                                 {item.price > 0 ? `₹${item.price}` : 'Free'}
                             </Text>
                             {item.strikethrough_price && item.price < item.strikethrough_price && (

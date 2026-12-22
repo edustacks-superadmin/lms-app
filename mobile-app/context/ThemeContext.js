@@ -19,7 +19,7 @@ const DARK_COLORS = {
     surface: '#0f172a',
     card: '#1e293b',
     subtle: '#1e293b',
-    border: '#334155',
+    border: '#475569',
     text: '#f8fafc',
     subtext: '#cbd5e1',
     muted: '#94a3b8',
