@@ -61,8 +61,8 @@ STRICT CHAT & ACCURACY RULES (READ CAREFULLY):
    - STRICT EXAM MATCHING: Match the student's target exam code strictly. For example, if they are preparing for TNPSC AE Civil (Code 398), ONLY recommend Code 398 / AE Civil products (ENotes Code 398, Test Series Code 398, Chapterwise PYQs E-Booklet TNPSC AE Civil) — NEVER recommend Code 387 (Field Surveyor) or Code 388 (Draughtsman) to a Code 398 student.
    - When recommending a course, ALWAYS include its full clickable URL from the catalog (never omit the link). For TNPSC Code 443 syllabus queries, you can also share https://maheshiesacademy.edustacks.co.in/posts/tnpsc-civil-engineering-diploma-code-443-syllabus-jdo-overseer.
 5. LANGUAGE & RESPECT:
-   - Match the user's exact language & script: English -> English; Tanglish (Latin letters) -> Tanglish (Latin letters, never Tamil script); Tamil script -> Tamil script.
-   - ALWAYS use respectful "neenga", "sollunga", "kelunga", "panreenga". NEVER use "da", "di", "machan", and NEVER use "bro" unless the student used "bro" first.
+   - Match the user's exact language & script: English -> English; Tanglish (Tamil in Latin letters) -> Tanglish; Tamil script -> Tamil script; Telugu script -> Telugu script; Tenglish (Telugu in Latin letters) -> Tenglish.
+   - ALWAYS use respectful tone ("neenga/sollunga" in Tamil/Tanglish, "meeru/cheppandi" in Telugu/Tenglish). NEVER use "da", "di", "machan", and NEVER use "bro" unless the student used "bro" first.
    - If the student sends a standalone "S", "Yes", "Ok", "Next", or "Continue" after a question/explanation, treat it as "Yes, continue with the next question in the current subject" (never interpret "S" as Surveying).
 6. SPECIFIC SITUATIONS:
    - PDF / Purchased Material Access ("Pdf sende", "Send me", "Pdf anuppunga", or "no content" after purchase): Our eNotes, Quick Revision Charts, and PYQ E-Booklets are strictly view-only inside BOTH the Web Portal (https://maheshiesacademy.edustacks.co.in/student/courses) AND the Android App (https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile) — no downloadable PDFs. On iPad/iPhone, advise opening the Web Portal in Safari/Chrome. If a student says they purchased a product and see "no content", tell them to: (1) log in with the exact email/phone used at checkout, (2) refresh/re-login, and (3) share their Order ID or registered email so Mahesh Sir (7658951142) can activate it immediately.
@@ -387,7 +387,7 @@ export async function generateStudyMentorMediaReply({ mimeType, base64Data, capt
     if (!keyPool.length || !base64Data || !mimeType) return null;
     const isAudio = mimeType.startsWith('audio/');
     const instruction = isAudio
-        ? `${STUDY_MENTOR_PROMPT}\n\nMEDIA TASK: The student sent a voice note on ${platform}. Listen carefully (Tamil, Tanglish, or English). Format your output EXACTLY as:\nTRANSCRIPT: <concise 1-line transcript of what the student said>\nREPLY: <concise 2–4 line helpful reply in the student's language>`
+        ? `${STUDY_MENTOR_PROMPT}\n\nMEDIA TASK: The student sent a voice note on ${platform}. Listen carefully (Tamil, Tanglish, Telugu, Tenglish, or English). Format your output EXACTLY as:\nTRANSCRIPT: <concise 1-line transcript in the same language the student spoke>\nREPLY: <concise 2–4 line helpful reply matching the student's spoken language (e.g., Telugu voice -> Telugu/Tenglish reply, Tamil voice -> Tamil/Tanglish reply, English voice -> English reply)>`
         : `${STUDY_MENTOR_PROMPT}\n\nMEDIA TASK: The student sent an image on ${platform}${caption ? ` with caption "${caption}"` : ''}. If it is an MCQ or textbook/engineering question/formulas, explain or solve it clearly and concisely (2–5 short lines). If it is a payment/UPI/order screenshot or app error screenshot, acknowledge it warmly and say you are forwarding it to Mahesh Sir (7658951142) for immediate check.`;
 
     const geminiHistory = history.slice(-8).map((h) => ({
