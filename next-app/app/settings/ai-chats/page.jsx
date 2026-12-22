@@ -280,6 +280,43 @@ export default function AIChatLogsPage() {
         }
     };
 
+    const renderBotMessageContent = (rawMsg) => {
+        const text = String(rawMsg || '');
+        const voiceMatch = text.match(/^\[Voice Note\](?:\s+(https?:\/\/\S+))?([\s\S]*)$/i);
+        if (voiceMatch) {
+            const url = voiceMatch[1];
+            const rest = (voiceMatch[2] || '').trim();
+            return (
+                <div className="space-y-1.5">
+                    {url ? (
+                        <audio controls preload="none" src={url} className="w-full max-w-sm h-9" />
+                    ) : (
+                        <span className="inline-block text-[11px] font-medium text-slate-500">[Voice Note]</span>
+                    )}
+                    {rest && <div className="text-xs text-slate-700 whitespace-pre-wrap">{rest}</div>}
+                </div>
+            );
+        }
+        const imgMatch = text.match(/^\[Image\](?:\s+(https?:\/\/\S+))?([\s\S]*)$/i);
+        if (imgMatch) {
+            const url = imgMatch[1];
+            const rest = (imgMatch[2] || '').trim();
+            return (
+                <div className="space-y-1.5">
+                    {url ? (
+                        <a href={url} target="_blank" rel="noopener noreferrer" className="inline-block">
+                            <img src={url} alt="Student upload" className="max-h-56 rounded-lg border border-slate-200" />
+                        </a>
+                    ) : (
+                        <span className="inline-block text-[11px] font-medium text-slate-500">[Image]</span>
+                    )}
+                    {rest && <div className="text-xs text-slate-700 whitespace-pre-wrap">{rest}</div>}
+                </div>
+            );
+        }
+        return text;
+    };
+
     return (
         <div className="p-6 max-w-6xl mx-auto">
             <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
@@ -479,7 +516,7 @@ export default function AIChatLogsPage() {
                                                         <div className="font-bold text-[10px] uppercase tracking-wider text-slate-500 mb-1">
                                                             {m.role === 'user' ? 'Student' : 'AI Mentor'} • {formatDateTime(m.created_at)}
                                                         </div>
-                                                        {m.message}
+                                                        {renderBotMessageContent(m.message)}
                                                     </div>
                                                 ))}
                                             </div>

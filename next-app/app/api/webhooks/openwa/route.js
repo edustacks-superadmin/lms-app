@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { sendWhatsAppMessage, getOpenWAConfig, getWhatsAppSessions } from '@/lib/whatsapp';
+import { uploadToR2 } from '@/lib/r2';
 import { getAdminNotificationChatIds } from '@/lib/telegram-admin/orderNotifier';
 import { sendMessage as sendTelegramAdminMessage } from '@/lib/telegram-admin/client';
 import {
@@ -273,7 +274,7 @@ export async function POST(req) {
         const nowIso = new Date().toISOString();
         const history = await loadMentorChatHistory(rawChatId, lookupKey);
 
-        // Handle Question Photos (Vision) & Voice Notes (Audio) via Gemini 2.5 Flash
+        // Handle Question Photos (Vision) & Voice Notes (Audio) via Gemini 2.5 Flash + R2 storage
         if (mediaInfo) {
             if (mediaInfo.unsupported) {
                 await sendWhatsAppMessage({
@@ -282,12 +283,26 @@ export async function POST(req) {
                 });
                 return NextResponse.json({ ok: true, action: 'media_unsupported', to: rawChatId });
             }
-            const userMediaLog = `${mediaInfo.mimeType.startsWith('audio/') ? '[Voice Note]' : '[Image]'}${mediaInfo.caption ? ` ${mediaInfo.caption}` : ''}`;
-            await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'user', message: userMediaLog, waMessageId: msgId });
-            const rawMediaReply = await generateStudyMentorMediaReply({ ...mediaInfo, history, platform: 'whatsapp' });
-            const mediaReply = rawMediaReply
-                ? sanitizePlainMath(rawMediaReply)
+            const isAudio = mediaInfo.mimeType.startsWith('audio/');
+            let mediaUrl = '';
+            try {
+                const ext = mediaInfo.mimeType.split('/')[1]?.split('+')[0] || (isAudio ? 'ogg' : 'jpg');
+                const r2Key = `wa-media/${Date.now()}_${Math.random().toString(36).slice(2, 8)}.${ext}`;
+                mediaUrl = await uploadToR2(r2Key, Buffer.from(mediaInfo.base64Data, 'base64'), mediaInfo.mimeType);
+            } catch (upErr) {
+                console.warn('[OpenWA] R2 media upload skipped:', upErr?.message);
+            }
+            const mediaResult = await generateStudyMentorMediaReply({ ...mediaInfo, history, platform: 'whatsapp' });
+            const mediaReply = mediaResult?.reply
+                ? sanitizePlainMath(mediaResult.reply)
                 : 'Thanks for sending that! Please type the question text or share your Order ID / doubt here so I can help right away.';
+            const userMediaLog = [
+                `${isAudio ? '[Voice Note]' : '[Image]'}${mediaUrl ? ` ${mediaUrl}` : ''}`,
+                mediaResult?.transcript ? `Transcript: ${mediaResult.transcript}` : '',
+                mediaInfo.caption || '',
+            ].filter(Boolean).join('\n');
+
+            await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'user', message: userMediaLog, waMessageId: msgId });
             const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: mediaReply });
             if (sendRes.success) {
                 await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'model', message: mediaReply, waMessageId: sendRes.messageId });

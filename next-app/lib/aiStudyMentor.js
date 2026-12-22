@@ -385,7 +385,7 @@ export async function generateStudyMentorMediaReply({ mimeType, base64Data, capt
     try {
         const isAudio = mimeType.startsWith('audio/');
         const instruction = isAudio
-            ? `${STUDY_MENTOR_PROMPT}\n\nMEDIA TASK: The student sent a voice note on ${platform}. Listen carefully (Tamil, Tanglish, or English), understand their question or exam doubt, and reply concisely (2–4 short lines) in their language.`
+            ? `${STUDY_MENTOR_PROMPT}\n\nMEDIA TASK: The student sent a voice note on ${platform}. Listen carefully (Tamil, Tanglish, or English). Format your output EXACTLY as:\nTRANSCRIPT: <concise 1-line transcript of what the student said>\nREPLY: <concise 2–4 line helpful reply in the student's language>`
             : `${STUDY_MENTOR_PROMPT}\n\nMEDIA TASK: The student sent an image on ${platform}${caption ? ` with caption "${caption}"` : ''}. If it is an MCQ or textbook/engineering question, solve it clearly and concisely (2–5 short lines, state the correct option). If it is a payment/UPI/order screenshot or app error screenshot, acknowledge it warmly and say you are forwarding it to Mahesh Sir (7658951142) for immediate check.`;
 
         const genAI = new GoogleGenerativeAI(geminiKey);
@@ -394,7 +394,7 @@ export async function generateStudyMentorMediaReply({ mimeType, base64Data, capt
             systemInstruction: instruction,
             generationConfig: {
                 temperature: 0.25,
-                maxOutputTokens: 500,
+                maxOutputTokens: 550,
                 thinkingConfig: { thinkingBudget: 0 },
             },
         });
@@ -411,7 +411,15 @@ export async function generateStudyMentorMediaReply({ mimeType, base64Data, capt
             chat.sendMessage(userParts),
             new Promise((_, reject) => setTimeout(() => reject(new Error('Gemini media timeout')), 18000)),
         ]);
-        return result?.response?.text()?.trim() || null;
+        const raw = result?.response?.text()?.trim();
+        if (!raw) return null;
+        if (isAudio) {
+            const m = raw.match(/TRANSCRIPT:\s*([\s\S]*?)\nREPLY:\s*([\s\S]+)/i);
+            if (m) {
+                return { transcript: m[1].trim(), reply: m[2].trim() };
+            }
+        }
+        return { transcript: '', reply: raw.replace(/^REPLY:\s*/i, '').trim() };
     } catch (err) {
         console.warn('[AI Study Mentor] Media reply failed:', err?.message);
         return null;
