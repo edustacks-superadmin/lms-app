@@ -10,10 +10,12 @@ import { ResizeMode, Video } from 'expo-av';
 import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTheme } from '../../context/ThemeContext';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming, measure, runOnUI, useDerivedValue, useAnimatedRef } from 'react-native-reanimated';
 
 // Helper component for Accordion Section
 const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress, currentContentId, progressMap = {}, examStatusMap = {}, contentFilter = 'all' }) => {
+    const { isDark, colors } = useTheme();
     const listRef = useAnimatedRef();
     const heightValue = useSharedValue(0);
     const opacityValue = useSharedValue(0);
@@ -69,11 +71,16 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
     }));
 
     return (
-        <View className="bg-white border-b border-slate-200">
+        <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }}>
             <TouchableOpacity
                 activeOpacity={0.7}
                 onPress={onToggle}
-                className={`p-4 flex-row items-center justify-between ${isChapterCompleted ? 'bg-emerald-50/20' : isExpanded ? 'bg-blue-50/40' : 'bg-white'}`}
+                style={{
+                    backgroundColor: isDark
+                        ? (isChapterCompleted ? '#064e3b' : isExpanded ? '#172554' : colors.surface)
+                        : undefined,
+                }}
+                className={`p-4 flex-row items-center justify-between ${!isDark ? (isChapterCompleted ? 'bg-emerald-50/20' : isExpanded ? 'bg-blue-50/40' : 'bg-white') : ''}`}
             >
                 <View className="flex-row items-center flex-1 pr-4">
                     <View className={`w-10 h-10 rounded-lg items-center justify-center mr-3 border ${
@@ -90,7 +97,10 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                         />
                     </View>
                     <View className="flex-1">
-                        <Text className={`font-semibold text-[15px] ${isChapterCompleted ? 'text-emerald-950 font-bold' : isExpanded ? 'text-blue-800' : 'text-slate-800'}`}>
+                        <Text
+                            style={{ color: isDark ? (isChapterCompleted ? '#6ee7b7' : isExpanded ? '#93c5fd' : colors.text) : undefined }}
+                            className={`font-semibold text-[15px] ${!isDark ? (isChapterCompleted ? 'text-emerald-950 font-bold' : isExpanded ? 'text-blue-800' : 'text-slate-800') : (isChapterCompleted ? 'font-bold' : '')}`}
+                        >
                             {chapter.name}
                         </Text>
                         <View className="flex-row items-center mt-0.5">
@@ -113,7 +123,7 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
             </TouchableOpacity>
 
             <Animated.View style={animatedStyle}>
-                <View className="bg-slate-50/50 border-t border-slate-100">
+                <View style={{ backgroundColor: isDark ? colors.bg : undefined, borderTopColor: colors.border, borderTopWidth: 1 }} className={!isDark ? 'bg-slate-50/50' : ''}>
                     {displayedContents?.length > 0 ? (
                         displayedContents.map((content, idx) => {
                             const isSelected = currentContentId === content.id;
@@ -156,8 +166,15 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                                 <TouchableOpacity
                                     key={content.id}
                                     onPress={() => onContentPress(content)}
-                                    className={`flex-row items-center py-3.5 px-4 border-b border-slate-100 ${
-                                        isSelected ? 'bg-blue-50/60' : isExam && isCompleted ? 'bg-emerald-50/15' : 'bg-white'
+                                    style={{
+                                        backgroundColor: isDark
+                                            ? (isSelected ? '#172554' : colors.card)
+                                            : undefined,
+                                        borderBottomColor: colors.border,
+                                        borderBottomWidth: idx < displayedContents.length - 1 ? 1 : 0,
+                                    }}
+                                    className={`flex-row items-center py-3.5 px-4 ${
+                                        !isDark ? (isSelected ? 'bg-blue-50/60' : isExam && isCompleted ? 'bg-emerald-50/15' : 'bg-white') : ''
                                     }`}
                                 >
                                     {/* Single Status-Tinted Icon Tile */}
@@ -185,7 +202,8 @@ const ChapterAccordion = ({ chapter, index, isExpanded, onToggle, onContentPress
                                     <View className="flex-1 mr-2.5">
                                         <Text
                                             numberOfLines={3}
-                                            className={`text-sm leading-5 ${isSelected ? 'text-blue-700 font-semibold' : isCompleted ? 'text-slate-900 font-medium' : 'text-slate-700'}`}
+                                            style={{ color: isDark ? (isSelected ? '#93c5fd' : colors.text) : undefined }}
+                                            className={`text-sm leading-5 ${!isDark ? (isSelected ? 'text-blue-700 font-semibold' : isCompleted ? 'text-slate-900 font-medium' : 'text-slate-700') : (isSelected ? 'font-semibold' : isCompleted ? 'font-medium' : '')}`}
                                         >
                                             {content.title}
                                         </Text>
@@ -299,6 +317,7 @@ const TABS = [
 ];
 
 export default function CoursePlayer() {
+    const { isDark, colors } = useTheme();
     const { id } = useLocalSearchParams();
     const router = useRouter();
 
@@ -1049,22 +1068,22 @@ export default function CoursePlayer() {
     };
 
     return (
-        <SafeAreaView className="flex-1 bg-slate-50" edges={['top']}>
-            <StatusBar style="dark" backgroundColor="#f8fafc" />
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
+            <StatusBar style={isDark ? 'light' : 'dark'} backgroundColor={colors.surface} />
 
             {/* Header */}
-            <View className="px-4 py-3 flex-row items-center border-b border-gray-100 bg-white">
+            <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="px-4 py-3 flex-row items-center">
                 <TouchableOpacity onPress={handleBack} className="mr-3 p-1">
-                    <Ionicons name="arrow-back" size={24} color="#1e293b" />
+                    <Ionicons name="arrow-back" size={24} color={colors.text} />
                 </TouchableOpacity>
-                <Text className="text-lg font-bold text-slate-900 flex-1" numberOfLines={1}>
+                <Text style={{ color: colors.text }} className="text-lg font-bold flex-1" numberOfLines={1}>
                     {course?.title || 'Course Content'}
                 </Text>
             </View>
 
             {/* Tabs */}
             {allExams.length > 0 ? (
-                <View className="flex-row border-b border-gray-200 bg-white">
+                <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="flex-row">
                     <TouchableOpacity
                         onPress={() => setActiveTab('learn')}
                         className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'learn' ? 'border-blue-600' : 'border-transparent'}`}
@@ -1095,7 +1114,7 @@ export default function CoursePlayer() {
                     </TouchableOpacity>
                 </View>
             ) : (
-                <View className="flex-row border-b border-gray-200 bg-white">
+                <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="flex-row">
                     <TouchableOpacity
                         onPress={() => setActiveTab('learn')}
                         className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'learn' ? 'border-blue-600' : 'border-transparent'}`}
@@ -1421,7 +1440,7 @@ export default function CoursePlayer() {
                     <View className="pt-2 pb-6">
                         {/* 1. Personal Study Progress Overview */}
                         {myStudyStats && (
-                            <View className="mx-3.5 mb-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+                            <View style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }} className="mx-3.5 mb-3 p-4 rounded-2xl shadow-sm">
                                 <View className="flex-row items-center justify-between mb-3">
                                     <View className="flex-row items-center">
                                         <View className="w-8 h-8 rounded-lg bg-blue-50 items-center justify-center mr-2.5 border border-blue-100">
@@ -1429,7 +1448,7 @@ export default function CoursePlayer() {
                                         </View>
                                         <View>
                                             <Text className="text-xs font-bold text-slate-500 uppercase tracking-wider">Syllabus Mastery</Text>
-                                            <Text className="text-sm font-black text-slate-900">
+                                            <Text style={{ color: colors.text }} className="text-sm font-black">
                                                 {myStudyStats.completionPercentage}% Completed
                                             </Text>
                                         </View>
@@ -1510,10 +1529,10 @@ export default function CoursePlayer() {
                         )}
 
                         {/* 3. Weekly Consistency & Exam Pace */}
-                        <View className="mx-3.5 mb-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+                        <View style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }} className="mx-3.5 mb-3 p-4 rounded-2xl shadow-sm">
                             <View className="flex-row items-center mb-2.5">
                                 <Ionicons name="flame" size={16} color="#f59e0b" style={{ marginRight: 6 }} />
-                                <Text className="font-bold text-slate-800 text-sm">Study Pace & Consistency</Text>
+                                <Text style={{ color: colors.text }} className="font-bold text-sm">Study Pace & Consistency</Text>
                             </View>
                             <View className="flex-row gap-2.5">
                                 <View className="flex-1 bg-amber-50/70 border border-amber-200/80 rounded-xl p-3">
@@ -1592,11 +1611,11 @@ export default function CoursePlayer() {
                         )}
 
                         {/* 6. Unit-by-Unit Mastery Breakdown */}
-                        <View className="mx-3.5 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+                        <View style={{ backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }} className="mx-3.5 p-4 rounded-2xl shadow-sm">
                             <View className="flex-row items-center justify-between mb-3">
                                 <View className="flex-row items-center">
                                     <Ionicons name="layers" size={16} color="#2563EB" style={{ marginRight: 6 }} />
-                                    <Text className="font-bold text-slate-800 text-sm">Unit-by-Unit Mastery</Text>
+                                    <Text style={{ color: colors.text }} className="font-bold text-sm">Unit-by-Unit Mastery</Text>
                                 </View>
                                 <Text className="text-[11px] text-slate-400 font-medium">Tap any unit to study</Text>
                             </View>
@@ -1617,7 +1636,7 @@ export default function CoursePlayer() {
                                         className="py-2.5 border-b border-slate-100 last:border-b-0"
                                     >
                                         <View className="flex-row items-center justify-between mb-1.5">
-                                            <Text className="text-xs font-bold text-slate-800 flex-1 pr-2" numberOfLines={1}>
+                                            <Text style={{ color: colors.text }} className="text-xs font-bold flex-1 pr-2" numberOfLines={1}>
                                                 {unit.name}
                                             </Text>
                                             <View className="flex-row items-center gap-1.5">
