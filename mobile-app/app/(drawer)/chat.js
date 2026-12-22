@@ -7,6 +7,7 @@ import {
     FlatList,
     ScrollView,
     Image,
+    Modal,
     KeyboardAvoidingView,
     Platform,
     ActivityIndicator,
@@ -70,6 +71,7 @@ export default function AIChat() {
     const [isLoading, setIsLoading] = useState(false);
     const [keyboardHeight, setKeyboardHeight] = useState(0);
     const [copiedId, setCopiedId] = useState(null);
+    const [previewImageUri, setPreviewImageUri] = useState(null);
     const [attachedImage, setAttachedImage] = useState(null); // { uri, base64, mimeType }
     const [recording, setRecording] = useState(null);
     const [isRecording, setIsRecording] = useState(false);
@@ -518,11 +520,13 @@ export default function AIChat() {
                     }`}
                 >
                     {item.imageUri && (
-                        <Image
-                            source={{ uri: item.imageUri }}
-                            style={{ width: 200, height: 140, borderRadius: 10, marginBottom: 8 }}
-                            resizeMode="cover"
-                        />
+                        <TouchableOpacity activeOpacity={0.85} onPress={() => setPreviewImageUri(item.imageUri)}>
+                            <Image
+                                source={{ uri: item.imageUri }}
+                                style={{ width: 200, height: 140, borderRadius: 10, marginBottom: 8 }}
+                                resizeMode="cover"
+                            />
+                        </TouchableOpacity>
                     )}
                     <FormattedChatText text={item.text} isUser={isUser} isError={!!item.isError} isDark={isDark} />
                 </View>
@@ -841,6 +845,31 @@ export default function AIChat() {
                 initialPrefs={userPrefs}
                 onSave={handleSavePrefs}
             />
+
+            {/* Full-screen Sent Image Preview Modal */}
+            <Modal
+                visible={Boolean(previewImageUri)}
+                transparent={true}
+                animationType="fade"
+                onRequestClose={() => setPreviewImageUri(null)}
+            >
+                <View className="flex-1 bg-black/95 justify-center items-center">
+                    <TouchableOpacity
+                        onPress={() => setPreviewImageUri(null)}
+                        style={{ top: Math.max(insets.top + 12, 44), right: 16 }}
+                        className="absolute z-10 w-10 h-10 rounded-full bg-white/20 items-center justify-center"
+                    >
+                        <Ionicons name="close" size={24} color="#ffffff" />
+                    </TouchableOpacity>
+                    {previewImageUri && (
+                        <Image
+                            source={{ uri: previewImageUri }}
+                            style={{ width: '94%', height: '80%' }}
+                            resizeMode="contain"
+                        />
+                    )}
+                </View>
+            </Modal>
         </SafeAreaView>
     );
 }
