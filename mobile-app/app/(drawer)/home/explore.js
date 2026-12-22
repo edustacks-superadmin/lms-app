@@ -1132,10 +1132,10 @@ export default function Store() {
                     renderItem={renderProduct}
                     keyExtractor={item => item.id.toString()}
                     ItemSeparatorComponent={() => (
-                        <View style={{ height: 1, backgroundColor: '#f1f5f9', marginHorizontal: 16 }} />
+                        <View style={{ height: 1, backgroundColor: isDark ? colors.border : '#f1f5f9', marginHorizontal: 16 }} />
                     )}
                     contentContainerStyle={{
-                        backgroundColor: '#ffffff',
+                        backgroundColor: colors.surface,
                         paddingBottom: cartCount > 0 ? 90 : 20,
                     }}
                     refreshControl={
