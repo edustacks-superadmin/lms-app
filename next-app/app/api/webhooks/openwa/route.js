@@ -12,6 +12,7 @@ import {
     generateAiTextReply,
     generateStudyMentorReply,
     generateStudyMentorMediaReply,
+    checkBotRateLimit,
 } from '@/lib/aiStudyMentor';
 import { isReminderIntent, handleReminderIntent } from '@/lib/studentReminders';
 
@@ -290,6 +291,16 @@ export async function POST(req) {
         }
 
         const nowIso = new Date().toISOString();
+
+        // DB-backed per-user rate limit & gibberish/emoji guard
+        const rateCheck = await checkBotRateLimit({ chatId: rawChatId, isMedia: Boolean(mediaInfo), text });
+        if (rateCheck.blocked) {
+            if (rateCheck.notifyOnce && rateCheck.reply) {
+                await sendWhatsAppMessage({ to: rawChatId, message: rateCheck.reply });
+                await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'user', message: text || '[Media]', waMessageId: msgId });
+            }
+            return NextResponse.json({ ok: true, action: rateCheck.reason, to: rawChatId });
+        }
 
         // Handle Question Photos (Vision) & Voice Notes (Audio) via Gemini 2.5 Flash + R2 storage
         if (mediaInfo) {

@@ -6,6 +6,7 @@ import {
     loadMentorChatHistory,
     saveMentorChatTurn,
     generateStudyMentorReply,
+    checkBotRateLimit,
 } from '@/lib/aiStudyMentor';
 import { extractTelegramMedia, handleTelegramMediaTurn } from '@/lib/telegramMedia';
 import { isReminderIntent, handleReminderIntent } from '@/lib/studentReminders';
@@ -244,6 +245,17 @@ export async function POST(req) {
                 .limit(1);
             if (dupRow && dupRow.length > 0) {
                 return NextResponse.json({ ok: true, ignored: 'db_duplicate_update' });
+            }
+        }
+
+        if (!cb) {
+            const rateCheck = await checkBotRateLimit({ chatId: dbChatId, isMedia: Boolean(mediaInfo), text: rawText });
+            if (rateCheck.blocked) {
+                if (rateCheck.notifyOnce && rateCheck.reply) {
+                    await callTelegram(token, 'sendMessage', { chat_id: chatId, text: rateCheck.reply });
+                    await saveMentorChatTurn({ chatId: dbChatId, phone: senderLabel ? senderLabel.slice(0, 60) : null, role: 'user', message: rawText || '[Media]', waMessageId: dedupMsgId });
+                }
+                return NextResponse.json({ ok: true, action: rateCheck.reason });
             }
         }
 

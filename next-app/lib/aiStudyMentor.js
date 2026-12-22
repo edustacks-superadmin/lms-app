@@ -221,6 +221,65 @@ export async function saveMentorChatTurn({ chatId, phone = null, role, message, 
     }
 }
 
+export function isLikelyGibberishOrSpam(text) {
+    const t = String(text || '').trim();
+    if (!t) return false;
+    // Allow Tamil / Telugu script or any message with at least 1 letter or digit
+    const hasLetterOrDigit = /[a-zA-Z0-9\u0B80-\u0BFF\u0C00-\u0C7F]/.test(t);
+    if (!hasLetterOrDigit) return true; // pure emojis / symbols / punctuation
+    // Same character repeated 6+ times (e.g., "aaaaaaa", "jjjjjj", "1111111")
+    if (/(.)\1{5,}/i.test(t) && t.length < 40) return true;
+    // Keyboard smash patterns
+    if (/^(asdf|qwer|zxcv|hjkl){2,}/i.test(t.replace(/\s+/g, ''))) return true;
+    return false;
+}
+
+export async function checkBotRateLimit({ chatId, isMedia = false, text = '', hourlyLimit = 15, dailyMediaLimit = 5 }) {
+    if (!isMedia && isLikelyGibberishOrSpam(text)) {
+        return { blocked: true, notifyOnce: false, reason: 'gibberish_or_emoji' };
+    }
+    try {
+        const now = Date.now();
+        const oneDayAgo = new Date(now - 24 * 60 * 60 * 1000).toISOString();
+        const oneHourAgoMs = now - 60 * 60 * 1000;
+
+        const { data } = await supabaseAdmin
+            .from('openwa_chat_messages')
+            .select('message, created_at')
+            .eq('chat_id', String(chatId))
+            .eq('role', 'user')
+            .gte('created_at', oneDayAgo)
+            .order('created_at', { ascending: false })
+            .limit(60);
+
+        const rows = data || [];
+        const hourlyCount = rows.filter((r) => new Date(r.created_at).getTime() >= oneHourAgoMs).length;
+        if (hourlyCount >= hourlyLimit) {
+            return {
+                blocked: true,
+                notifyOnce: hourlyCount === hourlyLimit,
+                reason: 'hourly_limit',
+                reply: `You've reached the hourly limit (${hourlyLimit} messages/hr) so we can keep the study assistant fast for everyone. Please try again in an hour, or call/WhatsApp 7658951142 for urgent help.`,
+            };
+        }
+
+        if (isMedia) {
+            const dailyMediaCount = rows.filter((r) => /^\[(Image|Voice Note)\]/i.test(String(r.message || ''))).length;
+            if (dailyMediaCount >= dailyMediaLimit) {
+                return {
+                    blocked: true,
+                    notifyOnce: dailyMediaCount === dailyMediaLimit,
+                    reason: 'daily_media_limit',
+                    reply: `You've reached today's limit of ${dailyMediaLimit} photos/voice notes. You can still type your text doubts here, or call/WhatsApp 7658951142!`,
+                };
+            }
+        }
+    } catch (err) {
+        console.warn('[RateLimit] Check skipped:', err?.message);
+    }
+    return { blocked: false };
+}
+
 export async function generateAiTextReply(systemPrompt, userText, history = [], maxTokens = 450, preferredModel = 'gemini-3.5-flash-lite') {
     const useDeepSeekFirst = preferredModel === 'deepseek-chat';
 
