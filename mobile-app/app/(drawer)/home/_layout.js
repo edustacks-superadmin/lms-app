@@ -54,8 +54,9 @@ export default function TabsLayout({ route }) {
                 }
             }}
             tabBarPosition="bottom"
-            swipeEnabled={true}
+            swipeEnabled={false}
             screenOptions={{
+                swipeEnabled: false,
                 tabBarActiveTintColor: '#2563EB',
                 tabBarInactiveTintColor: '#64748b',
                 tabBarStyle: {
@@ -125,7 +126,7 @@ export default function TabsLayout({ route }) {
                     };
                 },
                 swipeDirection: 'horizontal',
-                gestureEnabled: true,
+                gestureEnabled: false,
             }}
         >
             <Tab.Screen
