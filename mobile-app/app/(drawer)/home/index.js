@@ -569,8 +569,8 @@ export default function Dashboard() {
 
                                     {/* Details */}
                                     <View className="flex-1">
-                                        <Text className="text-xs font-bold text-slate-900 mb-0.5 leading-4" numberOfLines={1}>{item.title}</Text>
-                                        <Text className="text-[10px] text-slate-500 mb-1" numberOfLines={1}>
+                                        <Text style={{ color: colors.text }} className="text-xs font-bold mb-0.5 leading-4" numberOfLines={1}>{item.title}</Text>
+                                        <Text style={{ color: colors.muted }} className="text-[10px] mb-1" numberOfLines={1}>
                                             {item.type === 'exam'
                                                 ? `${item.answeredCount || 0} answered • ${Math.floor((item.timeLeft || 0) / 60)}:${((item.timeLeft || 0) % 60).toString().padStart(2, '0')} left`
                                                 : item.courseTitle || 'Course Content'
