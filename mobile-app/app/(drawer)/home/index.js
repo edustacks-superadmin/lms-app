@@ -1,5 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, Alert, ScrollView, RefreshControl, NativeModules } from 'react-native';
+import React, { useEffect, useState, useMemo } from 'react';
+import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, Alert, ScrollView, RefreshControl, NativeModules, Linking } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter, useNavigation, useLocalSearchParams } from 'expo-router';
 import { DrawerActions } from '@react-navigation/native';
@@ -40,14 +40,72 @@ export default function Dashboard() {
     const [userName, setUserName] = useState('');
     const [quote, setQuote] = useState(null);
     const [cartCount, setCartCount] = useState(0);
+    const [cartProductIds, setCartProductIds] = useState(new Set());
+    const [storeFilter, setStoreFilter] = useState('all');
 
     useEffect(() => {
-        cartService.getCart().then(c => setCartCount(c?.count || 0)).catch(() => {});
-        const unsubscribe = cartService.subscribeCart((count) => {
+        cartService.getCart().then(c => {
+            setCartCount(c?.count || 0);
+            setCartProductIds(new Set((c?.items || []).map(i => i.product_id || i.id)));
+        }).catch(() => {});
+        const unsubscribe = cartService.subscribeCart((count, cart) => {
             setCartCount(count || 0);
+            if (cart?.items) {
+                setCartProductIds(new Set(cart.items.map(i => i.product_id || i.id)));
+            }
         });
         return unsubscribe;
     }, []);
+
+    const filteredStoreCourses = useMemo(() => {
+        if (storeFilter === 'all') return newCourses;
+        return newCourses.filter(p => {
+            const t = (p.title || '').toLowerCase();
+            if (storeFilter === 'tests') return /test\s*series|mock|quiz|exam/.test(t);
+            if (storeFilter === 'notes') return /enote|e-note|booklet|pyq|notes/.test(t);
+            if (storeFilter === 'videos') return /video|recorded|course|batch/.test(t) && !/test\s*series|booklet|enote/.test(t);
+            return true;
+        });
+    }, [newCourses, storeFilter]);
+
+    const handleBannerPress = (item) => {
+        const rawUrl = (item?.link_url || '').trim();
+        if (!rawUrl) {
+            navigation.navigate('Store');
+            return;
+        }
+        if (rawUrl.startsWith('/')) {
+            router.push(rawUrl);
+            return;
+        }
+        const prodMatch = rawUrl.match(/\/product\/(\d+)/i);
+        if (prodMatch) {
+            router.push({ pathname: '/product/[id]', params: { id: prodMatch[1] } });
+            return;
+        }
+        const courseMatch = rawUrl.match(/\/course\/(\d+)/i);
+        if (courseMatch) {
+            router.push(`/course/${courseMatch[1]}`);
+            return;
+        }
+        Linking.openURL(rawUrl).catch(() => navigation.navigate('Store'));
+    };
+
+    const handleQuickAddToCart = async (product) => {
+        if (!product?.id) return;
+        if (cartProductIds.has(product.id)) {
+            router.push('/(drawer)/cart');
+            return;
+        }
+        setCartProductIds(prev => new Set([...prev, product.id]));
+        setCartCount(prev => prev + 1);
+        const res = await cartService.addToCart(product);
+        if (!res?.success && res?.message !== 'Already in cart') {
+            const c = await cartService.getCart().catch(() => null);
+            setCartCount(c?.count || 0);
+            setCartProductIds(new Set((c?.items || []).map(i => i.product_id || i.id)));
+        }
+    };
     const [resumeCourse, setResumeCourse] = useState(null);
     const [recentContent, setRecentContent] = useState([]);
 
@@ -355,6 +413,53 @@ export default function Dashboard() {
                 </View>
             )}
 
+            {/* Top Hero Announcements / Offer Banners (Above the Fold) */}
+            {bannerAds.length > 0 && (
+                <View className="bg-white px-5 py-3.5 border-b border-gray-100">
+                    <View className="flex-row items-center justify-between mb-2.5">
+                        <View className="flex-row items-center gap-2">
+                            <View className="w-7 h-7 bg-amber-50 rounded-lg items-center justify-center">
+                                <Ionicons name="megaphone" size={15} color="#f59e0b" />
+                            </View>
+                            <Text className="text-sm font-bold text-slate-800">Offers & Announcements</Text>
+                        </View>
+                        <TouchableOpacity onPress={() => navigation.navigate('Store')} className="flex-row items-center">
+                            <Text className="text-amber-600 font-semibold text-xs">Explore</Text>
+                            <Ionicons name="chevron-forward" size={13} color="#d97706" style={{ marginLeft: 2 }} />
+                        </TouchableOpacity>
+                    </View>
+                    <FlatList
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        data={bannerAds}
+                        keyExtractor={(item, index) => item.id?.toString() || index.toString()}
+                        contentContainerStyle={{ gap: 12 }}
+                        renderItem={({ item }) => (
+                            <TouchableOpacity
+                                activeOpacity={0.88}
+                                className="bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-200"
+                                style={{ width: 240 }}
+                                onPress={() => handleBannerPress(item)}
+                            >
+                                {(item.image_url || item.banner_url) ? (
+                                    <Image source={{ uri: item.image_url || item.banner_url }} style={{ width: '100%', height: 125 }} contentFit="cover" transition={200} />
+                                ) : (
+                                    <View className="w-full h-[125px] bg-amber-50 items-center justify-center">
+                                        <Ionicons name="image-outline" size={32} color="#fcd34d" />
+                                    </View>
+                                )}
+                                {!item.hide_title && item.title && (
+                                    <View className="px-3 py-2 flex-row items-center justify-between bg-white">
+                                        <Text className="text-xs font-bold text-slate-900 flex-1 pr-2" numberOfLines={1}>{item.title}</Text>
+                                        <Text className="text-[10px] font-bold text-blue-600">View →</Text>
+                                    </View>
+                                )}
+                            </TouchableOpacity>
+                        )}
+                    />
+                </View>
+            )}
+
             {/* Resume Your Study - Unified Section */}
             {pausedExams.length > 0 && (
                 <View className="bg-white px-5 py-3.5 border-b border-gray-100">
@@ -648,71 +753,132 @@ export default function Dashboard() {
                 )
             }
 
-            {/* All Courses Section */}
+            {/* Popular Courses & Test Series Section */}
             {newCourses.length > 0 && (
                 <View className="bg-white px-5 py-3.5 border-b border-gray-100">
-                    <View className="flex-row items-center justify-between mb-3">
+                    <View className="flex-row items-center justify-between mb-2.5">
                         <View className="flex-row items-center gap-2">
                             <View className="w-8 h-8 bg-blue-50 rounded-lg items-center justify-center">
-                                <Ionicons name="book" size={16} color="#2563eb" />
+                                <Ionicons name="flame" size={16} color="#2563eb" />
                             </View>
-                            <Text className="text-sm font-bold text-slate-800">All Courses</Text>
+                            <Text className="text-sm font-bold text-slate-800">Popular Courses &amp; Test Series</Text>
                         </View>
                         <TouchableOpacity onPress={() => navigation.navigate('Store')} className="flex-row items-center">
                             <Text className="text-blue-600 font-semibold text-xs">See All</Text>
                             <Ionicons name="chevron-forward" size={14} color="#2563eb" style={{ marginLeft: 4 }} />
                         </TouchableOpacity>
                     </View>
+
+                    {/* Quick Category Tabs */}
+                    <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        contentContainerStyle={{ gap: 6, marginBottom: 12 }}
+                    >
+                        {[
+                            { key: 'all', label: 'All' },
+                            { key: 'videos', label: 'Video Courses' },
+                            { key: 'tests', label: 'Test Series' },
+                            { key: 'notes', label: 'eNotes & PYQs' },
+                        ].map(tab => {
+                            const active = storeFilter === tab.key;
+                            return (
+                                <TouchableOpacity
+                                    key={tab.key}
+                                    activeOpacity={0.8}
+                                    onPress={() => setStoreFilter(tab.key)}
+                                    className={`px-3 py-1 rounded-full border ${
+                                        active ? 'bg-blue-600 border-blue-600' : 'bg-slate-50 border-slate-200'
+                                    }`}
+                                >
+                                    <Text className={`text-[11px] font-bold ${active ? 'text-white' : 'text-slate-600'}`}>
+                                        {tab.label}
+                                    </Text>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </ScrollView>
+
                     <FlatList
                         horizontal
                         showsHorizontalScrollIndicator={false}
-                        data={newCourses}
+                        data={filteredStoreCourses}
                         keyExtractor={(item) => item.id.toString()}
                         contentContainerStyle={{ gap: 12 }}
-                        renderItem={({ item }) => (
-                            <TouchableOpacity
-                                className="bg-white rounded-b-2xl overflow-hidden shadow-sm border border-gray-100"
-                                style={{ width: 160 }}
-                                onPress={() => {
-                                    if (item.id) {
-                                        router.push({
-                                            pathname: '/product/[id]',
-                                            params: { id: item.id }
-                                        });
-                                    }
-                                }}
-                            >
-                                {item.image ? (
-                                    <Image source={{ uri: item.image }} style={{ width: '100%', height: 90 }} contentFit="cover" transition={200} />
-                                ) : (
-                                    <View className="w-full h-[90px] bg-blue-50 items-center justify-center">
-                                        <Ionicons name="image-outline" size={32} color="#93c5fd" />
-                                    </View>
-                                )}
-                                <View className="p-3">
-                                    <View className="mb-2">
-                                        <Text className="text-sm font-bold text-slate-900 leading-5" numberOfLines={2}>{item.title}</Text>
-                                    </View>
-                                    <View className="flex-row items-center flex-wrap gap-1.5">
-                                        <Text className="text-sm text-blue-600 font-extrabold">
-                                            {item.price > 0 ? `₹${item.price}` : 'Free'}
-                                        </Text>
-                                        {item.strikethrough_price > item.price && (
-                                            <>
-                                                <Text className="text-[10px] text-slate-400 line-through">
-                                                    ₹{item.strikethrough_price}
-                                                </Text>
-                                                <View className="bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-100">
-                                                    <Text className="text-[9px] font-extrabold text-emerald-700">
-                                                        {Math.round(((item.strikethrough_price - item.price) / item.strikethrough_price) * 100)}% OFF
-                                                    </Text>
-                                                </View>
-                                            </>
+                        renderItem={({ item, index }) => {
+                            const inCart = cartProductIds.has(item.id);
+                            return (
+                                <TouchableOpacity
+                                    activeOpacity={0.9}
+                                    className="bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-200"
+                                    style={{ width: 185 }}
+                                    onPress={() => {
+                                        if (item.id) {
+                                            router.push({
+                                                pathname: '/product/[id]',
+                                                params: { id: item.id }
+                                            });
+                                        }
+                                    }}
+                                >
+                                    <View className="relative">
+                                        {item.image ? (
+                                            <Image source={{ uri: item.image }} style={{ width: '100%', height: 100 }} contentFit="cover" transition={200} />
+                                        ) : (
+                                            <View className="w-full h-[100px] bg-blue-50 items-center justify-center">
+                                                <Ionicons name="image-outline" size={32} color="#93c5fd" />
+                                            </View>
+                                        )}
+                                        {index < 2 && storeFilter === 'all' && (
+                                            <View className="absolute top-2 left-2 bg-amber-500 px-2 py-0.5 rounded-full">
+                                                <Text className="text-[9px] font-black text-white">🔥 BESTSELLER</Text>
+                                            </View>
                                         )}
                                     </View>
-                                </View>
-                            </TouchableOpacity>
-                        )}
+                                    <View className="p-3">
+                                        <View className="mb-2" style={{ minHeight: 38 }}>
+                                            <Text className="text-xs font-bold text-slate-900 leading-snug" numberOfLines={2}>{item.title}</Text>
+                                        </View>
+                                        <View className="flex-row items-center flex-wrap gap-1.5 mb-2.5">
+                                            <Text className="text-sm text-blue-600 font-extrabold">
+                                                {item.price > 0 ? `₹${item.price}` : 'Free'}
+                                            </Text>
+                                            {item.strikethrough_price > item.price && (
+                                                <>
+                                                    <Text className="text-[10px] text-slate-400 line-through">
+                                                        ₹{item.strikethrough_price}
+                                                    </Text>
+                                                    <View className="bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-100">
+                                                        <Text className="text-[9px] font-extrabold text-emerald-700">
+                                                            {Math.round(((item.strikethrough_price - item.price) / item.strikethrough_price) * 100)}% OFF
+                                                        </Text>
+                                                    </View>
+                                                </>
+                                            )}
+                                        </View>
+                                        <TouchableOpacity
+                                            activeOpacity={0.85}
+                                            onPress={() => handleQuickAddToCart(item)}
+                                            className={`py-1.5 rounded-lg flex-row items-center justify-center border ${
+                                                inCart
+                                                    ? 'bg-emerald-50 border-emerald-200'
+                                                    : 'bg-blue-600 border-blue-600'
+                                            }`}
+                                        >
+                                            <Ionicons
+                                                name={inCart ? 'checkmark-circle' : 'cart-outline'}
+                                                size={13}
+                                                color={inCart ? '#059669' : '#ffffff'}
+                                                style={{ marginRight: 4 }}
+                                            />
+                                            <Text className={`text-[11px] font-bold ${inCart ? 'text-emerald-700' : 'text-white'}`}>
+                                                {inCart ? 'In Cart' : 'Add to Cart'}
+                                            </Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                </TouchableOpacity>
+                            );
+                        }}
                     />
                 </View>
             )}
@@ -797,50 +963,6 @@ export default function Dashboard() {
                     />
                 </View>
             )}
-
-            {/* Announcements Section */}
-            {bannerAds.length > 0 && (
-                <View className="bg-white px-5 py-3.5 border-b border-gray-100">
-                    <View className="flex-row items-center mb-3 gap-2">
-                        <View className="w-8 h-8 bg-amber-50 rounded-lg items-center justify-center">
-                            <Ionicons name="megaphone" size={16} color="#f59e0b" />
-                        </View>
-                        <Text className="text-sm font-bold text-slate-800">Announcements</Text>
-                    </View>
-                    <FlatList
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        data={bannerAds}
-                        keyExtractor={(item, index) => item.id?.toString() || index.toString()}
-                        contentContainerStyle={{ gap: 12 }}
-                        renderItem={({ item }) => (
-                            <TouchableOpacity
-                                className="bg-white rounded-b-2xl overflow-hidden shadow-sm border border-gray-100"
-                                style={{ width: 160 }}
-                                onPress={() => {
-                                    if (item.link_url) {
-                                        Alert.alert('Banner', `Navigate to: ${item.link_url}`);
-                                    }
-                                }}
-                            >
-                                {(item.image_url || item.banner_url) ? (
-                                    <Image source={{ uri: item.image_url || item.banner_url }} style={{ width: '100%', height: 90 }} contentFit="cover" transition={200} />
-                                ) : (
-                                    <View className="w-full h-[90px] bg-amber-50 items-center justify-center">
-                                        <Ionicons name="image-outline" size={32} color="#fcd34d" />
-                                    </View>
-                                )}
-                                {!item.hide_title && (
-                                    <View className="p-3">
-                                        <Text className="text-sm font-bold text-slate-900" numberOfLines={2}>{item.title || 'Announcement'}</Text>
-                                    </View>
-                                )}
-                            </TouchableOpacity>
-                        )}
-                    />
-                </View>
-            )}
-
 
             {/* My Courses - Only show if there are courses */}
 
