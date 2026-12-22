@@ -388,9 +388,9 @@ export default function NativeExamScreen() {
         checkExistingSession();
     }, [id]);
 
-    // Timer Logic with Pause Support
+    // Timer Logic with Pause Support (do not tick while Mode Selection modal is open)
     useEffect(() => {
-        if (!exam || isPaused) return;
+        if (!exam || isPaused || showModeSelect) return;
 
         const timer = setInterval(() => {
             setTimeLeft((prev) => {
@@ -429,7 +429,7 @@ export default function NativeExamScreen() {
         }, 1000);
 
         return () => clearInterval(timer);
-    }, [exam, isPaused]);
+    }, [exam, isPaused, showModeSelect]);
 
     // Fallback: If time expired (e.g. restored session with 0s remaining), auto submit
     useEffect(() => {
