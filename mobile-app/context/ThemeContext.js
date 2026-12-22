@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import { useColorScheme } from 'react-native';
+import { Appearance, AppState, useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-const NIGHT_MODE_KEY = '@app_night_mode';
+const THEME_MODE_KEY = '@app_theme_mode'; // 'system' | 'light' | 'dark'
 
 const LIGHT_COLORS = {
     bg: '#f9fafb',
@@ -28,33 +28,72 @@ const DARK_COLORS = {
 
 const ThemeContext = createContext({
     isDark: false,
+    themeMode: 'system',
     toggleNightMode: () => {},
+    resetToSystemTheme: () => {},
     colors: LIGHT_COLORS,
 });
 
 export function ThemeProvider({ children }) {
-    const systemScheme = useColorScheme();
-    const [overrideDark, setOverrideDark] = useState(null); // null = follow phone setting
+    const hookScheme = useColorScheme();
+    const [systemScheme, setSystemScheme] = useState(() => Appearance.getColorScheme() || hookScheme || 'light');
+    const [themeMode, setThemeMode] = useState('system'); // 'system' | 'light' | 'dark'
 
     useEffect(() => {
-        AsyncStorage.getItem(NIGHT_MODE_KEY)
+        if (hookScheme) {
+            setSystemScheme(hookScheme);
+        }
+    }, [hookScheme]);
+
+    useEffect(() => {
+        const sub = Appearance.addChangeListener(({ colorScheme }) => {
+            if (colorScheme) setSystemScheme(colorScheme);
+        });
+        const appSub = AppState.addEventListener('change', (state) => {
+            if (state === 'active') {
+                const current = Appearance.getColorScheme();
+                if (current) setSystemScheme(current);
+            }
+        });
+        return () => {
+            sub?.remove?.();
+            appSub?.remove?.();
+        };
+    }, []);
+
+    useEffect(() => {
+        AsyncStorage.getItem(THEME_MODE_KEY)
             .then((val) => {
-                if (val === 'true') setOverrideDark(true);
-                else if (val === 'false') setOverrideDark(false);
+                if (val === 'light' || val === 'dark' || val === 'system') {
+                    setThemeMode(val);
+                }
             })
             .catch(() => {});
     }, []);
 
-    const isDark = overrideDark !== null ? overrideDark : systemScheme === 'dark';
+    const isDark = themeMode === 'system' ? systemScheme === 'dark' : themeMode === 'dark';
 
     const toggleNightMode = () => {
-        const next = !isDark;
-        setOverrideDark(next);
-        AsyncStorage.setItem(NIGHT_MODE_KEY, String(next)).catch(() => {});
+        const nextMode = isDark ? 'light' : 'dark';
+        setThemeMode(nextMode);
+        AsyncStorage.setItem(THEME_MODE_KEY, nextMode).catch(() => {});
+    };
+
+    const resetToSystemTheme = () => {
+        setThemeMode('system');
+        AsyncStorage.setItem(THEME_MODE_KEY, 'system').catch(() => {});
     };
 
     return (
-        <ThemeContext.Provider value={{ isDark, toggleNightMode, colors: isDark ? DARK_COLORS : LIGHT_COLORS }}>
+        <ThemeContext.Provider
+            value={{
+                isDark,
+                themeMode,
+                toggleNightMode,
+                resetToSystemTheme,
+                colors: isDark ? DARK_COLORS : LIGHT_COLORS,
+            }}
+        >
             {children}
         </ThemeContext.Provider>
     );

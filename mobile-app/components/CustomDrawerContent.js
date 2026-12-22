@@ -15,7 +15,7 @@ import { fetchAppConfig, isFeatureEnabled, getAppVersion } from '../lib/configSe
 import { useTheme } from '../context/ThemeContext';
 
 export default function CustomDrawerContent(props) {
-    const { isDark, toggleNightMode, colors } = useTheme();
+    const { isDark, themeMode, toggleNightMode, resetToSystemTheme, colors } = useTheme();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const isFocused = useIsFocused();
@@ -398,18 +398,40 @@ export default function CustomDrawerContent(props) {
                             marginBottom: 4,
                         }}
                     >
-                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', flex: 1 }}>
                             {renderIconBox(isDark ? 'moon' : 'sunny-outline', isDark ? '#fbbf24' : '#475569', isDark ? '#0f172a' : '#e2e8f0')}
-                            <Text style={[styles.menuItemLabel, { marginLeft: 12, color: isDark ? '#f8fafc' : '#1e293b' }]}>
-                                Night Mode
-                            </Text>
+                            <View style={{ marginLeft: 12 }}>
+                                <Text style={[styles.menuItemLabel, { color: isDark ? '#f8fafc' : '#1e293b' }]}>
+                                    Night Mode
+                                </Text>
+                                <Text style={{ fontSize: 11, color: isDark ? '#94a3b8' : '#64748b', marginTop: 1 }}>
+                                    {themeMode === 'system' ? 'Following phone setting' : 'Manual override'}
+                                </Text>
+                            </View>
                         </View>
-                        <Switch
-                            value={isDark}
-                            onValueChange={toggleNightMode}
-                            trackColor={{ false: '#cbd5e1', true: '#2563EB' }}
-                            thumbColor={isDark ? '#f8fafc' : '#ffffff'}
-                        />
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                            {themeMode !== 'system' && (
+                                <TouchableOpacity
+                                    onPress={resetToSystemTheme}
+                                    style={{
+                                        paddingHorizontal: 8,
+                                        paddingVertical: 4,
+                                        borderRadius: 6,
+                                        backgroundColor: isDark ? '#0f172a' : '#e2e8f0',
+                                    }}
+                                >
+                                    <Text style={{ fontSize: 11, fontWeight: '600', color: isDark ? '#60a5fa' : '#2563EB' }}>
+                                        Auto
+                                    </Text>
+                                </TouchableOpacity>
+                            )}
+                            <Switch
+                                value={isDark}
+                                onValueChange={toggleNightMode}
+                                trackColor={{ false: '#cbd5e1', true: '#2563EB' }}
+                                thumbColor={isDark ? '#f8fafc' : '#ffffff'}
+                            />
+                        </View>
                     </TouchableOpacity>
 
                     <View style={[styles.sectionDivider, isDark && { backgroundColor: '#1e293b' }]} />
