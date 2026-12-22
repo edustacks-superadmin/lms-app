@@ -1823,7 +1823,11 @@ export default function NativeExamScreen() {
                 visible={showModeSelect}
                 transparent={true}
                 animationType="fade"
-                onRequestClose={() => { }} // Force selection
+                onRequestClose={() => {
+                    setShowModeSelect(false);
+                    if (router.canGoBack()) router.back();
+                    else router.replace('/(drawer)/home');
+                }}
             >
                 <View className="flex-1 bg-black/80 justify-center items-center px-6">
                     <View className="bg-white rounded-2xl p-6 w-full max-w-sm">
@@ -1853,7 +1857,7 @@ export default function NativeExamScreen() {
                                 setQuizMode(true);
                                 setShowModeSelect(false);
                             }}
-                            className="bg-purple-600 p-4 rounded-xl flex-row items-center"
+                            className="bg-purple-600 p-4 rounded-xl flex-row items-center mb-3"
                         >
                             <View className="w-10 h-10 rounded-full bg-purple-500 items-center justify-center mr-4">
                                 <Ionicons name="flash" size={20} color="white" />
@@ -1862,6 +1866,18 @@ export default function NativeExamScreen() {
                                 <Text className="text-white font-bold text-lg">Quiz Mode</Text>
                                 <Text className="text-purple-100 text-xs">Immediate feedback. Answers are locked once selected.</Text>
                             </View>
+                        </TouchableOpacity>
+
+                        <TouchableOpacity
+                            onPress={() => {
+                                setShowModeSelect(false);
+                                if (router.canGoBack()) router.back();
+                                else router.replace('/(drawer)/home');
+                            }}
+                            className="py-3 rounded-xl border border-slate-200 bg-slate-50 items-center justify-center flex-row"
+                        >
+                            <Ionicons name="arrow-back" size={16} color="#475569" style={{ marginRight: 6 }} />
+                            <Text className="text-slate-600 font-bold text-sm">Go Back</Text>
                         </TouchableOpacity>
                     </View>
                 </View>
