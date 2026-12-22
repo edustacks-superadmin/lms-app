@@ -16,6 +16,8 @@ import { fetchAppConfig, isFeatureEnabled } from '../../../lib/configService';
 import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { checkSessionValidity } from '../../../lib/sessionService';
+import { fetchResumeStudyItems, fetchRecentlyAddedContent } from '../../../lib/dashboardStudy';
+import { cartService } from '../../../lib/cartService';
 
 const DASHBOARD_CACHE_KEY = '@dashboard_cache_v2';
 
@@ -37,6 +39,15 @@ export default function Dashboard() {
     const [refreshing, setRefreshing] = useState(false);
     const [userName, setUserName] = useState('');
     const [quote, setQuote] = useState(null);
+    const [cartCount, setCartCount] = useState(0);
+
+    useEffect(() => {
+        cartService.getCart().then(c => setCartCount(c?.count || 0)).catch(() => {});
+        const unsubscribe = cartService.subscribeCart((count) => {
+            setCartCount(count || 0);
+        });
+        return unsubscribe;
+    }, []);
     const [resumeCourse, setResumeCourse] = useState(null);
     const [recentContent, setRecentContent] = useState([]);
 
@@ -165,97 +176,29 @@ export default function Dashboard() {
                     }
                 })(),
 
-                // Resume Content Fetch
+                // Resume Content Fetch (paused exams + recent content across enrolled/accessible courses)
                 (async () => {
                     if (!memberId) {
                         console.log('[Dashboard] Skipping Resume Fetch (No Member ID)');
                         return;
                     }
                     try {
-                        const resumeItems = [];
-                        // Clear old state potentially (though variable is local here)
-                        const { data: pausedSessions } = await supabase
-                            .from('exam_sessions')
-                            .select('*, exams(id, title)')
-                            .eq('member_id', memberId)
-                            .gt('expires_at', new Date().toISOString())
-                            .order('last_saved_at', { ascending: false })
-                            .limit(5);
+                        const items = await fetchResumeStudyItems(memberId);
+                        setPausedExams(items);
+                    } catch (e) {
+                        console.log('Resume fetch error:', e);
+                    }
+                })(),
 
-                        if (pausedSessions) {
-                            pausedSessions.forEach(session => {
-                                resumeItems.push({
-                                    type: 'exam',
-                                    id: session.id,
-                                    contentId: session.exam_id,
-                                    title: session.exams?.title || 'Untitled Exam',
-                                    lastAccessedAt: session.last_saved_at
-                                });
-                            });
-                        }
-
-                        // 1. Get IDs from History (content_progress)
-                        const { data: progressHistory, error: historyError } = await supabase
-                            .from('content_progress')
-                            .select('content_id, updated_at')
-                            .eq('member_id', memberId)
-                            .order('updated_at', { ascending: false })
-                            .limit(20); // Get more candidate items
-
-                        if (progressHistory && progressHistory.length > 0) {
-                            // Extract just the IDs
-                            const contentIds = [...new Set(progressHistory.map(p => p.content_id))];
-
-                            // 2. Fetch VALID content details from Source of Truth (chapter_contents)
-                            const { data: validContent, error: contentError } = await supabase
-                                .from('chapter_contents')
-                                .select(`
-                                    id, 
-                                    title, 
-                                    type, 
-                                    chapters (
-                                        courses (
-                                            title, 
-                                            image
-                                        )
-                                    )
-                                `)
-                                .in('id', contentIds);
-
-                            if (validContent) {
-                                // 3. Merge: Map UNIQUE valid content back to the history (taking the latest timestamp)
-                                validContent.forEach(content => {
-                                    // Find the latest timestamp for this content
-                                    const latestEntry = progressHistory.find(ph => ph.content_id === content.id);
-
-                                    if (content && (content.type === 'video' || content.type === 'pdf')) {
-                                        resumeItems.push({
-                                            type: content.type,
-                                            id: content.id,
-                                            contentId: content.id,
-                                            title: content.title,
-                                            courseTitle: content.chapters?.courses?.title,
-                                            courseImage: content.chapters?.courses?.image,
-                                            lastAccessedAt: latestEntry?.updated_at
-                                        });
-                                    }
-                                });
-                            }
-                        }
-
-                        // Strict Filter: Ensure we only keep items with valid IDs (and ignore "undefined" strings)
-                        const validItems = resumeItems.filter(item =>
-                            item.id &&
-                            item.contentId &&
-                            String(item.id) !== 'undefined' &&
-                            String(item.contentId) !== 'undefined'
-                        );
-                        validItems.sort((a, b) => new Date(b.lastAccessedAt) - new Date(a.lastAccessedAt));
-
-                        validItems.sort((a, b) => new Date(b.lastAccessedAt) - new Date(a.lastAccessedAt));
-
-                        setPausedExams(validItems.slice(0, 10));
-                    } catch (e) { console.log('Resume fetch error:', e); }
+                // Recently Added Content (last 7 days, strictly from enrolled/batch/public mobile-accessible courses)
+                (async () => {
+                    if (!memberId) return;
+                    try {
+                        const items = await fetchRecentlyAddedContent(memberId);
+                        setRecentContent(items);
+                    } catch (e) {
+                        console.log('Recently added fetch error:', e);
+                    }
                 })(),
 
                 // Store/Products Fetch
@@ -300,7 +243,13 @@ export default function Dashboard() {
                 // Banner Fetch
                 (async () => {
                     try {
-                        const { data: banners } = await supabase.from('banner_ads').select('*').eq('institute_id', ORG_CONFIG.id).eq('status', 'Active').limit(5);
+                        const { data: banners } = await supabase
+                            .from('banner_ads')
+                            .select('*')
+                            .eq('institute_id', ORG_CONFIG.id)
+                            .eq('status', 'Active')
+                            .order('created_at', { ascending: false })
+                            .limit(10);
                         if (banners) setBannerAds(banners);
                     } catch (e) { console.log('Banners fetch error:', e); }
                 })(),
@@ -323,28 +272,7 @@ export default function Dashboard() {
                 })(),
             ];
 
-            // DECOUPLED NON-BLOCKING: Recent Content API runs in background with a 2.5s timeout (never blocks screen)
-            (async () => {
-                try {
-                    let apiUrl = getApiUrl('/api/mobile/recent-content');
-                    if (__DEV__) {
-                        const scriptURL = NativeModules.SourceCode?.scriptURL;
-                        if (scriptURL) {
-                            const address = scriptURL.split('://')[1].split('/')[0];
-                            const hostname = address.split(':')[0];
-                            if (hostname) apiUrl = `http://${hostname}:3000/api/mobile/recent-content`;
-                        }
-                    }
-
-                    const controller = new AbortController();
-                    const timeoutId = setTimeout(() => controller.abort(), 2500);
-                    const contentResponse = await fetch(apiUrl, { signal: controller.signal });
-                    clearTimeout(timeoutId);
-
-                    const contentResult = await contentResponse.json();
-                    if (contentResult?.data) setRecentContent(contentResult.data);
-                } catch (e) { console.log('Recent content API background notice:', e?.message); }
-            })();
+            // Core fetches above include Resume Your Study and Recently Added
 
             // Wait for core fetches to settle
             await Promise.allSettled(dashboardFetches);
@@ -486,17 +414,22 @@ export default function Dashboard() {
                                             />
                                         ) : (
                                             <View className={`w-full h-full items-center justify-center ${item.type === 'exam' ? 'bg-red-50' :
-                                                item.type === 'video' ? 'bg-blue-50' : 'bg-amber-50'
+                                                item.type === 'video' ? 'bg-blue-50' :
+                                                    item.type === 'enotes' ? 'bg-indigo-50' :
+                                                        item.type === 'ebooklet' ? 'bg-purple-50' : 'bg-amber-50'
                                                 }`}>
                                                 <Ionicons
                                                     name={
                                                         item.type === 'exam' ? 'school' :
-                                                            item.type === 'video' ? 'play-circle' : 'document-text'
+                                                            item.type === 'video' ? 'play-circle' :
+                                                                (item.type === 'enotes' || item.type === 'ebooklet') ? 'book' : 'document-text'
                                                     }
                                                     size={20}
                                                     color={
                                                         item.type === 'exam' ? '#ef4444' :
-                                                            item.type === 'video' ? '#3b82f6' : '#f59e0b'
+                                                            item.type === 'video' ? '#3b82f6' :
+                                                                item.type === 'enotes' ? '#4f46e5' :
+                                                                    item.type === 'ebooklet' ? '#9333ea' : '#f59e0b'
                                                     }
                                                 />
                                             </View>
@@ -505,7 +438,7 @@ export default function Dashboard() {
 
                                     {/* Details */}
                                     <View className="flex-1">
-                                        <Text className="text-xs font-bold text-slate-900 mb-0.5 leading-4" numberOfLines={1}>{item.title} ({item.contentId})</Text>
+                                        <Text className="text-xs font-bold text-slate-900 mb-0.5 leading-4" numberOfLines={1}>{item.title}</Text>
                                         <Text className="text-[10px] text-slate-500 mb-1" numberOfLines={1}>
                                             {item.type === 'exam'
                                                 ? `${item.answeredCount || 0} answered • ${Math.floor((item.timeLeft || 0) / 60)}:${((item.timeLeft || 0) % 60).toString().padStart(2, '0')} left`
@@ -516,22 +449,29 @@ export default function Dashboard() {
                                         {/* Tag */}
                                         <View className="flex-row items-center">
                                             <View className={`px-1.5 py-0.5 rounded flex-row items-center ${item.type === 'exam' ? 'bg-red-50' :
-                                                item.type === 'video' ? 'bg-blue-50' : 'bg-amber-50'
+                                                item.type === 'video' ? 'bg-blue-50' :
+                                                    item.type === 'enotes' ? 'bg-indigo-50' :
+                                                        item.type === 'ebooklet' ? 'bg-purple-50' : 'bg-amber-50'
                                                 }`}>
                                                 <Ionicons
                                                     name={
                                                         item.type === 'exam' ? 'school' :
-                                                            item.type === 'video' ? 'play' : 'document'
+                                                            item.type === 'video' ? 'play' :
+                                                                (item.type === 'enotes' || item.type === 'ebooklet') ? 'book' : 'document'
                                                     }
                                                     size={8}
                                                     color={
                                                         item.type === 'exam' ? '#ef4444' :
-                                                            item.type === 'video' ? '#3b82f6' : '#f59e0b'
+                                                            item.type === 'video' ? '#3b82f6' :
+                                                                item.type === 'enotes' ? '#4f46e5' :
+                                                                    item.type === 'ebooklet' ? '#9333ea' : '#f59e0b'
                                                     }
                                                     style={{ marginRight: 2 }}
                                                 />
                                                 <Text className={`text-[8px] font-bold ${item.type === 'exam' ? 'text-red-700' :
-                                                    item.type === 'video' ? 'text-blue-700' : 'text-amber-700'
+                                                    item.type === 'video' ? 'text-blue-700' :
+                                                        item.type === 'enotes' ? 'text-indigo-700' :
+                                                            item.type === 'ebooklet' ? 'text-purple-700' : 'text-amber-700'
                                                     }`}>
                                                     {item.type?.toUpperCase() || 'CONTENT'}
                                                 </Text>
@@ -598,17 +538,42 @@ export default function Dashboard() {
                             contentContainerStyle={{ gap: 12 }}
                             renderItem={({ item }) => {
                                 const courseImage = item.chapters?.courses?.image;
+                                const courseId = item.chapters?.courses?.id;
+                                const typeLabel =
+                                    item.type === 'video' ? 'Video' :
+                                    item.type === 'exam' ? 'Exam' :
+                                    item.type === 'enotes' ? 'eNotes' :
+                                    item.type === 'ebooklet' ? 'PYQ Booklet' : 'PDF';
+                                const iconBg =
+                                    item.type === 'video' ? 'bg-blue-50' :
+                                    item.type === 'exam' ? 'bg-red-50' :
+                                    item.type === 'enotes' ? 'bg-indigo-50' :
+                                    item.type === 'ebooklet' ? 'bg-purple-50' : 'bg-amber-50';
+                                const iconColor =
+                                    item.type === 'video' ? '#2563eb' :
+                                    item.type === 'exam' ? '#dc2626' :
+                                    item.type === 'enotes' ? '#4f46e5' :
+                                    item.type === 'ebooklet' ? '#9333ea' : '#d97706';
+                                const textColor =
+                                    item.type === 'video' ? 'text-blue-700' :
+                                    item.type === 'exam' ? 'text-red-700' :
+                                    item.type === 'enotes' ? 'text-indigo-700' :
+                                    item.type === 'ebooklet' ? 'text-purple-700' : 'text-amber-700';
 
                                 return (
                                     <TouchableOpacity
                                         className="bg-white rounded-2xl p-3 shadow-sm border border-gray-100 flex-row items-center"
                                         style={{ width: 240 }}
                                         onPress={() => {
-                                            if (item.id) {
+                                            if (item.type === 'exam' && item.exam_id) {
+                                                router.push(`/exam/${item.exam_id}/take`);
+                                            } else if (item.id) {
                                                 router.push({
                                                     pathname: '/course/content/[id]',
                                                     params: { id: item.id }
                                                 });
+                                            } else if (courseId) {
+                                                router.push(`/course/${courseId}`);
                                             }
                                         }}
                                     >
@@ -623,15 +588,15 @@ export default function Dashboard() {
                                                     transition={200}
                                                 />
                                             ) : (
-                                                <View className="w-full h-full items-center justify-center bg-indigo-50">
+                                                <View className={`w-full h-full items-center justify-center ${iconBg}`}>
                                                     <Ionicons
                                                         name={
                                                             item.type === 'video' ? 'play-circle' :
-                                                                item.type === 'pdf' ? 'document-text' :
-                                                                    'clipboard'
+                                                                item.type === 'exam' ? 'school' :
+                                                                    (item.type === 'enotes' || item.type === 'ebooklet') ? 'book' : 'document-text'
                                                         }
                                                         size={20}
-                                                        color="#4f46e5"
+                                                        color={iconColor}
                                                     />
                                                 </View>
                                             )}
@@ -644,33 +609,28 @@ export default function Dashboard() {
                                                 {item.chapters?.courses?.title || 'Course Content'}
                                             </Text>
 
-                                            {/* Tag */}
+                                            {/* Tag + Date */}
                                             <View className="flex-row items-center">
-                                                <View className={`px-1.5 py-0.5 rounded flex-row items-center ${item.type === 'video' ? 'bg-red-50' :
-                                                    item.type === 'pdf' ? 'bg-amber-50' :
-                                                        'bg-blue-50'
-                                                    }`}>
+                                                <View className={`px-1.5 py-0.5 rounded flex-row items-center ${iconBg}`}>
                                                     <Ionicons
                                                         name={
                                                             item.type === 'video' ? 'play' :
-                                                                item.type === 'pdf' ? 'document' :
-                                                                    'help-circle'
+                                                                item.type === 'exam' ? 'school' :
+                                                                    (item.type === 'enotes' || item.type === 'ebooklet') ? 'book' : 'document'
                                                         }
                                                         size={8}
-                                                        color={
-                                                            item.type === 'video' ? '#ef4444' :
-                                                                item.type === 'pdf' ? '#f59e0b' :
-                                                                    '#3b82f6'
-                                                        }
+                                                        color={iconColor}
                                                         style={{ marginRight: 2 }}
                                                     />
-                                                    <Text className={`text-[8px] font-bold ${item.type === 'video' ? 'text-red-700' :
-                                                        item.type === 'pdf' ? 'text-amber-700' :
-                                                            'text-blue-700'
-                                                        }`}>
-                                                        {item.type?.toUpperCase() || 'CONTENT'}
+                                                    <Text className={`text-[8px] font-bold uppercase ${textColor}`}>
+                                                        {typeLabel}
                                                     </Text>
                                                 </View>
+                                                {item.created_at && (
+                                                    <Text className="text-[9px] text-slate-400 ml-2">
+                                                        {new Date(item.created_at).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
+                                                    </Text>
+                                                )}
                                             </View>
                                         </View>
                                     </TouchableOpacity>
@@ -978,31 +938,31 @@ export default function Dashboard() {
             <View className="bg-white px-5 pt-4 pb-4 border-b border-gray-100">
                 <View className="flex-row justify-between items-center">
                     <View className="flex-row items-center flex-1">
-                        <View className="w-12 h-12 bg-white rounded-xl items-center justify-center mr-3 border border-gray-50 shadow-sm overflow-hidden">
-                            {ORG_CONFIG.logoUrl ? (
-                                <Image
-                                    source={{ uri: ORG_CONFIG.logoUrl }}
-                                    style={{ width: '100%', height: '100%' }}
-                                    contentFit="contain"
-                                    transition={200}
-                                />
-                            ) : (
-                                <Ionicons name="grid" size={24} color="#2563EB" />
-                            )}
-                        </View>
+                        <TouchableOpacity
+                            activeOpacity={0.7}
+                            onPress={() => {
+                                navigation.dispatch(DrawerActions.openDrawer());
+                            }}
+                            className="w-10 h-10 rounded-xl bg-slate-100 items-center justify-center mr-3"
+                        >
+                            <Ionicons name="menu" size={22} color="#1e293b" />
+                        </TouchableOpacity>
                         <View className="flex-1">
                             <Text className="text-xl font-bold text-slate-900" numberOfLines={1}>{ORG_CONFIG.name || 'Dashboard'}</Text>
                             <Text className="text-xs text-blue-600 font-medium">Student Dashboard</Text>
                         </View>
                     </View>
                     <TouchableOpacity
-                        onPress={() => {
-                            // Try to find the drawer navigator and open it
-                            navigation.dispatch(DrawerActions.openDrawer());
-                        }}
-                        className="w-10 h-10 items-center justify-center"
+                        activeOpacity={0.8}
+                        onPress={() => router.push('/(drawer)/cart')}
+                        className="w-10 h-10 rounded-xl bg-blue-50 items-center justify-center relative border border-blue-100"
                     >
-                        <Ionicons name="menu" size={24} color="#1e293b" />
+                        <Ionicons name="cart" size={21} color="#2563EB" />
+                        {cartCount > 0 && (
+                            <View className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 items-center justify-center border-2 border-white">
+                                <Text className="text-white text-[9px] font-black">{cartCount}</Text>
+                            </View>
+                        )}
                     </TouchableOpacity>
                 </View>
             </View>
