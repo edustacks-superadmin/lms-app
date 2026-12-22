@@ -6,11 +6,13 @@ import {
     saveMentorChatTurn,
     generateStudyMentorReply,
 } from '@/lib/aiStudyMentor';
+import { extractTelegramMedia, handleTelegramMediaTurn } from '@/lib/telegramMedia';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const HANDOFF_RE = /\b(payment|upi|gpay|phonepe|paytm|refund|receipt|transaction|call me|talk to sir|speak to sir|mahesh sir)\b/i;
+const HANDOFF_RE = /\b(payment|upi|gpay|phonepe|paytm|refund|receipt|transaction|call me|talk to sir|speak to sir|mahesh sir|your number|contact number|phone number|helpline)\b/i;
+const COMPLAINT_ALERT_RE = /\b(no content|not working|not opening|cheating|same qns|wrong answer|error|failed)\b/i;
 
 const botCache = new Map();
 const processedUpdates = new Map();
@@ -267,7 +269,8 @@ export async function POST(req, context) {
         }
 
         const rawText = cb ? String(cb.data || '') : String(msg?.text || '').trim();
-        if (!rawText) {
+        const mediaInfo = !cb && (msg?.photo || msg?.voice || msg?.audio) ? await extractTelegramMedia({ token, msg }) : null;
+        if (!rawText && !mediaInfo) {
             return NextResponse.json({ ok: true, ignored: 'empty_text' });
         }
 
@@ -295,6 +298,23 @@ export async function POST(req, context) {
             if (dupRow && dupRow.length > 0) {
                 return NextResponse.json({ ok: true, ignored: 'db_duplicate_update' });
             }
+        }
+
+        if (mediaInfo) {
+            await callTelegram(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+            const history = await loadMentorChatHistory(dbChatId);
+            const resMedia = await handleTelegramMediaTurn({
+                token,
+                chatId,
+                dbChatId,
+                senderLabel,
+                dedupMsgId,
+                botSlug: slug,
+                mediaInfo,
+                history,
+                onSupportMedia: (logText) => notifyAdminOfHandoff({ botConfig, fromUser, chatId, text: logText }),
+            });
+            return NextResponse.json(resMedia);
         }
 
         // 1. /start
@@ -393,6 +413,9 @@ export async function POST(req, context) {
 
         await saveMentorChatTurn({ chatId: dbChatId, phone: senderLabel, role: 'user', message: userPromptText, waMessageId: dedupMsgId, botSlug: slug });
         await saveMentorChatTurn({ chatId: dbChatId, phone: senderLabel, role: 'model', message: cleanReply, botSlug: slug });
+        if (COMPLAINT_ALERT_RE.test(rawText)) {
+            await notifyAdminOfHandoff({ botConfig, fromUser, chatId, text: `[Complaint/Issue] ${rawText}` });
+        }
 
         return NextResponse.json({ ok: true, action: 'replied', slug, isMcq });
     } catch (err) {

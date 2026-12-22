@@ -7,11 +7,13 @@ import {
     saveMentorChatTurn,
     generateStudyMentorReply,
 } from '@/lib/aiStudyMentor';
+import { extractTelegramMedia, handleTelegramMediaTurn } from '@/lib/telegramMedia';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-const HANDOFF_RE = /\b(payment|upi|gpay|phonepe|paytm|refund|receipt|transaction|call me|talk to sir|speak to sir|mahesh sir)\b/i;
+const HANDOFF_RE = /\b(payment|upi|gpay|phonepe|paytm|refund|receipt|transaction|call me|talk to sir|speak to sir|mahesh sir|your number|contact number|phone number|helpline)\b/i;
+const COMPLAINT_ALERT_RE = /\b(no content|not working|not opening|cheating|same qns|wrong answer|error|failed)\b/i;
 
 const processedUpdates = new Map();
 function isDuplicateUpdate(updateId) {
@@ -213,7 +215,8 @@ export async function POST(req) {
         }
 
         const rawText = cb ? String(cb.data || '') : String(msg?.text || '').trim();
-        if (!rawText) {
+        const mediaInfo = !cb && (msg?.photo || msg?.voice || msg?.audio) ? await extractTelegramMedia({ token, msg }) : null;
+        if (!rawText && !mediaInfo) {
             return NextResponse.json({ ok: true, ignored: 'empty_text' });
         }
 
@@ -241,6 +244,23 @@ export async function POST(req) {
             if (dupRow && dupRow.length > 0) {
                 return NextResponse.json({ ok: true, ignored: 'db_duplicate_update' });
             }
+        }
+
+        if (mediaInfo) {
+            await callTelegram(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+            const history = await loadMentorChatHistory(dbChatId);
+            const resMedia = await handleTelegramMediaTurn({
+                token,
+                chatId,
+                dbChatId,
+                senderLabel,
+                dedupMsgId,
+                botSlug: 'main-student',
+                mediaInfo,
+                history,
+                onSupportMedia: (logText) => notifyAdminOfHandoff({ fromUser, chatId, text: logText }),
+            });
+            return NextResponse.json(resMedia);
         }
 
         // 1. /start command or simple greeting
@@ -389,6 +409,9 @@ export async function POST(req) {
             message: reply,
             waMessageId: sendRes?.result?.message_id ? `tg_m_${sendRes.result.message_id}` : null,
         });
+        if (COMPLAINT_ALERT_RE.test(rawText)) {
+            await notifyAdminOfHandoff({ fromUser, chatId, text: `[Complaint/Issue] ${rawText}` });
+        }
 
         return NextResponse.json({ ok: true, action: 'ai_student_reply', chatId });
     } catch (err) {
