@@ -8,6 +8,7 @@ import {
     generateStudyMentorReply,
 } from '@/lib/aiStudyMentor';
 import { extractTelegramMedia, handleTelegramMediaTurn } from '@/lib/telegramMedia';
+import { isReminderIntent, handleReminderIntent } from '@/lib/studentReminders';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -249,6 +250,26 @@ export async function POST(req) {
         if (mediaInfo) {
             await callTelegram(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
             const history = await loadMentorChatHistory(dbChatId);
+
+        // 5b. Student Study Reminders & Daily Morning Quiz Streak
+        if (!cb && isReminderIntent(rawText)) {
+            const remRes = await handleReminderIntent({
+                text: rawText,
+                platform: 'telegram',
+                chatId: dbChatId,
+                botSlug: 'main-student',
+                studentLabel: senderLabel,
+                history,
+            });
+            if (remRes.handled) {
+                await callTelegram(token, 'sendMessage', { chat_id: chatId, text: remRes.reply });
+                await Promise.allSettled([
+                    saveMentorChatTurn({ chatId: dbChatId, phone: senderLabel ? senderLabel.slice(0, 60) : null, role: 'user', message: rawText, waMessageId: dedupMsgId }),
+                    saveMentorChatTurn({ chatId: dbChatId, phone: senderLabel ? senderLabel.slice(0, 60) : null, role: 'model', message: remRes.reply }),
+                ]);
+                return NextResponse.json({ ok: true, action: 'student_reminder' });
+            }
+        }
             const resMedia = await handleTelegramMediaTurn({
                 token,
                 chatId,
@@ -335,6 +356,26 @@ export async function POST(req) {
         }
 
         const history = await loadMentorChatHistory(dbChatId);
+
+        // 5b. Student Study Reminders & Daily Morning Quiz Streak
+        if (!cb && isReminderIntent(rawText)) {
+            const remRes = await handleReminderIntent({
+                text: rawText,
+                platform: 'telegram',
+                chatId: dbChatId,
+                botSlug: 'main-student',
+                studentLabel: senderLabel,
+                history,
+            });
+            if (remRes.handled) {
+                await callTelegram(token, 'sendMessage', { chat_id: chatId, text: remRes.reply });
+                await Promise.allSettled([
+                    saveMentorChatTurn({ chatId: dbChatId, phone: senderLabel ? senderLabel.slice(0, 60) : null, role: 'user', message: rawText, waMessageId: dedupMsgId }),
+                    saveMentorChatTurn({ chatId: dbChatId, phone: senderLabel ? senderLabel.slice(0, 60) : null, role: 'model', message: remRes.reply }),
+                ]);
+                return NextResponse.json({ ok: true, action: 'student_reminder' });
+            }
+        }
 
         // 6. Map commands / inline callbacks into natural user prompts for the AI mentor
         let userPromptText = rawText;

@@ -13,6 +13,7 @@ import {
     generateStudyMentorReply,
     generateStudyMentorMediaReply,
 } from '@/lib/aiStudyMentor';
+import { isReminderIntent, handleReminderIntent } from '@/lib/studentReminders';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -422,6 +423,28 @@ export async function POST(req) {
             }
             await notifyAdminWhatsAppAlert({ contactLabel, chatId: rawChatId, triggerReason: 'Human Handoff / Payment / Call Request', latestText: text, history });
             return NextResponse.json({ ok: sendRes.success, action: 'human_handoff', to: rawChatId });
+        }
+
+        // Student Study Reminders & Daily Morning Quiz Streak
+        if (isReminderIntent(text)) {
+            const remRes = await handleReminderIntent({
+                text,
+                platform: 'whatsapp',
+                chatId: rawChatId,
+                botSlug: 'main-student',
+                studentLabel: contactLabel,
+                history,
+            });
+            if (remRes.handled) {
+                const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: remRes.reply });
+                if (sendRes.success) {
+                    await Promise.allSettled([
+                        saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'user', message: text, waMessageId: msgId }),
+                        saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'model', message: remRes.reply, waMessageId: sendRes.messageId }),
+                    ]);
+                }
+                return NextResponse.json({ ok: sendRes.success, action: 'student_reminder', to: rawChatId });
+            }
         }
 
         // 24/7 AI Mentor & Course Counselor reply (call AI first, send WA reply immediately, then persist logs)
