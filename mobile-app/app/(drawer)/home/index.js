@@ -58,9 +58,10 @@ export default function Dashboard() {
     }, []);
 
     const filteredStoreCourses = useMemo(() => {
-        if (storeFilter === 'all') return newCourses;
-        return newCourses.filter(p => {
-            const t = (p.title || '').toLowerCase();
+        const list = Array.isArray(newCourses) ? newCourses : [];
+        if (storeFilter === 'all') return list;
+        return list.filter(p => {
+            const t = (p?.title || '').toLowerCase();
             if (storeFilter === 'tests') return /test\s*series|mock|quiz|exam/.test(t);
             if (storeFilter === 'notes') return /enote|e-note|booklet|pyq|notes/.test(t);
             if (storeFilter === 'videos') return /video|recorded|course|batch/.test(t) && !/test\s*series|booklet|enote/.test(t);
