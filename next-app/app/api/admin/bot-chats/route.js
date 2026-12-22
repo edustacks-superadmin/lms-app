@@ -42,6 +42,8 @@ export async function GET(request) {
 
         const improvedMap = new Map((impRows || []).map((r) => [r.target_key, r.improved_at]));
 
+const NEEDS_REVIEW_RE = /\b(same qns|no content|not working|not opening|cheating|wrong answer|error|failed|talk to sir|speak to sir|mahesh sir|refund|payment|upi|gpay|phonepe|your number|unavailable)\b/i;
+
         const threadsMap = new Map();
         for (const row of data || []) {
             const cid = row.chat_id || 'unknown';
@@ -56,15 +58,22 @@ export async function GET(request) {
                     lastMessage: row.message,
                     userCount: 0,
                     modelCount: 0,
+                    hasReviewSignal: false,
                     messages: [],
                 });
             }
             const t = threadsMap.get(cid);
-            if (row.phone && (!t.label || t.label === cid)) {
+            if (row.phone && (!t.label || t.label === cid || String(t.label).endsWith('@lid')) && !String(row.phone).endsWith('@lid')) {
                 t.label = row.phone;
             }
-            if (row.role === 'user') t.userCount++;
-            else t.modelCount++;
+            if (row.role === 'user') {
+                t.userCount++;
+                if (NEEDS_REVIEW_RE.test(String(row.message || ''))) {
+                    t.hasReviewSignal = true;
+                }
+            } else {
+                t.modelCount++;
+            }
             t.messages.push({
                 id: row.id,
                 role: row.role,
@@ -73,16 +82,21 @@ export async function GET(request) {
             });
         }
 
-        const threads = Array.from(threadsMap.values()).map((t) => ({
-            ...t,
-            isImproved: improvedMap.has(t.chatId),
-            improvedAt: improvedMap.get(t.chatId) || null,
-            messages: [...t.messages].reverse(),
-        }));
+        const threads = Array.from(threadsMap.values()).map((t) => {
+            const isImproved = improvedMap.has(t.chatId);
+            return {
+                ...t,
+                isImproved,
+                needsReview: !isImproved && t.hasReviewSignal,
+                improvedAt: improvedMap.get(t.chatId) || null,
+                messages: [...t.messages].reverse(),
+            };
+        });
 
         const telegramUsers = threads.filter((t) => t.platform === 'telegram').length;
         const whatsappUsers = threads.filter((t) => t.platform === 'whatsapp').length;
         const improvedUsers = threads.filter((t) => t.isImproved).length;
+        const needsReviewUsers = threads.filter((t) => t.needsReview).length;
 
         return NextResponse.json({
             success: true,
@@ -91,6 +105,7 @@ export async function GET(request) {
                 telegramUsers,
                 whatsappUsers,
                 improvedUsers,
+                needsReviewUsers,
                 totalMessages: (data || []).length,
             },
             threads,

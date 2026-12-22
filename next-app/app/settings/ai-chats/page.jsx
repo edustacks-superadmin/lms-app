@@ -131,8 +131,16 @@ export default function AIChatLogsPage() {
         const strKey = String(key);
         if (source === 'bot_thread') {
             setBotThreads((prev) => {
-                const updated = prev.map((t) => (t.chatId === strKey ? { ...t, isImproved: nextImproved } : t));
-                setBotStats((s) => ({ ...s, improvedUsers: updated.filter((t) => t.isImproved).length }));
+                const updated = prev.map((t) =>
+                    t.chatId === strKey
+                        ? { ...t, isImproved: nextImproved, needsReview: !nextImproved && Boolean(t.hasReviewSignal) }
+                        : t
+                );
+                setBotStats((s) => ({
+                    ...s,
+                    improvedUsers: updated.filter((t) => t.isImproved).length,
+                    needsReviewUsers: updated.filter((t) => t.needsReview).length,
+                }));
                 return updated;
             });
         } else {
@@ -159,6 +167,7 @@ export default function AIChatLogsPage() {
         const q = botSearch.trim().toLowerCase();
         return botThreads.filter((t) => {
             if (botSlugFilter !== 'all' && t.botSlug !== botSlugFilter) return false;
+            if (botImprovedFilter === 'needs_review' && !t.needsReview) return false;
             if (botImprovedFilter === 'improved' && !t.isImproved) return false;
             if (botImprovedFilter === 'pending' && t.isImproved) return false;
             if (!q) return true;
@@ -336,9 +345,11 @@ export default function AIChatLogsPage() {
                                 {botStats.improvedUsers || 0} / {botStats.totalUsers}
                             </div>
                         </div>
-                        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4">
-                            <div className="text-xs font-medium text-slate-600">Recent Messages</div>
-                            <div className="text-2xl font-bold text-slate-900 mt-1">{botStats.totalMessages}</div>
+                        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
+                            <div className="text-xs font-medium text-amber-800 flex items-center gap-1.5">
+                                <AlertTriangle className="w-3.5 h-3.5" /> Needs Review
+                            </div>
+                            <div className="text-2xl font-bold text-amber-800 mt-1">{botStats.needsReviewUsers || 0}</div>
                         </div>
                     </div>
 
@@ -378,6 +389,7 @@ export default function AIChatLogsPage() {
                             className="px-3 py-2 text-sm border border-slate-200 rounded-lg bg-white"
                         >
                             <option value="all">All Improvement Status</option>
+                            <option value="needs_review">⚠ Needs Review</option>
                             <option value="pending">Yet to Improve</option>
                             <option value="improved">✓ Improved</option>
                         </select>
@@ -394,7 +406,7 @@ export default function AIChatLogsPage() {
                             {filteredBotThreads.map((t) => {
                                 const isExpanded = Boolean(expandedBotIds[t.chatId]);
                                 return (
-                                    <div key={t.chatId} className={`bg-white border ${t.isImproved ? 'border-emerald-300 bg-emerald-50/20' : 'border-slate-200'} rounded-xl p-4`}>
+                                    <div key={t.chatId} className={`bg-white border ${t.isImproved ? 'border-emerald-300 bg-emerald-50/20' : t.needsReview ? 'border-amber-300 bg-amber-50/25' : 'border-slate-200'} rounded-xl p-4`}>
                                         <div className="flex flex-wrap items-center justify-between gap-2">
                                             <div className="flex items-center gap-2">
                                                 <span
@@ -406,6 +418,11 @@ export default function AIChatLogsPage() {
                                                 >
                                                     {t.platform === 'telegram' ? 'Telegram' : 'WhatsApp'}
                                                 </span>
+                                                {t.needsReview && (
+                                                    <span className="inline-flex items-center gap-1 text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                                                        <AlertTriangle className="w-3 h-3" /> Needs Review
+                                                    </span>
+                                                )}
                                                 {t.botSlug && t.platform === 'telegram' && (
                                                     <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">
                                                         {t.botSlug}

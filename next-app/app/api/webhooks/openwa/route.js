@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
 import { sendWhatsAppMessage, getOpenWAConfig, getWhatsAppSessions } from '@/lib/whatsapp';
+import { getAdminNotificationChatIds } from '@/lib/telegram-admin/orderNotifier';
+import { sendMessage as sendTelegramAdminMessage } from '@/lib/telegram-admin/client';
 import {
     SOM_VISUAL_CHARTS,
     sanitizePlainMath,
@@ -8,6 +10,7 @@ import {
     saveMentorChatTurn,
     generateAiTextReply,
     generateStudyMentorReply,
+    generateStudyMentorMediaReply,
 } from '@/lib/aiStudyMentor';
 
 export const runtime = 'nodejs';
@@ -18,6 +21,7 @@ const OUTREACH_YES_RE = /\b(yes|yeah|yep|yup|ok|okay|sure|civil|eee|mech|mechani
 const STOP_RE = /\b(stop|unsubscribe|cancel)\b/i;
 const OUTREACH_NO_RE = /\b(no|nope|not|already|cleared|wrong|don't|dont)\b|^n$/i;
 const HANDOFF_RE = /\b(payment|upi|gpay|phonepe|paytm|refund|receipt|transaction|call me|talk to sir|speak to sir|mahesh sir|your number|contact number|phone number|helpline)\b/i;
+const COMPLAINT_ALERT_RE = /\b(no content|not working|not opening|cheating|same qns|wrong answer|error|failed)\b/i;
 const CHARTS_RE = /\b(send\s+som\s*&\s*structural\s*charts|formula\s*charts?|study\s*images?|visual\s*charts?|enotes\s*images?)\b/i;
 
 const FAMILY_TRIP_GROUP_JID = '120363405693640658@g.us';
@@ -73,6 +77,72 @@ function extractDigits(raw) {
     return digits;
 }
 
+async function notifyAdminWhatsAppAlert({ contactLabel, chatId, triggerReason, latestText, history = [] }) {
+    try {
+        const adminChatIds = await getAdminNotificationChatIds(10);
+        if (!adminChatIds.length) return;
+        const escHtml = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const recent = history.slice(-3).map((h) => `• <b>${h.role === 'user' ? 'Student' : 'Bot'}:</b> ${escHtml(String(h.text || '').slice(0, 140))}`).join('\n');
+        const msg = [
+            `🚨 <b>WhatsApp Bot Alert: ${escHtml(triggerReason)}</b>`,
+            `👤 <b>Student:</b> ${escHtml(contactLabel)} (<code>${escHtml(chatId)}</code>)`,
+            `💬 <b>Latest:</b> ${escHtml(String(latestText || '').slice(0, 300))}`,
+            recent ? `\n<b>Recent Context:</b>\n${recent}` : '',
+            `\n🔗 Review: https://maheshiesacademy.edustacks.co.in/settings/ai-chats`,
+        ].filter(Boolean).join('\n');
+        await Promise.allSettled(adminChatIds.map((id) => sendTelegramAdminMessage(id, msg, { parse_mode: 'HTML' })));
+    } catch (e) {
+        console.warn('[OpenWA] Admin Telegram alert failed:', e?.message);
+    }
+}
+
+async function extractMediaFromPayload(msg, rawBody, isBase64Payload, msgId) {
+    const rawType = String(msg?.type || '').toLowerCase();
+    const isMediaType = Boolean(msg?.hasMedia || ['image', 'ptt', 'audio', 'video', 'document', 'sticker'].includes(rawType) || isBase64Payload);
+    if (!isMediaType) return null;
+
+    let base64Data = isBase64Payload ? rawBody.replace(/^data:[^;]+;base64,/, '') : (msg?.media?.data || msg?.mediaData || '');
+    let mimeType = String(msg?.mimetype || msg?.media?.mimetype || '').split(';')[0].trim();
+
+    if (!mimeType) {
+        if (rawType === 'ptt' || rawType === 'audio') mimeType = 'audio/ogg';
+        else if (rawBody.startsWith('iVBORw0KGgo')) mimeType = 'image/png';
+        else if (rawBody.startsWith('/9j/')) mimeType = 'image/jpeg';
+        else if (rawType === 'image') mimeType = 'image/jpeg';
+    }
+
+    if (!base64Data && msgId && ['image', 'ptt', 'audio'].includes(rawType)) {
+        try {
+            const { gatewayUrl, apiKey, sessionId } = getOpenWAConfig();
+            const sRes = await getWhatsAppSessions();
+            const sid = (sRes.success && (sRes.sessions.find((s) => s.status === 'ready')?.id || sRes.sessions[0]?.id)) || sessionId;
+            const r = await fetch(`${gatewayUrl}/api/sessions/${sid}/messages/${encodeURIComponent(msgId)}/download`, {
+                headers: { 'X-Api-Key': apiKey },
+                signal: AbortSignal.timeout(6000),
+            });
+            if (r.ok) {
+                const ct = r.headers.get('content-type') || '';
+                if (ct.includes('application/json')) {
+                    const j = await r.json();
+                    base64Data = String(j?.data || j?.base64 || '').replace(/^data:[^;]+;base64,/, '');
+                    mimeType = String(j?.mimetype || mimeType || '').split(';')[0].trim();
+                } else {
+                    const buf = Buffer.from(await r.arrayBuffer());
+                    if (buf.length > 0 && buf.length < 8 * 1024 * 1024) {
+                        base64Data = buf.toString('base64');
+                        if (!mimeType) mimeType = ct.split(';')[0].trim();
+                    }
+                }
+            }
+        } catch {}
+    }
+
+    if (base64Data && mimeType && (mimeType.startsWith('image/') || mimeType.startsWith('audio/'))) {
+        return { base64Data, mimeType, caption: isBase64Payload ? String(msg?.caption || '').trim() : String(msg?.caption || rawBody || '').trim() };
+    }
+    return { unsupported: true };
+}
+
 async function resolveLidToPhone(chatId) {
     try {
         const { gatewayUrl, apiKey, sessionId } = getOpenWAConfig();
@@ -120,24 +190,21 @@ export async function POST(req) {
         }
 
         const rawBody = String(
-            msg?.body || msg?.text || msg?.content || msg?.message?.conversation || msg?.message?.extendedTextMessage?.text || ''
+            msg?.body || msg?.text || msg?.content || msg?.caption || msg?.message?.conversation || msg?.message?.extendedTextMessage?.text || ''
         ).trim();
-        const isBase64Payload = /^(\/9j\/|iVBORw0KGgo|R0lGOD|AAAAIGZ0eXB)/i.test(rawBody) || (rawBody.length > 300 && !/\s/.test(rawBody));
-        const text = isBase64Payload ? '' : rawBody;
+        const isBase64Payload = /^(\/9j\/|iVBORw0KGgo|R0lGOD|AAAAIGZ0eXB|T2dnUw)/i.test(rawBody) || (rawBody.length > 300 && !/\s/.test(rawBody));
+        const text = isBase64Payload ? String(msg?.caption || '').trim() : rawBody;
+        const msgId = String(msg?.id?._serialized || msg?.id || msg?.key?.id || '').trim();
 
-        if (!text) {
-            const isMediaOnly = Boolean(msg?.hasMedia || ['image', 'ptt', 'audio', 'video', 'document', 'sticker'].includes(msg?.type));
-            if (isMediaOnly && !isGroup && !isDuplicateOrCoolingDown(String(msg?.id?._serialized || msg?.id || ''), rawChatId)) {
-                await sendWhatsAppMessage({
-                    to: rawChatId,
-                    message: 'I can currently read text doubts only — please type your question or options here and I will help right away!',
-                });
-                return NextResponse.json({ ok: true, action: 'media_text_hint', to: rawChatId });
-            }
+        const rawStudentName = msg?.senderName || msg?.pushName || msg?.notifyName || msg?._data?.notifyName || payload?.sender?.pushname || '';
+        const studentName = String(rawStudentName).replace(/@.*/, '').trim();
+
+        const mediaInfo = !isGroup ? await extractMediaFromPayload(msg, rawBody, isBase64Payload, msgId) : null;
+
+        if (!text && !mediaInfo) {
             return NextResponse.json({ ok: true, ignored: true });
         }
 
-        const msgId = String(msg?.id?._serialized || msg?.id || msg?.key?.id || '').trim();
         if (isDuplicateOrCoolingDown(msgId, rawChatId)) {
             return NextResponse.json({ ok: true, ignored: 'duplicate_or_cooldown' });
         }
@@ -185,6 +252,11 @@ export async function POST(req) {
 
         let phone = rawChatId.endsWith('@lid') ? await resolveLidToPhone(rawChatId) : extractDigits(rawChatId);
         const lookupKey = phone || rawChatId;
+        const contactLabel = studentName && phone
+            ? `${studentName} (${phone})`
+            : studentName
+                ? studentName
+                : lookupKey;
 
         const { data: rows } = await supabaseAdmin
             .from('openwa_outreach_queue')
@@ -198,8 +270,32 @@ export async function POST(req) {
         }
 
         const nowIso = new Date().toISOString();
-
         const history = await loadMentorChatHistory(rawChatId, lookupKey);
+
+        // Handle Question Photos (Vision) & Voice Notes (Audio) via Gemini 2.5 Flash
+        if (mediaInfo) {
+            if (mediaInfo.unsupported) {
+                await sendWhatsAppMessage({
+                    to: rawChatId,
+                    message: 'I can read text doubts, question photos, and short voice notes — please send a clear photo, voice note, or type your question!',
+                });
+                return NextResponse.json({ ok: true, action: 'media_unsupported', to: rawChatId });
+            }
+            const userMediaLog = `${mediaInfo.mimeType.startsWith('audio/') ? '[Voice Note]' : '[Image]'}${mediaInfo.caption ? ` ${mediaInfo.caption}` : ''}`;
+            await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'user', message: userMediaLog, waMessageId: msgId });
+            const rawMediaReply = await generateStudyMentorMediaReply({ ...mediaInfo, history, platform: 'whatsapp' });
+            const mediaReply = rawMediaReply
+                ? sanitizePlainMath(rawMediaReply)
+                : 'Thanks for sending that! Please type the question text or share your Order ID / doubt here so I can help right away.';
+            const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: mediaReply });
+            if (sendRes.success) {
+                await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'model', message: mediaReply, waMessageId: sendRes.messageId });
+            }
+            if (/mahesh sir|payment|upi|order id|screenshot/i.test(mediaReply)) {
+                await notifyAdminWhatsAppAlert({ contactLabel, chatId: rawChatId, triggerReason: 'Media / Payment / Support Screenshot', latestText: userMediaLog, history });
+            }
+            return NextResponse.json({ ok: sendRes.success, action: 'media_ai_reply', to: rawChatId });
+        }
         const isExplicitStop = STOP_RE.test(text) && text.length <= 40;
         const isOutreachNo = existing?.status === 'sent_m1' && history.length === 0 && OUTREACH_NO_RE.test(text) && text.length <= 40;
 
@@ -234,8 +330,8 @@ export async function POST(req) {
                 return NextResponse.json({ ok: false, error: sendRes.error }, { status: 502 });
             }
 
-            await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
-            await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: chartsMsg, waMessageId: sendRes.messageId });
+            await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'user', message: text, waMessageId: msgId });
+            await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'model', message: chartsMsg, waMessageId: sendRes.messageId });
 
             return NextResponse.json({ ok: true, action: 'sent_study_charts', to: rawChatId });
         }
@@ -278,26 +374,27 @@ export async function POST(req) {
                     }, { onConflict: 'phone' });
             }
 
-            await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
-            await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: m2, waMessageId: sendRes.messageId });
+            await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'user', message: text, waMessageId: msgId });
+            await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'model', message: m2, waMessageId: sendRes.messageId });
 
             return NextResponse.json({ ok: true, action: 'sent_m2', to: rawChatId });
         }
 
-        // Human handoff for payment/UPI/call requests
+        // Human handoff for payment/UPI/call requests + Instant Admin Telegram Alert
         if (HANDOFF_RE.test(text)) {
             const handoffMsg = `Sure, give me a moment — checking this with Mahesh Sir and will get back to you shortly. You can also call or WhatsApp Mahesh IES Academy directly at 7658951142.`;
             const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: handoffMsg });
             if (sendRes.success) {
-                await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
-                await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: handoffMsg, waMessageId: sendRes.messageId });
+                await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'user', message: text, waMessageId: msgId });
+                await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'model', message: handoffMsg, waMessageId: sendRes.messageId });
             }
+            await notifyAdminWhatsAppAlert({ contactLabel, chatId: rawChatId, triggerReason: 'Human Handoff / Payment / Call Request', latestText: text, history });
             return NextResponse.json({ ok: sendRes.success, action: 'human_handoff', to: rawChatId });
         }
 
         // 24/7 AI Mentor & Course Counselor reply with Supabase chat memory
         // Save user turn BEFORE calling Gemini so concurrent webhook retries see it in DB
-        await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
+        await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'user', message: text, waMessageId: msgId });
 
         const rawAiReply = await generateStudyMentorReply(text, history, { platform: 'whatsapp' });
         const aiReply = rawAiReply
@@ -309,7 +406,11 @@ export async function POST(req) {
             return NextResponse.json({ ok: false, error: sendRes.error }, { status: 502 });
         }
 
-        await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'model', message: aiReply, waMessageId: sendRes.messageId });
+        await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'model', message: aiReply, waMessageId: sendRes.messageId });
+
+        if (COMPLAINT_ALERT_RE.test(text)) {
+            await notifyAdminWhatsAppAlert({ contactLabel, chatId: rawChatId, triggerReason: 'Student Issue / Complaint', latestText: text, history });
+        }
 
         try {
             await supabaseAdmin

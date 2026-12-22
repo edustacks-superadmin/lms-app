@@ -378,3 +378,42 @@ export async function generateStudyMentorReply(userText, history = [], { platfor
     const systemPrompt = `${basePrompt}${platformHint}${catalogSection}${pivotRule}`;
     return generateAiTextReply(systemPrompt, userText, history, 450, botConfig?.ai_model || 'gemini-2.5-flash');
 }
+
+export async function generateStudyMentorMediaReply({ mimeType, base64Data, caption = '', history = [], platform = 'whatsapp' } = {}) {
+    const geminiKey = process.env.GEMINI_API_KEY;
+    if (!geminiKey || !base64Data || !mimeType) return null;
+    try {
+        const isAudio = mimeType.startsWith('audio/');
+        const instruction = isAudio
+            ? `${STUDY_MENTOR_PROMPT}\n\nMEDIA TASK: The student sent a voice note on ${platform}. Listen carefully (Tamil, Tanglish, or English), understand their question or exam doubt, and reply concisely (2–4 short lines) in their language.`
+            : `${STUDY_MENTOR_PROMPT}\n\nMEDIA TASK: The student sent an image on ${platform}${caption ? ` with caption "${caption}"` : ''}. If it is an MCQ or textbook/engineering question, solve it clearly and concisely (2–5 short lines, state the correct option). If it is a payment/UPI/order screenshot or app error screenshot, acknowledge it warmly and say you are forwarding it to Mahesh Sir (7658951142) for immediate check.`;
+
+        const genAI = new GoogleGenerativeAI(geminiKey);
+        const model = genAI.getGenerativeModel({
+            model: 'gemini-2.5-flash',
+            systemInstruction: instruction,
+            generationConfig: {
+                temperature: 0.25,
+                maxOutputTokens: 500,
+                thinkingConfig: { thinkingBudget: 0 },
+            },
+        });
+        const geminiHistory = history.slice(-8).map((h) => ({
+            role: h.role === 'model' ? 'model' : 'user',
+            parts: [{ text: h.text }],
+        }));
+        const userParts = [
+            { inlineData: { mimeType, data: base64Data } },
+            { text: caption || (isAudio ? 'Please listen to this voice note and help me.' : 'Please solve or help with this image.') },
+        ];
+        const chat = model.startChat({ history: geminiHistory });
+        const result = await Promise.race([
+            chat.sendMessage(userParts),
+            new Promise((_, reject) => setTimeout(() => reject(new Error('Gemini media timeout')), 18000)),
+        ]);
+        return result?.response?.text()?.trim() || null;
+    } catch (err) {
+        console.warn('[AI Study Mentor] Media reply failed:', err?.message);
+        return null;
+    }
+}
