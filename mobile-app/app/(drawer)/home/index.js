@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, Alert, ScrollView, RefreshControl, NativeModules, Linking } from 'react-native';
 import { Image } from 'expo-image';
 import { useRouter, useNavigation, useLocalSearchParams } from 'expo-router';
@@ -115,6 +115,20 @@ export default function Dashboard() {
     const [newCourses, setNewCourses] = useState([]);
     const [recentPosts, setRecentPosts] = useState([]);
     const [bannerAds, setBannerAds] = useState([]);
+    const bannerFlatListRef = useRef(null);
+    const bannerIndexRef = useRef(0);
+
+    useEffect(() => {
+        if (!Array.isArray(bannerAds) || bannerAds.length <= 1) return;
+        const timer = setInterval(() => {
+            const nextIdx = (bannerIndexRef.current + 1) % bannerAds.length;
+            bannerIndexRef.current = nextIdx;
+            try {
+                bannerFlatListRef.current?.scrollToIndex({ index: nextIdx, animated: true });
+            } catch (_) {}
+        }, 3500);
+        return () => clearInterval(timer);
+    }, [bannerAds.length]);
     const [monthlyLeaders, setMonthlyLeaders] = useState([]);
     const [pausedExams, setPausedExams] = useState([]);
     const [appConfig, setAppConfig] = useState(null);
@@ -430,11 +444,20 @@ export default function Dashboard() {
                         </TouchableOpacity>
                     </View>
                     <FlatList
+                        ref={bannerFlatListRef}
                         horizontal
                         showsHorizontalScrollIndicator={false}
                         data={bannerAds}
                         keyExtractor={(item, index) => item.id?.toString() || index.toString()}
                         contentContainerStyle={{ gap: 12 }}
+                        snapToInterval={252}
+                        decelerationRate="fast"
+                        getItemLayout={(_, index) => ({ length: 252, offset: 252 * index, index })}
+                        onMomentumScrollEnd={(e) => {
+                            const x = e?.nativeEvent?.contentOffset?.x || 0;
+                            bannerIndexRef.current = Math.round(x / 252);
+                        }}
+                        onScrollToIndexFailed={() => {}}
                         renderItem={({ item }) => (
                             <TouchableOpacity
                                 activeOpacity={0.88}
