@@ -169,7 +169,23 @@ export default function AIChat() {
                 const data = await res.json();
                 if (!mounted) return;
                 if (data?.success && Array.isArray(data.messages) && data.messages.length > 0) {
-                    setMessages([createWelcomeMessage(), ...data.messages]);
+                    setMessages((prev) => {
+                        const localMediaByText = new Map();
+                        prev.forEach((m) => {
+                            if (m.role === 'user' && (m.imageUri || m.audioUri)) {
+                                localMediaByText.set(m.text, {
+                                    imageUri: m.imageUri || null,
+                                    audioUri: m.audioUri || null,
+                                    audioDuration: m.audioDuration || 0,
+                                });
+                            }
+                        });
+                        const merged = data.messages.map((m) => {
+                            const mediaProps = m.role === 'user' ? localMediaByText.get(m.text) : null;
+                            return mediaProps ? { ...m, ...mediaProps } : m;
+                        });
+                        return [createWelcomeMessage(), ...merged];
+                    });
                 }
             } catch (err) {
                 console.warn('Failed to sync chat history:', err);

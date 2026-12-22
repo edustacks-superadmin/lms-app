@@ -425,6 +425,9 @@ export async function POST(request) {
                 return NextResponse.json({ error: 'Could not process media right now. Please try again.' }, { status: 502 });
             }
             const mediaTag = media.mimeType.startsWith('audio/') ? '[Voice Note]' : '[Image]';
+            const displayQuestion = media.mimeType.startsWith('audio/')
+                ? (mediaResult.transcript ? `🎤 "${mediaResult.transcript}"` : '🎤 Voice Note')
+                : (userMessage ? `📷 ${userMessage}` : '📷 Photo Question');
             saveMentorChatTurn({
                 chatId: appChatId,
                 phone: user.email || user.id,
@@ -432,11 +435,31 @@ export async function POST(request) {
                 message: `${mediaTag}${userMessage ? ` ${userMessage}` : ''}`,
                 botSlug: 'mobile-app',
             }).catch(() => {});
+
+            let mediaLogId = null;
+            try {
+                const { data: insertedMedia } = await admin
+                    .from('ai_chat_logs')
+                    .insert({
+                        institute_id: instituteId,
+                        user_id: user.id,
+                        user_email: user.email || null,
+                        question: displayQuestion.slice(0, 2000),
+                        answer: String(mediaResult.reply).slice(0, 8000),
+                        recommended_product_ids: [],
+                        model_name: 'gemini-3.5-flash-lite',
+                    })
+                    .select('id')
+                    .single();
+                mediaLogId = insertedMedia?.id || null;
+            } catch (_) {}
+
             return NextResponse.json({
                 text: mediaResult.reply,
                 transcript: mediaResult.transcript || '',
                 recommendations: [],
                 modelUsed: 'gemini-3.5-flash-lite',
+                logId: mediaLogId,
                 fromBackend: true,
             });
         }
