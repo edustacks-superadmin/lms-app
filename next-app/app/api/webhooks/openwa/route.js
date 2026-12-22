@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabase';
-import { sendWhatsAppMessage, getOpenWAConfig, getWhatsAppSessions } from '@/lib/whatsapp';
+import { sendWhatsAppMessage, getOpenWAConfig, resolveActiveWhatsAppSessionId } from '@/lib/whatsapp';
 import { uploadToR2 } from '@/lib/r2';
 import { getAdminNotificationChatIds } from '@/lib/telegram-admin/orderNotifier';
 import { sendMessage as sendTelegramAdminMessage } from '@/lib/telegram-admin/client';
@@ -122,9 +122,8 @@ async function extractMediaFromPayload(msg, rawBody, isBase64Payload, msgId) {
 
     if (!base64Data && msgId && ['image', 'ptt', 'audio', 'voice'].includes(rawType)) {
         try {
-            const { gatewayUrl, apiKey, sessionId } = getOpenWAConfig();
-            const sRes = await getWhatsAppSessions();
-            const sid = (sRes.success && (sRes.sessions.find((s) => s.status === 'ready')?.id || sRes.sessions[0]?.id)) || sessionId;
+            const { gatewayUrl, apiKey } = getOpenWAConfig();
+            const sid = await resolveActiveWhatsAppSessionId(false);
             const r = await fetch(`${gatewayUrl}/api/sessions/${sid}/messages/${encodeURIComponent(msgId)}/download`, {
                 headers: { 'X-Api-Key': apiKey },
                 signal: AbortSignal.timeout(6000),
@@ -152,21 +151,28 @@ async function extractMediaFromPayload(msg, rawBody, isBase64Payload, msgId) {
     return { unsupported: true };
 }
 
+const lidContactCache = new Map();
+
 async function resolveLidContact(chatId) {
+    const cached = lidContactCache.get(chatId);
+    if (cached && Date.now() - cached.ts < 10 * 60 * 1000) {
+        return cached;
+    }
     try {
-        const { gatewayUrl, apiKey, sessionId } = getOpenWAConfig();
-        const sRes = await getWhatsAppSessions();
-        const sid = (sRes.success && (sRes.sessions.find(s => s.status === 'ready')?.id || sRes.sessions[0]?.id)) || sessionId;
+        const { gatewayUrl, apiKey } = getOpenWAConfig();
+        const sid = await resolveActiveWhatsAppSessionId(false);
         const r = await fetch(`${gatewayUrl}/api/sessions/${sid}/contacts/${encodeURIComponent(chatId)}`, {
             headers: { 'X-Api-Key': apiKey },
-            signal: AbortSignal.timeout(5000)
+            signal: AbortSignal.timeout(4000)
         });
         if (!r.ok) return { phone: '', name: '' };
         const d = await r.json();
         const rawNum = String(d?.number || d?.id || '').replace(/@.*/, '').replace(/\D/g, '');
         const phone = rawNum.length === 10 ? `91${rawNum}` : rawNum;
         const name = String(d?.pushName || d?.name || '').trim();
-        return { phone, name };
+        const res = { phone, name, ts: Date.now() };
+        if (phone || name) lidContactCache.set(chatId, res);
+        return res;
     } catch {
         return { phone: '', name: '' };
     }
@@ -258,7 +264,10 @@ export async function POST(req) {
             return NextResponse.json({ ok: true, action: 'family_trip_reply', to: rawChatId });
         }
 
-        const lidContact = rawChatId.endsWith('@lid') ? await resolveLidContact(rawChatId) : { phone: extractDigits(rawChatId), name: '' };
+        const [lidContact, history] = await Promise.all([
+            rawChatId.endsWith('@lid') ? resolveLidContact(rawChatId) : Promise.resolve({ phone: extractDigits(rawChatId), name: '' }),
+            loadMentorChatHistory(rawChatId, null),
+        ]);
         const phone = lidContact.phone;
         const resolvedName = studentName || lidContact.name;
         const lookupKey = phone || rawChatId;
@@ -280,7 +289,6 @@ export async function POST(req) {
         }
 
         const nowIso = new Date().toISOString();
-        const history = await loadMentorChatHistory(rawChatId, lookupKey);
 
         // Handle Question Photos (Vision) & Voice Notes (Audio) via Gemini 2.5 Flash + R2 storage
         if (mediaInfo) {
@@ -416,10 +424,7 @@ export async function POST(req) {
             return NextResponse.json({ ok: sendRes.success, action: 'human_handoff', to: rawChatId });
         }
 
-        // 24/7 AI Mentor & Course Counselor reply with Supabase chat memory
-        // Save user turn BEFORE calling Gemini so concurrent webhook retries see it in DB
-        await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'user', message: text, waMessageId: msgId });
-
+        // 24/7 AI Mentor & Course Counselor reply (call AI first, send WA reply immediately, then persist logs)
         const rawAiReply = await generateStudyMentorReply(text, history, { platform: 'whatsapp' });
         const aiReply = rawAiReply
             ? sanitizePlainMath(rawAiReply)
@@ -430,27 +435,22 @@ export async function POST(req) {
             return NextResponse.json({ ok: false, error: sendRes.error }, { status: 502 });
         }
 
-        await saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'model', message: aiReply, waMessageId: sendRes.messageId });
-
-        if (COMPLAINT_ALERT_RE.test(text)) {
-            await notifyAdminWhatsAppAlert({ contactLabel, chatId: rawChatId, triggerReason: 'Student Issue / Complaint', latestText: text, history });
-        }
-
-        try {
-            await supabaseAdmin
-                .from('openwa_outreach_queue')
-                .upsert({
-                    phone: lookupKey,
-                    source: existing ? undefined : 'WhatsApp_DM_Mentor',
-                    variant: 1,
-                    status: existing?.status === 'sent_m2' ? 'sent_m2' : 'dm_mentor_replied',
-                    sent_at: nowIso,
-                    replied_at: nowIso,
-                    reply_text: text.slice(0, 300),
-                }, { onConflict: 'phone' });
-        } catch (logErr) {
-            console.warn('[OpenWA Mentor] Queue log skipped:', logErr?.message);
-        }
+        await Promise.allSettled([
+            saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'user', message: text, waMessageId: msgId }),
+            saveMentorChatTurn({ chatId: rawChatId, phone: contactLabel, role: 'model', message: aiReply, waMessageId: sendRes.messageId }),
+            supabaseAdmin.from('openwa_outreach_queue').upsert({
+                phone: lookupKey,
+                source: existing ? undefined : 'WhatsApp_DM_Mentor',
+                variant: 1,
+                status: existing?.status === 'sent_m2' ? 'sent_m2' : 'dm_mentor_replied',
+                sent_at: nowIso,
+                replied_at: nowIso,
+                reply_text: text.slice(0, 300),
+            }, { onConflict: 'phone' }),
+            ...(COMPLAINT_ALERT_RE.test(text)
+                ? [notifyAdminWhatsAppAlert({ contactLabel, chatId: rawChatId, triggerReason: 'Student Issue / Complaint', latestText: text, history })]
+                : []),
+        ]);
 
         return NextResponse.json({ ok: true, action: 'ai_mentor_reply', to: rawChatId });
     } catch (err) {

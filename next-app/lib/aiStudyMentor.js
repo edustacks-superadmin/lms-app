@@ -375,7 +375,8 @@ export async function generateStudyMentorReply(userText, history = [], { platfor
         : '';
     const basePrompt = botConfig ? buildBotSystemPrompt(botConfig) : STUDY_MENTOR_PROMPT;
     const systemPrompt = `${basePrompt}${platformHint}${catalogSection}${pivotRule}`;
-    return generateAiTextReply(systemPrompt, userText, history, 450, botConfig?.ai_model || 'gemini-2.5-flash');
+    const defaultTextModel = process.env.DEEPSEEK_API_KEY ? 'deepseek-chat' : 'gemini-3.5-flash-lite';
+    return generateAiTextReply(systemPrompt, userText, history, 450, botConfig?.ai_model || defaultTextModel);
 }
 
 export async function generateStudyMentorMediaReply({ mimeType, base64Data, caption = '', history = [], platform = 'whatsapp' } = {}) {

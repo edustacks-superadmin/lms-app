@@ -198,20 +198,16 @@ export async function getWhatsAppSessions() {
  * @param {string} params.message - Text content to send
  * @param {string} [params.sessionId] - Optional override session ID
  */
-export async function sendWhatsAppMessage({ to, message, sessionId }) {
+let cachedActiveSessionId = null;
+let cachedSessionAt = 0;
+
+export async function resolveActiveWhatsAppSessionId(forceRefresh = false) {
     const config = getOpenWAConfig();
-    let activeSessionId = sessionId || config.sessionId;
-
-    if (!to || !message) {
-        return { success: false, error: 'Recipient phone number and message are required' };
+    const now = Date.now();
+    if (!forceRefresh && cachedActiveSessionId && now - cachedSessionAt < 5 * 60 * 1000) {
+        return cachedActiveSessionId;
     }
-
-    const chatId = normalizeWhatsAppNumber(to);
-    if (!chatId) {
-        return { success: false, error: `Invalid phone number format: ${to}` };
-    }
-
-    // Auto-resolve session ID against live gateway sessions (handles truncated IDs like '345a5440-f70')
+    let activeSessionId = config.sessionId;
     try {
         const sessionsRes = await getWhatsAppSessions();
         if (sessionsRes.success && sessionsRes.sessions && sessionsRes.sessions.length > 0) {
@@ -225,8 +221,9 @@ export async function sendWhatsAppMessage({ to, message, sessionId }) {
 
             if (matched && matched.id) {
                 activeSessionId = matched.id;
+                cachedActiveSessionId = activeSessionId;
+                cachedSessionAt = now;
 
-                // If session is failed or stopped, auto-trigger start
                 if (matched.status === 'failed' || matched.status === 'stopped' || matched.status === 'disconnected') {
                     console.log(`[OpenWA] Session ${matched.id} is ${matched.status}. Attempting auto-start...`);
                     await fetch(`${config.gatewayUrl}/api/sessions/${matched.id}/start`, {
@@ -242,6 +239,21 @@ export async function sendWhatsAppMessage({ to, message, sessionId }) {
         }
     } catch (e) {
         console.warn('[OpenWA] Failed to auto-resolve session, falling back to configured ID:', e.message);
+    }
+    return activeSessionId;
+}
+
+export async function sendWhatsAppMessage({ to, message, sessionId }) {
+    const config = getOpenWAConfig();
+    let activeSessionId = sessionId || await resolveActiveWhatsAppSessionId(false);
+
+    if (!to || !message) {
+        return { success: false, error: 'Recipient phone number and message are required' };
+    }
+
+    const chatId = normalizeWhatsAppNumber(to);
+    if (!chatId) {
+        return { success: false, error: `Invalid phone number format: ${to}` };
     }
 
     const url = `${config.gatewayUrl}/api/sessions/${activeSessionId}/messages/send-text`;
