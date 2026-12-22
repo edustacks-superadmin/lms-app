@@ -99,20 +99,28 @@ async function notifyAdminWhatsAppAlert({ contactLabel, chatId, triggerReason, l
 
 async function extractMediaFromPayload(msg, rawBody, isBase64Payload, msgId) {
     const rawType = String(msg?.type || '').toLowerCase();
-    const isMediaType = Boolean(msg?.hasMedia || ['image', 'ptt', 'audio', 'video', 'document', 'sticker'].includes(rawType) || isBase64Payload);
+    const metaMedia = msg?.metadata?.media || msg?.media || {};
+    const isMediaType = Boolean(
+        msg?.hasMedia ||
+        metaMedia?.data ||
+        ['image', 'ptt', 'audio', 'voice', 'video', 'document', 'sticker'].includes(rawType) ||
+        isBase64Payload
+    );
     if (!isMediaType) return null;
 
-    let base64Data = isBase64Payload ? rawBody.replace(/^data:[^;]+;base64,/, '') : (msg?.media?.data || msg?.mediaData || '');
-    let mimeType = String(msg?.mimetype || msg?.media?.mimetype || '').split(';')[0].trim();
+    let base64Data = isBase64Payload
+        ? rawBody.replace(/^data:[^;]+;base64,/, '')
+        : String(metaMedia?.data || msg?.mediaData || '').replace(/^data:[^;]+;base64,/, '');
+    let mimeType = String(metaMedia?.mimetype || msg?.mimetype || '').split(';')[0].trim();
 
     if (!mimeType) {
-        if (rawType === 'ptt' || rawType === 'audio') mimeType = 'audio/ogg';
+        if (rawType === 'ptt' || rawType === 'audio' || rawType === 'voice') mimeType = 'audio/ogg';
         else if (rawBody.startsWith('iVBORw0KGgo')) mimeType = 'image/png';
         else if (rawBody.startsWith('/9j/')) mimeType = 'image/jpeg';
         else if (rawType === 'image') mimeType = 'image/jpeg';
     }
 
-    if (!base64Data && msgId && ['image', 'ptt', 'audio'].includes(rawType)) {
+    if (!base64Data && msgId && ['image', 'ptt', 'audio', 'voice'].includes(rawType)) {
         try {
             const { gatewayUrl, apiKey, sessionId } = getOpenWAConfig();
             const sRes = await getWhatsAppSessions();
@@ -196,7 +204,7 @@ export async function POST(req) {
         const text = isBase64Payload ? String(msg?.caption || '').trim() : rawBody;
         const msgId = String(msg?.id?._serialized || msg?.id || msg?.key?.id || '').trim();
 
-        const rawStudentName = msg?.senderName || msg?.pushName || msg?.notifyName || msg?._data?.notifyName || payload?.sender?.pushname || '';
+        const rawStudentName = msg?.senderName || msg?.pushName || msg?.notifyName || msg?._data?.notifyName || payload?.sender?.pushname || msg?.chatName || '';
         const studentName = String(rawStudentName).replace(/@.*/, '').trim();
 
         const mediaInfo = !isGroup ? await extractMediaFromPayload(msg, rawBody, isBase64Payload, msgId) : null;
