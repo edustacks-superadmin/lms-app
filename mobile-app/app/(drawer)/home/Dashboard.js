@@ -14,6 +14,7 @@ import TodayStudyTargetsMiniCard from '../../../components/TodayStudyTargetsMini
 import { ORG_CONFIG, getApiUrl } from '../../../config/organization';
 import Constants from 'expo-constants';
 import { fetchResumeStudyItems, fetchRecentlyAddedContent } from '../../../lib/dashboardStudy';
+import { cartService } from '../../../lib/cartService';
 
 const getImageUrl = (imagePath) => {
     if (!imagePath) return null;
@@ -32,6 +33,15 @@ export default function Dashboard() {
     const [quote, setQuote] = useState(null);
     const [resumeCourse, setResumeCourse] = useState(null);
     const [recentContent, setRecentContent] = useState([]);
+    const [cartCount, setCartCount] = useState(0);
+
+    useEffect(() => {
+        cartService.getCart().then(c => setCartCount(c?.count || 0)).catch(() => {});
+        const unsubscribe = cartService.subscribeCart((count) => {
+            setCartCount(count || 0);
+        });
+        return unsubscribe;
+    }, []);
 
     // New state for enhanced sections
     const [resumeContent, setResumeContent] = useState([]);
@@ -850,30 +860,31 @@ export default function Dashboard() {
             <View className="bg-white px-5 pt-4 pb-4 border-b border-gray-100">
                 <View className="flex-row justify-between items-center">
                     <View className="flex-row items-center flex-1">
-                        <View className="w-12 h-12 bg-white rounded-xl items-center justify-center mr-3 border border-gray-50 shadow-sm overflow-hidden">
-                            {ORG_CONFIG.logoUrl ? (
-                                <Image
-                                    source={{ uri: getImageUrl(ORG_CONFIG.logoUrl) }}
-                                    style={{ width: '100%', height: '100%' }}
-                                    resizeMode="contain"
-                                />
-                            ) : (
-                                <Ionicons name="grid" size={24} color="#2563EB" />
-                            )}
-                        </View>
+                        <TouchableOpacity
+                            activeOpacity={0.7}
+                            onPress={() => {
+                                navigation.dispatch(DrawerActions.openDrawer());
+                            }}
+                            className="w-10 h-10 rounded-xl bg-slate-100 items-center justify-center mr-3"
+                        >
+                            <Ionicons name="menu" size={22} color="#1e293b" />
+                        </TouchableOpacity>
                         <View className="flex-1">
                             <Text className="text-xl font-bold text-slate-900" numberOfLines={1}>{ORG_CONFIG.name || 'Dashboard'}</Text>
                             <Text className="text-xs text-blue-600 font-medium">Student Dashboard</Text>
                         </View>
                     </View>
                     <TouchableOpacity
-                        onPress={() => {
-                            // Try to find the drawer navigator and open it
-                            navigation.dispatch(DrawerActions.openDrawer());
-                        }}
-                        className="w-10 h-10 items-center justify-center"
+                        activeOpacity={0.8}
+                        onPress={() => router.push('/(drawer)/cart')}
+                        className="w-10 h-10 rounded-xl bg-blue-50 items-center justify-center relative border border-blue-100"
                     >
-                        <Ionicons name="menu" size={24} color="#1e293b" />
+                        <Ionicons name="cart" size={21} color="#2563EB" />
+                        {cartCount > 0 && (
+                            <View className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 items-center justify-center border-2 border-white">
+                                <Text className="text-white text-[9px] font-black">{cartCount}</Text>
+                            </View>
+                        )}
                     </TouchableOpacity>
                 </View>
             </View>
