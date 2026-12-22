@@ -32,6 +32,8 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const [activeEbookletContent, setActiveEbookletContent] = useState(null);
     const [activeENotesContent, setActiveENotesContent] = useState(null);
     const [memberId, setMemberId] = useState(null);
+    const [completedIds, setCompletedIds] = useState({});
+    const [togglingCompleteId, setTogglingCompleteId] = useState(null);
     const [numPages, setNumPages] = useState(null);
 
     const formatDuration = (sec) => {
@@ -221,6 +223,21 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                 if (!member) return;
                 setMemberId(member.id);
 
+                // Fetch content completion progress for this course
+                const { data: progressRows } = await supabase
+                    .from('content_progress')
+                    .select('content_id, completed')
+                    .eq('member_id', member.id)
+                    .eq('course_id', Number(courseId));
+
+                if (progressRows) {
+                    const map = {};
+                    progressRows.forEach(row => {
+                        if (row.completed) map[row.content_id] = true;
+                    });
+                    setCompletedIds(map);
+                }
+
                 const { data: attempts, error: attError } = await supabase
                     .from('exam_attempts')
                     .select('id, exam_id, score, total_marks, submitted_at, status')
@@ -244,6 +261,50 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
 
         fetchAttempts();
     }, [user]);
+
+    const toggleItemCompleted = async (item, forceComplete = null) => {
+        if (!item?.id || !memberId || togglingCompleteId === item.id) return;
+        const currentlyDone = Boolean(completedIds[item.id]);
+        const nextDone = forceComplete !== null ? forceComplete : !currentlyDone;
+        if (forceComplete !== null && currentlyDone === nextDone) return;
+
+        setTogglingCompleteId(item.id);
+        setCompletedIds(prev => ({ ...prev, [item.id]: nextDone }));
+
+        try {
+            const { error } = await supabase
+                .from('content_progress')
+                .upsert(
+                    {
+                        member_id: memberId,
+                        course_id: Number(courseId),
+                        chapter_id: Number(chapterId),
+                        content_type: item.type || 'video',
+                        content_id: item.id,
+                        content_title: item.title || '',
+                        completed: nextDone,
+                        completion_percentage: nextDone ? 100 : 0,
+                        completed_at: nextDone ? new Date().toISOString() : null,
+                    },
+                    { onConflict: 'member_id,content_id' }
+                );
+
+            if (error) {
+                console.error('Error saving content progress:', error);
+                setCompletedIds(prev => ({ ...prev, [item.id]: currentlyDone }));
+            } else {
+                await supabase.rpc('calculate_course_progress', {
+                    p_member_id: memberId,
+                    p_course_id: Number(courseId),
+                });
+            }
+        } catch (err) {
+            console.error('Error updating completion:', err);
+            setCompletedIds(prev => ({ ...prev, [item.id]: currentlyDone }));
+        } finally {
+            setTogglingCompleteId(null);
+        }
+    };
 
     // Helper to determine secure default scale
     const getDefaultScale = () => {
@@ -419,6 +480,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                 const examId = isExam ? Number(content.exam_id) : null;
                                 const attempts = (isExam && examId && examAttempts[examId]) ? examAttempts[examId] : [];
                                 const isAttempted = attempts.length > 0;
+                                const isCompleted = !isExam && Boolean(completedIds[content.id]);
                                 const latestAttempt = isAttempted ? attempts[0] : null;
                                 const bestScore = isAttempted ? Math.max(...attempts.map(a => a.score ?? 0)) : null;
                                 const totalMarks = isAttempted ? latestAttempt?.total_marks : null;
@@ -430,15 +492,15 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                         onClick={() => !isDisabled && handleContentClick(content)}
                                         className={`
                                             group p-5 flex items-center gap-4 transition-all duration-200
-                                            ${isDisabled ? 'bg-slate-50 opacity-60 cursor-not-allowed' : isAttempted ? 'bg-[#fcfdfd] hover:bg-emerald-50/40 cursor-pointer' : 'hover:bg-slate-50 cursor-pointer'}
+                                            ${isDisabled ? 'bg-slate-50 opacity-60 cursor-not-allowed' : (isAttempted || isCompleted) ? 'bg-[#fcfdfd] hover:bg-emerald-50/40 cursor-pointer' : 'hover:bg-slate-50 cursor-pointer'}
                                         `}
                                     >
                                         {/* Icon */}
                                         <div className={`
                                             w-12 h-12 rounded-xl flex items-center justify-center shrink-0 border
-                                            ${isAttempted ? 'bg-emerald-50 border-emerald-200 text-emerald-600' : isDisabled ? 'bg-gray-100 border-gray-200' : 'bg-gray-50 border-gray-100 group-hover:bg-white group-hover:shadow-sm'}
+                                            ${(isAttempted || isCompleted) ? 'bg-emerald-50 border-emerald-200 text-emerald-600' : isDisabled ? 'bg-gray-100 border-gray-200' : 'bg-gray-50 border-gray-100 group-hover:bg-white group-hover:shadow-sm'}
                                         `}>
-                                            {isAttempted ? <CheckCircle size={22} className="text-emerald-600" /> : getIcon(content.type)}
+                                            {(isAttempted || isCompleted) ? <CheckCircle size={22} className="text-emerald-600" /> : getIcon(content.type)}
                                         </div>
 
                                         {/* Content Info */}
@@ -458,6 +520,13 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                             </h3>
                                             <div className="flex items-center flex-wrap gap-2 text-xs font-medium">
                                                 <span className="text-slate-500">{getTypeLabel(content.type)}</span>
+
+                                                {isCompleted && (
+                                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-semibold">
+                                                        <CheckCircle size={12} />
+                                                        Completed
+                                                    </span>
+                                                )}
 
                                                 {content.type === 'video' && formatDuration(content.duration) && (
                                                     <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200 text-[11px] font-semibold">
@@ -496,6 +565,24 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
 
                                         {/* Action Icon */}
                                         <div className="flex items-center gap-2 shrink-0">
+                                            {!isExam && memberId && (
+                                                <button
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        toggleItemCompleted(content);
+                                                    }}
+                                                    disabled={togglingCompleteId === content.id}
+                                                    title={isCompleted ? 'Mark as Incomplete' : 'Mark as Completed'}
+                                                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors border cursor-pointer ${
+                                                        isCompleted
+                                                            ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border-emerald-200'
+                                                            : 'bg-white hover:bg-emerald-50 text-slate-600 hover:text-emerald-700 border-slate-200 hover:border-emerald-200'
+                                                    }`}
+                                                >
+                                                    <CheckCircle size={13} />
+                                                    <span className="hidden sm:inline">{isCompleted ? 'Completed' : 'Mark Completed'}</span>
+                                                </button>
+                                            )}
                                             {isAttempted ? (
                                                 <button
                                                     onClick={(e) => {
@@ -553,13 +640,29 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                     )}
                                 </div>
                             </div>
-                            <button
-                                onClick={closeVideoModal}
-                                className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-white/10 shrink-0"
-                            >
-                                <X size={16} />
-                                <span>Close</span>
-                            </button>
+                            <div className="flex items-center gap-2 shrink-0">
+                                {memberId && (
+                                    <button
+                                        onClick={() => toggleItemCompleted(activeVideoContent)}
+                                        disabled={togglingCompleteId === activeVideoContent.id}
+                                        className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border ${
+                                            completedIds[activeVideoContent.id]
+                                                ? 'bg-emerald-600 hover:bg-emerald-500 text-white border-emerald-500'
+                                                : 'bg-white/10 hover:bg-emerald-600/80 text-white border-white/15'
+                                        }`}
+                                    >
+                                        <CheckCircle size={15} />
+                                        <span>{completedIds[activeVideoContent.id] ? 'Completed' : 'Mark as Completed'}</span>
+                                    </button>
+                                )}
+                                <button
+                                    onClick={closeVideoModal}
+                                    className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer border border-white/10"
+                                >
+                                    <X size={16} />
+                                    <span>Close</span>
+                                </button>
+                            </div>
                         </div>
 
                         <div className="flex-1 min-h-0 w-full flex items-center justify-center p-2 md:p-4">
@@ -572,6 +675,11 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                     controlsList="nodownload"
                                     onLoadedMetadata={() => {
                                         if (videoElRef.current) videoElRef.current.playbackRate = videoPlaybackRate;
+                                    }}
+                                    onEnded={() => {
+                                        if (activeVideoContent && !completedIds[activeVideoContent.id]) {
+                                            toggleItemCompleted(activeVideoContent, true);
+                                        }
                                     }}
                                     className="max-w-full max-h-full aspect-video bg-black rounded-xl shadow-2xl ring-1 ring-white/10 object-contain"
                                 >
