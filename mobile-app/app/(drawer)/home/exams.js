@@ -646,17 +646,17 @@ export default function Exams() {
                     data={filteredExams}
                     renderItem={renderExamCard}
                     keyExtractor={item => item.id.toString()}
-                    className="bg-white"
-                    contentContainerStyle={{ paddingHorizontal: 0, paddingBottom: 24 }}
+                    style={{ backgroundColor: colors.bg }}
+                    contentContainerStyle={{ paddingHorizontal: 0, paddingBottom: 24, flexGrow: 1 }}
                     refreshControl={
                         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#2563EB']} />
                     }
                     ListEmptyComponent={
                         <View className="items-center justify-center mt-20 px-8">
-                            <View className="w-16 h-16 rounded-full bg-slate-100 items-center justify-center mb-4">
+                            <View style={{ backgroundColor: colors.card }} className="w-16 h-16 rounded-full items-center justify-center mb-4">
                                 <Ionicons name="document-text-outline" size={32} color="#94a3b8" />
                             </View>
-                            <Text className="text-slate-700 font-bold text-base text-center">
+                            <Text style={{ color: colors.text }} className="font-bold text-base text-center">
                                 {searchQuery ? 'No matching exams found' : 'No exams in this category'}
                             </Text>
                             <Text className="text-slate-400 text-xs text-center mt-1">
