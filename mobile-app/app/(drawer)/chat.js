@@ -20,6 +20,7 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as ImagePicker from 'expo-image-picker';
 import { Audio } from 'expo-av';
+import * as FileSystem from 'expo-file-system/legacy';
 import { useTheme } from '../../context/ThemeContext';
 import { supabase } from '../../lib/supabase';
 import { getApiUrl } from '../../config/organization';
@@ -274,7 +275,12 @@ export default function AIChat() {
                 timestamp: new Date().toISOString(),
             };
 
-            setMessages((prev) => [...prev, newAIMessage]);
+            setMessages((prev) => {
+                const updated = backendRes.transcript && isAudio
+                    ? prev.map((m) => (m.id === newUserMessage.id ? { ...m, text: `🎤 "${backendRes.transcript}"` } : m))
+                    : prev;
+                return [...updated, newAIMessage];
+            });
 
             // Only log client-side if the backend proxy didn't already log this turn
             if (!backendRes.fromBackend) {
@@ -371,18 +377,22 @@ export default function AIChat() {
     };
 
     const uriToBase64 = async (uri) => {
-        const resp = await fetch(uri);
-        const blob = await resp.blob();
-        return await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onloadend = () => {
-                const dataUrl = String(reader.result || '');
-                const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
-                resolve(base64);
-            };
-            reader.onerror = reject;
-            reader.readAsDataURL(blob);
-        });
+        try {
+            return await FileSystem.readAsStringAsync(uri, { encoding: 'base64' });
+        } catch (_) {
+            const resp = await fetch(uri);
+            const blob = await resp.blob();
+            return await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onloadend = () => {
+                    const dataUrl = String(reader.result || '');
+                    const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+                    resolve(base64);
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(blob);
+            });
+        }
     };
 
     const handleToggleVoice = async () => {
@@ -397,8 +407,13 @@ export default function AIChat() {
                 setRecordingSeconds(0);
                 if (uri) {
                     const base64Data = await uriToBase64(uri);
+                    const mimeType = uri.endsWith('.3gp')
+                        ? 'audio/3gpp'
+                        : uri.endsWith('.aac')
+                        ? 'audio/aac'
+                        : 'audio/mp4';
                     if (base64Data) {
-                        await submitPrompt('', { mimeType: 'audio/mp4', base64Data, caption: '' });
+                        await submitPrompt('', { mimeType, base64Data, caption: '' });
                     }
                 }
             } catch (err) {

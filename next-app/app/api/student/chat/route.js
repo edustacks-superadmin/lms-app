@@ -411,10 +411,13 @@ export async function POST(request) {
                 role: h.role === 'ai' || h.role === 'model' ? 'model' : 'user',
                 text: String(h.text || ''),
             }));
+            const prefHint = userPreferences?.targetExams?.length
+                ? `Student target exams: ${userPreferences.targetExams.join(', ')}. `
+                : '';
             const mediaResult = await generateStudyMentorMediaReply({
                 mimeType: media.mimeType,
                 base64Data: media.base64Data,
-                caption: userMessage || media.caption || '',
+                caption: `${prefHint}${userMessage || media.caption || ''}`.trim(),
                 history: mediaHistory,
                 platform: 'mobile_app',
             });
