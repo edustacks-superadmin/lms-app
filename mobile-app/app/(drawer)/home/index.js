@@ -63,8 +63,8 @@ export default function Dashboard() {
         return list.filter(p => {
             const t = (p?.title || '').toLowerCase();
             if (storeFilter === 'tests') return /test\s*series|mock|quiz|exam/.test(t);
-            if (storeFilter === 'notes') return /enote|e-note|booklet|pyq|notes/.test(t);
-            if (storeFilter === 'videos') return /video|recorded|course|batch/.test(t) && !/test\s*series|booklet|enote/.test(t);
+            if (storeFilter === 'notes') return /enote|e-note|booklet|pyq|notes|chart|material/.test(t);
+            if (storeFilter === 'videos') return /video|recorded|combo|batch|course/.test(t) && !/test\s*series|booklet|enote|e-note|chart/.test(t);
             return true;
         });
     }, [newCourses, storeFilter]);
@@ -268,7 +268,7 @@ export default function Dashboard() {
                             .select('id, title, image, price, strikethrough_price, created_at')
                             .eq('institute_id', ORG_CONFIG.id)
                             .order('created_at', { ascending: false })
-                            .limit(20);
+                            .limit(60);
                         if (allProducts) setNewCourses(allProducts);
                     } catch (e) { console.log('Products fetch error:', e); }
                 })(),
@@ -443,9 +443,9 @@ export default function Dashboard() {
                                 onPress={() => handleBannerPress(item)}
                             >
                                 {(item.image_url || item.banner_url) ? (
-                                    <Image source={{ uri: item.image_url || item.banner_url }} style={{ width: '100%', height: 125 }} contentFit="cover" transition={200} />
+                                    <Image source={{ uri: item.image_url || item.banner_url }} style={{ width: '100%', height: 135, backgroundColor: '#f8fafc' }} contentFit="contain" transition={200} />
                                 ) : (
-                                    <View className="w-full h-[125px] bg-amber-50 items-center justify-center">
+                                    <View className="w-full h-[135px] bg-amber-50 items-center justify-center">
                                         <Ionicons name="image-outline" size={32} color="#fcd34d" />
                                     </View>
                                 )}
