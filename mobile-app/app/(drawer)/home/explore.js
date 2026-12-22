@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { View, Text, FlatList, TextInput, TouchableOpacity, TouchableWithoutFeedback, ActivityIndicator, ScrollView, RefreshControl, Image, Modal, Animated, Dimensions } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
-import { useFocusEffect } from '@react-navigation/native';
+import { useFocusEffect, useRoute } from '@react-navigation/native';
 import { supabase } from '../../../lib/supabase';
 import { ORG_CONFIG } from '../../../config/organization';
 import { StatusBar } from 'expo-status-bar';
@@ -32,6 +32,7 @@ const POST_DEFS = [
 ];
 
 const FORMAT_DEFS = [
+    { key: 'videos',      label: 'Video Courses',         icon: '🎥', patterns: [/\bRecorded\s*Videos?\b/i, /\bVideo\s*Lectures?\b/i] },
     { key: 'pyqs',        label: 'PYQs E-Booklet',       icon: '📝', patterns: [/\bPYQ/i, /\bE-Booklet\b/i] },
     { key: 'charts',      label: 'Quick Revision Chart',  icon: '📊', patterns: [/\bRevision\s*Chart\b/i, /\bQuick\s*Revision\b/i] },
     { key: 'enotes',      label: 'E-Notes',               icon: '📚', patterns: [/\bENotes?\b/i, /\bE-Notes?\b/i] },
@@ -76,6 +77,7 @@ export default function Store() {
     const { isDark, colors } = useTheme();
     const router = useRouter();
     const navigation = useNavigation();
+    const route = useRoute();
     const insets = useSafeAreaInsets();
 
     const [products, setProducts] = useState([]);
@@ -104,6 +106,18 @@ export default function Store() {
     // ─── Phase 1: Quick-Filter Ribbons ──────────────────────────────────────
     const [selectedBoard, setSelectedBoard] = useState('all');
     const [selectedFormat, setSelectedFormat] = useState('all');
+
+    // Sync incoming filterFormat param when navigated from Home quick-category tabs
+    useEffect(() => {
+        const incomingFormat = route?.params?.filterFormat;
+        if (incomingFormat) {
+            setSelectedFormat(incomingFormat);
+            setSelectedTagId('all');
+            setSelectedBoard('all');
+            setSelectedCategory('all');
+            setSearchQuery('');
+        }
+    }, [route?.params?.filterFormat]);
 
     // ─── Phase 2: Deep Filter Modal ─────────────────────────────────────────
     const [showFilterModal, setShowFilterModal] = useState(false);

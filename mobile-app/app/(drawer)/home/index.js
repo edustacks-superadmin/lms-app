@@ -802,17 +802,22 @@ export default function Dashboard() {
                         contentContainerStyle={{ gap: 6, marginBottom: 12 }}
                     >
                         {[
-                            { key: 'all', label: 'All' },
-                            { key: 'videos', label: 'Video Courses' },
-                            { key: 'tests', label: 'Test Series' },
-                            { key: 'notes', label: 'eNotes & PYQs' },
+                            { key: 'all', label: 'All', storeFormat: null },
+                            { key: 'videos', label: 'Video Courses', storeFormat: 'videos' },
+                            { key: 'tests', label: 'Test Series', storeFormat: 'testseries' },
+                            { key: 'notes', label: 'eNotes & PYQs', storeFormat: 'enotes' },
                         ].map(tab => {
                             const active = storeFilter === tab.key;
                             return (
                                 <TouchableOpacity
                                     key={tab.key}
                                     activeOpacity={0.8}
-                                    onPress={() => setStoreFilter(tab.key)}
+                                    onPress={() => {
+                                        setStoreFilter(tab.key);
+                                        if (tab.storeFormat) {
+                                            navigation.navigate('Store', { filterFormat: tab.storeFormat });
+                                        }
+                                    }}
                                     className={`px-3 py-1 rounded-full border ${
                                         active ? 'bg-blue-600 border-blue-600' : 'bg-slate-50 border-slate-200'
                                     }`}
