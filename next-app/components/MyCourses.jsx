@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 import SimpleCoursesListView from './SimpleCoursesListView';
-import { BookOpen, Award, Search, X, Filter, ArrowUpDown, Book, FileText } from 'lucide-react';
+import { BookOpen, Award, Search, X, Filter, ArrowUpDown, Book, FileText, Pin, Flame, Sparkles, ChevronRight } from 'lucide-react';
+import { sortStudentCourses, getContinueLearningCourses, getHighlightedPublicCourses } from '../lib/courseSort';
 
 const CourseThumbnail = ({ src, alt, isCompleted }) => {
     const [imgError, setImgError] = useState(false);
@@ -38,10 +39,11 @@ const MyCourses = () => {
     const router = useRouter();
     const [courses, setCourses] = useState([]);
     const [allTags, setAllTags] = useState([]);
+    const [memberId, setMemberId] = useState(null);
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [activeFilter, setActiveFilter] = useState('all');
-    const [sortBy, setSortBy] = useState('newest');
+    const [sortBy, setSortBy] = useState('smart');
 
     useEffect(() => {
         if (user?.email) {
@@ -64,12 +66,14 @@ const MyCourses = () => {
                 setLoading(false);
                 return;
             }
+            setMemberId(member.id);
 
             const [
                 { data: batchMemberships, error: batchMemberError },
                 { data: subscriptions, error: subError },
                 { data: manualEnrollments, error: enrollError },
-                { data: orders, error: ordersError }
+                { data: orders, error: ordersError },
+                { data: activityRows, error: activityError }
             ] = await Promise.all([
                 supabase.from('batch_members').select('batch_id').eq('member_id', member.id),
                 supabase.from('subscriptions').select('batch_id, status, expires_on').eq('member_id', member.id),
@@ -84,13 +88,17 @@ const MyCourses = () => {
                     `)
                     .eq('member_id', member.id)
                     .in('status', ['active', 'completed']),
-                supabase.from('orders').select('product_id').eq('member_id', member.id).eq('status', 'completed')
+                supabase.from('orders').select('product_id, created_at').eq('member_id', member.id).eq('status', 'completed'),
+                supabase.from('student_course_activity').select('course_id, open_count, last_opened_at, is_pinned').eq('member_id', member.id)
             ]);
 
             if (batchMemberError) console.error('Error fetching batch memberships:', batchMemberError);
             if (subError) console.error('Error fetching subscriptions:', subError);
             if (enrollError) throw enrollError;
             if (ordersError) console.error('Error fetching orders:', ordersError);
+            if (activityError) console.error('Error fetching course activity:', activityError);
+
+            const activityMap = new Map((activityRows || []).map(r => [r.course_id, r]));
 
             const studentBatches = (batchMemberships || []).map(bm => bm.batch_id);
             const today = new Date().toISOString().split('T')[0];
@@ -135,7 +143,7 @@ const MyCourses = () => {
                         course_id: course.id,
                         progress: 0,
                         status: 'active',
-                        enrolled_at: new Date().toISOString(),
+                        enrolled_at: course.created_at || null,
                         source: 'batch',
                         courses: course
                     }));
@@ -153,7 +161,7 @@ const MyCourses = () => {
                         course_id: course.id,
                         progress: 0,
                         status: 'active',
-                        enrolled_at: new Date().toISOString(),
+                        enrolled_at: course.created_at || null,
                         source: 'batch',
                         courses: course
                     }));
@@ -169,7 +177,7 @@ const MyCourses = () => {
                     course_id: course.id,
                     progress: 0,
                     status: 'active',
-                    enrolled_at: new Date().toISOString(),
+                    enrolled_at: course.created_at || null,
                     source: 'product',
                     courses: course
                 }));
@@ -184,7 +192,7 @@ const MyCourses = () => {
                     course_id: course.id,
                     progress: 0,
                     status: 'active',
-                    enrolled_at: new Date().toISOString(),
+                    enrolled_at: course.created_at || null,
                     source: 'public',
                     courses: course
                 }));
@@ -218,10 +226,16 @@ const MyCourses = () => {
                     return sum + Number(cnt || 0);
                 }, 0);
 
+                const act = activityMap.get(enrollment.course_id);
+                const isExpired = Boolean(enrollment.expires_at && new Date(enrollment.expires_at) < new Date());
                 return {
                     ...enrollment,
                     totalChapters,
-                    totalContents
+                    totalContents,
+                    isExpired,
+                    open_count: act?.open_count || 0,
+                    last_opened_at: act?.last_opened_at || null,
+                    is_pinned: Boolean(act?.is_pinned),
                 };
             });
 
@@ -232,7 +246,7 @@ const MyCourses = () => {
                         course_id: 'c1',
                         progress: 45,
                         status: 'active',
-                        enrolled_at: new Date().toISOString(),
+                        enrolled_at: course.created_at || null,
                         totalChapters: 12,
                         courses: {
                             id: 'c1',
@@ -398,22 +412,40 @@ const MyCourses = () => {
                 }
 
                 return matchesSearch && matchesFilter;
-            })
-            .sort((a, b) => {
-                if (sortBy === 'newest') {
-                    return new Date(b.enrolled_at || 0) - new Date(a.enrolled_at || 0);
-                } else if (sortBy === 'oldest') {
-                    return new Date(a.enrolled_at || 0) - new Date(b.enrolled_at || 0);
-                } else if (sortBy === 'alphabetical') {
-                    return (a.courses?.title || '').localeCompare(b.courses?.title || '');
-                } else if (sortBy === 'progress_high') {
-                    return (b.progress || 0) - (a.progress || 0);
-                } else if (sortBy === 'progress_low') {
-                    return (a.progress || 0) - (b.progress || 0);
-                }
-                return 0;
             });
-    }, [courses, searchTerm, activeFilter, sortBy, getCourseTags]);
+    }, [courses, searchTerm, activeFilter, getCourseTags]);
+
+    const sortedFilteredCourses = useMemo(
+        () => sortStudentCourses(filteredCourses, sortBy),
+        [filteredCourses, sortBy]
+    );
+
+    const continueLearning = useMemo(
+        () => getContinueLearningCourses(courses, 3),
+        [courses]
+    );
+
+    const highlightedPublic = useMemo(() => {
+        const exclude = new Set(continueLearning.map(c => c.course_id));
+        return getHighlightedPublicCourses(courses, exclude, 14, 3);
+    }, [courses, continueLearning]);
+
+    const handleTogglePin = async (enrollment) => {
+        if (!memberId || !enrollment?.course_id) return;
+        const nextPinned = !enrollment.is_pinned;
+        setCourses(prev => prev.map(item =>
+            item.course_id === enrollment.course_id ? { ...item, is_pinned: nextPinned } : item
+        ));
+        try {
+            await supabase.rpc('set_course_pin', {
+                p_member_id: memberId,
+                p_course_id: enrollment.course_id,
+                p_pinned: nextPinned,
+            });
+        } catch (err) {
+            console.error('Error toggling pin:', err);
+        }
+    };
 
     if (loading) {
         return (
@@ -472,6 +504,8 @@ const MyCourses = () => {
                                 aria-label="Sort courses"
                                 className="text-sm font-medium text-gray-700 bg-transparent border-none outline-none cursor-pointer"
                             >
+                                <option value="smart">Smart Order (Recommended)</option>
+                                <option value="most_visited">Most Visited</option>
                                 <option value="newest">Newest Enrolled</option>
                                 <option value="alphabetical">A – Z</option>
                                 <option value="progress_high">Highest Progress</option>
@@ -513,6 +547,74 @@ const MyCourses = () => {
                 )}
             </div>
 
+            {/* Continue Learning & Highlighted Free Public Strips */}
+            {!searchTerm && activeFilter === 'all' && continueLearning.length > 0 && (
+                <div className="mb-8">
+                    <div className="flex items-center gap-2 mb-3">
+                        <Flame size={17} className="text-amber-500" />
+                        <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700">Continue Learning</h2>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        {continueLearning.map((item) => {
+                            const c = item.courses || {};
+                            return (
+                                <div
+                                    key={`cont-${item.course_id}`}
+                                    onClick={() => router.push(`/student/course/${item.course_id}`)}
+                                    className="bg-white border border-slate-200 hover:border-blue-300 rounded-xl p-4 flex items-center gap-3.5 cursor-pointer transition-all hover:shadow-sm"
+                                >
+                                    <div className="w-12 h-12 rounded-lg overflow-hidden bg-blue-50 flex items-center justify-center shrink-0">
+                                        {c.image_url ? (
+                                            <img src={c.image_url} alt={c.title} className="w-full h-full object-cover" />
+                                        ) : (
+                                            <BookOpen size={20} className="text-blue-600" />
+                                        )}
+                                    </div>
+                                    <div className="flex-1 min-w-0">
+                                        <div className="flex items-center gap-1.5 mb-0.5">
+                                            {item.is_pinned && <Pin size={12} className="text-amber-500 shrink-0" />}
+                                            <p className="text-sm font-bold text-slate-900 truncate">{c.title}</p>
+                                        </div>
+                                        <p className="text-xs text-slate-500">
+                                            {item.open_count > 0 ? `Opened ${item.open_count}x` : 'In Progress'}
+                                            {Number(item.progress || 0) > 0 ? ` • ${item.progress}%` : ''}
+                                        </p>
+                                    </div>
+                                    <ChevronRight size={18} className="text-slate-400 shrink-0" />
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+
+            {!searchTerm && activeFilter === 'all' && highlightedPublic.length > 0 && (
+                <div className="mb-8 bg-emerald-50/60 border border-emerald-200 rounded-xl p-4">
+                    <div className="flex items-center gap-2 mb-3">
+                        <Sparkles size={16} className="text-emerald-600" />
+                        <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-800">Free & Open Access</h2>
+                    </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                        {highlightedPublic.map((item) => {
+                            const c = item.courses || {};
+                            return (
+                                <div
+                                    key={`pub-${item.course_id}`}
+                                    onClick={() => router.push(`/student/course/${item.course_id}`)}
+                                    className="bg-white border border-emerald-200 hover:border-emerald-400 rounded-lg p-3 flex items-center gap-3 cursor-pointer transition-all"
+                                >
+                                    <div className="flex-1 min-w-0">
+                                        <p className="text-sm font-semibold text-slate-900 truncate">{c.title}</p>
+                                        <p className="text-[11px] text-emerald-700 font-medium">Open for all students</p>
+                                    </div>
+                                    <ChevronRight size={16} className="text-emerald-600 shrink-0" />
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+
             {/* Course Grid/List */}
             {courses.length === 0 ? (
                 <div className="text-center py-20 px-8 bg-gray-50 rounded-2xl border-2 border-dashed border-gray-300">
@@ -546,7 +648,7 @@ const MyCourses = () => {
                     </button>
                 </div>
             ) : (
-                <SimpleCoursesListView courses={filteredCourses} />
+                <SimpleCoursesListView courses={sortedFilteredCourses} onTogglePin={handleTogglePin} />
             )}
         </div>
         </div>

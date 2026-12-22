@@ -8,6 +8,7 @@ import { ORG_CONFIG } from '../../../config/organization';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { sortStudentCourses, getContinueLearningCourses, getHighlightedPublicCourses, isRecentlyPublic } from '../../../lib/courseSort';
 
 const MYLEARNING_CACHE_KEY = '@mylearning_courses_cache';
 
@@ -16,10 +17,12 @@ export default function MyLearning() {
     const navigation = useNavigation();
     const [courses, setCourses] = useState([]);
     const [allTags, setAllTags] = useState([]);
+    const [memberId, setMemberId] = useState(null);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
     const [activeFilter, setActiveFilter] = useState('all');
+    const [sortBy, setSortBy] = useState('smart');
     const lastFetchRef = useRef(0);
     const coursesCountRef = useRef(0);
 
@@ -112,16 +115,22 @@ export default function MyLearning() {
                 setLoading(false);
                 return;
             }
+            setMemberId(member.id);
 
-            // Parallelize all course sources + tags query simultaneously
+            // Parallelize all course sources + tags + activity query simultaneously
             const [
                 tagsResult,
+                activityResult,
                 manualEnrollmentsResult,
                 batchCoursesResult,
                 productCoursesResult,
                 publicCoursesResult
             ] = await Promise.all([
                 tagsPromise,
+                supabase
+                    .from('student_course_activity')
+                    .select('course_id, open_count, last_opened_at, is_pinned')
+                    .eq('member_id', member.id),
                 // Stream 1: Manual Enrollments (lightweight chapters(id) instead of heavy chapter_contents count aggregate)
                 supabase
                     .from('enrollments')
@@ -182,7 +191,7 @@ export default function MyLearning() {
                                 course_id: course.id,
                                 progress: 0,
                                 status: 'active',
-                                enrolled_at: new Date().toISOString(),
+                                enrolled_at: course.created_at || null,
                                 source: 'batch',
                                 courses: course
                             }));
@@ -223,7 +232,7 @@ export default function MyLearning() {
                                 course_id: course.id,
                                 progress: 0,
                                 status: 'active',
-                                enrolled_at: new Date().toISOString(),
+                                enrolled_at: course.created_at || null,
                                 source: 'product',
                                 courses: course
                             }));
@@ -255,7 +264,7 @@ export default function MyLearning() {
                                 course_id: course.id,
                                 progress: 0,
                                 status: 'active',
-                                enrolled_at: new Date().toISOString(),
+                                enrolled_at: course.created_at || null,
                                 source: 'public',
                                 courses: course
                             }));
@@ -301,7 +310,17 @@ export default function MyLearning() {
                 }
             });
 
-            const mergedList = Array.from(courseMap.values());
+            const activityMap = new Map((activityResult?.data || []).map(r => [r.course_id, r]));
+
+            const mergedList = Array.from(courseMap.values()).map(item => {
+                const act = activityMap.get(item.course_id);
+                return {
+                    ...item,
+                    open_count: act?.open_count || 0,
+                    last_opened_at: act?.last_opened_at || null,
+                    is_pinned: Boolean(act?.is_pinned),
+                };
+            });
             setCourses(mergedList);
 
             // Save fresh snapshot to cache for instant 0ms next load
@@ -464,8 +483,35 @@ export default function MyLearning() {
             });
         }
 
-        return result;
-    }, [courses, activeFilter, searchQuery, getCourseTags]);
+        return sortStudentCourses(result, sortBy);
+    }, [courses, activeFilter, searchQuery, sortBy, getCourseTags]);
+
+    const continueLearning = useMemo(
+        () => getContinueLearningCourses(courses, 3),
+        [courses]
+    );
+
+    const highlightedPublic = useMemo(() => {
+        const exclude = new Set(continueLearning.map(c => c.course_id));
+        return getHighlightedPublicCourses(courses, exclude, 14, 3);
+    }, [courses, continueLearning]);
+
+    const handleTogglePin = async (item) => {
+        if (!memberId || !item?.course_id) return;
+        const nextPinned = !item.is_pinned;
+        setCourses(prev => prev.map(c =>
+            c.course_id === item.course_id ? { ...c, is_pinned: nextPinned } : c
+        ));
+        try {
+            await supabase.rpc('set_course_pin', {
+                p_member_id: memberId,
+                p_course_id: item.course_id,
+                p_pinned: nextPinned,
+            });
+        } catch (err) {
+            console.error('Error toggling pin:', err);
+        }
+    };
 
     const renderCourseItem = ({ item }) => {
         const course = item.courses || item;
@@ -525,9 +571,15 @@ export default function MyLearning() {
                     </Text>
 
                     <View className="flex-row items-center flex-wrap gap-1">
+                        {item.is_pinned && (
+                            <View className="bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded mr-1 flex-row items-center">
+                                <Ionicons name="pin" size={9} color="#d97706" style={{ marginRight: 2 }} />
+                                <Text className="text-[9px] text-amber-700 font-bold">PINNED</Text>
+                            </View>
+                        )}
                         <View className={`${isExpired ? 'bg-rose-50 border-rose-200' : course.is_public ? 'bg-green-50 border-green-200' : 'bg-amber-50 border-amber-200'} border px-1.5 py-0.5 rounded mr-1`}>
                             <Text className={`text-[9px] ${isExpired ? 'text-rose-600' : course.is_public ? 'text-green-600' : 'text-amber-600'} font-bold`}>
-                                {isExpired ? 'EXPIRED' : (course.is_public ? 'FREE' : 'PAID')}
+                                {isExpired ? 'EXPIRED' : (item.source === 'public' && isRecentlyPublic(course, 14) ? 'FREE ACCESS' : course.is_public ? 'FREE' : 'PAID')}
                             </Text>
                         </View>
                         {/* Course Tags */}
@@ -567,11 +619,24 @@ export default function MyLearning() {
                     </View>
                 </View>
 
-                {/* Action Icon for Expired Access */}
-                {isExpired && (
+                {/* Pin or Expired Lock Icon */}
+                {isExpired ? (
                     <View className="justify-center pr-4">
                         <Ionicons name="lock-closed" size={22} color="#f43f5e" opacity={0.8} />
                     </View>
+                ) : (
+                    <TouchableOpacity
+                        activeOpacity={0.7}
+                        onPress={() => handleTogglePin(item)}
+                        hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                        className="justify-center pr-3 pl-1"
+                    >
+                        <Ionicons
+                            name={item.is_pinned ? 'pin' : 'pin-outline'}
+                            size={18}
+                            color={item.is_pinned ? '#d97706' : '#cbd5e1'}
+                        />
+                    </TouchableOpacity>
                 )}
             </TouchableOpacity>
         );
@@ -689,6 +754,37 @@ export default function MyLearning() {
                         })}
                     </ScrollView>
                 )}
+
+                {/* Sort Pills */}
+                <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={{ paddingRight: 8, gap: 6, marginTop: 8 }}
+                >
+                    {[
+                        { key: 'smart', label: 'Smart' },
+                        { key: 'most_visited', label: 'Most Visited' },
+                        { key: 'newest', label: 'Newest' },
+                        { key: 'progress_high', label: 'In Progress' },
+                        { key: 'alphabetical', label: 'A–Z' },
+                    ].map(opt => {
+                        const active = sortBy === opt.key;
+                        return (
+                            <TouchableOpacity
+                                key={opt.key}
+                                activeOpacity={0.8}
+                                onPress={() => setSortBy(opt.key)}
+                                className={`px-2.5 py-1 rounded-lg border ${
+                                    active ? 'bg-slate-900 border-slate-900' : 'bg-white border-slate-200'
+                                }`}
+                            >
+                                <Text className={`text-[10px] font-bold ${active ? 'text-white' : 'text-slate-600'}`}>
+                                    {opt.label}
+                                </Text>
+                            </TouchableOpacity>
+                        );
+                    })}
+                </ScrollView>
             </View>
 
             <FlatList
@@ -696,6 +792,86 @@ export default function MyLearning() {
                 renderItem={renderCourseItem}
                 keyExtractor={item => (item.id || item.course_id).toString()}
                 contentContainerStyle={{ paddingBottom: 16 }}
+                ListHeaderComponent={
+                    !searchQuery && activeFilter === 'all' && (continueLearning.length > 0 || highlightedPublic.length > 0) ? (
+                        <View className="bg-slate-50 pt-3 pb-1 border-b border-slate-200">
+                            {continueLearning.length > 0 && (
+                                <View className="mb-3">
+                                    <View className="flex-row items-center px-4 mb-2">
+                                        <Ionicons name="flame" size={14} color="#f59e0b" />
+                                        <Text className="text-[11px] font-bold uppercase tracking-wider text-slate-700 ml-1.5">
+                                            Continue Learning
+                                        </Text>
+                                    </View>
+                                    <ScrollView
+                                        horizontal
+                                        showsHorizontalScrollIndicator={false}
+                                        contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}
+                                    >
+                                        {continueLearning.map(item => {
+                                            const c = item.courses || item;
+                                            return (
+                                                <TouchableOpacity
+                                                    key={`cont-${item.course_id}`}
+                                                    activeOpacity={0.85}
+                                                    onPress={() => router.push(`/course/${item.course_id}`)}
+                                                    className="bg-white border border-slate-200 rounded-xl p-3 w-56 shadow-xs"
+                                                >
+                                                    <View className="flex-row items-center mb-1">
+                                                        {item.is_pinned && (
+                                                            <Ionicons name="pin" size={11} color="#d97706" style={{ marginRight: 4 }} />
+                                                        )}
+                                                        <Text className="text-xs font-bold text-slate-900 flex-1" numberOfLines={1}>
+                                                            {c.title}
+                                                        </Text>
+                                                    </View>
+                                                    <Text className="text-[10px] text-slate-500">
+                                                        {item.open_count > 0 ? `Opened ${item.open_count}x` : 'In Progress'}
+                                                        {Number(item.progress || 0) > 0 ? ` • ${item.progress}%` : ''}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            );
+                                        })}
+                                    </ScrollView>
+                                </View>
+                            )}
+                            {highlightedPublic.length > 0 && (
+                                <View className="mb-2">
+                                    <View className="flex-row items-center px-4 mb-2">
+                                        <Ionicons name="sparkles" size={13} color="#059669" />
+                                        <Text className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 ml-1.5">
+                                            Free & Open Access
+                                        </Text>
+                                    </View>
+                                    <ScrollView
+                                        horizontal
+                                        showsHorizontalScrollIndicator={false}
+                                        contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}
+                                    >
+                                        {highlightedPublic.map(item => {
+                                            const c = item.courses || item;
+                                            return (
+                                                <TouchableOpacity
+                                                    key={`pub-${item.course_id}`}
+                                                    activeOpacity={0.85}
+                                                    onPress={() => router.push(`/course/${item.course_id}`)}
+                                                    className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 w-56"
+                                                >
+                                                    <Text className="text-xs font-bold text-emerald-950 mb-0.5" numberOfLines={1}>
+                                                        {c.title}
+                                                    </Text>
+                                                    <Text className="text-[10px] text-emerald-700 font-medium">
+                                                        Open for all students
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            );
+                                        })}
+                                    </ScrollView>
+                                </View>
+                            )}
+                        </View>
+                    ) : null
+                }
                 refreshControl={
                     <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
                 }

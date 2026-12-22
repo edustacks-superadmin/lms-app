@@ -2,10 +2,11 @@
 
 import React from 'react';
 import { useRouter } from 'next/navigation';
-import { BookOpen, ChevronRight, Globe, Smartphone, Laptop } from 'lucide-react';
+import { BookOpen, ChevronRight, Globe, Smartphone, Laptop, Pin, Sparkles } from 'lucide-react';
 import { isDesktopClient, isCourseAccessibleOnClient } from '../lib/platformAccess';
+import { isRecentlyPublic } from '../lib/courseSort';
 
-const SimpleCoursesListView = ({ courses }) => {
+const SimpleCoursesListView = ({ courses, onTogglePin }) => {
     const router = useRouter();
     const isDesktop = isDesktopClient();
 
@@ -70,16 +71,29 @@ const SimpleCoursesListView = ({ courses }) => {
 
                         {/* Right Info */}
                         <div className="flex-1 min-w-0 flex flex-col gap-1">
-                            <h3 className={`text-base font-semibold m-0 overflow-hidden text-ellipsis whitespace-nowrap leading-tight ${isAccessible ? 'text-gray-900' : 'text-gray-400'}`}>
-                                {course?.title || 'Untitled Course'}
+                            <h3 className={`text-base font-semibold m-0 overflow-hidden text-ellipsis whitespace-nowrap leading-tight flex items-center gap-2 ${isAccessible ? 'text-gray-900' : 'text-gray-400'}`}>
+                                <span className="truncate">{course?.title || 'Untitled Course'}</span>
+                                {enrollment.is_pinned && (
+                                    <span className="inline-flex items-center gap-1 py-0.5 px-2 bg-amber-50 border border-amber-200 rounded-full text-[10px] font-bold text-amber-700 shrink-0">
+                                        <Pin size={10} /> Pinned
+                                    </span>
+                                )}
+                                {enrollment.source === 'public' && isRecentlyPublic(course, 14) && (
+                                    <span className="inline-flex items-center gap-1 py-0.5 px-2 bg-emerald-50 border border-emerald-200 rounded-full text-[10px] font-bold text-emerald-700 shrink-0">
+                                        <Sparkles size={10} /> Free Access
+                                    </span>
+                                )}
                                 {!isAccessible && (
-                                    <span className="inline-block ml-2 py-0.5 px-2 bg-red-50 border border-red-200 rounded text-[11px] font-semibold text-red-600">
+                                    <span className="inline-block py-0.5 px-2 bg-red-50 border border-red-200 rounded text-[11px] font-semibold text-red-600 shrink-0">
                                         {isDesktop ? '⚠ Desktop Restricted' : '⚠ Web Restricted'}
                                     </span>
                                 )}
                             </h3>
                             <div className="text-[13px] text-gray-500 flex items-center gap-2 flex-wrap">
                                 <span>{chaptersCount} Chapters • {contentsCount} Contents</span>
+                                {Number(enrollment.open_count || 0) > 0 && (
+                                    <span className="text-[11px] text-slate-400">• Opened {enrollment.open_count}x</span>
+                                )}
                                 {!isAccessible && availablePlatforms.length > 0 && (
                                     <span className="text-[11px] text-blue-500 flex items-center gap-1">
                                         • Available on:
@@ -91,8 +105,27 @@ const SimpleCoursesListView = ({ courses }) => {
                             </div>
                         </div>
 
-                        {/* Arrow */}
-                        <ChevronRight size={20} className="text-gray-400 flex-shrink-0" />
+                        {/* Pin & Arrow */}
+                        <div className="flex items-center gap-2 flex-shrink-0">
+                            {onTogglePin && isAccessible && (
+                                <button
+                                    type="button"
+                                    onClick={(e) => {
+                                        e.stopPropagation();
+                                        onTogglePin(enrollment);
+                                    }}
+                                    title={enrollment.is_pinned ? 'Unpin course' : 'Pin course to top'}
+                                    className={`p-2 rounded-lg border transition-colors cursor-pointer ${
+                                        enrollment.is_pinned
+                                            ? 'bg-amber-50 border-amber-200 text-amber-600 hover:bg-amber-100'
+                                            : 'bg-white border-gray-200 text-gray-400 hover:text-amber-600 hover:border-amber-200'
+                                    }`}
+                                >
+                                    <Pin size={15} />
+                                </button>
+                            )}
+                            <ChevronRight size={20} className="text-gray-400" />
+                        </div>
                     </div>
                 );
             })}

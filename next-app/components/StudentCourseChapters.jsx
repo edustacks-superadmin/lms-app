@@ -38,6 +38,18 @@ const StudentCourseChapters = ({ courseId }) => {
 
                 if (courseData) setCourse(courseData);
 
+                // Fire-and-forget: track student course open for Smart Sort & Continue Learning
+                (async () => {
+                    try {
+                        const { data: { user } } = await supabase.auth.getUser();
+                        if (!user?.email) return;
+                        const { data: m } = await supabase.from('members').select('id').eq('email', user.email).maybeSingle();
+                        if (m?.id) {
+                            await supabase.rpc('track_course_open', { p_member_id: m.id, p_course_id: Number(courseId) });
+                        }
+                    } catch { /* non-blocking */ }
+                })();
+
                 const { data, error } = await supabase
                     .from('chapters')
                     .select(`

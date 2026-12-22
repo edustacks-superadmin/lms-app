@@ -319,6 +319,7 @@ export default function CoursePlayer() {
     const [examStatusMap, setExamStatusMap] = useState({});
     const [contentFilter, setContentFilter] = useState('all'); // 'all' | 'pending' | 'completed'
     const [myStudyStats, setMyStudyStats] = useState(null);
+    const trackedCourseIdRef = useRef(null);
 
     useFocusEffect(
         useCallback(() => {
@@ -370,6 +371,14 @@ export default function CoursePlayer() {
                     memberId = member.id;
                     AsyncStorage.setItem('app_logged_in_member_id', String(member.id)).catch(() => {});
                 }
+            }
+
+            if (memberId && trackedCourseIdRef.current !== String(id)) {
+                trackedCourseIdRef.current = String(id);
+                supabase.rpc('track_course_open', {
+                    p_member_id: memberId,
+                    p_course_id: Number(id)
+                }).then(() => {}, () => {});
             }
 
             const { data: chaptersData, error: chaptersError } = chaptersRes;
