@@ -15,11 +15,13 @@ import { ORG_CONFIG } from '../../../config/organization';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTheme } from '../../../context/ThemeContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const EXAMS_CACHE_KEY = '@exams_list_cache';
 
 export default function Exams() {
+    const { isDark, colors } = useTheme();
     const router = useRouter();
     const navigation = useNavigation();
 
@@ -415,7 +417,7 @@ export default function Exams() {
         const isAvailable = item.status === 'available';
 
         return (
-            <View className="bg-white px-4 py-3.5 border-b border-slate-200">
+            <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="px-4 py-3.5">
                 {/* Header Row: Course Tag & Status / Score Badge */}
                 <View className="flex-row items-center justify-between mb-1.5">
                     {item.course_title ? (
@@ -460,7 +462,7 @@ export default function Exams() {
                 </View>
 
                 {/* Exam Title */}
-                <Text className="text-[15px] font-bold text-slate-800 leading-snug mb-1">
+                <Text style={{ color: colors.text }} className="text-[15px] font-bold leading-snug mb-1">
                     {item.title}
                 </Text>
 
@@ -547,36 +549,38 @@ export default function Exams() {
     };
 
     return (
-        <SafeAreaView className="flex-1 bg-slate-50" edges={['top']}>
-            <StatusBar style="dark" />
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
+            <StatusBar style={isDark ? 'light' : 'dark'} />
 
             {/* Header */}
-            <View className="bg-white px-4 pt-2.5 pb-2.5 border-b border-slate-100">
+            <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="px-4 pt-2.5 pb-2.5">
                 <View className="flex-row items-center justify-between mb-2">
                     <View className="flex-row items-center flex-1">
                         <TouchableOpacity
                             activeOpacity={0.7}
                             onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
-                            className="w-9 h-9 rounded-xl bg-slate-100 items-center justify-center mr-2.5"
+                            style={{ backgroundColor: colors.subtle }}
+                            className="w-9 h-9 rounded-xl items-center justify-center mr-2.5"
                         >
-                            <Ionicons name="menu" size={20} color="#1e293b" />
+                            <Ionicons name="menu" size={20} color={colors.text} />
                         </TouchableOpacity>
                         <View className="flex-1">
-                            <Text className="text-lg font-bold text-slate-900 leading-tight">Exams</Text>
-                            <Text className="text-[11px] text-blue-600 font-medium">Tests, quizzes & assessments</Text>
+                            <Text style={{ color: colors.text }} className="text-lg font-bold leading-tight">Exams</Text>
+                            <Text className="text-[11px] text-blue-500 font-medium">Tests, quizzes &amp; assessments</Text>
                         </View>
                     </View>
                 </View>
 
                 {/* Search Bar */}
-                <View className="flex-row items-center bg-slate-100 rounded-xl px-3 py-1.5 mb-2">
+                <View style={{ backgroundColor: colors.subtle }} className="flex-row items-center rounded-xl px-3 py-1.5 mb-2">
                     <Ionicons name="search" size={16} color="#94a3b8" />
                     <TextInput
                         value={searchQuery}
                         onChangeText={setSearchQuery}
                         placeholder="Search tests and exams..."
                         placeholderTextColor="#94a3b8"
-                        className="flex-1 text-xs text-slate-800 ml-2 py-0"
+                        style={{ color: colors.text }}
+                        className="flex-1 text-xs ml-2 py-0"
                     />
                     {searchQuery.length > 0 && (
                         <TouchableOpacity onPress={() => setSearchQuery('')}>

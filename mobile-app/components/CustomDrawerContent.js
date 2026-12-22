@@ -187,7 +187,7 @@ export default function CustomDrawerContent(props) {
             >
                 <View style={styles.drawerItemsContainer}>
                     {/* 1. LEARNING */}
-                    <Text style={styles.sectionTitle}>Learning</Text>
+                    <Text style={[styles.sectionTitle, isDark && { color: '#94a3b8' }]}>Learning</Text>
 
                     <DrawerItem
                         label="Study Planner"
@@ -259,7 +259,7 @@ export default function CustomDrawerContent(props) {
                     {isFeatureEnabled(appConfig, 'studentAnalyticsEnabled') && (
                         <DrawerItem
                             label="Your Report"
-                            labelStyle={styles.menuItemLabel}
+                            labelStyle={[styles.menuItemLabel, { color: isDark ? '#e2e8f0' : '#1e293b' }]}
                             style={styles.drawerItem}
                             icon={() => renderIconBox('trending-up-outline', '#059669', '#ecfdf5')}
                             onPress={() => {
@@ -285,7 +285,7 @@ export default function CustomDrawerContent(props) {
                     <View style={styles.sectionDivider} />
 
                     {/* 2. WALLET & STORE */}
-                    <Text style={styles.sectionTitle}>Wallet &amp; Store</Text>
+                    <Text style={[styles.sectionTitle, isDark && { color: '#94a3b8' }]}>Wallet &amp; Store</Text>
 
                     <DrawerItem
                         label="My Wallet"
@@ -348,7 +348,7 @@ export default function CustomDrawerContent(props) {
                     <View style={styles.sectionDivider} />
 
                     {/* 3. ACCOUNT */}
-                    <Text style={styles.sectionTitle}>Account</Text>
+                    <Text style={[styles.sectionTitle, isDark && { color: '#94a3b8' }]}>Account</Text>
 
                     <DrawerItem
                         label="My Profile"
@@ -415,12 +415,12 @@ export default function CustomDrawerContent(props) {
                     <View style={[styles.sectionDivider, isDark && { backgroundColor: '#1e293b' }]} />
 
                     {/* 4. ABOUT */}
-                    <Text style={styles.sectionTitle}>About</Text>
+                    <Text style={[styles.sectionTitle, isDark && { color: '#94a3b8' }]}>About</Text>
 
                     <DrawerItem
                         label="Rate Us"
                         style={styles.drawerItem}
-                        labelStyle={styles.menuItemLabel}
+                        labelStyle={[styles.menuItemLabel, { color: isDark ? '#e2e8f0' : '#1e293b' }]}
                         icon={() => renderIconBox('star-outline', '#475569', '#f1f5f9')}
                         onPress={handleRateUs}
                     />
@@ -428,7 +428,7 @@ export default function CustomDrawerContent(props) {
                     <DrawerItem
                         label="Share"
                         style={styles.drawerItem}
-                        labelStyle={styles.menuItemLabel}
+                        labelStyle={[styles.menuItemLabel, { color: isDark ? '#e2e8f0' : '#1e293b' }]}
                         icon={() => renderIconBox('share-social-outline', '#475569', '#f1f5f9')}
                         onPress={handleShare}
                     />
@@ -446,7 +446,7 @@ export default function CustomDrawerContent(props) {
 
                     <View style={styles.versionContainer}>
                         <Ionicons name="information-circle-outline" size={18} color="#64748b" style={{ marginRight: 10 }} />
-                        <Text style={styles.versionText}>
+                        <Text style={[styles.versionText, isDark && { color: '#94a3b8' }]}>
                             Version - {getAppVersion()}
                         </Text>
                     </View>

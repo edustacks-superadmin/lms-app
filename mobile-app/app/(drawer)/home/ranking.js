@@ -4,8 +4,10 @@ import { supabase } from '../../../lib/supabase';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useTheme } from '../../../context/ThemeContext';
 
 export default function Ranking() {
+    const { isDark, colors } = useTheme();
     const [leaders, setLeaders] = useState([]);
     const [currentUserRank, setCurrentUserRank] = useState(null);
     const [currentMemberId, setCurrentMemberId] = useState(null);
@@ -92,17 +94,17 @@ export default function Ranking() {
     }
 
     return (
-        <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
-            <StatusBar style="dark" />
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
+            <StatusBar style={isDark ? 'light' : 'dark'} />
 
-            <View className="bg-white px-5 pt-4 pb-2 border-b border-gray-100">
+            <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="px-5 pt-4 pb-2">
                 <View className="flex-row items-center mb-3">
                     <View className="w-12 h-12 bg-yellow-50 rounded-2xl items-center justify-center mr-3 border border-yellow-100">
                         <Ionicons name="trophy" size={24} color="#ca8a04" />
                     </View>
                     <View>
-                        <Text className="text-xl font-bold text-slate-900">Overall Ranking</Text>
-                        <Text className="text-sm text-blue-600">Top 100 students all-time</Text>
+                        <Text style={{ color: colors.text }} className="text-xl font-bold">Overall Ranking</Text>
+                        <Text className="text-sm text-blue-500">Top 100 students all-time</Text>
                     </View>
                 </View>
 
@@ -141,7 +143,7 @@ export default function Ranking() {
             </View>
 
             {/* Leaderboard Section */}
-            <View className="bg-white flex-1">
+            <View style={{ backgroundColor: colors.surface, flex: 1 }}>
                 <FlatList
                     data={leaders}
                     renderItem={({ item, index }) => {
@@ -151,11 +153,16 @@ export default function Ranking() {
                         const icon = getRankIcon(rankNumber);
 
                         return (
-                            <View className={`flex-row items-center py-3 border-b border-slate-100 ${
-                                isMe 
-                                    ? 'bg-blue-50/90 border-l-4 border-l-blue-600' 
-                                    : (index % 2 === 0 ? 'bg-white' : 'bg-slate-50/50')
-                            }`}>
+                            <View
+                                style={{
+                                    borderBottomColor: colors.border,
+                                    borderBottomWidth: 1,
+                                    backgroundColor: isMe
+                                        ? (isDark ? '#1e3a8a' : '#eff6ff')
+                                        : (index % 2 === 0 ? colors.surface : colors.card),
+                                }}
+                                className={`flex-row items-center py-3 ${isMe ? 'border-l-4 border-l-blue-600' : ''}`}
+                            >
                                 <View className="w-14 items-center justify-center">
                                     {icon ? (
                                         <View className="flex-row items-center justify-center">
@@ -183,7 +190,7 @@ export default function Ranking() {
                                         </View>
                                     )}
                                     <View className="flex-1 flex-row items-center">
-                                        <Text className={`font-semibold text-sm ${isMe ? 'text-blue-900 font-bold' : 'text-slate-700'}`} numberOfLines={1}>
+                                        <Text style={{ color: isMe ? (isDark ? '#ffffff' : '#1e3a8a') : colors.text }} className={`font-semibold text-sm ${isMe ? 'font-bold' : ''}`} numberOfLines={1}>
                                             {item.name || 'Unknown User'}
                                         </Text>
                                         {isMe && (

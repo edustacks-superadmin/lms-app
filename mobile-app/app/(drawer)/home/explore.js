@@ -7,6 +7,7 @@ import { ORG_CONFIG } from '../../../config/organization';
 import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from '../../../context/ThemeContext';
 import { ProductCardSkeleton } from '../../../components/SkeletonLoader';
 import { cartService } from '../../../lib/cartService';
 
@@ -72,6 +73,7 @@ function classifyProduct(title) {
 const { width: SCREEN_WIDTH, height: SCREEN_HEIGHT } = Dimensions.get('window');
 
 export default function Store() {
+    const { isDark, colors } = useTheme();
     const router = useRouter();
     const navigation = useNavigation();
     const insets = useSafeAreaInsets();
@@ -612,7 +614,8 @@ export default function Store() {
 
         return (
             <TouchableOpacity
-                className="bg-white px-4 py-3 flex-row items-start active:bg-slate-50"
+                style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }}
+                className="px-4 py-3 flex-row items-start"
                 activeOpacity={0.7}
                 onPress={() => {
                     if (item.id) {
@@ -643,7 +646,8 @@ export default function Store() {
                 <View className="flex-1 min-w-0">
                     {/* Title */}
                     <Text
-                        className="text-[13.5px] font-bold text-slate-900 leading-[18px]"
+                        style={{ color: colors.text }}
+                        className="text-[13.5px] font-bold leading-[18px]"
                         numberOfLines={2}
                     >
                         {item.title}
@@ -760,8 +764,8 @@ export default function Store() {
     const hasAnyFilter = activeFilterCount > 0 || selectedTagId !== 'all' || selectedBoard !== 'all' || selectedFormat !== 'all' || selectedCategory !== 'all' || searchQuery.length > 0 || sortBy !== 'newest';
 
     return (
-        <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
-            <StatusBar style="dark" />
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
+            <StatusBar style={isDark ? 'light' : 'dark'} />
 
             {/* Top Floating Toast Notification */}
             {toast && (
@@ -793,7 +797,7 @@ export default function Store() {
                 </View>
             )}
 
-            <View className="bg-white px-5 pt-3 border-b border-gray-100">
+            <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="px-5 pt-3">
                 {/* Header: Storefront icon on left, Cart on right */}
                 <View className="flex-row items-center justify-between mb-3">
                     <View className="flex-row items-center">
@@ -801,8 +805,8 @@ export default function Store() {
                             <Ionicons name="storefront" size={22} color="#2563EB" />
                         </View>
                         <View>
-                            <Text className="text-xl font-bold text-slate-900">Store</Text>
-                            <Text className="text-xs text-blue-600 font-medium">Upgrade your skills today</Text>
+                            <Text style={{ color: colors.text }} className="text-xl font-bold">Store</Text>
+                            <Text className="text-xs text-blue-500 font-medium">Upgrade your skills today</Text>
                         </View>
                     </View>
 
@@ -823,12 +827,12 @@ export default function Store() {
 
                 {/* Search Bar + Filter Button */}
                 <View className="flex-row items-center mb-3 gap-2">
-                    <View className="flex-1 flex-row items-center bg-slate-100/90 rounded-xl px-3.5 h-10 border border-slate-200/70">
+                    <View style={{ backgroundColor: colors.subtle, borderColor: colors.border, borderWidth: 1 }} className="flex-1 flex-row items-center rounded-xl px-3.5 h-10">
                         <Ionicons name="search" size={16} color="#64748b" style={{ marginRight: 8 }} />
                         <TextInput
                             placeholder="Search courses..."
-                            className="flex-1 text-slate-800 text-xs py-0"
-                            style={{ paddingVertical: 0 }}
+                            className="flex-1 text-xs py-0"
+                            style={{ paddingVertical: 0, color: colors.text }}
                             placeholderTextColor="#94a3b8"
                             value={searchQuery}
                             onChangeText={setSearchQuery}

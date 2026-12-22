@@ -412,19 +412,19 @@ export default function Dashboard() {
 
             {/* Welcome Greeting */}
             {userName && (
-                <View className="mb-2 px-6">
-                    <Text className="text-xl font-bold text-slate-900">Welcome back, {userName}! 👋</Text>
+                <View className="mb-2 px-6 pt-2">
+                    <Text style={{ color: colors.text }} className="text-xl font-bold">Welcome back, {userName}! 👋</Text>
                 </View>
             )}
 
             {/* Quote Widget */}
             {quote && (
                 <View className="px-6 mb-3">
-                    <View className="flex-row items-center bg-blue-50/50 p-2.5 rounded-xl border border-blue-100/50">
+                    <View style={{ backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }} className="flex-row items-center p-2.5 rounded-xl">
                         <View className="w-1 h-7 bg-blue-500 rounded-full mr-3" />
                         <View className="flex-1">
-                            <Text className="text-slate-600 italic text-xs">"{quote.text}"</Text>
-                            <Text className="text-slate-400 text-[10px] mt-0.5 font-medium">— {quote.author}</Text>
+                            <Text style={{ color: colors.subtext }} className="italic text-xs">"{quote.text}"</Text>
+                            <Text style={{ color: colors.muted }} className="text-[10px] mt-0.5 font-medium">— {quote.author}</Text>
                         </View>
                     </View>
                 </View>
@@ -432,13 +432,13 @@ export default function Dashboard() {
 
             {/* Top Hero Announcements / Offer Banners (Above the Fold) */}
             {bannerAds.length > 0 && (
-                <View className="bg-white px-5 py-3.5 border-b border-gray-100">
+                <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="px-5 py-3.5">
                     <View className="flex-row items-center justify-between mb-2.5">
                         <View className="flex-row items-center gap-2">
                             <View className="w-7 h-7 bg-amber-50 rounded-lg items-center justify-center">
                                 <Ionicons name="megaphone" size={15} color="#f59e0b" />
                             </View>
-                            <Text className="text-sm font-bold text-slate-800">Offers & Announcements</Text>
+                            <Text style={{ color: colors.text }} className="text-sm font-bold">Offers & Announcements</Text>
                         </View>
                         <TouchableOpacity onPress={() => navigation.navigate('Store')} className="flex-row items-center">
                             <Text className="text-amber-600 font-semibold text-xs">Explore</Text>
@@ -475,9 +475,9 @@ export default function Dashboard() {
                                     </View>
                                 )}
                                 {!item.hide_title && item.title && (
-                                    <View className="px-3 py-2 flex-row items-center justify-between bg-white">
-                                        <Text className="text-xs font-bold text-slate-900 flex-1 pr-2" numberOfLines={1}>{item.title}</Text>
-                                        <Text className="text-[10px] font-bold text-blue-600">View →</Text>
+                                    <View style={{ backgroundColor: colors.card }} className="px-3 py-2 flex-row items-center justify-between">
+                                        <Text style={{ color: colors.text }} className="text-xs font-bold flex-1 pr-2" numberOfLines={1}>{item.title}</Text>
+                                        <Text className="text-[10px] font-bold text-blue-500">View →</Text>
                                     </View>
                                 )}
                             </TouchableOpacity>
@@ -488,13 +488,13 @@ export default function Dashboard() {
 
             {/* Resume Your Study - Unified Section */}
             {pausedExams.length > 0 && (
-                <View className="bg-white px-5 py-3.5 border-b border-gray-100">
+                <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="px-5 py-3.5">
                     {/* Section Header */}
                     <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 12 }}>
                         <View className="w-8 h-8 bg-indigo-50 rounded-lg items-center justify-center" style={{ marginRight: 12 }}>
                             <Ionicons name="play-circle" size={18} color="#6366f1" />
                         </View>
-                        <Text className="text-sm font-bold text-slate-900">Resume Your Study</Text>
+                        <Text style={{ color: colors.text }} className="text-sm font-bold">Resume Your Study</Text>
                     </View>
 
                     {/* Content */}
@@ -516,8 +516,8 @@ export default function Dashboard() {
 
                             return (
                                 <TouchableOpacity
-                                    className="bg-white rounded-2xl p-3 shadow-sm border border-gray-100 flex-row items-center"
-                                    style={{ width: 240 }}
+                                    style={{ width: 240, backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }}
+                                    className="rounded-2xl p-3 shadow-sm flex-row items-center"
                                     onPress={() => {
                                         console.log('[Dashboard v4] Navigating to:', item.type, targetId);
 
@@ -653,12 +653,12 @@ export default function Dashboard() {
             {/* Recently Added Section */}
             {
                 recentContent.length > 0 && (
-                    <View className="bg-white px-5 py-3.5 border-b border-gray-100">
+                    <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="px-5 py-3.5">
                         <View className="flex-row items-center mb-3 gap-2">
                             <View className="w-8 h-8 bg-indigo-50 rounded-lg items-center justify-center">
                                 <Ionicons name="sparkles" size={16} color="#4f46e5" />
                             </View>
-                            <Text className="text-sm font-bold text-slate-800">Recently Added</Text>
+                            <Text style={{ color: colors.text }} className="text-sm font-bold">Recently Added</Text>
                         </View>
 
                         <FlatList
@@ -693,8 +693,8 @@ export default function Dashboard() {
 
                                 return (
                                     <TouchableOpacity
-                                        className="bg-white rounded-2xl p-3 shadow-sm border border-gray-100 flex-row items-center"
-                                        style={{ width: 240 }}
+                                        style={{ width: 240, backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }}
+                                        className="rounded-2xl p-3 shadow-sm flex-row items-center"
                                         onPress={() => {
                                             if (item.type === 'exam' && item.exam_id) {
                                                 router.push(`/exam/${item.exam_id}/take`);
@@ -735,7 +735,7 @@ export default function Dashboard() {
 
                                         {/* Details */}
                                         <View className="flex-1">
-                                            <Text className="text-xs font-bold text-slate-900 mb-0.5 leading-4" numberOfLines={1}>{item.title}</Text>
+                                            <Text style={{ color: colors.text }} className="text-xs font-bold mb-0.5 leading-4" numberOfLines={1}>{item.title}</Text>
                                             <Text className="text-[10px] text-slate-500 mb-1" numberOfLines={1}>
                                                 {item.chapters?.courses?.title || 'Course Content'}
                                             </Text>
@@ -781,13 +781,13 @@ export default function Dashboard() {
 
             {/* Popular Courses & Test Series Section */}
             {newCourses.length > 0 && (
-                <View className="bg-white px-5 py-3.5 border-b border-gray-100">
+                <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="px-5 py-3.5">
                     <View className="flex-row items-center justify-between mb-2.5">
                         <View className="flex-row items-center gap-2">
                             <View className="w-8 h-8 bg-blue-50 rounded-lg items-center justify-center">
                                 <Ionicons name="flame" size={16} color="#2563eb" />
                             </View>
-                            <Text className="text-sm font-bold text-slate-800">Popular Courses &amp; Test Series</Text>
+                            <Text style={{ color: colors.text }} className="text-sm font-bold">Popular Courses &amp; Test Series</Text>
                         </View>
                         <TouchableOpacity onPress={() => navigation.navigate('Store')} className="flex-row items-center">
                             <Text className="text-blue-600 font-semibold text-xs">See All</Text>
@@ -836,8 +836,8 @@ export default function Dashboard() {
                             return (
                                 <TouchableOpacity
                                     activeOpacity={0.9}
-                                    className="bg-white rounded-2xl overflow-hidden shadow-sm border border-gray-200"
-                                    style={{ width: 185 }}
+                                    style={{ width: 185, backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }}
+                                    className="rounded-2xl overflow-hidden shadow-sm"
                                     onPress={() => {
                                         if (item.id) {
                                             router.push({
@@ -863,7 +863,7 @@ export default function Dashboard() {
                                     </View>
                                     <View className="p-3">
                                         <View className="mb-2" style={{ minHeight: 38 }}>
-                                            <Text className="text-xs font-bold text-slate-900 leading-snug" numberOfLines={2}>{item.title}</Text>
+                                            <Text style={{ color: colors.text }} className="text-xs font-bold leading-snug" numberOfLines={2}>{item.title}</Text>
                                         </View>
                                         <View className="flex-row items-center flex-wrap gap-1.5 mb-2.5">
                                             <Text className="text-sm text-blue-600 font-extrabold">
@@ -911,13 +911,13 @@ export default function Dashboard() {
 
             {/* Recent Posts Section */}
             {recentPosts.length > 0 && (
-                <View className="bg-white px-5 py-3.5 border-b border-gray-100">
+                <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="px-5 py-3.5">
                     <View className="flex-row items-center justify-between mb-3">
                         <View className="flex-row items-center gap-2">
                             <View className="w-8 h-8 bg-purple-50 rounded-lg items-center justify-center">
                                 <Ionicons name="newspaper" size={16} color="#7c3aed" />
                             </View>
-                            <Text className="text-sm font-bold text-slate-800">Recent Posts</Text>
+                            <Text style={{ color: colors.text }} className="text-sm font-bold">Recent Posts</Text>
                         </View>
                         <TouchableOpacity onPress={() => router.push('/(drawer)/posts')} className="flex-row items-center">
                             <Text className="text-purple-600 font-semibold text-xs">See All</Text>
@@ -932,8 +932,8 @@ export default function Dashboard() {
                         contentContainerStyle={{ gap: 12 }}
                         renderItem={({ item }) => (
                             <TouchableOpacity
-                                className="bg-white rounded-b-2xl overflow-hidden shadow-sm border border-gray-100"
-                                style={{ width: 160 }}
+                                style={{ width: 160, backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }}
+                                className="rounded-b-2xl overflow-hidden shadow-sm"
                                 onPress={() => {
                                     if (!item.id) {
                                         console.warn('Missing product ID');
@@ -969,7 +969,7 @@ export default function Dashboard() {
                                         {item.is_featured && (
                                             <Text style={{ fontSize: 10 }}>📌</Text>
                                         )}
-                                        <Text className="text-sm font-bold text-slate-900 mb-1" style={{ flex: 1 }} numberOfLines={2}>{item.title}</Text>
+                                        <Text style={{ flex: 1, color: colors.text }} className="text-sm font-bold mb-1" numberOfLines={2}>{item.title}</Text>
                                     </View>
 
                                     {/* Category Badge - Below Title */}
@@ -994,15 +994,15 @@ export default function Dashboard() {
 
 
             {/* Monthly Leaderboard Preview - Top Students */}
-            <View className="bg-white px-5 py-3.5 border-b border-gray-100">
+            <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="px-5 py-3.5">
                 <View className="flex-row justify-between items-end mb-3">
                     <View className="flex-row items-center gap-2">
                         <View className="w-8 h-8 bg-yellow-50 rounded-lg items-center justify-center">
                             <Ionicons name="trophy" size={16} color="#ca8a04" />
                         </View>
                         <View>
-                            <Text className="text-sm font-bold text-slate-800">Top Students</Text>
-                            <Text className="text-[10px] text-slate-500">This Month</Text>
+                            <Text style={{ color: colors.text }} className="text-sm font-bold">Top Students</Text>
+                            <Text style={{ color: colors.muted }} className="text-[10px]">This Month</Text>
                         </View>
                     </View>
                     <TouchableOpacity onPress={() => navigation.navigate('Ranking')}>
@@ -1020,7 +1020,7 @@ export default function Dashboard() {
                         </View>
                         {/* Rows */}
                         {monthlyLeaders.slice(0, 5).map((item, index) => (
-                            <View key={index} className="flex-row items-center py-2.5 px-3 border-b border-gray-100 bg-white">
+                            <View key={index} style={{ backgroundColor: colors.card, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="flex-row items-center py-2.5 px-3">
                                 <Text className={`w-8 text-center font-bold ${index < 3 ? 'text-yellow-600' : 'text-slate-500'}`}>
                                     {index + 1}
                                 </Text>
@@ -1039,7 +1039,7 @@ export default function Dashboard() {
                                             </Text>
                                         </View>
                                     )}
-                                    <Text className="text-slate-700 font-semibold text-xs flex-1" numberOfLines={1}>
+                                    <Text style={{ color: colors.text }} className="font-semibold text-xs flex-1" numberOfLines={1}>
                                         {item.name || 'Unknown'}
                                     </Text>
                                 </View>
