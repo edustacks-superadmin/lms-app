@@ -116,7 +116,7 @@ export default function Store() {
             videos: /video/i,
             enotes: /e-?notes/i,
             pyqs: /pyq|booklet/i,
-            charts: /revision\s*chart|quick\s*revision/i,
+            charts: /revision\s*chart|quick\s*revision|\bqrc\b/i,
         };
         const matcher = formatLabelMap[incomingFormat];
         const matchingTag = matcher && Array.isArray(storeTags)
