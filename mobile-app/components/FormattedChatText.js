@@ -266,10 +266,10 @@ const renderTable = (tableLines, keyPrefix, baseStyle, codeStyle) => {
  * Supports headings (H1-H6), tables, bullet/numbered lists, bold, italic, code,
  * inline LaTeX ($...$), and display LaTeX ($$...$$) via MathWebView.
  */
-export default function FormattedChatText({ text, isUser = false, isError = false }) {
+export default function FormattedChatText({ text, isUser = false, isError = false, isDark = false }) {
     if (!text) return null;
 
-    const textColor = isUser ? '#ffffff' : isError ? '#b91c1c' : '#1e293b';
+    const textColor = isUser ? '#ffffff' : isError ? (isDark ? '#fca5a5' : '#b91c1c') : (isDark ? '#f1f5f9' : '#1e293b');
     const baseStyle = {
         fontSize: 14,
         lineHeight: 20,
@@ -278,8 +278,8 @@ export default function FormattedChatText({ text, isUser = false, isError = fals
     const codeStyle = {
         fontFamily: 'monospace',
         fontSize: 13,
-        backgroundColor: isUser ? 'rgba(255,255,255,0.2)' : '#e2e8f0',
-        color: isUser ? '#ffffff' : '#0f172a',
+        backgroundColor: isUser ? 'rgba(255,255,255,0.2)' : (isDark ? '#0f172a' : '#e2e8f0'),
+        color: isUser ? '#ffffff' : (isDark ? '#f8fafc' : '#0f172a'),
     };
 
     // Split out fenced code blocks and display math blocks ($$...$$ or \[...\])
@@ -322,7 +322,7 @@ export default function FormattedChatText({ text, isUser = false, isError = fals
                                 paddingVertical: 4,
                                 paddingHorizontal: 6,
                                 borderRadius: 8,
-                                backgroundColor: isUser ? 'rgba(255,255,255,0.1)' : '#f8fafc',
+                                backgroundColor: isUser ? 'rgba(255,255,255,0.1)' : (isDark ? '#0f172a' : '#f8fafc'),
                             }}
                         >
                             <MathWebView

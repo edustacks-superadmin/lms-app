@@ -3,6 +3,7 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
+import { generateStudyMentorMediaReply, checkBotRateLimit, saveMentorChatTurn } from '@/lib/aiStudyMentor';
 
 const GEMINI_MODEL = 'gemini-2.5-flash';
 const GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash-lite';
@@ -381,13 +382,69 @@ export async function POST(request) {
 
         const body = await request.json();
         const userMessage = String(body?.message || '').trim();
+        const media = body?.media && body.media.base64Data && body.media.mimeType ? body.media : null;
         const conversationHistory = Array.isArray(body?.history) ? body.history.slice(-10) : [];
         const instituteId = Number(body?.instituteId) || DEFAULT_INSTITUTE_ID;
         const userPreferences = body?.userPreferences || null;
 
-        if (!userMessage) {
-            return NextResponse.json({ error: 'Message is required' }, { status: 400 });
+        if (!userMessage && !media) {
+            return NextResponse.json({ error: 'Message or media is required' }, { status: 400 });
         }
+
+        const appChatId = `app_${user.id}`;
+        const rateCheck = await checkBotRateLimit({
+            chatId: appChatId,
+            isMedia: Boolean(media),
+            text: userMessage,
+        });
+        if (rateCheck?.blocked) {
+            return NextResponse.json({
+                text: rateCheck.reply || "You've reached the hourly message limit (15 msgs/hr or 5 photos/voice notes per day). Please take a short break and try again soon!",
+                recommendations: [],
+                modelUsed: 'rate-limit',
+                fromBackend: true,
+            });
+        }
+
+        if (media) {
+            const mediaHistory = conversationHistory.map((h) => ({
+                role: h.role === 'ai' || h.role === 'model' ? 'model' : 'user',
+                text: String(h.text || ''),
+            }));
+            const mediaResult = await generateStudyMentorMediaReply({
+                mimeType: media.mimeType,
+                base64Data: media.base64Data,
+                caption: userMessage || media.caption || '',
+                history: mediaHistory,
+                platform: 'mobile_app',
+            });
+            if (!mediaResult?.reply) {
+                return NextResponse.json({ error: 'Could not process media right now. Please try again.' }, { status: 502 });
+            }
+            const mediaTag = media.mimeType.startsWith('audio/') ? '[Voice Note]' : '[Image]';
+            saveMentorChatTurn({
+                chatId: appChatId,
+                phone: user.email || user.id,
+                role: 'user',
+                message: `${mediaTag}${userMessage ? ` ${userMessage}` : ''}`,
+                botSlug: 'mobile-app',
+            }).catch(() => {});
+            return NextResponse.json({
+                text: mediaResult.reply,
+                transcript: mediaResult.transcript || '',
+                recommendations: [],
+                modelUsed: 'gemini-3.5-flash-lite',
+                fromBackend: true,
+            });
+        }
+
+        saveMentorChatTurn({
+            chatId: appChatId,
+            phone: user.email || user.id,
+            role: 'user',
+            message: userMessage,
+            botSlug: 'mobile-app',
+        }).catch(() => {});
 
         const admin = getAdminClient();
         const nowIso = new Date().toISOString();

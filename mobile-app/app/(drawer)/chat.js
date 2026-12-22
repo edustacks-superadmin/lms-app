@@ -18,6 +18,9 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, useLocalSearchParams } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as ImagePicker from 'expo-image-picker';
+import { Audio } from 'expo-av';
+import { useTheme } from '../../context/ThemeContext';
 import { supabase } from '../../lib/supabase';
 import { getApiUrl } from '../../config/organization';
 import * as Clipboard from 'expo-clipboard';
@@ -56,6 +59,7 @@ const createWelcomeMessage = () => ({
 });
 
 export default function AIChat() {
+    const { isDark, colors } = useTheme();
     const router = useRouter();
     const { q } = useLocalSearchParams();
     const insets = useSafeAreaInsets();
@@ -65,6 +69,11 @@ export default function AIChat() {
     const [isLoading, setIsLoading] = useState(false);
     const [keyboardHeight, setKeyboardHeight] = useState(0);
     const [copiedId, setCopiedId] = useState(null);
+    const [attachedImage, setAttachedImage] = useState(null); // { uri, base64, mimeType }
+    const [recording, setRecording] = useState(null);
+    const [isRecording, setIsRecording] = useState(false);
+    const [recordingSeconds, setRecordingSeconds] = useState(0);
+    const recTimerRef = useRef(null);
     const [catalogContext, setCatalogContext] = useState(null);
     const [userPrefs, setUserPrefs] = useState(DEFAULT_AI_PREFS);
     const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -192,15 +201,25 @@ export default function AIChat() {
         };
     }, []);
 
-    const submitPrompt = async (rawText) => {
-        const userMessage = rawText.trim();
-        if (!userMessage || isLoading) return;
+    const submitPrompt = async (rawText, overrideMedia = null) => {
+        const userMessage = String(rawText || '').trim();
+        const activeMedia = overrideMedia || (attachedImage ? {
+            mimeType: attachedImage.mimeType || 'image/jpeg',
+            base64Data: attachedImage.base64,
+            caption: userMessage,
+        } : null);
+        if ((!userMessage && !activeMedia) || isLoading) return;
 
         setInputText('');
+        if (!overrideMedia) setAttachedImage(null);
+
+        const isAudio = activeMedia?.mimeType?.startsWith('audio/');
+        const displayUserText = userMessage || (isAudio ? '🎤 Voice Note' : '📷 Photo Question');
 
         const newUserMessage = {
             id: Date.now().toString(),
-            text: userMessage,
+            text: displayUserText,
+            imageUri: !isAudio && attachedImage && !overrideMedia ? attachedImage.uri : null,
             role: 'user',
             timestamp: new Date().toISOString(),
         };
@@ -215,7 +234,7 @@ export default function AIChat() {
         setIsLoading(true);
 
         try {
-            const backendRes = await sendChatViaBackend(userMessage, historySnapshot, catalogContext, userPrefs);
+            const backendRes = await sendChatViaBackend(userMessage, historySnapshot, catalogContext, userPrefs, activeMedia);
 
             let finalText = backendRes.text;
             let resolvedRecs = backendRes.recommendations || [];
@@ -290,6 +309,129 @@ export default function AIChat() {
 
     const handleSend = () => submitPrompt(inputText);
 
+    const handlePickImage = () => {
+        if (isLoading || isRecording) return;
+        Alert.alert('Attach Question Photo', 'Choose an option', [
+            {
+                text: 'Camera',
+                onPress: async () => {
+                    try {
+                        const perm = await ImagePicker.requestCameraPermissionsAsync();
+                        if (!perm.granted) {
+                            Alert.alert('Permission needed', 'Please allow camera permission to take a photo.');
+                            return;
+                        }
+                        const res = await ImagePicker.launchCameraAsync({
+                            mediaTypes: ['images'],
+                            quality: 0.7,
+                            base64: true,
+                        });
+                        if (!res.canceled && res.assets?.[0]?.base64) {
+                            const asset = res.assets[0];
+                            setAttachedImage({
+                                uri: asset.uri,
+                                base64: asset.base64,
+                                mimeType: asset.mimeType || 'image/jpeg',
+                            });
+                        }
+                    } catch (e) {
+                        Alert.alert('Error', 'Could not open camera.');
+                    }
+                },
+            },
+            {
+                text: 'Gallery',
+                onPress: async () => {
+                    try {
+                        const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+                        if (!perm.granted) {
+                            Alert.alert('Permission needed', 'Please allow photo library permission.');
+                            return;
+                        }
+                        const res = await ImagePicker.launchImageLibraryAsync({
+                            mediaTypes: ['images'],
+                            quality: 0.7,
+                            base64: true,
+                        });
+                        if (!res.canceled && res.assets?.[0]?.base64) {
+                            const asset = res.assets[0];
+                            setAttachedImage({
+                                uri: asset.uri,
+                                base64: asset.base64,
+                                mimeType: asset.mimeType || 'image/jpeg',
+                            });
+                        }
+                    } catch (e) {
+                        Alert.alert('Error', 'Could not open gallery.');
+                    }
+                },
+            },
+            { text: 'Cancel', style: 'cancel' },
+        ]);
+    };
+
+    const uriToBase64 = async (uri) => {
+        const resp = await fetch(uri);
+        const blob = await resp.blob();
+        return await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+                const dataUrl = String(reader.result || '');
+                const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
+                resolve(base64);
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+        });
+    };
+
+    const handleToggleVoice = async () => {
+        if (isLoading) return;
+        if (isRecording && recording) {
+            try {
+                if (recTimerRef.current) clearInterval(recTimerRef.current);
+                setIsRecording(false);
+                await recording.stopAndUnloadAsync();
+                const uri = recording.getURI();
+                setRecording(null);
+                setRecordingSeconds(0);
+                if (uri) {
+                    const base64Data = await uriToBase64(uri);
+                    if (base64Data) {
+                        await submitPrompt('', { mimeType: 'audio/mp4', base64Data, caption: '' });
+                    }
+                }
+            } catch (err) {
+                console.warn('Stop recording error:', err);
+                setIsRecording(false);
+                setRecording(null);
+                setRecordingSeconds(0);
+            }
+            return;
+        }
+
+        try {
+            const perm = await Audio.requestPermissionsAsync();
+            if (!perm.granted) {
+                Alert.alert('Permission needed', 'Please allow microphone access to record voice doubts.');
+                return;
+            }
+            await Audio.setAudioModeAsync({ allowsRecordingIOS: true, playsInSilentModeIOS: true });
+            const { recording: newRec } = await Audio.Recording.createAsync(
+                Audio.RecordingOptionsPresets.HIGH_QUALITY
+            );
+            setRecording(newRec);
+            setIsRecording(true);
+            setRecordingSeconds(0);
+            recTimerRef.current = setInterval(() => {
+                setRecordingSeconds((s) => s + 1);
+            }, 1000);
+        } catch (err) {
+            console.warn('Start recording error:', err);
+            Alert.alert('Error', 'Could not start voice recording.');
+        }
+    };
+
     const handleCopy = async (item) => {
         try {
             await Clipboard.setStringAsync(item.text);
@@ -345,15 +487,29 @@ export default function AIChat() {
         return (
             <View className={`px-4 mb-3 ${isUser ? 'items-end' : 'items-start'}`}>
                 <View
+                    style={
+                        isUser
+                            ? undefined
+                            : item.isError
+                              ? (isDark ? { backgroundColor: '#450a0a', borderColor: '#7f1d1d', borderWidth: 1 } : undefined)
+                              : { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }
+                    }
                     className={`max-w-[85%] rounded-2xl p-3.5 ${
                         isUser
                             ? 'bg-blue-600'
                             : item.isError
-                              ? 'bg-red-50 border border-red-200'
-                              : 'bg-white border border-gray-200'
+                              ? (!isDark ? 'bg-red-50 border border-red-200' : '')
+                              : ''
                     }`}
                 >
-                    <FormattedChatText text={item.text} isUser={isUser} isError={!!item.isError} />
+                    {item.imageUri && (
+                        <Image
+                            source={{ uri: item.imageUri }}
+                            style={{ width: 200, height: 140, borderRadius: 10, marginBottom: 8 }}
+                            resizeMode="cover"
+                        />
+                    )}
+                    <FormattedChatText text={item.text} isUser={isUser} isError={!!item.isError} isDark={isDark} />
                 </View>
 
                 {!isUser && Array.isArray(item.recommendations) && item.recommendations.length > 0 && (
@@ -482,26 +638,26 @@ export default function AIChat() {
     const showSuggestions = messages.length === 1 && !isLoading;
 
     return (
-        <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
-            <StatusBar style="dark" />
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
+            <StatusBar style={isDark ? 'light' : 'dark'} />
 
             <KeyboardAvoidingView
                 className="flex-1"
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
             >
                 {/* Header */}
-                <View className="bg-white border-b border-gray-200 px-4 py-3">
+                <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="px-4 py-3">
                     <View className="flex-row items-center justify-between">
                         <View className="flex-row items-center flex-1">
                             <TouchableOpacity onPress={() => router.back()} className="mr-3">
-                                <Ionicons name="arrow-back" size={24} color="#1e293b" />
+                                <Ionicons name="arrow-back" size={24} color={colors.text} />
                             </TouchableOpacity>
                             <View className="w-10 h-10 bg-blue-100 rounded-full items-center justify-center mr-3">
                                 <Ionicons name="sparkles" size={20} color="#2563eb" />
                             </View>
                             <View className="flex-1">
-                                <Text className="text-lg font-bold text-slate-900">AI Assistant</Text>
-                                <Text className="text-xs text-slate-500">Always here to help</Text>
+                                <Text style={{ color: colors.text }} className="text-lg font-bold">AI Assistant</Text>
+                                <Text style={{ color: colors.muted }} className="text-xs">Always here to help</Text>
                             </View>
                         </View>
                         <View className="flex-row items-center gap-3">
@@ -565,9 +721,10 @@ export default function AIChat() {
                                 <TouchableOpacity
                                     key={prompt}
                                     onPress={() => submitPrompt(prompt)}
-                                    className="bg-white border border-blue-200 rounded-full px-3.5 py-2 mr-2"
+                                    style={{ backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }}
+                                    className="rounded-full px-3.5 py-2 mr-2"
                                 >
-                                    <Text className="text-xs font-medium text-blue-700">{prompt}</Text>
+                                    <Text style={{ color: isDark ? '#93c5fd' : '#1d4ed8' }} className="text-xs font-medium">{prompt}</Text>
                                 </TouchableOpacity>
                             ))}
                         </ScrollView>
@@ -577,40 +734,87 @@ export default function AIChat() {
                 {/* Loading indicator */}
                 {isLoading && (
                     <View className="px-4 pb-2 flex-row items-center">
-                        <View className="bg-white border border-gray-200 rounded-2xl p-3 flex-row items-center">
+                        <View style={{ backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }} className="rounded-2xl p-3 flex-row items-center">
                             <ActivityIndicator size="small" color="#2563eb" />
-                            <Text className="text-slate-600 text-sm ml-2">Thinking...</Text>
+                            <Text style={{ color: colors.subtext }} className="text-sm ml-2">Thinking...</Text>
                         </View>
                     </View>
                 )}
 
                 {/* Input */}
                 <View
-                    className="bg-white border-t border-gray-200 px-4 pt-3"
                     style={{
+                        backgroundColor: colors.surface,
+                        borderTopColor: colors.border,
+                        borderTopWidth: 1,
                         marginBottom: keyboardHeight,
                         paddingBottom: keyboardHeight > 0 ? 12 : Math.max(insets.bottom, 12),
                     }}
+                    className="px-3 pt-2.5"
                 >
+                    {attachedImage && (
+                        <View style={{ backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }} className="flex-row items-center self-start rounded-xl p-1.5 mb-2">
+                            <Image source={{ uri: attachedImage.uri }} style={{ width: 44, height: 44, borderRadius: 8 }} />
+                            <Text style={{ color: colors.subtext }} className="text-xs font-medium mx-2">Photo attached</Text>
+                            <TouchableOpacity onPress={() => setAttachedImage(null)} className="p-1">
+                                <Ionicons name="close-circle" size={18} color="#ef4444" />
+                            </TouchableOpacity>
+                        </View>
+                    )}
+
+                    {isRecording && (
+                        <View className="flex-row items-center justify-between bg-rose-500/15 border border-rose-500/40 rounded-xl px-3 py-2 mb-2">
+                            <View className="flex-row items-center">
+                                <View className="w-2.5 h-2.5 rounded-full bg-rose-500 mr-2" />
+                                <Text className="text-rose-500 font-bold text-xs">
+                                    Recording voice doubt... {recordingSeconds}s
+                                </Text>
+                            </View>
+                            <Text className="text-rose-400 text-[11px] font-semibold">Tap mic to send</Text>
+                        </View>
+                    )}
+
                     <View className="flex-row items-end">
+                        <TouchableOpacity
+                            onPress={handlePickImage}
+                            disabled={isLoading || isRecording}
+                            style={{ backgroundColor: colors.subtle }}
+                            className="w-11 h-11 rounded-full items-center justify-center mr-2"
+                        >
+                            <Ionicons name="image-outline" size={21} color={isDark ? '#93c5fd' : '#2563eb'} />
+                        </TouchableOpacity>
                         <TextInput
-                            className="flex-1 bg-gray-100 rounded-2xl px-4 py-3 text-slate-800 max-h-28"
-                            placeholder="Ask me anything..."
+                            style={{ backgroundColor: colors.subtle, color: colors.text }}
+                            className="flex-1 rounded-2xl px-4 py-3 max-h-28"
+                            placeholder={attachedImage ? 'Add a question about this photo...' : 'Ask me anything...'}
                             placeholderTextColor="#94a3b8"
                             value={inputText}
                             onChangeText={setInputText}
                             multiline
                             maxLength={2000}
-                            editable={!isLoading}
+                            editable={!isLoading && !isRecording}
                         />
                         <TouchableOpacity
-                            onPress={handleSend}
-                            disabled={!inputText.trim() || isLoading}
-                            className={`ml-2 w-12 h-12 rounded-full items-center justify-center ${
-                                inputText.trim() && !isLoading ? 'bg-blue-600' : 'bg-gray-300'
+                            onPress={handleToggleVoice}
+                            disabled={isLoading}
+                            className={`ml-2 w-11 h-11 rounded-full items-center justify-center ${
+                                isRecording ? 'bg-rose-600' : (isDark ? 'bg-slate-800' : 'bg-slate-200')
                             }`}
                         >
-                            <Ionicons name="send" size={20} color="white" />
+                            <Ionicons
+                                name={isRecording ? 'stop' : 'mic-outline'}
+                                size={20}
+                                color={isRecording ? '#ffffff' : (isDark ? '#e2e8f0' : '#334155')}
+                            />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            onPress={handleSend}
+                            disabled={(!inputText.trim() && !attachedImage) || isLoading || isRecording}
+                            className={`ml-2 w-11 h-11 rounded-full items-center justify-center ${
+                                (inputText.trim() || attachedImage) && !isLoading && !isRecording ? 'bg-blue-600' : (isDark ? 'bg-slate-700' : 'bg-gray-300')
+                            }`}
+                        >
+                            <Ionicons name="send" size={18} color="white" />
                         </TouchableOpacity>
                     </View>
                 </View>

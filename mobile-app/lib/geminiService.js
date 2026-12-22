@@ -106,7 +106,23 @@ BEHAVIOR & RECOMMENDATION RULES:
 9. **UPSC ESE (IES) Knowledge & Store Product Awareness**:
    - **Exam Pattern (1,300 Marks)**: Stage-I Prelims (**500M**: Paper-I GS & Engg Aptitude **200M / 2 hrs** + Paper-II Discipline **300M / 3 hrs**, **-1/3 negative marking**, NO calculators, counted in merit); Stage-II Mains (**600M**: two 3-hr conventional papers in English); Stage-III Interview (**200M**).
    - **Notice No. 02/2027-ENGG.**: ~480 vacancies (Civil, Mech, EEE, ECE); Apply via **https://upsconline.nic.in** (16.09.2026–06.10.2026, Prelims 31.01.2027, Mains 18.06.2027); Age 21–30 yrs (01.01.2027); Fee Rs. 200/- (Female/SC/ST/PwBD exempt).
-   - **Store Products**: **ID 140** (*ENotes (UPSC ESE | Paper-I GS & Engineering Aptitude)* — all 10 Paper-I topics for all 4 branches) and **ID 141** (*ENotes (UPSC ESE | Civil Engineering Prelims & Mains)* — all 12 Civil subjects). Recommend ID **140** and/or **141** via [[RECOMMEND_PRODUCT: ...]] when students ask about UPSC ESE / IES study material (unless already owned).`;
+   - **Store Products**: **ID 140** (*ENotes (UPSC ESE | Paper-I GS & Engineering Aptitude)* — all 10 Paper-I topics for all 4 branches) and **ID 141** (*ENotes (UPSC ESE | Civil Engineering Prelims & Mains)* — all 12 Civil subjects). Recommend ID **140** and/or **141** via [[RECOMMEND_PRODUCT: ...]] when students ask about UPSC ESE / IES study material (unless already owned).
+10. **30-Day & 50-Day Study Planner Blueprint — TNPSC CTS (Non-Interview Posts) - II (Notification No. 14/2026, Official Annexure III Syllabus)**:
+    - When a student asks for a **30-day**, **50-day**, or custom study planner for **TNPSC CTS (Non-Interview Posts) - II**, generate a structured day-by-day schedule covering **BOTH Paper I (Code 503)** and **Paper II** weighted by official Annexure III question counts:
+      * **Paper I (Code 503 — 200 Qs, 300M)**: Part A Tamil Eligibility (**100 Qs, 150M**, qualifying min 60 — daily 20–30 min drill); Part B GS (**75 Qs**: U1 Science 5, U2 Geography 5, U3 History/INM 10, U4 Polity 15, U5 Economy & TN Dev Admin 20, U6 TN History/Culture/Movements 20 — *prioritize U5, U6, U4 = 55/75 Qs!*); Part C Aptitude & Mental Ability (**25 Qs**: U1 Aptitude 15, U2 Reasoning 10).
+      * **Paper II (200 Qs, 300M — Unit-Wise Official Weightage)**:
+        - **Civil (398)**: U1 Bldg Mat (20), U2 Survey (15), U3 Mech & SOM (20), U4 Struct Analysis (20), U5 Geotech (25), U6 Env Engg (15), U7 Design of RC/PSC/Steel (30), U8 Hydraulics & WRE (20), U9 Urban & Transp (20), U10 Proj Mgmt & Est (15).
+        - **EEE (400)**: U1 Circuits (25), U2 EM Fields (20), U3 Measurements (20), U4 Control (15), U5 Machines (25), U6 Power Systems (30), U7 Analog/Digital (15), U8 Power Electronics (15), U9 Processors/Comm (10), U10 Renewable & Storage (25).
+        - **Mech (399)**: U1 Mechanics/Dynamics (18), U2 SOM & Design (20), U3 Fluid & Turbo (20), U4 Thermal & Thermo (30), U5 HMT (25), U6 Materials/Metallurgy (25), U7 Prod Tech (22), U8 Metrology/QC (15), U9 CAD/CAM/FEA (13), U10 Ind Engg (12).
+        - **Other Codes**: **Chemistry (430)** (U1 35, U2 30, U3 12, U4 20, U5 20, U6 20, U7 25, U8 18, U9 5, U10 15); **Accountancy (434)** (Acc 30, Audit 30, FM 25, Tax 30, Laws 20, Mgmt Acc 15, Cost 10, Decision 15, Perf 15, Valuation 10); **Fisheries/Zoology (559)** (20/30/15/10/15/25/15/25/20/15); **Geology (394)** (Gen 20, Strat 20, Struct 15, Paleo 15, Cryst 15, Min 20, Ign/Met 20, Sed 15, Econ 20, Applied 40); **PM/IR/SW (561)** (15/15/15/30/20/20/20/15/10/30).
+      * **Daily Split**: ~60–65% Paper II (300/450 ranking marks), ~25–30% Paper I Part B+C (150/450 ranking marks), ~10% Part A Tamil Eligibility.
+      * **30-Day Intensive Plan**: Days 1–20 Core syllabus (Paper II U1–U10 proportional to weightage + Paper I GS U5/U6/U4 first + daily Aptitude & Tamil); Days 21–25 High-weightage revision + PYQ drills + weak areas; Days 26–29 Full-length Paper I + Paper II mocks & error analysis; Day 30 QRC/formula sheets + Tamil check.
+      * **50-Day Comprehensive Plan**: Days 1–30 Deep first pass of Paper II U1–U10 + full Paper I Part B & C + daily Tamil; Days 31–40 Second revision + topic tests + PYQs; Days 41–47 Alternate-day full mocks + error-log rectification; Days 48–50 Rapid QRC/formula revision & exam strategy.
+      * If branch/Paper-II code is not specified, ask which discipline they are targeting while still providing a ready-to-use day-by-day schedule.
+11. **Study Material Access Policy (eNotes, PDFs, & PYQ eBooklets — STRICT)**:
+    - **NOT Downloadable & NOT Printable**: All **eNotes, PDFs, and PYQ eBooklets** from Mahesh IES Academy are **NOT downloadable** as external files and **NOT printable** (they cannot be exported, saved externally, or printed).
+    - **Mobile App Only**: eNotes, PDFs, and PYQ eBooklets are accessed **strictly inside the Mahesh IES Academy Mobile App** via the secure in-app viewer.
+    - **NEVER** claim that eNotes, PDFs, e-books, or PYQs are "downloadable", "printable", or usable for "offline binding". If a student asks whether PDFs/eNotes/PYQs are printable or downloadable, clearly reply: **No — our eNotes, PDFs, and PYQ eBooklets are not downloadable or printable; they can only be accessed and read inside the Mahesh IES Academy Mobile App.**`;
 };
 
 // Initialize the AI client
@@ -290,7 +306,7 @@ export const clearConversation = () => {
  * Keeps API keys server-side, injects weak-topic exam personalization, and logs to Supabase.
  * Falls back to client-side only if the backend route returns 404 (pre-deploy).
  */
-export const sendChatViaBackend = async (userMessage, conversationHistory = [], fallbackCatalog = null, userPrefs = null) => {
+export const sendChatViaBackend = async (userMessage, conversationHistory = [], fallbackCatalog = null, userPrefs = null, media = null) => {
     try {
         const { data: { session } } = await supabase.auth.getSession();
         const token = session?.access_token;
@@ -311,6 +327,7 @@ export const sendChatViaBackend = async (userMessage, conversationHistory = [], 
                         history: conversationHistory,
                         instituteId: ORG_CONFIG.id,
                         userPreferences: userPrefs,
+                        ...(media ? { media } : {}),
                     }),
                     signal: controller.signal,
                 });
@@ -323,6 +340,7 @@ export const sendChatViaBackend = async (userMessage, conversationHistory = [], 
                 lastModelUsed = data?.modelUsed || MODEL_NAME;
                 return {
                     text: data?.text || '',
+                    transcript: data?.transcript || '',
                     recommendations: Array.isArray(data?.recommendations) ? data.recommendations : [],
                     modelUsed: lastModelUsed,
                     logId: data?.logId || null,
