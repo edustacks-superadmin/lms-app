@@ -295,7 +295,7 @@ const TABS = [
     { id: 'learn', label: 'Learn', icon: 'book-outline' },
     { id: 'running', label: 'Running', icon: 'play-circle-outline' },
     { id: 'upcoming', label: 'Upcoming', icon: 'time-outline' },
-    { id: 'leaderboard', label: 'Leaderboard', icon: 'trophy-outline' },
+    { id: 'leaderboard', label: 'Progress', icon: 'stats-chart-outline' },
 ];
 
 export default function CoursePlayer() {
@@ -727,10 +727,79 @@ export default function CoursePlayer() {
     };
 
     useEffect(() => {
-        if (activeTab === 'leaderboard') {
-            fetchLeaderboard();
-        }
-    }, [activeTab, allExams]);
+        // Progress analytics are computed locally from private student data; no public leaderboard fetch needed.
+    }, [activeTab]);
+
+    const progressAnalytics = useMemo(() => {
+        const now = Date.now();
+        const DAY_MS = 24 * 60 * 60 * 1000;
+
+        const unitBreakdown = (chapters || []).map((ch) => {
+            const contents = ch.contents || [];
+            const total = contents.length;
+            let completed = 0;
+            let latestUpdatedAt = null;
+
+            contents.forEach((c) => {
+                const isDone = c.type === 'exam'
+                    ? Boolean(examStatusMap[c.id]?.hasAttempted)
+                    : Boolean(contentProgressMap[c.id]?.completed);
+                if (isDone) completed += 1;
+                const ts = contentProgressMap[c.id]?.updatedAt;
+                if (ts && (!latestUpdatedAt || new Date(ts) > new Date(latestUpdatedAt))) {
+                    latestUpdatedAt = ts;
+                }
+            });
+
+            const pct = total > 0 ? Math.round((completed / total) * 100) : 0;
+            const isRevisionDue = total > 0 && completed === total && latestUpdatedAt && (now - new Date(latestUpdatedAt).getTime() > 14 * DAY_MS);
+
+            return {
+                id: ch.id,
+                name: ch.name,
+                total,
+                completed,
+                pct,
+                latestUpdatedAt,
+                isRevisionDue,
+            };
+        });
+
+        const inProgressUnits = unitBreakdown.filter(u => u.total > 0 && u.completed > 0 && u.completed < u.total);
+        const notStartedUnits = unitBreakdown.filter(u => u.total > 0 && u.completed === 0);
+        const nextBestUnit = inProgressUnits.sort((a, b) => b.pct - a.pct)[0] || notStartedUnits[0] || null;
+        const revisionDueUnits = unitBreakdown.filter(u => u.isRevisionDue);
+
+        // Weekly consistency (last 7 days)
+        const daySet = new Set();
+        let activeItemsLast7 = 0;
+        Object.values(contentProgressMap || {}).forEach((p) => {
+            if (!p?.updatedAt) return;
+            const ms = new Date(p.updatedAt).getTime();
+            if (Number.isFinite(ms) && now - ms <= 7 * DAY_MS) {
+                daySet.add(new Date(ms).toISOString().slice(0, 10));
+                activeItemsLast7 += 1;
+            }
+        });
+
+        const totalContents = myStudyStats?.totalContents || 0;
+        const completedContents = myStudyStats?.completedContents || 0;
+        const remainingContents = Math.max(0, totalContents - completedContents);
+        const estimatedDaysAtTwoPerDay = remainingContents > 0 ? Math.max(1, Math.ceil(remainingContents / 2)) : 0;
+
+        const weakExams = (allExams || []).filter(e => e.isCompleted && (e.percentage || 0) < 60);
+
+        return {
+            unitBreakdown,
+            nextBestUnit,
+            revisionDueUnits,
+            activeDaysLast7: daySet.size,
+            activeItemsLast7,
+            remainingContents,
+            estimatedDaysAtTwoPerDay,
+            weakExams,
+        };
+    }, [chapters, contentProgressMap, examStatusMap, myStudyStats, allExams]);
 
     const handleContentPress = (content) => {
         router.push(`/course/content/${content.id}`);
@@ -1019,13 +1088,10 @@ export default function CoursePlayer() {
                         </Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                        onPress={() => {
-                            setActiveTab('leaderboard');
-                            fetchLeaderboard();
-                        }}
+                        onPress={() => setActiveTab('leaderboard')}
                         className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'leaderboard' ? 'border-blue-600' : 'border-transparent'}`}
                     >
-                        <Text className={`font-semibold text-sm ${activeTab === 'leaderboard' ? 'text-blue-600' : 'text-slate-500'}`}>Leaderboard</Text>
+                        <Text className={`font-semibold text-sm ${activeTab === 'leaderboard' ? 'text-blue-600' : 'text-slate-500'}`}>Progress</Text>
                     </TouchableOpacity>
                 </View>
             ) : (
@@ -1037,14 +1103,11 @@ export default function CoursePlayer() {
                         <Text className={`font-semibold text-sm ${activeTab === 'learn' ? 'text-blue-600' : 'text-slate-500'}`}>Learn</Text>
                     </TouchableOpacity>
                     <TouchableOpacity
-                        onPress={() => {
-                            setActiveTab('leaderboard');
-                            fetchLeaderboard();
-                        }}
+                        onPress={() => setActiveTab('leaderboard')}
                         className={`flex-1 py-3 items-center border-b-2 ${activeTab === 'leaderboard' ? 'border-blue-600' : 'border-transparent'}`}
                     >
                         <Text className={`font-semibold text-sm ${activeTab === 'leaderboard' ? 'text-blue-600' : 'text-slate-500'}`}>
-                            Progress & Ranks
+                            My Progress
                         </Text>
                     </TouchableOpacity>
                 </View>
@@ -1355,8 +1418,8 @@ export default function CoursePlayer() {
                 )}
 
                 {activeTab === 'leaderboard' && (
-                    <View className="pt-2">
-                        {/* 1. Personal Study Progress Dashboard Card */}
+                    <View className="pt-2 pb-6">
+                        {/* 1. Personal Study Progress Overview */}
                         {myStudyStats && (
                             <View className="mx-3.5 mb-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
                                 <View className="flex-row items-center justify-between mb-3">
@@ -1365,7 +1428,7 @@ export default function CoursePlayer() {
                                             <Ionicons name="bar-chart" size={17} color="#2563EB" />
                                         </View>
                                         <View>
-                                            <Text className="text-xs font-bold text-slate-500 uppercase tracking-wider">Your Progress</Text>
+                                            <Text className="text-xs font-bold text-slate-500 uppercase tracking-wider">Syllabus Mastery</Text>
                                             <Text className="text-sm font-black text-slate-900">
                                                 {myStudyStats.completionPercentage}% Completed
                                             </Text>
@@ -1386,26 +1449,26 @@ export default function CoursePlayer() {
                                     />
                                 </View>
 
-                                {/* 3 Mini Stats Columns */}
+                                {/* 3 Actionable Stats */}
                                 <View className="flex-row justify-between pt-3 border-t border-slate-100">
                                     <View className="flex-1 items-center border-r border-slate-100">
-                                        <Text className="text-slate-800 font-black text-sm">
+                                        <Text className="text-emerald-600 font-black text-sm">
                                             {myStudyStats.completedContents}
                                         </Text>
                                         <Text className="text-slate-400 text-[10px] uppercase font-semibold mt-0.5">
-                                            Units Done
+                                            Completed
                                         </Text>
                                     </View>
                                     <View className="flex-1 items-center border-r border-slate-100">
-                                        <Text className="text-purple-600 font-black text-sm">
-                                            {myStudyStats.bookmarksCount}
+                                        <Text className="text-amber-600 font-black text-sm">
+                                            {progressAnalytics.remainingContents}
                                         </Text>
                                         <Text className="text-slate-400 text-[10px] uppercase font-semibold mt-0.5">
-                                            Bookmarks
+                                            Remaining
                                         </Text>
                                     </View>
                                     <View className="flex-1 items-center">
-                                        <Text className="text-emerald-600 font-black text-sm">
+                                        <Text className="text-blue-600 font-black text-sm">
                                             {myStudyStats.viewedContents}
                                         </Text>
                                         <Text className="text-slate-400 text-[10px] uppercase font-semibold mt-0.5">
@@ -1416,38 +1479,168 @@ export default function CoursePlayer() {
                             </View>
                         )}
 
-                        {/* 2. Leaderboard List Section */}
-                        <View className="px-4 pt-2 pb-1.5 flex-row items-center justify-between">
-                            <View className="flex-row items-center">
-                                <Ionicons name="trophy" size={16} color="#f59e0b" style={{ marginRight: 6 }} />
-                                <Text className="font-bold text-slate-800 text-sm">
-                                    {allExams.length > 0 ? 'Exam Leaderboard' : 'Course Study Board'}
-                                </Text>
+                        {/* 2. Next Best Action Card */}
+                        {progressAnalytics.nextBestUnit && (
+                            <TouchableOpacity
+                                activeOpacity={0.85}
+                                onPress={() => {
+                                    setActiveChapterId(progressAnalytics.nextBestUnit.id);
+                                    setActiveTab('learn');
+                                }}
+                                className="mx-3.5 mb-3 bg-blue-600 p-4 rounded-2xl flex-row items-center justify-between shadow-sm"
+                            >
+                                <View className="flex-1 pr-3">
+                                    <Text className="text-[10px] font-bold uppercase tracking-wider text-blue-100 mb-0.5">
+                                        Next Best Action
+                                    </Text>
+                                    <Text className="text-sm font-bold text-white" numberOfLines={1}>
+                                        {progressAnalytics.nextBestUnit.completed > 0
+                                            ? `Continue: ${progressAnalytics.nextBestUnit.name}`
+                                            : `Start: ${progressAnalytics.nextBestUnit.name}`}
+                                    </Text>
+                                    <Text className="text-[11px] text-blue-100 mt-0.5">
+                                        {progressAnalytics.nextBestUnit.total - progressAnalytics.nextBestUnit.completed} lessons left in this unit ({progressAnalytics.nextBestUnit.pct}% done)
+                                    </Text>
+                                </View>
+                                <View className="bg-white/20 px-3 py-1.5 rounded-xl flex-row items-center">
+                                    <Text className="text-xs font-bold text-white mr-1">Study</Text>
+                                    <Ionicons name="arrow-forward" size={14} color="#fff" />
+                                </View>
+                            </TouchableOpacity>
+                        )}
+
+                        {/* 3. Weekly Consistency & Exam Pace */}
+                        <View className="mx-3.5 mb-3 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+                            <View className="flex-row items-center mb-2.5">
+                                <Ionicons name="flame" size={16} color="#f59e0b" style={{ marginRight: 6 }} />
+                                <Text className="font-bold text-slate-800 text-sm">Study Pace & Consistency</Text>
                             </View>
-                            <Text className="text-[11px] text-slate-400 font-medium">
-                                {allExams.length > 0 ? 'Ranked by scores' : 'Ranked by units completed'}
-                            </Text>
+                            <View className="flex-row gap-2.5">
+                                <View className="flex-1 bg-amber-50/70 border border-amber-200/80 rounded-xl p-3">
+                                    <Text className="text-lg font-black text-amber-700">
+                                        {progressAnalytics.activeDaysLast7} / 7 Days
+                                    </Text>
+                                    <Text className="text-[11px] text-amber-800 font-medium mt-0.5">
+                                        Active this week ({progressAnalytics.activeItemsLast7} lessons)
+                                    </Text>
+                                </View>
+                                <View className="flex-1 bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-3">
+                                    <Text className="text-lg font-black text-emerald-700">
+                                        {progressAnalytics.remainingContents === 0
+                                            ? '100% Ready'
+                                            : `~${progressAnalytics.estimatedDaysAtTwoPerDay} Days`}
+                                    </Text>
+                                    <Text className="text-[11px] text-emerald-800 font-medium mt-0.5">
+                                        {progressAnalytics.remainingContents === 0
+                                            ? 'All units completed!'
+                                            : 'To finish at 2 lessons/day'}
+                                    </Text>
+                                </View>
+                            </View>
                         </View>
 
-                        {leaderboardLoading ? (
-                            <ActivityIndicator size="large" color="#2563EB" style={{ marginTop: 24 }} />
-                        ) : leaderboard.length > 0 ? (
-                            <View>
-                                {leaderboard.slice(0, 50).map((item, index) => renderLeaderboardItem(item, index))}
-                            </View>
-                        ) : (
-                            <View className="items-center py-12 bg-white mx-3.5 mt-1 rounded-2xl border border-slate-100 p-6">
-                                <View className="w-16 h-16 rounded-full bg-blue-50 items-center justify-center mb-3 border border-blue-100">
-                                    <Ionicons name="sparkles" size={28} color="#2563EB" />
+                        {/* 4. Quick Revision Bookmarks Shortcut */}
+                        {myStudyStats?.bookmarksCount > 0 && (
+                            <TouchableOpacity
+                                activeOpacity={0.85}
+                                onPress={() => router.push('/(drawer)/bookmarks')}
+                                className="mx-3.5 mb-3 bg-purple-50 border border-purple-200 p-3.5 rounded-2xl flex-row items-center justify-between"
+                            >
+                                <View className="flex-row items-center flex-1 pr-2">
+                                    <View className="w-9 h-9 rounded-xl bg-purple-100 items-center justify-center mr-3">
+                                        <Ionicons name="bookmark" size={18} color="#7c3aed" />
+                                    </View>
+                                    <View className="flex-1">
+                                        <Text className="text-xs font-bold text-purple-900">Quick Revision Queue</Text>
+                                        <Text className="text-[11px] text-purple-700">
+                                            {myStudyStats.bookmarksCount} saved items — tap to revise before exam
+                                        </Text>
+                                    </View>
                                 </View>
-                                <Text className="text-slate-800 font-bold text-base text-center">Be the First on the Board! 🚀</Text>
-                                <Text className="text-xs text-slate-400 text-center mt-1.5 leading-relaxed">
-                                    {allExams.length > 0
-                                        ? 'Take tests in this course to earn your ranking on the board.'
-                                        : 'Read chapters and mark them as done in the Learn tab to appear here.'}
-                                </Text>
+                                <Ionicons name="chevron-forward" size={18} color="#7c3aed" />
+                            </TouchableOpacity>
+                        )}
+
+                        {/* 5. Weak-Spot Exam Diagnosis (when course has tests) */}
+                        {progressAnalytics.weakExams.length > 0 && (
+                            <View className="mx-3.5 mb-3 bg-rose-50/70 border border-rose-200 p-4 rounded-2xl">
+                                <View className="flex-row items-center mb-2.5">
+                                    <Ionicons name="alert-circle" size={16} color="#e11d48" style={{ marginRight: 6 }} />
+                                    <Text className="font-bold text-rose-900 text-sm">Needs Revision (Score &lt; 60%)</Text>
+                                </View>
+                                {progressAnalytics.weakExams.map((exam) => (
+                                    <TouchableOpacity
+                                        key={`weak-${exam.id}`}
+                                        activeOpacity={0.8}
+                                        onPress={() => router.push(`/course/content/${exam.content_id}`)}
+                                        className="bg-white border border-rose-200 rounded-xl p-3 mb-2 last:mb-0 flex-row items-center justify-between"
+                                    >
+                                        <View className="flex-1 pr-2">
+                                            <Text className="text-xs font-bold text-slate-900" numberOfLines={1}>
+                                                {exam.title || exam.content_title}
+                                            </Text>
+                                            <Text className="text-[11px] text-rose-600 font-semibold mt-0.5">
+                                                Best Score: {exam.percentage}% — Retake recommended
+                                            </Text>
+                                        </View>
+                                        <View className="bg-rose-600 px-2.5 py-1 rounded-lg">
+                                            <Text className="text-[11px] font-bold text-white">Retake</Text>
+                                        </View>
+                                    </TouchableOpacity>
+                                ))}
                             </View>
                         )}
+
+                        {/* 6. Unit-by-Unit Mastery Breakdown */}
+                        <View className="mx-3.5 bg-white p-4 rounded-2xl border border-slate-200/80 shadow-sm">
+                            <View className="flex-row items-center justify-between mb-3">
+                                <View className="flex-row items-center">
+                                    <Ionicons name="layers" size={16} color="#2563EB" style={{ marginRight: 6 }} />
+                                    <Text className="font-bold text-slate-800 text-sm">Unit-by-Unit Mastery</Text>
+                                </View>
+                                <Text className="text-[11px] text-slate-400 font-medium">Tap any unit to study</Text>
+                            </View>
+
+                            {progressAnalytics.unitBreakdown.length === 0 ? (
+                                <Text className="text-xs text-slate-400 italic py-4 text-center">
+                                    No units available yet.
+                                </Text>
+                            ) : (
+                                progressAnalytics.unitBreakdown.map((unit) => (
+                                    <TouchableOpacity
+                                        key={`unit-${unit.id}`}
+                                        activeOpacity={0.75}
+                                        onPress={() => {
+                                            setActiveChapterId(unit.id);
+                                            setActiveTab('learn');
+                                        }}
+                                        className="py-2.5 border-b border-slate-100 last:border-b-0"
+                                    >
+                                        <View className="flex-row items-center justify-between mb-1.5">
+                                            <Text className="text-xs font-bold text-slate-800 flex-1 pr-2" numberOfLines={1}>
+                                                {unit.name}
+                                            </Text>
+                                            <View className="flex-row items-center gap-1.5">
+                                                {unit.isRevisionDue && (
+                                                    <View className="bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                                                        <Text className="text-[9px] font-bold text-amber-700">Revision Due</Text>
+                                                    </View>
+                                                )}
+                                                <Text className={`text-[11px] font-bold ${unit.pct === 100 ? 'text-emerald-600' : unit.pct > 0 ? 'text-blue-600' : 'text-slate-400'}`}>
+                                                    {unit.completed}/{unit.total} ({unit.pct}%)
+                                                </Text>
+                                            </View>
+                                        </View>
+                                        <View className="h-2 bg-slate-100 rounded-full overflow-hidden">
+                                            <View
+                                                style={{ width: `${Math.min(100, Math.max(0, unit.pct))}%` }}
+                                                className={`h-full rounded-full ${unit.pct === 100 ? 'bg-emerald-500' : unit.pct > 0 ? 'bg-blue-600' : 'bg-slate-200'}`}
+                                            />
+                                        </View>
+                                    </TouchableOpacity>
+                                ))
+                            )}
+                        </View>
                     </View>
                 )}
             </ScrollView>
