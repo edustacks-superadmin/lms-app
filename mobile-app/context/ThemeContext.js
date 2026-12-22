@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { useColorScheme } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 const NIGHT_MODE_KEY = '@app_night_mode';
@@ -32,22 +33,24 @@ const ThemeContext = createContext({
 });
 
 export function ThemeProvider({ children }) {
-    const [isDark, setIsDark] = useState(false);
+    const systemScheme = useColorScheme();
+    const [overrideDark, setOverrideDark] = useState(null); // null = follow phone setting
 
     useEffect(() => {
         AsyncStorage.getItem(NIGHT_MODE_KEY)
             .then((val) => {
-                if (val === 'true') setIsDark(true);
+                if (val === 'true') setOverrideDark(true);
+                else if (val === 'false') setOverrideDark(false);
             })
             .catch(() => {});
     }, []);
 
+    const isDark = overrideDark !== null ? overrideDark : systemScheme === 'dark';
+
     const toggleNightMode = () => {
-        setIsDark((prev) => {
-            const next = !prev;
-            AsyncStorage.setItem(NIGHT_MODE_KEY, String(next)).catch(() => {});
-            return next;
-        });
+        const next = !isDark;
+        setOverrideDark(next);
+        AsyncStorage.setItem(NIGHT_MODE_KEY, String(next)).catch(() => {});
     };
 
     return (
