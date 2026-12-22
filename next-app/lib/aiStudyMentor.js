@@ -221,29 +221,28 @@ export async function saveMentorChatTurn({ chatId, phone = null, role, message, 
     }
 }
 
-export async function generateAiTextReply(systemPrompt, userText, history = [], maxTokens = 450, preferredModel = 'gemini-2.5-flash') {
+export async function generateAiTextReply(systemPrompt, userText, history = [], maxTokens = 450, preferredModel = 'gemini-3.5-flash-lite') {
     const useDeepSeekFirst = preferredModel === 'deepseek-chat';
 
     const tryGemini = async () => {
-        const geminiKey = process.env.GEMINI_API_KEY;
-        if (!geminiKey) return null;
+        const keyPool = [...new Set([
+            ...(process.env.GEMINI_API_KEYS || '').split(',').map((k) => k.trim()).filter(Boolean),
+            ...(process.env.GEMINI_API_KEY ? [process.env.GEMINI_API_KEY.trim()] : []),
+        ])];
+        if (!keyPool.length) return null;
         const geminiHistory = history.map((h) => ({
             role: h.role,
             parts: [{ text: h.text }],
         }));
-        const models = preferredModel === 'gemini-2.5-flash-lite'
-            ? ['gemini-2.5-flash-lite', 'gemini-2.5-flash']
-            : ['gemini-2.5-flash', 'gemini-2.5-flash-lite'];
-        for (const modelName of models) {
+        for (const geminiKey of keyPool.slice(-4).reverse()) {
             try {
                 const genAI = new GoogleGenerativeAI(geminiKey);
                 const model = genAI.getGenerativeModel({
-                    model: modelName,
+                    model: 'gemini-3.5-flash-lite',
                     systemInstruction: systemPrompt,
                     generationConfig: {
                         temperature: 0.3,
                         maxOutputTokens: maxTokens,
-                        thinkingConfig: { thinkingBudget: 0 },
                     },
                 });
                 const chat = model.startChat({ history: geminiHistory });
@@ -254,7 +253,7 @@ export async function generateAiTextReply(systemPrompt, userText, history = [], 
                 const reply = result?.response?.text()?.trim();
                 if (reply) return reply;
             } catch (err) {
-                console.warn(`[AI Study Mentor] ${modelName} failed:`, err?.message);
+                console.warn('[AI Study Mentor] gemini-3.5-flash-lite failed:', err?.message);
             }
         }
         return null;
@@ -380,48 +379,53 @@ export async function generateStudyMentorReply(userText, history = [], { platfor
 }
 
 export async function generateStudyMentorMediaReply({ mimeType, base64Data, caption = '', history = [], platform = 'whatsapp' } = {}) {
-    const geminiKey = process.env.GEMINI_API_KEY;
-    if (!geminiKey || !base64Data || !mimeType) return null;
-    try {
-        const isAudio = mimeType.startsWith('audio/');
-        const instruction = isAudio
-            ? `${STUDY_MENTOR_PROMPT}\n\nMEDIA TASK: The student sent a voice note on ${platform}. Listen carefully (Tamil, Tanglish, or English). Format your output EXACTLY as:\nTRANSCRIPT: <concise 1-line transcript of what the student said>\nREPLY: <concise 2–4 line helpful reply in the student's language>`
-            : `${STUDY_MENTOR_PROMPT}\n\nMEDIA TASK: The student sent an image on ${platform}${caption ? ` with caption "${caption}"` : ''}. If it is an MCQ or textbook/engineering question, solve it clearly and concisely (2–5 short lines, state the correct option). If it is a payment/UPI/order screenshot or app error screenshot, acknowledge it warmly and say you are forwarding it to Mahesh Sir (7658951142) for immediate check.`;
+    const keyPool = [...new Set([
+        ...(process.env.GEMINI_API_KEYS || '').split(',').map((k) => k.trim()).filter(Boolean),
+        ...(process.env.GEMINI_API_KEY ? [process.env.GEMINI_API_KEY.trim()] : []),
+    ])];
+    if (!keyPool.length || !base64Data || !mimeType) return null;
+    const isAudio = mimeType.startsWith('audio/');
+    const instruction = isAudio
+        ? `${STUDY_MENTOR_PROMPT}\n\nMEDIA TASK: The student sent a voice note on ${platform}. Listen carefully (Tamil, Tanglish, or English). Format your output EXACTLY as:\nTRANSCRIPT: <concise 1-line transcript of what the student said>\nREPLY: <concise 2–4 line helpful reply in the student's language>`
+        : `${STUDY_MENTOR_PROMPT}\n\nMEDIA TASK: The student sent an image on ${platform}${caption ? ` with caption "${caption}"` : ''}. If it is an MCQ or textbook/engineering question/formulas, explain or solve it clearly and concisely (2–5 short lines). If it is a payment/UPI/order screenshot or app error screenshot, acknowledge it warmly and say you are forwarding it to Mahesh Sir (7658951142) for immediate check.`;
 
-        const genAI = new GoogleGenerativeAI(geminiKey);
-        const model = genAI.getGenerativeModel({
-            model: 'gemini-2.5-flash',
-            systemInstruction: instruction,
-            generationConfig: {
-                temperature: 0.25,
-                maxOutputTokens: 550,
-                thinkingConfig: { thinkingBudget: 0 },
-            },
-        });
-        const geminiHistory = history.slice(-8).map((h) => ({
-            role: h.role === 'model' ? 'model' : 'user',
-            parts: [{ text: h.text }],
-        }));
-        const userParts = [
-            { inlineData: { mimeType, data: base64Data } },
-            { text: caption || (isAudio ? 'Please listen to this voice note and help me.' : 'Please solve or help with this image.') },
-        ];
-        const chat = model.startChat({ history: geminiHistory });
-        const result = await Promise.race([
-            chat.sendMessage(userParts),
-            new Promise((_, reject) => setTimeout(() => reject(new Error('Gemini media timeout')), 18000)),
-        ]);
-        const raw = result?.response?.text()?.trim();
-        if (!raw) return null;
-        if (isAudio) {
-            const m = raw.match(/TRANSCRIPT:\s*([\s\S]*?)\nREPLY:\s*([\s\S]+)/i);
-            if (m) {
-                return { transcript: m[1].trim(), reply: m[2].trim() };
+    const geminiHistory = history.slice(-8).map((h) => ({
+        role: h.role === 'model' ? 'model' : 'user',
+        parts: [{ text: h.text }],
+    }));
+    const userParts = [
+        { inlineData: { mimeType, data: base64Data } },
+        { text: caption || (isAudio ? 'Please listen to this voice note and help me.' : 'Please solve or explain this image.') },
+    ];
+
+    for (const geminiKey of keyPool.slice(-4).reverse()) {
+        try {
+            const genAI = new GoogleGenerativeAI(geminiKey);
+            const model = genAI.getGenerativeModel({
+                model: 'gemini-3.5-flash-lite',
+                systemInstruction: instruction,
+                generationConfig: {
+                    temperature: 0.25,
+                    maxOutputTokens: 550,
+                },
+            });
+            const chat = model.startChat({ history: geminiHistory });
+            const result = await Promise.race([
+                chat.sendMessage(userParts),
+                new Promise((_, reject) => setTimeout(() => reject(new Error('Gemini media timeout')), 18000)),
+            ]);
+            const raw = result?.response?.text()?.trim();
+            if (!raw) continue;
+            if (isAudio) {
+                const m = raw.match(/TRANSCRIPT:\s*([\s\S]*?)\nREPLY:\s*([\s\S]+)/i);
+                if (m) {
+                    return { transcript: m[1].trim(), reply: m[2].trim() };
+                }
             }
+            return { transcript: '', reply: raw.replace(/^REPLY:\s*/i, '').trim() };
+        } catch (err) {
+            console.warn('[AI Study Mentor] Media reply failed:', err?.message);
         }
-        return { transcript: '', reply: raw.replace(/^REPLY:\s*/i, '').trim() };
-    } catch (err) {
-        console.warn('[AI Study Mentor] Media reply failed:', err?.message);
-        return null;
     }
+    return null;
 }
