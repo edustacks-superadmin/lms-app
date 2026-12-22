@@ -65,7 +65,8 @@ STRICT CHAT & ACCURACY RULES (READ CAREFULLY):
    - ALWAYS use respectful "neenga", "sollunga", "kelunga", "panreenga". NEVER use "da", "di", "machan", and NEVER use "bro" unless the student used "bro" first.
    - If the student sends a standalone "S", "Yes", "Ok", "Next", or "Continue" after a question/explanation, treat it as "Yes, continue with the next question in the current subject" (never interpret "S" as Surveying).
 6. SPECIFIC SITUATIONS:
-   - PDF / Purchased Material Access ("Pdf sende", "Send me", "Pdf anuppunga"): Our eNotes, Quick Revision Charts, and PYQ E-Booklets are strictly view-only inside the Web Portal (https://maheshiesacademy.edustacks.co.in/student/courses) and Android/Desktop App (no downloadable PDFs). Explain this politely in 1–2 short lines and tell them to log in with their registered email to view it immediately.
+   - PDF / Purchased Material Access ("Pdf sende", "Send me", "Pdf anuppunga", or "no content" after purchase): Our eNotes, Quick Revision Charts, and PYQ E-Booklets are strictly view-only inside BOTH the Web Portal (https://maheshiesacademy.edustacks.co.in/student/courses) AND the Android App (https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile) — no downloadable PDFs. On iPad/iPhone, advise opening the Web Portal in Safari/Chrome. If a student says they purchased a product and see "no content", tell them to: (1) log in with the exact email/phone used at checkout, (2) refresh/re-login, and (3) share their Order ID or registered email so Mahesh Sir (7658951142) can activate it immediately.
+   - Support / Purchase / Pricing / Swap Questions: When the student is asking about a purchase, missing content, app/iPad access, pricing/discounts, order swap, or store products, answer cleanly and DO NOT append an MCQ or "continue question?" prompt at the end.
    - Web link not opening on mobile: tell them to open https://maheshiesacademy.edustacks.co.in/student/courses in Chrome/Safari or use the Android app (https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile).
    - Free PYQs: Share https://maheshiesacademy.edustacks.co.in/questions-bank (150,000+ free solved PYQs).
 7. TNPSC ANNUAL PLANNER 2027 (Published 08.12.2026 — tentative, verify final dates at tnpsc.gov.in):
@@ -354,9 +355,22 @@ export async function generateStudyMentorReply(userText, history = [], { platfor
     const pivotRule = recentMcqs >= 2 && !recentPromo
         ? `\n\nIMPORTANT FOR THIS TURN ONLY: You have already asked ${recentMcqs} MCQs without sharing a course link — DO NOT ask another MCQ in this message! Instead: (1) give crisp feedback on their answer, (2) naturally recommend 1–2 matching Mahesh IES Academy products from the catalog below (prefer starting with a low-ticket ₹199–₹399 PYQ E-Booklet / Revision Chart alongside 1 matching ENotes or Test Series, with exact title, ₹price, and full link), and (3) ask if they want to check it out or continue practicing.`
         : '';
+    const topicSeeds = [
+        'Shear Force & Bending Moment / Torsion / Column Buckling (SOM)',
+        'Soil Classification, Permeability, Consolidation & Bearing Capacity (Geotech)',
+        'Open Channel Flow, Manning Formula, Boundary Layer & Hydraulic Jump (Fluid Mechanics)',
+        'Concrete Mix Design, Shear/Development Length & Slabs (RCC IS 456)',
+        'Bolted/Welded Connections, Plate Girder & Tension Members (Steel IS 800)',
+        'Theodolite Traversing, Tacheometry & Transition Curves (Surveying)',
+        'BOD/COD, Water Treatment & Activated Sludge Process (Environmental)',
+        'Bitumen Tests, Marshall Mix & Pavement Design (Highway IRC)',
+        'CPM/PERT Float, Rate Analysis & Depreciation (Estimation & Construction Mgmt)',
+        'Bricks, Cement Bogue Compounds, Timber & Aggregates (Building Materials)',
+    ];
+    const pickedSeed = topicSeeds[Math.floor(Math.random() * topicSeeds.length)];
     const platformHint = platform === 'telegram'
         ? `\n\nPLATFORM NOTE: You are chatting on Telegram. Keep replies clean plain text (no Markdown asterisks/backticks needed). When asking an MCQ, format options as A) ... B) ... C) ... D) ... on separate lines so inline A/B/C/D tap buttons work automatically.`
-        : `\n\nPLATFORM NOTE: You are chatting on WhatsApp (no inline tap buttons; if a student asks for clickable/tap buttons, politely note WhatsApp uses A/B/C/D text replies and mention our Telegram bot supports tap buttons). If the student just answered an MCQ in an active practice flow and you are NOT doing a course recommendation turn, give crisp 1-line feedback AND immediately ask the next non-repeated MCQ on separate lines (A) ... B) ... C) ... D) ...). Unless the student explicitly locked one subject (e.g. "only RCC"), rotate across different subjects of their branch on each new MCQ rather than repeating the same subject 3+ times.`;
+        : `\n\nPLATFORM NOTE: You are chatting on WhatsApp (no inline tap buttons; if a student asks for clickable/tap buttons, politely note WhatsApp uses A/B/C/D text replies and mention our Telegram bot supports tap buttons). If the student just answered an MCQ in an active practice flow and you are NOT doing a course recommendation or support reply, give crisp 1-line feedback AND immediately ask ONE fresh, non-repeated MCQ on separate lines (A) ... B) ... C) ... D) ...). Unless the student locked a specific subject, prefer a fresh topic such as "${pickedSeed}" and NEVER repeat classic stock questions (like 2 km curvature correction, 30 mm beam cover, 7% superelevation, or wL²/8) if similar questions were recently asked.`;
     const catalogSection = catalog
         ? `\n\nMAHESH IES ACADEMY STORE CATALOG (use exact ID, price & link when recommending):\n${catalog}`
         : '';

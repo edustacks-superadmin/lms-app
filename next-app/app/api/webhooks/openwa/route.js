@@ -17,7 +17,7 @@ const YES_RE = /\b(yes|yeah|yep|yup|ok|okay|sure|please|send|share|link|interest
 const OUTREACH_YES_RE = /\b(yes|yeah|yep|yup|ok|okay|sure|civil|eee|mech|mechanical|electrical|please|send|share|link|interested|preparing|writing)\b|^(y|1)$/i;
 const STOP_RE = /\b(stop|unsubscribe|cancel)\b/i;
 const OUTREACH_NO_RE = /\b(no|nope|not|already|cleared|wrong|don't|dont)\b|^n$/i;
-const HANDOFF_RE = /\b(payment|upi|gpay|phonepe|paytm|refund|receipt|transaction|call me|talk to sir|speak to sir|mahesh sir)\b/i;
+const HANDOFF_RE = /\b(payment|upi|gpay|phonepe|paytm|refund|receipt|transaction|call me|talk to sir|speak to sir|mahesh sir|your number|contact number|phone number|helpline)\b/i;
 const CHARTS_RE = /\b(send\s+som\s*&\s*structural\s*charts|formula\s*charts?|study\s*images?|visual\s*charts?|enotes\s*images?)\b/i;
 
 const FAMILY_TRIP_GROUP_JID = '120363405693640658@g.us';
@@ -61,7 +61,7 @@ function isDuplicateOrCoolingDown(msgId, senderKey) {
         processedMsgIds.set(msgId, now);
     }
     const lastTs = senderCooldowns.get(senderKey) || 0;
-    if (now - lastTs < 12 * 1000) return true;
+    if (now - lastTs < 3 * 1000) return true;
     senderCooldowns.set(senderKey, now);
     return false;
 }
@@ -286,7 +286,7 @@ export async function POST(req) {
 
         // Human handoff for payment/UPI/call requests
         if (HANDOFF_RE.test(text)) {
-            const handoffMsg = `Sure, give me a moment — checking this with Mahesh Sir and will get back to you shortly.`;
+            const handoffMsg = `Sure, give me a moment — checking this with Mahesh Sir and will get back to you shortly. You can also call or WhatsApp Mahesh IES Academy directly at 7658951142.`;
             const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: handoffMsg });
             if (sendRes.success) {
                 await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
@@ -300,10 +300,9 @@ export async function POST(req) {
         await saveMentorChatTurn({ chatId: rawChatId, phone: lookupKey, role: 'user', message: text, waMessageId: msgId });
 
         const rawAiReply = await generateStudyMentorReply(text, history, { platform: 'whatsapp' });
-        if (!rawAiReply) {
-            return NextResponse.json({ ok: false, error: 'AI mentor unavailable' }, { status: 503 });
-        }
-        const aiReply = sanitizePlainMath(rawAiReply);
+        const aiReply = rawAiReply
+            ? sanitizePlainMath(rawAiReply)
+            : 'Vanakkam! Sorry for the brief delay — please share your exam/topic or question again, or call/WhatsApp 7658951142 for immediate help.';
 
         const sendRes = await sendWhatsAppMessage({ to: rawChatId, message: aiReply });
         if (!sendRes.success) {

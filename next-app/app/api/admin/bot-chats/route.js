@@ -31,8 +31,16 @@ export async function GET(request) {
             query = query.eq('bot_slug', botSlug);
         }
 
-        const { data, error } = await query;
+        const [{ data, error }, { data: impRows }] = await Promise.all([
+            query,
+            supabaseAdmin
+                .from('ai_chat_improvements')
+                .select('target_key, improved_at')
+                .eq('source', 'bot_thread'),
+        ]);
         if (error) throw error;
+
+        const improvedMap = new Map((impRows || []).map((r) => [r.target_key, r.improved_at]));
 
         const threadsMap = new Map();
         for (const row of data || []) {
@@ -67,11 +75,14 @@ export async function GET(request) {
 
         const threads = Array.from(threadsMap.values()).map((t) => ({
             ...t,
+            isImproved: improvedMap.has(t.chatId),
+            improvedAt: improvedMap.get(t.chatId) || null,
             messages: [...t.messages].reverse(),
         }));
 
         const telegramUsers = threads.filter((t) => t.platform === 'telegram').length;
         const whatsappUsers = threads.filter((t) => t.platform === 'whatsapp').length;
+        const improvedUsers = threads.filter((t) => t.isImproved).length;
 
         return NextResponse.json({
             success: true,
@@ -79,6 +90,7 @@ export async function GET(request) {
                 totalUsers: threads.length,
                 telegramUsers,
                 whatsappUsers,
+                improvedUsers,
                 totalMessages: (data || []).length,
             },
             threads,
