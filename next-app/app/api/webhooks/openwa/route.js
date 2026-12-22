@@ -143,24 +143,23 @@ async function extractMediaFromPayload(msg, rawBody, isBase64Payload, msgId) {
     return { unsupported: true };
 }
 
-async function resolveLidToPhone(chatId) {
+async function resolveLidContact(chatId) {
     try {
         const { gatewayUrl, apiKey, sessionId } = getOpenWAConfig();
         const sRes = await getWhatsAppSessions();
         const sid = (sRes.success && (sRes.sessions.find(s => s.status === 'ready')?.id || sRes.sessions[0]?.id)) || sessionId;
-        const r = await fetch(`${gatewayUrl}/api/sessions/${sid}/chats/${encodeURIComponent(chatId)}`, {
+        const r = await fetch(`${gatewayUrl}/api/sessions/${sid}/contacts/${encodeURIComponent(chatId)}`, {
             headers: { 'X-Api-Key': apiKey },
             signal: AbortSignal.timeout(5000)
         });
-        if (!r.ok) return '';
+        if (!r.ok) return { phone: '', name: '' };
         const d = await r.json();
-        const candidate = d?.name || d?.phone || d?.id || '';
-        const digits = String(candidate).replace(/\D/g, '');
-        if (digits.length === 10) return `91${digits}`;
-        if (digits.length === 12 && digits.startsWith('91')) return digits;
-        return '';
+        const rawNum = String(d?.number || d?.id || '').replace(/@.*/, '').replace(/\D/g, '');
+        const phone = rawNum.length === 10 ? `91${rawNum}` : rawNum;
+        const name = String(d?.pushName || d?.name || '').trim();
+        return { phone, name };
     } catch {
-        return '';
+        return { phone: '', name: '' };
     }
 }
 
@@ -250,12 +249,14 @@ export async function POST(req) {
             return NextResponse.json({ ok: true, action: 'family_trip_reply', to: rawChatId });
         }
 
-        let phone = rawChatId.endsWith('@lid') ? await resolveLidToPhone(rawChatId) : extractDigits(rawChatId);
+        const lidContact = rawChatId.endsWith('@lid') ? await resolveLidContact(rawChatId) : { phone: extractDigits(rawChatId), name: '' };
+        const phone = lidContact.phone;
+        const resolvedName = studentName || lidContact.name;
         const lookupKey = phone || rawChatId;
-        const contactLabel = studentName && phone
-            ? `${studentName} (${phone})`
-            : studentName
-                ? studentName
+        const contactLabel = resolvedName && phone
+            ? `${resolvedName} (${phone})`
+            : resolvedName
+                ? resolvedName
                 : lookupKey;
 
         const { data: rows } = await supabaseAdmin
