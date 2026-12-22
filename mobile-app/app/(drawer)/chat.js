@@ -818,7 +818,9 @@ export default function AIChat() {
                         backgroundColor: colors.surface,
                         borderTopColor: colors.border,
                         borderTopWidth: 1,
-                        marginBottom: keyboardHeight,
+                        marginBottom: Platform.OS === 'android' && keyboardHeight > 0
+                            ? keyboardHeight + Math.max(insets.bottom, 20)
+                            : keyboardHeight,
                         paddingBottom: keyboardHeight > 0 ? 12 : Math.max(insets.bottom, 12),
                     }}
                     className="px-3 pt-2.5"
