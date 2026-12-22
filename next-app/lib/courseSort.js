@@ -24,15 +24,14 @@ export function getSmartScore(enrollment, nowMs = Date.now()) {
     const progress = Number(enrollment.progress || 0);
     const enrolledMs = toMs(enrollment.enrolled_at || c?.created_at);
 
-    // 1. Pinned by student
+    // 1. Pinned by student (always at top)
     if (enrollment.is_pinned) {
-        return 4_000_000_000_000 + lastOpenedMs;
+        return 4_000_000_000_000 + openCount * 100_000 + Math.floor(lastOpenedMs / 1_000_000);
     }
 
-    // 2. Recently / Frequently opened (within last 14 days)
-    if (lastOpenedMs > 0 && nowMs - lastOpenedMs <= 14 * DAY_MS) {
-        const freqBoost = Math.min(openCount, 100) * 3_600_000;
-        return 3_000_000_000_000 + lastOpenedMs + freqBoost;
+    // 2. Maximum opened courses directly below pinned
+    if (openCount > 0) {
+        return 3_000_000_000_000 + openCount * 1_000_000_000 + Math.floor(lastOpenedMs / 10_000);
     }
 
     // 3. Active Paid / Enrolled / Batch / Product courses

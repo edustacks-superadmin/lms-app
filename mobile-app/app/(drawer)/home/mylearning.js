@@ -677,15 +677,15 @@ export default function MyLearning() {
                     </View>
                 </View>
 
-                {/* Compact Search Bar */}
-                <View className="flex-row items-center bg-slate-100 rounded-xl px-3 py-1.5 mb-2">
-                    <Ionicons name="search" size={15} color="#94a3b8" />
+                {/* Search Bar */}
+                <View className="flex-row items-center bg-slate-100 rounded-xl px-3.5 py-3">
+                    <Ionicons name="search" size={18} color="#94a3b8" />
                     <TextInput
                         value={searchQuery}
                         onChangeText={setSearchQuery}
-                        placeholder="Search courses by title or category..."
+                        placeholder="Search courses..."
                         placeholderTextColor="#94a3b8"
-                        className="flex-1 text-xs text-slate-800 ml-2 py-0"
+                        className="flex-1 text-sm text-slate-800 ml-2.5 py-0.5"
                     />
                     {searchQuery.length > 0 && (
                         <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
@@ -693,98 +693,6 @@ export default function MyLearning() {
                         </TouchableOpacity>
                     )}
                 </View>
-
-                {/* Filter Tabs / Pills */}
-                {filterTabs.length > 1 && (
-                    <ScrollView
-                        horizontal
-                        showsHorizontalScrollIndicator={false}
-                        contentContainerStyle={{ paddingRight: 8, gap: 6 }}
-                    >
-                        {filterTabs.map(tab => {
-                            const isActive = activeFilter === tab.key;
-                            const isTag = Boolean(tab.color && tab.key.startsWith('tag:'));
-                            return (
-                                <TouchableOpacity
-                                    key={tab.key}
-                                    activeOpacity={0.8}
-                                    onPress={() => setActiveFilter(tab.key)}
-                                    style={
-                                        isActive
-                                            ? { backgroundColor: isTag ? tab.color : '#2563EB' }
-                                            : {}
-                                    }
-                                    className={`flex-row items-center py-1 px-2.5 rounded-full ${
-                                        isActive ? '' : 'bg-slate-100'
-                                    }`}
-                                >
-                                    {isTag && !isActive && (
-                                        <View
-                                            style={{ backgroundColor: tab.color }}
-                                            className="w-2 h-2 rounded-full mr-1.5"
-                                        />
-                                    )}
-                                    <Text
-                                        className={`text-[11px] font-semibold ${
-                                            isActive ? 'text-white' : 'text-slate-600'
-                                        }`}
-                                    >
-                                        {tab.label}
-                                    </Text>
-                                    <View
-                                        style={
-                                            isActive
-                                                ? { backgroundColor: 'rgba(255, 255, 255, 0.25)' }
-                                                : {}
-                                        }
-                                        className={`ml-1.5 px-1.5 py-0.2 rounded-full ${
-                                            isActive ? '' : 'bg-slate-200'
-                                        }`}
-                                    >
-                                        <Text
-                                            className={`text-[9px] font-bold ${
-                                                isActive ? 'text-white' : 'text-slate-600'
-                                            }`}
-                                        >
-                                            {tab.count}
-                                        </Text>
-                                    </View>
-                                </TouchableOpacity>
-                            );
-                        })}
-                    </ScrollView>
-                )}
-
-                {/* Sort Pills */}
-                <ScrollView
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    contentContainerStyle={{ paddingRight: 8, gap: 6, marginTop: 8 }}
-                >
-                    {[
-                        { key: 'smart', label: 'Smart' },
-                        { key: 'most_visited', label: 'Most Visited' },
-                        { key: 'newest', label: 'Newest' },
-                        { key: 'progress_high', label: 'In Progress' },
-                        { key: 'alphabetical', label: 'A–Z' },
-                    ].map(opt => {
-                        const active = sortBy === opt.key;
-                        return (
-                            <TouchableOpacity
-                                key={opt.key}
-                                activeOpacity={0.8}
-                                onPress={() => setSortBy(opt.key)}
-                                className={`px-2.5 py-1 rounded-lg border ${
-                                    active ? 'bg-slate-900 border-slate-900' : 'bg-white border-slate-200'
-                                }`}
-                            >
-                                <Text className={`text-[10px] font-bold ${active ? 'text-white' : 'text-slate-600'}`}>
-                                    {opt.label}
-                                </Text>
-                            </TouchableOpacity>
-                        );
-                    })}
-                </ScrollView>
             </View>
 
             <FlatList
@@ -792,86 +700,6 @@ export default function MyLearning() {
                 renderItem={renderCourseItem}
                 keyExtractor={item => (item.id || item.course_id).toString()}
                 contentContainerStyle={{ paddingBottom: 16 }}
-                ListHeaderComponent={
-                    !searchQuery && activeFilter === 'all' && (continueLearning.length > 0 || highlightedPublic.length > 0) ? (
-                        <View className="bg-slate-50 pt-3 pb-1 border-b border-slate-200">
-                            {continueLearning.length > 0 && (
-                                <View className="mb-3">
-                                    <View className="flex-row items-center px-4 mb-2">
-                                        <Ionicons name="flame" size={14} color="#f59e0b" />
-                                        <Text className="text-[11px] font-bold uppercase tracking-wider text-slate-700 ml-1.5">
-                                            Continue Learning
-                                        </Text>
-                                    </View>
-                                    <ScrollView
-                                        horizontal
-                                        showsHorizontalScrollIndicator={false}
-                                        contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}
-                                    >
-                                        {continueLearning.map(item => {
-                                            const c = item.courses || item;
-                                            return (
-                                                <TouchableOpacity
-                                                    key={`cont-${item.course_id}`}
-                                                    activeOpacity={0.85}
-                                                    onPress={() => router.push(`/course/${item.course_id}`)}
-                                                    className="bg-white border border-slate-200 rounded-xl p-3 w-56 shadow-xs"
-                                                >
-                                                    <View className="flex-row items-center mb-1">
-                                                        {item.is_pinned && (
-                                                            <Ionicons name="pin" size={11} color="#d97706" style={{ marginRight: 4 }} />
-                                                        )}
-                                                        <Text className="text-xs font-bold text-slate-900 flex-1" numberOfLines={1}>
-                                                            {c.title}
-                                                        </Text>
-                                                    </View>
-                                                    <Text className="text-[10px] text-slate-500">
-                                                        {item.open_count > 0 ? `Opened ${item.open_count}x` : 'In Progress'}
-                                                        {Number(item.progress || 0) > 0 ? ` • ${item.progress}%` : ''}
-                                                    </Text>
-                                                </TouchableOpacity>
-                                            );
-                                        })}
-                                    </ScrollView>
-                                </View>
-                            )}
-                            {highlightedPublic.length > 0 && (
-                                <View className="mb-2">
-                                    <View className="flex-row items-center px-4 mb-2">
-                                        <Ionicons name="sparkles" size={13} color="#059669" />
-                                        <Text className="text-[11px] font-bold uppercase tracking-wider text-emerald-700 ml-1.5">
-                                            Free & Open Access
-                                        </Text>
-                                    </View>
-                                    <ScrollView
-                                        horizontal
-                                        showsHorizontalScrollIndicator={false}
-                                        contentContainerStyle={{ paddingHorizontal: 16, gap: 10 }}
-                                    >
-                                        {highlightedPublic.map(item => {
-                                            const c = item.courses || item;
-                                            return (
-                                                <TouchableOpacity
-                                                    key={`pub-${item.course_id}`}
-                                                    activeOpacity={0.85}
-                                                    onPress={() => router.push(`/course/${item.course_id}`)}
-                                                    className="bg-emerald-50 border border-emerald-200 rounded-xl p-3 w-56"
-                                                >
-                                                    <Text className="text-xs font-bold text-emerald-950 mb-0.5" numberOfLines={1}>
-                                                        {c.title}
-                                                    </Text>
-                                                    <Text className="text-[10px] text-emerald-700 font-medium">
-                                                        Open for all students
-                                                    </Text>
-                                                </TouchableOpacity>
-                                            );
-                                        })}
-                                    </ScrollView>
-                                </View>
-                            )}
-                        </View>
-                    ) : null
-                }
                 refreshControl={
                     <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
                 }

@@ -481,7 +481,7 @@ const MyCourses = () => {
                                 placeholder="Search courses, tags, categories..."
                                 value={searchTerm}
                                 onChange={(e) => setSearchTerm(e.target.value)}
-                                className="w-full py-3 px-4 pl-11 rounded-xl border border-gray-200 text-sm outline-none transition-all bg-white shadow-xs focus:border-blue-500"
+                                className="w-full py-3.5 px-4 pl-11 rounded-xl border border-gray-200 text-base outline-none transition-all bg-white shadow-xs focus:border-blue-500"
                             />
                             <div className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400">
                                 <Search size={18} />
@@ -495,125 +495,9 @@ const MyCourses = () => {
                                 </button>
                             )}
                         </div>
-
-                        <div className="flex items-center gap-2 bg-white border border-gray-200 rounded-xl px-3 py-2.5 shadow-xs">
-                            <ArrowUpDown size={15} className="text-gray-400" />
-                            <select
-                                value={sortBy}
-                                onChange={(e) => setSortBy(e.target.value)}
-                                aria-label="Sort courses"
-                                className="text-sm font-medium text-gray-700 bg-transparent border-none outline-none cursor-pointer"
-                            >
-                                <option value="smart">Smart Order (Recommended)</option>
-                                <option value="most_visited">Most Visited</option>
-                                <option value="newest">Newest Enrolled</option>
-                                <option value="alphabetical">A – Z</option>
-                                <option value="progress_high">Highest Progress</option>
-                                <option value="progress_low">Lowest Progress</option>
-                                <option value="oldest">Oldest Enrolled</option>
-                            </select>
-                        </div>
                     </div>
                 </div>
-
-                {/* Filter Chips (All, Progress, Tags, Categories — matching Mobile App) */}
-                {filterTabs.length > 1 && (
-                    <div className="flex items-center gap-2 flex-wrap pt-2">
-                        {filterTabs.map((tab) => {
-                            const isActive = activeFilter === tab.key;
-                            return (
-                                <button
-                                    key={tab.key}
-                                    type="button"
-                                    onClick={() => setActiveFilter(tab.key)}
-                                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold border transition-colors cursor-pointer ${
-                                        isActive
-                                            ? 'bg-blue-600 text-white border-blue-600 shadow-xs'
-                                            : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
-                                    }`}
-                                >
-                                    <span>{tab.label}</span>
-                                    <span
-                                        className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-                                            isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-500'
-                                        }`}
-                                    >
-                                        {tab.count}
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                )}
             </div>
-
-            {/* Continue Learning & Highlighted Free Public Strips */}
-            {!searchTerm && activeFilter === 'all' && continueLearning.length > 0 && (
-                <div className="mb-8">
-                    <div className="flex items-center gap-2 mb-3">
-                        <Flame size={17} className="text-amber-500" />
-                        <h2 className="text-sm font-bold uppercase tracking-wider text-slate-700">Continue Learning</h2>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                        {continueLearning.map((item) => {
-                            const c = item.courses || {};
-                            return (
-                                <div
-                                    key={`cont-${item.course_id}`}
-                                    onClick={() => router.push(`/student/course/${item.course_id}`)}
-                                    className="bg-white border border-slate-200 hover:border-blue-300 rounded-xl p-4 flex items-center gap-3.5 cursor-pointer transition-all hover:shadow-sm"
-                                >
-                                    <div className="w-12 h-12 rounded-lg overflow-hidden bg-blue-50 flex items-center justify-center shrink-0">
-                                        {c.image_url ? (
-                                            <img src={c.image_url} alt={c.title} className="w-full h-full object-cover" />
-                                        ) : (
-                                            <BookOpen size={20} className="text-blue-600" />
-                                        )}
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                        <div className="flex items-center gap-1.5 mb-0.5">
-                                            {item.is_pinned && <Pin size={12} className="text-amber-500 shrink-0" />}
-                                            <p className="text-sm font-bold text-slate-900 truncate">{c.title}</p>
-                                        </div>
-                                        <p className="text-xs text-slate-500">
-                                            {item.open_count > 0 ? `Opened ${item.open_count}x` : 'In Progress'}
-                                            {Number(item.progress || 0) > 0 ? ` • ${item.progress}%` : ''}
-                                        </p>
-                                    </div>
-                                    <ChevronRight size={18} className="text-slate-400 shrink-0" />
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
-
-            {!searchTerm && activeFilter === 'all' && highlightedPublic.length > 0 && (
-                <div className="mb-8 bg-emerald-50/60 border border-emerald-200 rounded-xl p-4">
-                    <div className="flex items-center gap-2 mb-3">
-                        <Sparkles size={16} className="text-emerald-600" />
-                        <h2 className="text-xs font-bold uppercase tracking-wider text-emerald-800">Free & Open Access</h2>
-                    </div>
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                        {highlightedPublic.map((item) => {
-                            const c = item.courses || {};
-                            return (
-                                <div
-                                    key={`pub-${item.course_id}`}
-                                    onClick={() => router.push(`/student/course/${item.course_id}`)}
-                                    className="bg-white border border-emerald-200 hover:border-emerald-400 rounded-lg p-3 flex items-center gap-3 cursor-pointer transition-all"
-                                >
-                                    <div className="flex-1 min-w-0">
-                                        <p className="text-sm font-semibold text-slate-900 truncate">{c.title}</p>
-                                        <p className="text-[11px] text-emerald-700 font-medium">Open for all students</p>
-                                    </div>
-                                    <ChevronRight size={16} className="text-emerald-600 shrink-0" />
-                                </div>
-                            );
-                        })}
-                    </div>
-                </div>
-            )}
 
             {/* Course Grid/List */}
             {courses.length === 0 ? (
