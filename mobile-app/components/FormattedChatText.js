@@ -191,7 +191,7 @@ const splitTableCells = (line) =>
         .split('|')
         .map((c) => c.trim());
 
-const renderTable = (tableLines, keyPrefix, baseStyle, codeStyle) => {
+const renderTable = (tableLines, keyPrefix, baseStyle, codeStyle, isDark = false) => {
     const rows = [];
     for (const line of tableLines) {
         if (isTableSeparator(line)) continue;
@@ -210,7 +210,9 @@ const renderTable = (tableLines, keyPrefix, baseStyle, codeStyle) => {
                 borderRadius: 8,
                 overflow: 'hidden',
                 marginVertical: 6,
-                backgroundColor: '#ffffff',
+                backgroundColor: isDark ? '#0f172a' : '#ffffff',
+                borderWidth: 1,
+                borderColor: isDark ? '#475569' : '#e2e8f0',
             }}
         >
             {rows.map((row, rowIdx) => {
@@ -220,9 +222,11 @@ const renderTable = (tableLines, keyPrefix, baseStyle, codeStyle) => {
                         key={`${keyPrefix}-r-${rowIdx}`}
                         style={{
                             flexDirection: 'row',
-                            backgroundColor: isHeader ? '#f1f5f9' : rowIdx % 2 === 1 ? '#ffffff' : '#f8fafc',
+                            backgroundColor: isDark
+                                ? (isHeader ? '#0f172a' : rowIdx % 2 === 1 ? '#1e293b' : '#172033')
+                                : (isHeader ? '#f1f5f9' : rowIdx % 2 === 1 ? '#ffffff' : '#f8fafc'),
                             borderTopWidth: rowIdx === 0 ? 0 : 1,
-                            borderTopColor: '#e2e8f0',
+                            borderTopColor: isDark ? '#475569' : '#e2e8f0',
                         }}
                     >
                         {Array.from({ length: colCount }).map((_, colIdx) => (
@@ -233,7 +237,7 @@ const renderTable = (tableLines, keyPrefix, baseStyle, codeStyle) => {
                                     paddingHorizontal: 8,
                                     paddingVertical: 6,
                                     borderLeftWidth: colIdx === 0 ? 0 : 1,
-                                    borderLeftColor: '#e2e8f0',
+                                    borderLeftColor: isDark ? '#475569' : '#e2e8f0',
                                 }}
                             >
                                 <Text
@@ -358,7 +362,7 @@ export default function FormattedChatText({ text, isUser = false, isError = fals
                             tableLines.push(lines[i]);
                             i += 1;
                         }
-                        elements.push(renderTable(tableLines, key, baseStyle, codeStyle));
+                        elements.push(renderTable(tableLines, key, baseStyle, codeStyle, isDark));
                         continue;
                     }
 
