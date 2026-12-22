@@ -110,14 +110,28 @@ export default function Store() {
     // Sync incoming filterFormat param when navigated from Home quick-category tabs
     useEffect(() => {
         const incomingFormat = route?.params?.filterFormat;
-        if (incomingFormat) {
+        if (!incomingFormat) return;
+        const formatLabelMap = {
+            testseries: /test\s*series/i,
+            videos: /video/i,
+            enotes: /e-?notes/i,
+            pyqs: /pyq|booklet/i,
+        };
+        const matcher = formatLabelMap[incomingFormat];
+        const matchingTag = matcher && Array.isArray(storeTags)
+            ? storeTags.find(t => matcher.test(t.name || ''))
+            : null;
+        if (matchingTag) {
+            setSelectedTagId(matchingTag.id);
+            setSelectedFormat('all');
+        } else {
             setSelectedFormat(incomingFormat);
             setSelectedTagId('all');
-            setSelectedBoard('all');
-            setSelectedCategory('all');
-            setSearchQuery('');
         }
-    }, [route?.params?.filterFormat]);
+        setSelectedBoard('all');
+        setSelectedCategory('all');
+        setSearchQuery('');
+    }, [route?.params?.filterFormat, storeTags]);
 
     // ─── Phase 2: Deep Filter Modal ─────────────────────────────────────────
     const [showFilterModal, setShowFilterModal] = useState(false);
