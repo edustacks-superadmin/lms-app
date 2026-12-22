@@ -76,7 +76,9 @@ export default function AIChat() {
     const [recording, setRecording] = useState(null);
     const [isRecording, setIsRecording] = useState(false);
     const [recordingSeconds, setRecordingSeconds] = useState(0);
+    const [playingMsgId, setPlayingMsgId] = useState(null);
     const recTimerRef = useRef(null);
+    const soundRef = useRef(null);
     const [catalogContext, setCatalogContext] = useState(null);
     const [userPrefs, setUserPrefs] = useState(DEFAULT_AI_PREFS);
     const [showSettingsModal, setShowSettingsModal] = useState(false);
@@ -223,6 +225,8 @@ export default function AIChat() {
             id: Date.now().toString(),
             text: displayUserText,
             imageUri: !isAudio && attachedImage && !overrideMedia ? attachedImage.uri : null,
+            audioUri: isAudio ? activeMedia.audioUri || null : null,
+            audioDuration: isAudio ? activeMedia.duration || 0 : 0,
             role: 'user',
             timestamp: new Date().toISOString(),
         };
@@ -312,6 +316,37 @@ export default function AIChat() {
             setMessages((prev) => [...prev, errorMessage]);
         } finally {
             setIsLoading(false);
+        }
+    };
+
+    const handleTogglePlayVoice = async (msg) => {
+        if (!msg?.audioUri) return;
+        try {
+            if (soundRef.current) {
+                await soundRef.current.unloadAsync().catch(() => {});
+                soundRef.current = null;
+            }
+            if (playingMsgId === msg.id) {
+                setPlayingMsgId(null);
+                return;
+            }
+            await Audio.setAudioModeAsync({ allowsRecordingIOS: false, playsInSilentModeIOS: true });
+            const { sound } = await Audio.Sound.createAsync(
+                { uri: msg.audioUri },
+                { shouldPlay: true }
+            );
+            soundRef.current = sound;
+            setPlayingMsgId(msg.id);
+            sound.setOnPlaybackStatusUpdate((status) => {
+                if (status.didJustFinish) {
+                    setPlayingMsgId(null);
+                    sound.unloadAsync().catch(() => {});
+                    soundRef.current = null;
+                }
+            });
+        } catch (err) {
+            console.warn('Voice playback error:', err);
+            setPlayingMsgId(null);
         }
     };
 
@@ -405,6 +440,7 @@ export default function AIChat() {
                 setIsRecording(false);
                 await recording.stopAndUnloadAsync();
                 const uri = recording.getURI();
+                const duration = recordingSeconds;
                 setRecording(null);
                 setRecordingSeconds(0);
                 if (uri) {
@@ -415,7 +451,7 @@ export default function AIChat() {
                         ? 'audio/aac'
                         : 'audio/mp4';
                     if (base64Data) {
-                        await submitPrompt('', { mimeType, base64Data, caption: '' });
+                        await submitPrompt('', { mimeType, base64Data, caption: '', audioUri: uri, duration });
                     }
                 }
             } catch (err) {
@@ -526,6 +562,22 @@ export default function AIChat() {
                                 style={{ width: 200, height: 140, borderRadius: 10, marginBottom: 8 }}
                                 resizeMode="cover"
                             />
+                        </TouchableOpacity>
+                    )}
+                    {item.audioUri && (
+                        <TouchableOpacity
+                            activeOpacity={0.8}
+                            onPress={() => handleTogglePlayVoice(item)}
+                            className="flex-row items-center bg-white/15 rounded-xl px-3 py-2 mb-2"
+                        >
+                            <Ionicons
+                                name={playingMsgId === item.id ? 'pause-circle' : 'play-circle'}
+                                size={22}
+                                color="#ffffff"
+                            />
+                            <Text className="text-white text-xs font-semibold ml-2">
+                                {playingMsgId === item.id ? 'Playing...' : `Play Voice Note${item.audioDuration ? ` (${item.audioDuration}s)` : ''}`}
+                            </Text>
                         </TouchableOpacity>
                     )}
                     <FormattedChatText text={item.text} isUser={isUser} isError={!!item.isError} isDark={isDark} />
