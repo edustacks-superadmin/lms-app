@@ -6,6 +6,7 @@ import { Alert, AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import '../global.css';
 import ErrorBoundary from '../components/ErrorBoundary';
+import { ThemeProvider } from '../context/ThemeContext';
 import MaintenanceScreen from '../components/MaintenanceScreen';
 import UpdateRequiredScreen from '../components/UpdateRequiredScreen';
 import { supabase } from '../lib/supabase';
@@ -273,9 +274,11 @@ export default function RootLayout() {
 
     // Normal app flow
     return (
-        <ErrorBoundary>
-            <MobilePresenceMonitor />
-            <Stack screenOptions={{ headerShown: false }} />
-        </ErrorBoundary>
+        <ThemeProvider>
+            <ErrorBoundary>
+                <MobilePresenceMonitor />
+                <Stack screenOptions={{ headerShown: false }} />
+            </ErrorBoundary>
+        </ThemeProvider>
     );
 }

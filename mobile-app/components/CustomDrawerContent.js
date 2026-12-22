@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TouchableOpacity, Image, StyleSheet, Share, Platform, Linking, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, Image, StyleSheet, Share, Platform, Linking, Alert, Switch } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { DrawerContentScrollView, DrawerItem, useDrawerStatus } from '@react-navigation/drawer';
@@ -12,8 +12,10 @@ import { useIsFocused } from '@react-navigation/native';
 import Constants from 'expo-constants';
 import * as StoreReview from 'expo-store-review';
 import { fetchAppConfig, isFeatureEnabled, getAppVersion } from '../lib/configService';
+import { useTheme } from '../context/ThemeContext';
 
 export default function CustomDrawerContent(props) {
+    const { isDark, toggleNightMode, colors } = useTheme();
     const router = useRouter();
     const insets = useSafeAreaInsets();
     const isFocused = useIsFocused();
@@ -144,23 +146,43 @@ export default function CustomDrawerContent(props) {
         );
     };
 
+    const activeRouteName = props.state?.routes?.[props.state?.index ?? 0]?.name;
+
+    const renderIconBox = (name, color, bg) => (
+        <View style={[styles.iconBox, { backgroundColor: bg }]}>
+            <Ionicons name={name} size={18} color={color} />
+        </View>
+    );
+
+    const getItemStyle = (routeName) => [
+        styles.drawerItem,
+        activeRouteName === routeName && styles.drawerItemActive,
+    ];
+
+    const getLabelStyle = (routeName, extraColor) => [
+        styles.menuItemLabel,
+        { color: isDark ? '#e2e8f0' : '#1e293b' },
+        activeRouteName === routeName && styles.menuItemLabelActive,
+        extraColor ? { color: extraColor } : null,
+    ];
+
     return (
-        <View style={{ flex: 1, backgroundColor: '#fff' }}>
+        <View style={{ flex: 1, backgroundColor: isDark ? '#0f172a' : '#fff' }}>
             {/* Fixed Drawer Header (stays pinned below status bar, never overlapped by scrolled items) */}
-            <View style={[styles.headerContainer, { paddingTop: Math.max(insets.top + 12, 24) }]}>
+            <View style={[styles.headerContainer, { paddingTop: Math.max(insets.top + 10, 20), backgroundColor: isDark ? '#1e293b' : '#f8fafc', borderBottomColor: isDark ? '#334155' : '#f1f5f9' }]}>
                 <Image
                     source={require('../assets/adaptive-icon.png')}
                     style={styles.logo}
                     resizeMode="contain"
                 />
-                <Text style={styles.appName}>
+                <Text style={[styles.appName, { color: isDark ? '#f8fafc' : '#1e293b' }]}>
                     {appConfig?.appName || 'Mahesh IES Academy'}
                 </Text>
             </View>
 
             <DrawerContentScrollView
                 {...props}
-                contentContainerStyle={{ paddingTop: 8, paddingBottom: Math.max(insets.bottom + 16, 24) }}
+                contentContainerStyle={{ paddingTop: 6, paddingBottom: Math.max(insets.bottom + 14, 20) }}
                 showsVerticalScrollIndicator={false}
             >
                 <View style={styles.drawerItemsContainer}>
@@ -169,19 +191,38 @@ export default function CustomDrawerContent(props) {
 
                     <DrawerItem
                         label="Study Planner"
-                        labelStyle={styles.menuItemLabel}
-                        icon={() => <Ionicons name="calendar-outline" size={21} color="#2563eb" />}
+                        style={getItemStyle('planner')}
+                        labelStyle={getLabelStyle('planner')}
+                        icon={() => renderIconBox('calendar-outline', '#2563eb', '#eff6ff')}
                         onPress={() => {
                             props.navigation.closeDrawer();
                             router.push('/(drawer)/planner');
                         }}
                     />
 
+                    <DrawerItem
+                        style={getItemStyle('daily-practice')}
+                        label={() => (
+                            <View style={styles.menuItemRow}>
+                                <Text style={getLabelStyle('daily-practice')}>Daily MCQs &amp; News</Text>
+                                <View style={[styles.badge, { backgroundColor: '#ea580c' }]}>
+                                    <Text style={styles.badgeText}>Daily</Text>
+                                </View>
+                            </View>
+                        )}
+                        icon={() => renderIconBox('flash-outline', '#ea580c', '#fff7ed')}
+                        onPress={() => {
+                            props.navigation.closeDrawer();
+                            router.push('/(drawer)/daily-practice');
+                        }}
+                    />
+
                     {isFeatureEnabled(appConfig, 'bookmarksEnabled') && (
                         <DrawerItem
                             label={appConfig?.labels?.bookmarks || 'Bookmarks'}
-                            labelStyle={styles.menuItemLabel}
-                            icon={() => <Ionicons name="bookmark-outline" size={21} color="#475569" />}
+                            style={getItemStyle('bookmarks')}
+                            labelStyle={getLabelStyle('bookmarks')}
+                            icon={() => renderIconBox('bookmark-outline', '#0284c7', '#f0f9ff')}
                             onPress={() => {
                                 props.navigation.closeDrawer();
                                 router.push('/(drawer)/bookmarks');
@@ -192,8 +233,9 @@ export default function CustomDrawerContent(props) {
                     {isFeatureEnabled(appConfig, 'postsEnabled') && (
                         <DrawerItem
                             label="Posts"
-                            labelStyle={styles.menuItemLabel}
-                            icon={() => <Ionicons name="newspaper-outline" size={21} color="#475569" />}
+                            style={getItemStyle('posts')}
+                            labelStyle={getLabelStyle('posts')}
+                            icon={() => renderIconBox('megaphone-outline', '#4f46e5', '#eef2ff')}
                             onPress={() => {
                                 props.navigation.closeDrawer();
                                 router.push('/(drawer)/posts');
@@ -204,8 +246,9 @@ export default function CustomDrawerContent(props) {
                     {isFeatureEnabled(appConfig, 'studentAnalyticsEnabled') && (
                         <DrawerItem
                             label="Analytics"
-                            labelStyle={styles.menuItemLabel}
-                            icon={() => <Ionicons name="pie-chart-outline" size={21} color="#475569" />}
+                            style={getItemStyle('analytics')}
+                            labelStyle={getLabelStyle('analytics')}
+                            icon={() => renderIconBox('pie-chart-outline', '#0d9488', '#f0fdfa')}
                             onPress={() => {
                                 props.navigation.closeDrawer();
                                 router.push('/(drawer)/analytics');
@@ -217,7 +260,8 @@ export default function CustomDrawerContent(props) {
                         <DrawerItem
                             label="Your Report"
                             labelStyle={styles.menuItemLabel}
-                            icon={() => <Ionicons name="bar-chart-outline" size={21} color="#475569" />}
+                            style={styles.drawerItem}
+                            icon={() => renderIconBox('trending-up-outline', '#059669', '#ecfdf5')}
                             onPress={() => {
                                 props.navigation.closeDrawer();
                                 router.push('/(drawer)/analytics');
@@ -228,8 +272,9 @@ export default function CustomDrawerContent(props) {
                     {isFeatureEnabled(appConfig, 'aiChatEnabled') && (
                         <DrawerItem
                             label="AI Chat"
-                            labelStyle={styles.menuItemLabel}
-                            icon={() => <Ionicons name="chatbubbles-outline" size={21} color="#475569" />}
+                            style={getItemStyle('chat')}
+                            labelStyle={getLabelStyle('chat')}
+                            icon={() => renderIconBox('chatbubbles-outline', '#7c3aed', '#f5f3ff')}
                             onPress={() => {
                                 props.navigation.closeDrawer();
                                 router.push('/(drawer)/chat');
@@ -240,12 +285,13 @@ export default function CustomDrawerContent(props) {
                     <View style={styles.sectionDivider} />
 
                     {/* 2. WALLET & STORE */}
-                    <Text style={styles.sectionTitle}>Wallet & Store</Text>
+                    <Text style={styles.sectionTitle}>Wallet &amp; Store</Text>
 
                     <DrawerItem
                         label="My Wallet"
-                        labelStyle={styles.menuItemLabel}
-                        icon={() => <Ionicons name="wallet-outline" size={21} color="#2563eb" />}
+                        style={getItemStyle('wallet')}
+                        labelStyle={getLabelStyle('wallet')}
+                        icon={() => renderIconBox('wallet-outline', '#2563eb', '#eff6ff')}
                         onPress={() => {
                             props.navigation.closeDrawer();
                             router.push('/(drawer)/wallet');
@@ -253,15 +299,16 @@ export default function CustomDrawerContent(props) {
                     />
 
                     <DrawerItem
+                        style={getItemStyle('refer')}
                         label={() => (
                             <View style={styles.menuItemRow}>
-                                <Text style={styles.menuItemLabel}>Refer & Earn</Text>
+                                <Text style={getLabelStyle('refer')}>Refer &amp; Earn</Text>
                                 <View style={[styles.badge, { backgroundColor: '#7c3aed' }]}>
                                     <Text style={styles.badgeText}>₹100</Text>
                                 </View>
                             </View>
                         )}
-                        icon={() => <Ionicons name="gift-outline" size={21} color="#7c3aed" />}
+                        icon={() => renderIconBox('gift-outline', '#7c3aed', '#f5f3ff')}
                         onPress={() => {
                             props.navigation.closeDrawer();
                             router.push('/(drawer)/refer');
@@ -270,8 +317,9 @@ export default function CustomDrawerContent(props) {
 
                     <DrawerItem
                         label="My Orders"
-                        labelStyle={styles.menuItemLabel}
-                        icon={() => <Ionicons name="receipt-outline" size={21} color="#059669" />}
+                        style={getItemStyle('orders')}
+                        labelStyle={getLabelStyle('orders')}
+                        icon={() => renderIconBox('receipt-outline', '#059669', '#ecfdf5')}
                         onPress={() => {
                             props.navigation.closeDrawer();
                             router.push('/(drawer)/orders');
@@ -279,9 +327,10 @@ export default function CustomDrawerContent(props) {
                     />
 
                     <DrawerItem
+                        style={getItemStyle('cart')}
                         label={() => (
                             <View style={styles.menuItemRow}>
-                                <Text style={styles.menuItemLabel}>Cart</Text>
+                                <Text style={getLabelStyle('cart')}>Cart</Text>
                                 {cartCount > 0 && (
                                     <View style={styles.badge}>
                                         <Text style={styles.badgeText}>{cartCount}</Text>
@@ -289,7 +338,7 @@ export default function CustomDrawerContent(props) {
                                 )}
                             </View>
                         )}
-                        icon={() => <Ionicons name="cart-outline" size={21} color="#475569" />}
+                        icon={() => renderIconBox('cart-outline', '#d97706', '#fffbeb')}
                         onPress={() => {
                             props.navigation.closeDrawer();
                             router.push('/(drawer)/cart');
@@ -303,8 +352,9 @@ export default function CustomDrawerContent(props) {
 
                     <DrawerItem
                         label="My Profile"
-                        labelStyle={styles.menuItemLabel}
-                        icon={() => <Ionicons name="person-outline" size={21} color="#475569" />}
+                        style={getItemStyle('profile')}
+                        labelStyle={getLabelStyle('profile')}
+                        icon={() => renderIconBox('person-outline', '#475569', '#f1f5f9')}
                         onPress={() => {
                             props.navigation.closeDrawer();
                             router.push('/(drawer)/profile');
@@ -313,8 +363,9 @@ export default function CustomDrawerContent(props) {
 
                     <DrawerItem
                         label="Login Activity"
-                        labelStyle={styles.menuItemLabel}
-                        icon={() => <Ionicons name="lock-closed-outline" size={21} color="#475569" />}
+                        style={getItemStyle('login-activity')}
+                        labelStyle={getLabelStyle('login-activity')}
+                        icon={() => renderIconBox('lock-closed-outline', '#475569', '#f1f5f9')}
                         onPress={() => {
                             props.navigation.closeDrawer();
                             router.push('/(drawer)/login-activity');
@@ -323,34 +374,70 @@ export default function CustomDrawerContent(props) {
 
                     <DrawerItem
                         label="Logout"
-                        labelStyle={styles.menuItemLabel}
-                        icon={() => <Ionicons name="log-out-outline" size={21} color="#475569" />}
+                        style={styles.drawerItem}
+                        labelStyle={[styles.menuItemLabel, { color: '#dc2626' }]}
+                        icon={() => renderIconBox('log-out-outline', '#dc2626', '#fef2f2')}
                         onPress={handleLogout}
                     />
 
-                    <View style={styles.sectionDivider} />
+                    <View style={[styles.sectionDivider, isDark && { backgroundColor: '#1e293b' }]} />
+
+                    {/* Night Mode Toggle */}
+                    <TouchableOpacity
+                        activeOpacity={0.8}
+                        onPress={toggleNightMode}
+                        style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            paddingHorizontal: 18,
+                            paddingVertical: 10,
+                            marginHorizontal: 8,
+                            borderRadius: 10,
+                            backgroundColor: isDark ? '#1e293b' : '#f8fafc',
+                            marginBottom: 4,
+                        }}
+                    >
+                        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                            {renderIconBox(isDark ? 'moon' : 'sunny-outline', isDark ? '#fbbf24' : '#475569', isDark ? '#0f172a' : '#e2e8f0')}
+                            <Text style={[styles.menuItemLabel, { marginLeft: 12, color: isDark ? '#f8fafc' : '#1e293b' }]}>
+                                Night Mode
+                            </Text>
+                        </View>
+                        <Switch
+                            value={isDark}
+                            onValueChange={toggleNightMode}
+                            trackColor={{ false: '#cbd5e1', true: '#2563EB' }}
+                            thumbColor={isDark ? '#f8fafc' : '#ffffff'}
+                        />
+                    </TouchableOpacity>
+
+                    <View style={[styles.sectionDivider, isDark && { backgroundColor: '#1e293b' }]} />
 
                     {/* 4. ABOUT */}
                     <Text style={styles.sectionTitle}>About</Text>
 
                     <DrawerItem
                         label="Rate Us"
+                        style={styles.drawerItem}
                         labelStyle={styles.menuItemLabel}
-                        icon={() => <Ionicons name="star-outline" size={21} color="#475569" />}
+                        icon={() => renderIconBox('star-outline', '#475569', '#f1f5f9')}
                         onPress={handleRateUs}
                     />
 
                     <DrawerItem
                         label="Share"
+                        style={styles.drawerItem}
                         labelStyle={styles.menuItemLabel}
-                        icon={() => <Ionicons name="share-social-outline" size={21} color="#475569" />}
+                        icon={() => renderIconBox('share-social-outline', '#475569', '#f1f5f9')}
                         onPress={handleShare}
                     />
 
                     <DrawerItem
                         label="Privacy Policy"
-                        labelStyle={styles.menuItemLabel}
-                        icon={() => <Ionicons name="shield-checkmark-outline" size={21} color="#475569" />}
+                        style={getItemStyle('privacy-policy')}
+                        labelStyle={getLabelStyle('privacy-policy')}
+                        icon={() => renderIconBox('shield-checkmark-outline', '#475569', '#f1f5f9')}
                         onPress={() => {
                             props.navigation.closeDrawer();
                             router.push('/(drawer)/privacy-policy');
@@ -358,7 +445,7 @@ export default function CustomDrawerContent(props) {
                     />
 
                     <View style={styles.versionContainer}>
-                        <Ionicons name="information-circle-outline" size={20} color="#64748b" style={{ marginRight: 12 }} />
+                        <Ionicons name="information-circle-outline" size={18} color="#64748b" style={{ marginRight: 10 }} />
                         <Text style={styles.versionText}>
                             Version - {getAppVersion()}
                         </Text>
@@ -369,8 +456,9 @@ export default function CustomDrawerContent(props) {
                     {/* Isolated Danger Action */}
                     <DrawerItem
                         label="Delete Account"
+                        style={styles.drawerItem}
                         labelStyle={[styles.menuItemLabel, { color: '#dc2626' }]}
-                        icon={() => <Ionicons name="trash-outline" size={21} color="#dc2626" />}
+                        icon={() => renderIconBox('trash-outline', '#dc2626', '#fef2f2')}
                         onPress={handleDeleteAccount}
                     />
                 </View>
@@ -381,27 +469,27 @@ export default function CustomDrawerContent(props) {
 
 const styles = StyleSheet.create({
     headerContainer: {
-        padding: 20,
-        paddingTop: Platform.OS === 'android' ? 40 : 20,
+        padding: 16,
+        paddingTop: Platform.OS === 'android' ? 36 : 16,
         backgroundColor: '#f8fafc',
         borderBottomWidth: 1,
         borderBottomColor: '#f1f5f9',
         alignItems: 'center',
     },
     logo: {
-        width: 60,
-        height: 60,
+        width: 54,
+        height: 54,
         borderRadius: 12,
-        marginBottom: 10,
+        marginBottom: 8,
     },
     appName: {
-        fontSize: 16,
+        fontSize: 15,
         fontWeight: 'bold',
         color: '#1e293b',
         textAlign: 'center',
     },
     drawerItemsContainer: {
-        paddingTop: 4,
+        paddingTop: 2,
     },
     sectionTitle: {
         fontSize: 11,
@@ -410,20 +498,40 @@ const styles = StyleSheet.create({
         textTransform: 'uppercase',
         letterSpacing: 0.8,
         paddingHorizontal: 18,
-        paddingTop: 8,
+        paddingTop: 6,
         paddingBottom: 2,
     },
     sectionDivider: {
         height: 1,
         backgroundColor: '#f1f5f9',
-        marginVertical: 6,
+        marginVertical: 4,
         marginHorizontal: 16,
     },
+    drawerItem: {
+        marginVertical: 1,
+        marginHorizontal: 8,
+        borderRadius: 10,
+        paddingVertical: 0,
+    },
+    drawerItemActive: {
+        backgroundColor: '#eff6ff',
+    },
+    iconBox: {
+        width: 30,
+        height: 30,
+        borderRadius: 8,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
     menuItemLabel: {
-        fontSize: 14,
+        fontSize: 13.5,
         fontWeight: '500',
         color: '#1e293b',
-        marginLeft: -10,
+        marginLeft: -8,
+    },
+    menuItemLabelActive: {
+        color: '#1d4ed8',
+        fontWeight: '700',
     },
     menuItemRow: {
         flexDirection: 'row',

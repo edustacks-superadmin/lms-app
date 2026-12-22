@@ -5,6 +5,7 @@ import { TouchableOpacity, Platform, View, Text } from 'react-native';
 import { useNavigation, useLocalSearchParams } from 'expo-router';
 import { DrawerActions } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTheme } from '../../../context/ThemeContext';
 
 // Import screens
 import Dashboard from './index';
@@ -19,6 +20,7 @@ const VALID_TABS = ['Dashboard', 'My Courses', 'Store', 'Ranking', 'Exams'];
 let currentTab = 'Dashboard';
 
 export default function TabsLayout({ route }) {
+    const { isDark } = useTheme();
     const navigation = useNavigation();
     const localParams = useLocalSearchParams();
     const insets = useSafeAreaInsets();
@@ -58,14 +60,14 @@ export default function TabsLayout({ route }) {
             screenOptions={{
                 swipeEnabled: false,
                 tabBarActiveTintColor: '#2563EB',
-                tabBarInactiveTintColor: '#64748b',
+                tabBarInactiveTintColor: isDark ? '#94a3b8' : '#64748b',
                 tabBarStyle: {
                     height: tabHeight,
                     paddingBottom: paddingBottom,
                     paddingTop: 6,
-                    backgroundColor: '#ffffff',
+                    backgroundColor: isDark ? '#0f172a' : '#ffffff',
                     borderTopWidth: 1,
-                    borderTopColor: '#e5e7eb',
+                    borderTopColor: isDark ? '#1e293b' : '#e5e7eb',
                     elevation: 8,
                     shadowOpacity: 0.05,
                     shadowRadius: 4,

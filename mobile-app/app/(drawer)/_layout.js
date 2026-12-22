@@ -5,8 +5,10 @@ import { useRouter } from 'expo-router';
 import { supabase } from '../../lib/supabase';
 
 import CustomDrawerContent from '../../components/CustomDrawerContent';
+import { useTheme } from '../../context/ThemeContext';
 
 export default function DrawerLayout() {
+    const { isDark } = useTheme();
     console.log('[DrawerLayout] Rendering...');
     const router = useRouter();
 
@@ -39,7 +41,7 @@ export default function DrawerLayout() {
                 screenOptions={{
                     headerShown: false,
                     drawerStyle: {
-                        backgroundColor: '#fff',
+                        backgroundColor: isDark ? '#0f172a' : '#fff',
                         width: 280,
                     },
                     drawerType: 'front'
@@ -71,6 +73,13 @@ export default function DrawerLayout() {
                     options={{
                         drawerLabel: 'Study Planner',
                         title: 'Study Planner',
+                    }}
+                />
+                <Drawer.Screen
+                    name="daily-practice"
+                    options={{
+                        drawerLabel: 'Daily MCQs & News',
+                        title: 'Daily MCQs & News',
                     }}
                 />
                 <Drawer.Screen

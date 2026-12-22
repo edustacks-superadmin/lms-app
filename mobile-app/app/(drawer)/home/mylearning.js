@@ -9,10 +9,12 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { sortStudentCourses, getContinueLearningCourses, getHighlightedPublicCourses, isRecentlyPublic } from '../../../lib/courseSort';
+import { useTheme } from '../../../context/ThemeContext';
 
 const MYLEARNING_CACHE_KEY = '@mylearning_courses_cache';
 
 export default function MyLearning() {
+    const { isDark, colors } = useTheme();
     const router = useRouter();
     const navigation = useNavigation();
     const [courses, setCourses] = useState([]);
@@ -523,8 +525,8 @@ export default function MyLearning() {
 
         return (
             <TouchableOpacity
-                className="bg-white border-b border-gray-100 flex-row"
-                style={{ minHeight: 84 }}
+                className="flex-row"
+                style={{ minHeight: 84, backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }}
                 onPress={() => {
                     if (isExpired) {
                         Alert.alert(
@@ -566,7 +568,7 @@ export default function MyLearning() {
 
                 {/* Details Section */}
                 <View className="flex-1 p-3 pr-4 justify-center">
-                    <Text className="text-[15px] font-bold text-slate-900 mb-2 leading-snug" numberOfLines={2}>
+                    <Text style={{ color: colors.text }} className="text-[15px] font-bold mb-2 leading-snug" numberOfLines={2}>
                         {course.title}
                     </Text>
 
@@ -651,41 +653,43 @@ export default function MyLearning() {
     }
 
     return (
-        <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
-            <StatusBar style="dark" />
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
+            <StatusBar style={isDark ? 'light' : 'dark'} />
 
             {/* Header Section */}
-            <View className="bg-white px-4 pt-3 pb-2.5 border-b border-slate-100">
+            <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="px-4 pt-3 pb-2.5">
                 <View className="flex-row items-center justify-between mb-2.5">
                     <View className="flex-row items-center flex-1">
                         <TouchableOpacity
                             activeOpacity={0.7}
                             onPress={() => navigation.dispatch(DrawerActions.openDrawer())}
-                            className="w-9 h-9 rounded-xl bg-slate-100 items-center justify-center mr-2.5"
+                            style={{ backgroundColor: colors.subtle }}
+                            className="w-9 h-9 rounded-xl items-center justify-center mr-2.5"
                         >
-                            <Ionicons name="menu" size={20} color="#1e293b" />
+                            <Ionicons name="menu" size={20} color={colors.text} />
                         </TouchableOpacity>
                         <View className="flex-1">
-                            <Text className="text-lg font-bold text-slate-900 leading-tight">My Courses</Text>
-                            <Text className="text-[11px] text-blue-600 font-medium">Continue your learning journey</Text>
+                            <Text style={{ color: colors.text }} className="text-lg font-bold leading-tight">My Courses</Text>
+                            <Text className="text-[11px] text-blue-500 font-medium">Continue your learning journey</Text>
                         </View>
                     </View>
-                    <View className="bg-blue-50 px-2.5 py-1 rounded-full">
-                        <Text className="text-[11px] font-bold text-blue-600">
+                    <View style={isDark ? { backgroundColor: '#1e293b' } : undefined} className="bg-blue-50 px-2.5 py-1 rounded-full">
+                        <Text className="text-[11px] font-bold text-blue-500">
                             {courses.length} {courses.length === 1 ? 'Course' : 'Courses'}
                         </Text>
                     </View>
                 </View>
 
                 {/* Search Bar */}
-                <View className="flex-row items-center bg-slate-100 rounded-xl px-3.5 py-3">
+                <View style={{ backgroundColor: colors.subtle }} className="flex-row items-center rounded-xl px-3.5 py-3">
                     <Ionicons name="search" size={18} color="#94a3b8" />
                     <TextInput
                         value={searchQuery}
                         onChangeText={setSearchQuery}
                         placeholder="Search courses..."
                         placeholderTextColor="#94a3b8"
-                        className="flex-1 text-sm text-slate-800 ml-2.5 py-0.5"
+                        style={{ color: colors.text }}
+                        className="flex-1 text-sm ml-2.5 py-0.5"
                     />
                     {searchQuery.length > 0 && (
                         <TouchableOpacity onPress={() => setSearchQuery('')} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>

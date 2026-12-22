@@ -18,10 +18,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { checkSessionValidity } from '../../../lib/sessionService';
 import { fetchResumeStudyItems, fetchRecentlyAddedContent } from '../../../lib/dashboardStudy';
 import { cartService } from '../../../lib/cartService';
+import { useTheme } from '../../../context/ThemeContext';
 
 const DASHBOARD_CACHE_KEY = '@dashboard_cache_v2';
 
 export default function Dashboard() {
+    const { isDark, colors } = useTheme();
     const router = useRouter();
     const navigation = useNavigation();
     const { screen, tab } = useLocalSearchParams();
@@ -1077,11 +1079,11 @@ export default function Dashboard() {
     }
 
     return (
-        <SafeAreaView className="flex-1 bg-gray-50" edges={['top']}>
-            <StatusBar style="dark" />
+        <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top']}>
+            <StatusBar style={isDark ? 'light' : 'dark'} />
 
             {/* Fixed Header */}
-            <View className="bg-white px-5 pt-4 pb-4 border-b border-gray-100">
+            <View style={{ backgroundColor: colors.surface, borderBottomColor: colors.border, borderBottomWidth: 1 }} className="px-5 pt-4 pb-4">
                 <View className="flex-row justify-between items-center">
                     <View className="flex-row items-center flex-1">
                         <TouchableOpacity
@@ -1089,21 +1091,23 @@ export default function Dashboard() {
                             onPress={() => {
                                 navigation.dispatch(DrawerActions.openDrawer());
                             }}
-                            className="w-10 h-10 rounded-xl bg-slate-100 items-center justify-center mr-3"
+                            style={{ backgroundColor: colors.subtle }}
+                            className="w-10 h-10 rounded-xl items-center justify-center mr-3"
                         >
-                            <Ionicons name="menu" size={22} color="#1e293b" />
+                            <Ionicons name="menu" size={22} color={colors.text} />
                         </TouchableOpacity>
                         <View className="flex-1">
-                            <Text className="text-xl font-bold text-slate-900" numberOfLines={1}>{ORG_CONFIG.name || 'Dashboard'}</Text>
-                            <Text className="text-xs text-blue-600 font-medium">Student Dashboard</Text>
+                            <Text style={{ color: colors.text }} className="text-xl font-bold" numberOfLines={1}>{ORG_CONFIG.name || 'Dashboard'}</Text>
+                            <Text className="text-xs text-blue-500 font-medium">Student Dashboard</Text>
                         </View>
                     </View>
                     <TouchableOpacity
                         activeOpacity={0.8}
                         onPress={() => router.push('/(drawer)/cart')}
+                        style={isDark ? { backgroundColor: '#1e293b', borderColor: '#334155' } : undefined}
                         className="w-10 h-10 rounded-xl bg-blue-50 items-center justify-center relative border border-blue-100"
                     >
-                        <Ionicons name="cart" size={21} color="#2563EB" />
+                        <Ionicons name="cart" size={21} color={isDark ? '#60a5fa' : '#2563EB'} />
                         {cartCount > 0 && (
                             <View className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 items-center justify-center border-2 border-white">
                                 <Text className="text-white text-[9px] font-black">{cartCount}</Text>
