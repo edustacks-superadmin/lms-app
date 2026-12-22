@@ -65,7 +65,9 @@ export default function Dashboard() {
         return list.filter(p => {
             const t = (p?.title || '').toLowerCase();
             if (storeFilter === 'tests') return /test\s*series|mock|quiz|\bexam\b/.test(t);
-            if (storeFilter === 'notes') return /enote|e-note|booklet|pyq|notes|chart|material/.test(t);
+            if (storeFilter === 'enotes') return /enote|e-note|study\s*material/.test(t);
+            if (storeFilter === 'pyqs') return /pyq|booklet/.test(t);
+            if (storeFilter === 'qrc') return /quick\s*revision|revision\s*chart|\bqrc\b/.test(t);
             if (storeFilter === 'videos') return /video|recorded|combo|batch|course/.test(t) && !/test\s*series|booklet|enote|e-note|chart/.test(t);
             return true;
         });
@@ -805,7 +807,9 @@ export default function Dashboard() {
                             { key: 'all', label: 'All', storeFormat: null },
                             { key: 'videos', label: 'Video Courses', storeFormat: 'videos' },
                             { key: 'tests', label: 'Test Series', storeFormat: 'testseries' },
-                            { key: 'notes', label: 'eNotes & PYQs', storeFormat: 'enotes' },
+                            { key: 'enotes', label: 'E-Notes', storeFormat: 'enotes' },
+                            { key: 'pyqs', label: 'PYQs', storeFormat: 'pyqs' },
+                            { key: 'qrc', label: 'QRC', storeFormat: 'charts' },
                         ].map(tab => {
                             const active = storeFilter === tab.key;
                             return (
