@@ -6,6 +6,7 @@ import { useNavigation, useLocalSearchParams } from 'expo-router';
 import { DrawerActions } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../../context/ThemeContext';
+import * as Haptics from 'expo-haptics';
 
 // Import screens
 import Dashboard from './index';
@@ -47,6 +48,9 @@ export default function TabsLayout({ route }) {
         <Tab.Navigator
             initialRouteName={validInitial}
             screenListeners={{
+                tabPress: () => {
+                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
+                },
                 state: (e) => {
                     const routes = e.data?.state?.routes;
                     const idx = e.data?.state?.index;
