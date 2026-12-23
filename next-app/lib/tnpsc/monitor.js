@@ -143,7 +143,7 @@ For each topic group, return clean JSON matching this exact schema:
 
     let geminiRes;
     let lastErr = '';
-    const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'];
+    const modelsToTry = ['gemini-3.8-flash', 'gemini-flash-latest', 'gemini-3.5-flash-lite', 'gemini-flash-lite-latest'];
     for (const modelName of modelsToTry) {
         geminiRes = await fetch(
             `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`,

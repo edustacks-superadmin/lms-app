@@ -49,7 +49,7 @@ DESIGN STYLE:
 - No gibberish text, no watermarks other than "MAHESH IES ACADEMY", clean margins, 16:9 widescreen composition.`;
 
     const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`,
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-nano-banana-3:generateContent?key=${apiKey}`,
         {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
