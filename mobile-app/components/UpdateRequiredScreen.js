@@ -9,10 +9,27 @@ import { Ionicons } from '@expo/vector-icons';
 import { getAppVersion } from '../lib/configService';
 
 export default function UpdateRequiredScreen({ config }) {
-    const { updateMessage, playStoreUrl, storeUrl, current, minimum } = config?.version || {};
+    const { updateMessage, playStoreUrl, appStoreUrl, storeUrl, current, minimum } = config?.version || {};
     const appVersion = getAppVersion();
 
     const handleUpdate = async () => {
+        if (Platform.OS === 'ios') {
+            const iosAppId = '6840569139';
+            const itmsUrl = `itms-apps://apps.apple.com/app/id${iosAppId}`;
+            const webAppStoreUrl = appStoreUrl || `https://apps.apple.com/app/id${iosAppId}`;
+            try {
+                const canOpen = await Linking.canOpenURL(itmsUrl);
+                if (canOpen) {
+                    await Linking.openURL(itmsUrl);
+                    return;
+                }
+            } catch (err) {
+                console.log('Fallback to web App Store URL');
+            }
+            Linking.openURL(webAppStoreUrl).catch(err => console.error('Error opening App Store:', err));
+            return;
+        }
+
         const packageName = 'com.maheshiesacademy.mobile';
         const marketUrl = `market://details?id=${packageName}`;
         const webUrl = storeUrl || playStoreUrl || `https://play.google.com/store/apps/details?id=${packageName}`;

@@ -4,6 +4,7 @@
  */
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Platform } from 'react-native';
 import { ORG_CONFIG, getApiUrl } from '../config/organization';
 import { supabase } from './supabase';
 import Constants from 'expo-constants';
@@ -38,10 +39,14 @@ export const fetchAppConfig = async (forceRefresh = false) => {
             const androidConfig = typeof rawConfig === 'string' ? JSON.parse(rawConfig || '{}') : rawConfig;
             const featureFlags = instData.feature_flags || {};
 
+            const isIOS = Platform.OS === 'ios';
+            const iosStoreUrl = androidConfig.appStoreUrl || 'https://apps.apple.com/app/id6840569139';
+            const androidStoreUrl = androidConfig.playStoreUrl || `https://play.google.com/store/apps/details?id=${ORG_CONFIG.bundleId}`;
+
             const config = {
                 appName: instData.name || ORG_CONFIG.name,
                 logoUrl: instData.logo_url,
-                platform: 'android',
+                platform: Platform.OS,
                 primaryColor: androidConfig.primaryColor || instData.theme_color || ORG_CONFIG.colors.primary,
                 secondaryColor: androidConfig.secondaryColor || ORG_CONFIG.colors.secondary,
                 tertiaryColor: androidConfig.tertiaryColor || ORG_CONFIG.colors.accent,
@@ -52,12 +57,19 @@ export const fetchAppConfig = async (forceRefresh = false) => {
                     estimatedTime: androidConfig.maintenanceEstimatedTime || ''
                 },
                 version: {
-                    current: androidConfig.currentVersion || androidConfig.version || getAppVersion(),
-                    minimum: androidConfig.minimumVersion || '1.0.0',
-                    forceUpdate: androidConfig.forceUpdate === true,
+                    current: isIOS
+                        ? (androidConfig.iosCurrentVersion || androidConfig.currentVersion || getAppVersion())
+                        : (androidConfig.currentVersion || androidConfig.version || getAppVersion()),
+                    minimum: isIOS
+                        ? (androidConfig.iosMinimumVersion || '1.0.0')
+                        : (androidConfig.minimumVersion || '1.0.0'),
+                    forceUpdate: isIOS
+                        ? (androidConfig.iosForceUpdate === true)
+                        : (androidConfig.forceUpdate === true),
                     updateMessage: androidConfig.updateMessage || 'A new version is available. Please update to continue.',
-                    storeUrl: androidConfig.playStoreUrl || `https://play.google.com/store/apps/details?id=${ORG_CONFIG.bundleId}`,
-                    playStoreUrl: androidConfig.playStoreUrl || `https://play.google.com/store/apps/details?id=${ORG_CONFIG.bundleId}`
+                    storeUrl: isIOS ? iosStoreUrl : androidStoreUrl,
+                    playStoreUrl: androidStoreUrl,
+                    appStoreUrl: iosStoreUrl
                 },
                 mobileFeatures: {
                     darkMode: androidConfig.darkModeEnabled || false,
@@ -254,8 +266,11 @@ const getDefaultConfig = () => {
             minimum: '1.0.0',
             forceUpdate: false,
             updateMessage: 'A new version is available. Please update to continue.',
-            storeUrl: `https://play.google.com/store/apps/details?id=${ORG_CONFIG.bundleId}`,
-            playStoreUrl: `https://play.google.com/store/apps/details?id=${ORG_CONFIG.bundleId}`
+            storeUrl: Platform.OS === 'ios'
+                ? 'https://apps.apple.com/app/id6840569139'
+                : `https://play.google.com/store/apps/details?id=${ORG_CONFIG.bundleId}`,
+            playStoreUrl: `https://play.google.com/store/apps/details?id=${ORG_CONFIG.bundleId}`,
+            appStoreUrl: 'https://apps.apple.com/app/id6840569139'
         },
         mobileFeatures: {
             darkMode: false,
