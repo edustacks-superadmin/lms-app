@@ -13,6 +13,7 @@ import { handleProductSearch } from './handlers/products';
 import { handleExams } from './handlers/exams';
 import { handleSwitchMenu, sendWelcome } from './handlers/menu';
 import { notifyTelegramNewOrder } from './orderNotifier';
+import { publishTnpscDraft, regenerateTnpscDraft } from '@/lib/tnpsc/monitor';
 
 export { notifyTelegramNewOrder };
 
@@ -58,6 +59,27 @@ export async function processTelegramUpdate(update) {
                 const batchId = parseInt(data.replace('batch_prompt_add_', ''), 10);
                 await answerCallback(cq.id);
                 await sendMessage(chatId, `📝 To add a student to Batch <code>${batchId}</code>, send:\n<code>/add_to_batch &lt;phone or email&gt; ${batchId}</code>\n\nExample: <code>/add_to_batch 9840123456 ${batchId}</code>`);
+            } else if (data.startsWith('tnpsc_pub_')) {
+                const draftId = parseInt(data.replace('tnpsc_pub_', ''), 10);
+                await answerCallback(cq.id, 'Publishing post...');
+                const pub = await publishTnpscDraft(draftId);
+                if (pub.alreadyPublished) {
+                    await sendMessage(chatId, `ℹ️ Already published: <b>${pub.title}</b> (Post #${pub.postId})`);
+                } else {
+                    await sendMessage(chatId, `✅ <b>Published to Mahesh IES Academy App!</b>\n\n📰 <b>${pub.title}</b>\n🆔 Post ID: <code>#${pub.postId}</code>\n📲 Mobile push notifications will be sent automatically.`);
+                }
+            } else if (data.startsWith('tnpsc_regen_')) {
+                const draftId = parseInt(data.replace('tnpsc_regen_', ''), 10);
+                await answerCallback(cq.id, 'Regenerating draft & thumbnail...');
+                await regenerateTnpscDraft(draftId);
+            } else if (data.startsWith('tnpsc_skip_')) {
+                const draftId = parseInt(data.replace('tnpsc_skip_', ''), 10);
+                await supabaseAdmin
+                    .from('tnpsc_telegram_drafts')
+                    .update({ status: 'skipped', updated_at: new Date().toISOString() })
+                    .eq('id', draftId);
+                await answerCallback(cq.id, 'Skipped');
+                await sendMessage(chatId, `⏭ Skipped TNPSC Draft #${draftId}.`);
             }
 
             return;
