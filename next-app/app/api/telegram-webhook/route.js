@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { processTelegramUpdate } from '@/lib/telegram-admin';
 
+export const maxDuration = 60;
+
 export async function POST(req) {
     try {
         const update = await req.json();

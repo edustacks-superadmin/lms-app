@@ -24,12 +24,12 @@ export async function generateAndUploadTnpscThumbnail({
         .filter(Boolean);
     const uniqueKeys = [...new Set(rawPool)].reverse(); // Prefer later/freshly added keys first
 
-    for (const apiKey of uniqueKeys) {
+    for (const apiKey of uniqueKeys.slice(0, 6)) {
         try {
             const nanoUrl = await generateWithNanoBanana({ apiKey, title, examBadge, dateBadge, summary });
             if (nanoUrl) return nanoUrl;
         } catch (err) {
-            if (!/429|401|403|503/.test(err.message)) {
+            if (!/429|401|403|503|abort/i.test(err.message)) {
                 console.warn('[TNPSC Thumbnail] Nano Banana error:', err.message);
             }
         }
@@ -67,6 +67,7 @@ ${cleanSummary ? `- Clean subtitle: "${cleanSummary}"` : ''}
                     imageConfig: { aspectRatio: '16:9' },
                 },
             }),
+            signal: AbortSignal.timeout(8000),
         }
     );
 
