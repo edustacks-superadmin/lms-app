@@ -5,11 +5,84 @@ import { uploadToR2 } from '@/lib/r2';
 const el = React.createElement;
 
 /**
- * Renders a high-impact 1200x675 (16:9) editorial TNPSC poster thumbnail PNG
- * (bold coaching-academy style with 2-tone headline, red OFFICIAL NOTICE badge,
- * frosted-glass Key Highlights card, and glowing accents) and uploads it to Cloudflare R2.
+ * Generates an attractive 16:9 TNPSC update poster using Nano Banana (`gemini-3.1-flash-image`)
+ * and uploads it to Cloudflare R2. Falls back to `next/og` editorial poster if Nano Banana fails.
  */
 export async function generateAndUploadTnpscThumbnail({
+    title,
+    examBadge = 'TNPSC Official Notification',
+    dateBadge = '',
+    summary = '',
+}) {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (apiKey) {
+        try {
+            const nanoUrl = await generateWithNanoBanana({ apiKey, title, examBadge, dateBadge, summary });
+            if (nanoUrl) return nanoUrl;
+        } catch (err) {
+            console.warn('[TNPSC Thumbnail] Nano Banana failed, falling back to ImageResponse:', err.message);
+        }
+    }
+
+    return generateFallbackEditorialPoster({ title, examBadge, dateBadge, summary });
+}
+
+async function generateWithNanoBanana({ apiKey, title, examBadge, dateBadge, summary }) {
+    const cleanTitle = (title || 'TNPSC Official Update').trim().slice(0, 95);
+    const cleanExam = (examBadge || 'TNPSC Official Notification').trim().slice(0, 60);
+    const cleanDate = (dateBadge || '').trim().slice(0, 45);
+    const cleanSummary = (summary || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+
+    const prompt = `Create a super attractive, modern, high-contrast 16:9 YouTube/App announcement poster thumbnail for Indian competitive exam students (TNPSC).
+
+TEXT TO DISPLAY CLEARLY & ACCURATELY (zero typos):
+- Small top-left brand tag: "MAHESH IES ACADEMY"
+- Top-right bright red/orange alert pill: "TNPSC OFFICIAL UPDATE"
+- Exam badge: "${cleanExam}"
+- Main bold headline (large, crisp, high-contrast gold & white typography): "${cleanTitle}"
+${cleanDate ? `- Green/gold highlight pill: "${cleanDate}"` : ''}
+${cleanSummary ? `- Short clean subtitle: "${cleanSummary}"` : ''}
+
+DESIGN STYLE:
+- Sleek dark royal-navy and indigo studio background with subtle glowing golden light rays, subtle Tamil Nadu government architecture / exam desk / official document silhouette in the background (not cluttering the text).
+- Crisp modern editorial typography, strong visual hierarchy, vibrant gold (#FACC15), crisp white, and emerald/crimson accents.
+- No gibberish text, no watermarks other than "MAHESH IES ACADEMY", clean margins, 16:9 widescreen composition.`;
+
+    const res = await fetch(
+        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`,
+        {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                contents: [{ role: 'user', parts: [{ text: prompt }] }],
+                generationConfig: {
+                    responseModalities: ['IMAGE'],
+                    imageConfig: { aspectRatio: '16:9' },
+                },
+            }),
+        }
+    );
+
+    if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Nano Banana HTTP ${res.status}: ${errText.slice(0, 200)}`);
+    }
+
+    const data = await res.json();
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const imgPart = parts.find(p => p.inlineData?.data);
+    if (!imgPart) {
+        throw new Error('Nano Banana returned no image data');
+    }
+
+    const mimeType = imgPart.inlineData.mimeType || 'image/png';
+    const ext = mimeType.includes('jpeg') || mimeType.includes('jpg') ? 'jpg' : 'png';
+    const buffer = Buffer.from(imgPart.inlineData.data, 'base64');
+    const key = `posts/tnpsc-nano-${Date.now()}.${ext}`;
+    return uploadToR2(key, buffer, mimeType);
+}
+
+async function generateFallbackEditorialPoster({
     title,
     examBadge = 'TNPSC Official Notification',
     dateBadge = '',
@@ -44,31 +117,6 @@ export async function generateAndUploadTnpscThumbnail({
                 overflow: 'hidden',
             },
         },
-        // Glowing Gold/Blue Top-Right Spotlight
-        el('div', {
-            style: {
-                position: 'absolute',
-                top: '-140px',
-                right: '-100px',
-                width: '520px',
-                height: '520px',
-                borderRadius: '999px',
-                background: 'radial-gradient(circle, rgba(245,158,11,0.28) 0%, rgba(37,99,235,0.12) 48%, rgba(0,0,0,0) 72%)',
-            },
-        }),
-        // Glowing Cyan Bottom-Left Spotlight
-        el('div', {
-            style: {
-                position: 'absolute',
-                bottom: '-180px',
-                left: '-120px',
-                width: '480px',
-                height: '480px',
-                borderRadius: '999px',
-                background: 'radial-gradient(circle, rgba(59,130,246,0.28) 0%, rgba(0,0,0,0) 70%)',
-            },
-        }),
-        // Left Vertical Accent Bar
         el('div', {
             style: {
                 position: 'absolute',
@@ -79,64 +127,13 @@ export async function generateAndUploadTnpscThumbnail({
                 background: 'linear-gradient(180deg, #f59e0b 0%, #ef4444 55%, #3b82f6 100%)',
             },
         }),
-
-        // TOP BAR: Brand Pill + Red/Orange Official Alert Pill
         el(
             'div',
-            {
-                style: {
-                    display: 'flex',
-                    flexDirection: 'row',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                },
-            },
+            { style: { display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } },
             el(
                 'div',
-                {
-                    style: {
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '12px',
-                    },
-                },
-                el(
-                    'div',
-                    {
-                        style: {
-                            display: 'flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            width: '44px',
-                            height: '44px',
-                            borderRadius: '12px',
-                            background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
-                            color: '#0f172a',
-                            fontSize: '20px',
-                            fontWeight: 900,
-                        },
-                    },
-                    'MI'
-                ),
-                el(
-                    'div',
-                    {
-                        style: {
-                            display: 'flex',
-                            flexDirection: 'column',
-                        },
-                    },
-                    el(
-                        'div',
-                        { style: { fontSize: '22px', fontWeight: 900, letterSpacing: '1.2px', color: '#f8fafc' } },
-                        'MAHESH IES ACADEMY'
-                    ),
-                    el(
-                        'div',
-                        { style: { fontSize: '13px', fontWeight: 600, letterSpacing: '1.6px', color: '#93c5fd' } },
-                        'TRUSTED TNPSC & ENGINEERING MENTOR'
-                    )
-                )
+                { style: { fontSize: '22px', fontWeight: 900, letterSpacing: '1.2px', color: '#f8fafc' } },
+                'MAHESH IES ACADEMY'
             ),
             el(
                 'div',
@@ -150,40 +147,17 @@ export async function generateAndUploadTnpscThumbnail({
                         padding: '10px 24px',
                         fontSize: '19px',
                         fontWeight: 900,
-                        letterSpacing: '1px',
-                        boxShadow: '0 8px 24px rgba(220,38,38,0.4)',
                     },
                 },
-                '🔥 TNPSC OFFICIAL UPDATE'
+                'TNPSC OFFICIAL UPDATE'
             )
         ),
-
-        // MIDDLE SPLIT: Left Bold Headline + Right Frosted Highlights Card
         el(
             'div',
-            {
-                style: {
-                    display: 'flex',
-                    flexDirection: 'row',
-                    alignItems: 'stretch',
-                    justifyContent: 'space-between',
-                    gap: '34px',
-                    marginTop: '14px',
-                    marginBottom: '14px',
-                },
-            },
-            // Left Column (62%)
+            { style: { display: 'flex', flexDirection: 'row', gap: '34px', marginTop: '14px', marginBottom: '14px' } },
             el(
                 'div',
-                {
-                    style: {
-                        display: 'flex',
-                        flexDirection: 'column',
-                        justifyContent: 'center',
-                        flex: 1.55,
-                        gap: '18px',
-                    },
-                },
+                { style: { display: 'flex', flexDirection: 'column', justifyContent: 'center', flex: 1.55, gap: '18px' } },
                 examBadge
                     ? el(
                           'div',
@@ -198,28 +172,18 @@ export async function generateAndUploadTnpscThumbnail({
                                   padding: '8px 18px',
                                   fontSize: '21px',
                                   fontWeight: 800,
-                                  letterSpacing: '0.4px',
                               },
                           },
-                          `📌 ${examBadge.slice(0, 52)}`
+                          examBadge.slice(0, 52)
                       )
                     : null,
                 el(
                     'div',
-                    {
-                        style: {
-                            display: 'flex',
-                            flexDirection: 'column',
-                            fontSize: `${headlineSize}px`,
-                            fontWeight: 900,
-                            lineHeight: 1.15,
-                        },
-                    },
+                    { style: { display: 'flex', flexDirection: 'column', fontSize: `${headlineSize}px`, fontWeight: 900, lineHeight: 1.15 } },
                     el('span', { style: { color: '#facc15' } }, leadLine),
                     restLine ? el('span', { style: { color: '#ffffff' } }, restLine) : null
                 )
             ),
-            // Right Frosted Card (38%)
             el(
                 'div',
                 {
@@ -235,30 +199,8 @@ export async function generateAndUploadTnpscThumbnail({
                         gap: '14px',
                     },
                 },
-                el(
-                    'div',
-                    {
-                        style: {
-                            fontSize: '16px',
-                            fontWeight: 800,
-                            letterSpacing: '1.4px',
-                            color: '#60a5fa',
-                        },
-                    },
-                    'KEY HIGHLIGHTS'
-                ),
-                el(
-                    'div',
-                    {
-                        style: {
-                            fontSize: '20px',
-                            fontWeight: 500,
-                            lineHeight: 1.4,
-                            color: '#e2e8f0',
-                        },
-                    },
-                    cleanSummary + (summary && summary.length > 135 ? '...' : '')
-                ),
+                el('div', { style: { fontSize: '16px', fontWeight: 800, color: '#60a5fa' } }, 'KEY HIGHLIGHTS'),
+                el('div', { style: { fontSize: '20px', fontWeight: 500, lineHeight: 1.4, color: '#e2e8f0' } }, cleanSummary),
                 dateBadge
                     ? el(
                           'div',
@@ -272,38 +214,11 @@ export async function generateAndUploadTnpscThumbnail({
                                   padding: '12px 16px',
                               },
                           },
-                          el(
-                              'div',
-                              { style: { fontSize: '13px', fontWeight: 800, color: '#6ee7b7', letterSpacing: '1px' } },
-                              'IMPORTANT DATES'
-                          ),
-                          el(
-                              'div',
-                              { style: { fontSize: '21px', fontWeight: 900, color: '#ffffff', marginTop: '2px' } },
-                              `📅 ${dateBadge.slice(0, 38)}`
-                          )
+                          el('div', { style: { fontSize: '20px', fontWeight: 900, color: '#ffffff' } }, dateBadge.slice(0, 38))
                       )
-                    : el(
-                          'div',
-                          {
-                              style: {
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  backgroundColor: 'rgba(59, 130, 246, 0.2)',
-                                  border: '2px solid #60a5fa',
-                                  borderRadius: '14px',
-                                  padding: '12px 16px',
-                                  fontSize: '18px',
-                                  fontWeight: 800,
-                                  color: '#bfdbfe',
-                              },
-                          },
-                          '📄 Official PDF & Link Attached'
-                      )
+                    : null
             )
         ),
-
-        // BOTTOM CTA STRIP
         el(
             'div',
             {
@@ -313,32 +228,12 @@ export async function generateAndUploadTnpscThumbnail({
                     alignItems: 'center',
                     justifyContent: 'space-between',
                     backgroundColor: 'rgba(255,255,255,0.06)',
-                    border: '1px solid rgba(255,255,255,0.14)',
                     borderRadius: '16px',
                     padding: '14px 24px',
                 },
             },
-            el(
-                'div',
-                { style: { fontSize: '19px', fontWeight: 700, color: '#cbd5e1' } },
-                '🏛️ Verified from Official TNPSC Channel (@TNPSC_Office)'
-            ),
-            el(
-                'div',
-                {
-                    style: {
-                        display: 'flex',
-                        alignItems: 'center',
-                        backgroundColor: '#2563eb',
-                        color: '#ffffff',
-                        borderRadius: '10px',
-                        padding: '8px 18px',
-                        fontSize: '19px',
-                        fontWeight: 800,
-                    },
-                },
-                'Read Full Notice & Download PDF →'
-            )
+            el('div', { style: { fontSize: '19px', fontWeight: 700, color: '#cbd5e1' } }, 'Verified from @TNPSC_Office'),
+            el('div', { style: { fontSize: '19px', fontWeight: 800, color: '#93c5fd' } }, 'Read Full Notice & PDF →')
         )
     );
 
@@ -347,6 +242,5 @@ export async function generateAndUploadTnpscThumbnail({
     const buffer = Buffer.from(arrayBuffer);
 
     const key = `posts/tnpsc-${Date.now()}.png`;
-    const publicUrl = await uploadToR2(key, buffer, 'image/png');
-    return publicUrl;
+    return uploadToR2(key, buffer, 'image/png');
 }
