@@ -13,6 +13,22 @@ import { useTheme } from '../../../context/ThemeContext';
 
 const MYLEARNING_CACHE_KEY = '@mylearning_courses_cache';
 
+const MY_FORMAT_DEFS = [
+    { key: 'videos',     label: 'Videos',      icon: '🎥', patterns: [/\bRecorded\s*Videos?\b/i, /\bVideo\s*Lectures?\b/i] },
+    { key: 'testseries', label: 'Test Series', icon: '✍️', patterns: [/\bTest\s*Series\b/i, /\bOnline\s*Test\b/i, /\bMock\b/i] },
+    { key: 'enotes',     label: 'E-Notes',     icon: '📚', patterns: [/\bENotes?\b/i, /\bE-Notes?\b/i] },
+    { key: 'pyqs',       label: 'PYQs',        icon: '📝', patterns: [/\bPYQ/i, /\bE-Booklet\b/i] },
+    { key: 'charts',     label: 'QRC',         icon: '📊', patterns: [/\bRevision\s*Chart\b/i, /\bQuick\s*Revision\b/i, /\bQRC\b/i] },
+];
+
+const matchesFormat = (course, fmtKey, tags = []) => {
+    const def = MY_FORMAT_DEFS.find(f => f.key === fmtKey);
+    if (!def) return false;
+    const title = course?.title || '';
+    const tagStr = tags.map(t => t?.name || '').join(' ');
+    return def.patterns.some(rx => rx.test(title) || rx.test(tagStr));
+};
+
 export default function MyLearning() {
     const { isDark, colors } = useTheme();
     const router = useRouter();
@@ -448,26 +464,35 @@ export default function MyLearning() {
         return [...tabs, ...dynamicTags, ...categories];
     }, [counts, dynamicTags, categories]);
 
+    const formatFilterTabs = useMemo(() => {
+        const tabs = [{ key: 'all', label: 'All', count: courses.length }];
+        const pinnedCount = courses.filter(c => c.is_pinned).length;
+        if (pinnedCount > 0) {
+            tabs.push({ key: 'pinned', label: '📌 Pinned', count: pinnedCount });
+        }
+        MY_FORMAT_DEFS.forEach(def => {
+            const count = courses.filter(item => {
+                const c = item.courses || item;
+                return matchesFormat(c, def.key, getCourseTags(c));
+            }).length;
+            if (count > 0) {
+                tabs.push({ key: `fmt:${def.key}`, label: `${def.icon} ${def.label}`, count });
+            }
+        });
+        return tabs;
+    }, [courses, getCourseTags]);
+
     const filteredCourses = useMemo(() => {
         let result = courses;
 
-        // Apply tab filter
-        if (activeFilter === 'active') {
-            result = result.filter(item => !item.isExpired);
-        } else if (activeFilter === 'expired') {
-            result = result.filter(item => item.isExpired);
-        } else if (activeFilter.startsWith('tag:')) {
-            const targetTagId = Number(activeFilter.slice(4));
+        // Apply format / pinned filter
+        if (activeFilter === 'pinned') {
+            result = result.filter(item => item.is_pinned);
+        } else if (activeFilter.startsWith('fmt:')) {
+            const fmtKey = activeFilter.slice(4);
             result = result.filter(item => {
                 const c = item.courses || item;
-                const tags = getCourseTags(c);
-                return tags.some(t => Number(t.id) === targetTagId);
-            });
-        } else if (activeFilter.startsWith('cat:')) {
-            const targetCat = activeFilter.slice(4).toLowerCase();
-            result = result.filter(item => {
-                const c = item.courses || item;
-                return (c?.category || '').trim().toLowerCase() === targetCat;
+                return matchesFormat(c, fmtKey, getCourseTags(c));
             });
         }
 
@@ -697,6 +722,53 @@ export default function MyLearning() {
                         </TouchableOpacity>
                     )}
                 </View>
+
+                {/* Format Filters */}
+                {formatFilterTabs.length > 1 && (
+                    <ScrollView
+                        horizontal
+                        showsHorizontalScrollIndicator={false}
+                        className="mt-2.5"
+                        contentContainerStyle={{ gap: 8, paddingRight: 4 }}
+                    >
+                        {formatFilterTabs.map(tab => {
+                            const selected = activeFilter === tab.key;
+                            return (
+                                <TouchableOpacity
+                                    key={tab.key}
+                                    activeOpacity={0.75}
+                                    onPress={() => setActiveFilter(tab.key)}
+                                    style={{
+                                        backgroundColor: selected ? '#2563EB' : colors.subtle,
+                                        borderColor: selected ? '#2563EB' : colors.border,
+                                        borderWidth: 1,
+                                    }}
+                                    className="flex-row items-center px-3 py-1.5 rounded-full"
+                                >
+                                    <Text
+                                        style={{ color: selected ? '#ffffff' : colors.text }}
+                                        className="text-xs font-semibold"
+                                    >
+                                        {tab.label}
+                                    </Text>
+                                    <View
+                                        style={{
+                                            backgroundColor: selected ? 'rgba(255,255,255,0.22)' : (isDark ? '#0f172a' : '#e2e8f0'),
+                                        }}
+                                        className="ml-1.5 px-1.5 py-0.5 rounded-full"
+                                    >
+                                        <Text
+                                            style={{ color: selected ? '#ffffff' : colors.subtext }}
+                                            className="text-[10px] font-bold"
+                                        >
+                                            {tab.count}
+                                        </Text>
+                                    </View>
+                                </TouchableOpacity>
+                            );
+                        })}
+                    </ScrollView>
+                )}
             </View>
 
             <FlatList
