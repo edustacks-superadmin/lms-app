@@ -223,96 +223,104 @@ export async function sendDraftForApproval(draft) {
  * saves draft, and asks admin for approval on Telegram.
  */
 export async function runTnpscMonitor({ force = false } = {}) {
-    const allMessages = await scrapeTnpscChannel();
-    if (!allMessages.length) {
-        return { success: true, message: 'No messages scraped from @TNPSC_Office' };
-    }
-
-    // Find last processed message ID
-    const { data: latestRow } = await supabaseAdmin
-        .from('tnpsc_telegram_drafts')
-        .select('max_msg_id')
-        .eq('channel_username', CHANNEL_USERNAME)
-        .order('max_msg_id', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-    let newMessages;
-    if (!latestRow) {
-        // First run: pick up only the latest message(s) from the most recent post/day
-        const latestMsgId = allMessages[allMessages.length - 1].msgId;
-        newMessages = allMessages.filter(m => m.msgId >= latestMsgId - 2);
-    } else {
-        newMessages = allMessages.filter(m => m.msgId > latestRow.max_msg_id);
-    }
-
-    if (!newMessages.length) {
-        return { success: true, message: 'No new TNPSC messages', lastMaxMsgId: latestRow?.max_msg_id || null };
-    }
-
-    // Quiet-window check: if the newest message is < 10 mins old (and not forced), wait for remaining parts
-    const newest = newMessages[newMessages.length - 1];
-    if (!force && newest.time) {
-        const ageMs = Date.now() - new Date(newest.time).getTime();
-        if (ageMs >= 0 && ageMs < QUIET_WINDOW_MS) {
-            return {
-                success: true,
-                waitingForMoreParts: true,
-                message: `Newest message (${newest.msgId}) is ${Math.round(ageMs / 60000)}m old; waiting 10m quiet window to group multi-part posts.`,
-            };
+    let step = 'scrape_channel';
+    try {
+        const allMessages = await scrapeTnpscChannel();
+        if (!allMessages.length) {
+            return { success: true, message: 'No messages scraped from @TNPSC_Office' };
         }
-    }
 
-    const groups = await analyzeAndGroupWithGemini(newMessages);
-    const createdDrafts = [];
-
-    for (const grp of groups) {
-        const grpIds = Array.isArray(grp.msg_ids) && grp.msg_ids.length
-            ? grp.msg_ids.map(Number)
-            : newMessages.map(m => m.msgId);
-
-        const grpMessages = newMessages.filter(m => grpIds.includes(m.msgId));
-        const sourceLinks = [...new Set(grpMessages.flatMap(m => m.links || []))];
-        const sourcePhotos = [...new Set(grpMessages.flatMap(m => m.photos || []))];
-        const maxMsgId = Math.max(...grpIds);
-
-        const thumbnailUrl = await generateAndUploadTnpscThumbnail({
-            title: grp.title,
-            examBadge: grp.exam_badge || 'TNPSC Official Notification',
-            dateBadge: grp.date_badge || '',
-        });
-
-        const { data: inserted, error: insErr } = await supabaseAdmin
+        step = 'supabase_cursor';
+        const { data: latestRow } = await supabaseAdmin
             .from('tnpsc_telegram_drafts')
-            .insert({
-                channel_username: CHANNEL_USERNAME,
-                channel_msg_ids: grpIds,
-                max_msg_id: maxMsgId,
+            .select('max_msg_id')
+            .eq('channel_username', CHANNEL_USERNAME)
+            .order('max_msg_id', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+
+        let newMessages;
+        if (!latestRow) {
+            const latestMsgId = allMessages[allMessages.length - 1].msgId;
+            newMessages = allMessages.filter(m => m.msgId >= latestMsgId - 2);
+        } else {
+            newMessages = allMessages.filter(m => m.msgId > latestRow.max_msg_id);
+        }
+
+        if (!newMessages.length) {
+            return { success: true, message: 'No new TNPSC messages', lastMaxMsgId: latestRow?.max_msg_id || null };
+        }
+
+        const newest = newMessages[newMessages.length - 1];
+        if (!force && newest.time) {
+            const ageMs = Date.now() - new Date(newest.time).getTime();
+            if (ageMs >= 0 && ageMs < QUIET_WINDOW_MS) {
+                return {
+                    success: true,
+                    waitingForMoreParts: true,
+                    message: `Newest message (${newest.msgId}) is ${Math.round(ageMs / 60000)}m old; waiting 10m quiet window to group multi-part posts.`,
+                };
+            }
+        }
+
+        step = 'gemini_analyze';
+        const groups = await analyzeAndGroupWithGemini(newMessages);
+        const createdDrafts = [];
+
+        for (const grp of groups) {
+            const grpIds = Array.isArray(grp.msg_ids) && grp.msg_ids.length
+                ? grp.msg_ids.map(Number)
+                : newMessages.map(m => m.msgId);
+
+            const grpMessages = newMessages.filter(m => grpIds.includes(m.msgId));
+            const sourceLinks = [...new Set(grpMessages.flatMap(m => m.links || []))];
+            const sourcePhotos = [...new Set(grpMessages.flatMap(m => m.photos || []))];
+            const maxMsgId = Math.max(...grpIds);
+
+            step = 'thumbnail_r2';
+            const thumbnailUrl = await generateAndUploadTnpscThumbnail({
                 title: grp.title,
-                summary: grp.summary || '',
-                content: grp.content_html || grp.summary || '',
-                exam_badge: grp.exam_badge || '',
-                date_badge: grp.date_badge || '',
-                thumbnail_url: thumbnailUrl,
-                source_links: sourceLinks,
-                source_photos: sourcePhotos,
-                raw_messages: grpMessages,
-                status: 'pending',
-            })
-            .select('*')
-            .single();
+                examBadge: grp.exam_badge || 'TNPSC Official Notification',
+                dateBadge: grp.date_badge || '',
+            });
 
-        if (insErr) throw insErr;
+            step = 'supabase_insert';
+            const { data: inserted, error: insErr } = await supabaseAdmin
+                .from('tnpsc_telegram_drafts')
+                .insert({
+                    channel_username: CHANNEL_USERNAME,
+                    channel_msg_ids: grpIds,
+                    max_msg_id: maxMsgId,
+                    title: grp.title,
+                    summary: grp.summary || '',
+                    content: grp.content_html || grp.summary || '',
+                    exam_badge: grp.exam_badge || '',
+                    date_badge: grp.date_badge || '',
+                    thumbnail_url: thumbnailUrl,
+                    source_links: sourceLinks,
+                    source_photos: sourcePhotos,
+                    raw_messages: grpMessages,
+                    status: 'pending',
+                })
+                .select('*')
+                .single();
 
-        await sendDraftForApproval(inserted);
-        createdDrafts.push({ id: inserted.id, title: inserted.title, msgIds: grpIds });
+            if (insErr) throw insErr;
+
+            step = 'telegram_send';
+            await sendDraftForApproval(inserted);
+            createdDrafts.push({ id: inserted.id, title: inserted.title, msgIds: grpIds });
+        }
+
+        return {
+            success: true,
+            processedMessages: newMessages.map(m => m.msgId),
+            draftsCreated: createdDrafts,
+        };
+    } catch (err) {
+        const causeMsg = err?.cause ? ` (${err.cause.code || ''} ${err.cause.message || ''})`.trim() : '';
+        throw new Error(`[${step}] ${err.message}${causeMsg}`);
     }
-
-    return {
-        success: true,
-        processedMessages: newMessages.map(m => m.msgId),
-        draftsCreated: createdDrafts,
-    };
 }
 
 /**
