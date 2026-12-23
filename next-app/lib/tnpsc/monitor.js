@@ -141,24 +141,33 @@ For each topic group, return clean JSON matching this exact schema:
 
     parts.push({ text: prompt });
 
-    const geminiRes = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${apiKey}`,
-        {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                contents: [{ role: 'user', parts }],
-                generationConfig: {
-                    responseMimeType: 'application/json',
-                    temperature: 0.2,
-                },
-            }),
+    let geminiRes;
+    let lastErr = '';
+    const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'];
+    for (const modelName of modelsToTry) {
+        geminiRes = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`,
+            {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contents: [{ role: 'user', parts }],
+                    generationConfig: {
+                        responseMimeType: 'application/json',
+                        temperature: 0.2,
+                    },
+                }),
+            }
+        );
+        if (geminiRes.ok) break;
+        lastErr = `Gemini API error ${geminiRes.status} (${modelName}): ${await geminiRes.text()}`;
+        if (geminiRes.status !== 503 && geminiRes.status !== 404 && geminiRes.status !== 429) {
+            throw new Error(lastErr);
         }
-    );
+    }
 
-    if (!geminiRes.ok) {
-        const errText = await geminiRes.text();
-        throw new Error(`Gemini API error ${geminiRes.status}: ${errText}`);
+    if (!geminiRes?.ok) {
+        throw new Error(lastErr || 'Gemini API failed');
     }
 
     const geminiJson = await geminiRes.json();

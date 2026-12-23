@@ -88,17 +88,18 @@ async function generateFallbackEditorialPoster({
     dateBadge = '',
     summary = '',
 }) {
-    const cleanTitle = (title || 'TNPSC Official Update').trim().slice(0, 100);
-    const titleWords = cleanTitle.split(/\s+/);
-    const splitAt = Math.min(3, Math.max(1, Math.floor(titleWords.length / 2)));
-    const leadLine = titleWords.slice(0, splitAt).join(' ');
-    const restLine = titleWords.slice(splitAt).join(' ');
-    const headlineSize = cleanTitle.length > 70 ? 44 : cleanTitle.length > 48 ? 50 : 56;
+    const cleanTitle = (title || 'TNPSC Official Update').trim().slice(0, 96);
+    const headlineSize = cleanTitle.length > 68 ? 42 : cleanTitle.length > 46 ? 48 : 54;
 
-    const cleanSummary = (summary || 'Check official notification details, important dates & direct PDF links inside.')
+    // Trim summary cleanly at word boundary so words are never cut mid-word
+    const rawSummary = (summary || 'Check official notification details, important dates & direct PDF links inside.')
         .replace(/\s+/g, ' ')
-        .trim()
-        .slice(0, 135);
+        .trim();
+    let cleanSummary = rawSummary;
+    if (rawSummary.length > 118) {
+        const cut = rawSummary.slice(0, 118);
+        cleanSummary = `${cut.slice(0, cut.lastIndexOf(' ')).trim()}...`;
+    }
 
     const tree = el(
         'div',
@@ -109,31 +110,55 @@ async function generateFallbackEditorialPoster({
                 display: 'flex',
                 flexDirection: 'column',
                 justifyContent: 'space-between',
-                padding: '38px 46px',
-                background: 'linear-gradient(135deg, #090d1f 0%, #111c44 52%, #0f172a 100%)',
-                color: '#ffffff',
+                padding: '44px 52px',
+                background: 'linear-gradient(135deg, #ffffff 0%, #f8fafc 55%, #eff6ff 100%)',
+                color: '#0f172a',
                 fontFamily: 'sans-serif',
                 position: 'relative',
                 overflow: 'hidden',
             },
         },
+        // Left Royal Blue Accent Strip
         el('div', {
             style: {
                 position: 'absolute',
                 top: '0px',
                 left: '0px',
-                width: '12px',
+                width: '14px',
                 height: '675px',
-                background: 'linear-gradient(180deg, #f59e0b 0%, #ef4444 55%, #3b82f6 100%)',
+                background: 'linear-gradient(180deg, #1d4ed8 0%, #2563eb 100%)',
             },
         }),
+        // Top Header: Brand + Official Update Pill
         el(
             'div',
             { style: { display: 'flex', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' } },
             el(
                 'div',
-                { style: { fontSize: '22px', fontWeight: 900, letterSpacing: '1.2px', color: '#f8fafc' } },
-                'MAHESH IES ACADEMY'
+                { style: { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '14px' } },
+                el(
+                    'div',
+                    {
+                        style: {
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            width: '44px',
+                            height: '44px',
+                            borderRadius: '12px',
+                            backgroundColor: '#1d4ed8',
+                            color: '#ffffff',
+                            fontSize: '20px',
+                            fontWeight: 900,
+                        },
+                    },
+                    'MI'
+                ),
+                el(
+                    'div',
+                    { style: { fontSize: '22px', fontWeight: 800, letterSpacing: '0.8px', color: '#0f172a' } },
+                    'MAHESH IES ACADEMY'
+                )
             ),
             el(
                 'div',
@@ -141,23 +166,26 @@ async function generateFallbackEditorialPoster({
                     style: {
                         display: 'flex',
                         alignItems: 'center',
-                        background: 'linear-gradient(90deg, #dc2626 0%, #ea580c 100%)',
-                        color: '#ffffff',
+                        backgroundColor: '#dbeafe',
+                        border: '2px solid #93c5fd',
+                        color: '#1e40af',
                         borderRadius: '999px',
-                        padding: '10px 24px',
-                        fontSize: '19px',
-                        fontWeight: 900,
+                        padding: '9px 22px',
+                        fontSize: '18px',
+                        fontWeight: 800,
+                        letterSpacing: '0.5px',
                     },
                 },
                 'TNPSC OFFICIAL UPDATE'
             )
         ),
+        // Middle Split: Clean Headline + Soft Slate Highlights Card
         el(
             'div',
-            { style: { display: 'flex', flexDirection: 'row', gap: '34px', marginTop: '14px', marginBottom: '14px' } },
+            { style: { display: 'flex', flexDirection: 'row', alignItems: 'stretch', gap: '36px', marginTop: '10px', marginBottom: '10px' } },
             el(
                 'div',
-                { style: { display: 'flex', flexDirection: 'column', justifyContent: 'center', flex: 1.55, gap: '18px' } },
+                { style: { display: 'flex', flexDirection: 'column', justifyContent: 'center', flex: 1.5, gap: '18px' } },
                 examBadge
                     ? el(
                           'div',
@@ -165,13 +193,12 @@ async function generateFallbackEditorialPoster({
                               style: {
                                   display: 'flex',
                                   alignSelf: 'flex-start',
-                                  backgroundColor: 'rgba(250, 204, 21, 0.16)',
-                                  border: '2px solid #facc15',
-                                  color: '#fde047',
+                                  backgroundColor: '#1d4ed8',
+                                  color: '#ffffff',
                                   borderRadius: '10px',
                                   padding: '8px 18px',
-                                  fontSize: '21px',
-                                  fontWeight: 800,
+                                  fontSize: '20px',
+                                  fontWeight: 700,
                               },
                           },
                           examBadge.slice(0, 52)
@@ -179,9 +206,15 @@ async function generateFallbackEditorialPoster({
                     : null,
                 el(
                     'div',
-                    { style: { display: 'flex', flexDirection: 'column', fontSize: `${headlineSize}px`, fontWeight: 900, lineHeight: 1.15 } },
-                    el('span', { style: { color: '#facc15' } }, leadLine),
-                    restLine ? el('span', { style: { color: '#ffffff' } }, restLine) : null
+                    {
+                        style: {
+                            fontSize: `${headlineSize}px`,
+                            fontWeight: 900,
+                            lineHeight: 1.18,
+                            color: '#0f172a',
+                        },
+                    },
+                    cleanTitle
                 )
             ),
             el(
@@ -192,15 +225,16 @@ async function generateFallbackEditorialPoster({
                         flexDirection: 'column',
                         justifyContent: 'space-between',
                         flex: 1,
-                        backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                        border: '2px solid rgba(147, 197, 253, 0.28)',
-                        borderRadius: '24px',
-                        padding: '24px 26px',
-                        gap: '14px',
+                        backgroundColor: '#ffffff',
+                        border: '2px solid #e2e8f0',
+                        borderRadius: '22px',
+                        padding: '26px 28px',
+                        gap: '16px',
+                        boxShadow: '0 10px 30px rgba(15, 23, 42, 0.06)',
                     },
                 },
-                el('div', { style: { fontSize: '16px', fontWeight: 800, color: '#60a5fa' } }, 'KEY HIGHLIGHTS'),
-                el('div', { style: { fontSize: '20px', fontWeight: 500, lineHeight: 1.4, color: '#e2e8f0' } }, cleanSummary),
+                el('div', { style: { fontSize: '15px', fontWeight: 800, letterSpacing: '1.2px', color: '#2563eb' } }, 'KEY HIGHLIGHTS'),
+                el('div', { style: { fontSize: '20px', fontWeight: 500, lineHeight: 1.45, color: '#334155' } }, cleanSummary),
                 dateBadge
                     ? el(
                           'div',
@@ -208,17 +242,19 @@ async function generateFallbackEditorialPoster({
                               style: {
                                   display: 'flex',
                                   flexDirection: 'column',
-                                  backgroundColor: 'rgba(16, 185, 129, 0.18)',
-                                  border: '2px solid #34d399',
+                                  backgroundColor: '#eff6ff',
+                                  border: '2px solid #bfdbfe',
                                   borderRadius: '14px',
                                   padding: '12px 16px',
                               },
                           },
-                          el('div', { style: { fontSize: '20px', fontWeight: 900, color: '#ffffff' } }, dateBadge.slice(0, 38))
+                          el('div', { style: { fontSize: '12px', fontWeight: 800, color: '#2563eb', letterSpacing: '1px' } }, 'IMPORTANT DATES'),
+                          el('div', { style: { fontSize: '20px', fontWeight: 800, color: '#0f172a', marginTop: '3px' } }, dateBadge.slice(0, 38))
                       )
                     : null
             )
         ),
+        // Bottom Footer Bar
         el(
             'div',
             {
@@ -227,13 +263,27 @@ async function generateFallbackEditorialPoster({
                     flexDirection: 'row',
                     alignItems: 'center',
                     justifyContent: 'space-between',
-                    backgroundColor: 'rgba(255,255,255,0.06)',
-                    borderRadius: '16px',
-                    padding: '14px 24px',
+                    borderTop: '2px solid #e2e8f0',
+                    paddingTop: '18px',
                 },
             },
-            el('div', { style: { fontSize: '19px', fontWeight: 700, color: '#cbd5e1' } }, 'Verified from @TNPSC_Office'),
-            el('div', { style: { fontSize: '19px', fontWeight: 800, color: '#93c5fd' } }, 'Read Full Notice & PDF →')
+            el('div', { style: { fontSize: '18px', fontWeight: 600, color: '#64748b' } }, 'Source: Official TNPSC Channel (@TNPSC_Office)'),
+            el(
+                'div',
+                {
+                    style: {
+                        display: 'flex',
+                        alignItems: 'center',
+                        backgroundColor: '#1d4ed8',
+                        color: '#ffffff',
+                        borderRadius: '10px',
+                        padding: '9px 20px',
+                        fontSize: '18px',
+                        fontWeight: 700,
+                    },
+                },
+                'Read Full Notice & PDF →'
+            )
         )
     );
 
