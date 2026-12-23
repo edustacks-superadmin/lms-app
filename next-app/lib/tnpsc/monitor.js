@@ -282,6 +282,7 @@ export async function runTnpscMonitor({ force = false } = {}) {
                 title: grp.title,
                 examBadge: grp.exam_badge || 'TNPSC Official Notification',
                 dateBadge: grp.date_badge || '',
+                summary: grp.summary || '',
             });
 
             step = 'supabase_insert';
@@ -398,6 +399,7 @@ export async function regenerateTnpscDraft(draftId) {
         title: grp.title,
         examBadge: grp.exam_badge || 'TNPSC Official Notification',
         dateBadge: grp.date_badge || '',
+        summary: grp.summary || '',
     });
 
     const { data: updated, error: updErr } = await supabaseAdmin
