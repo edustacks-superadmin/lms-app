@@ -5,10 +5,9 @@ import { uploadToR2 } from '@/lib/r2';
 const el = React.createElement;
 
 /**
- * Generates a high-impact 16:9 TNPSC poster thumbnail.
- * Tries Nano Banana (`gemini-nano-banana-3`) if a billed key has image quota,
- * and falls back seamlessly to a studio-grade `next/og` poster matching the
- * deep navy-to-crimson + gold-accent editorial style.
+ * Generates a high-impact 16:9 modern YouTube-style TNPSC thumbnail.
+ * Tries Nano Banana (`gemini-3.1-flash-image`) across GEMINI_API_KEYS/GEMINI_API_KEY,
+ * and falls back seamlessly to a vibrant Blue-to-Orange YouTube-style `next/og` poster.
  */
 export async function generateAndUploadTnpscThumbnail({
     title,
@@ -22,7 +21,7 @@ export async function generateAndUploadTnpscThumbnail({
     ]
         .map(s => s.trim())
         .filter(Boolean);
-    const uniqueKeys = [...new Set(rawPool)].reverse(); // Prefer later/freshly added keys first
+    const uniqueKeys = [...new Set(rawPool)].reverse();
 
     for (const apiKey of uniqueKeys.slice(0, 6)) {
         try {
@@ -35,25 +34,30 @@ export async function generateAndUploadTnpscThumbnail({
         }
     }
 
-    return generateStudioEditorialPoster({ title, examBadge, dateBadge, summary });
+    return generateYouTubeStylePoster({ title, examBadge, dateBadge, summary });
 }
 
 async function generateWithNanoBanana({ apiKey, title, examBadge, dateBadge, summary }) {
-    const cleanTitle = (title || 'TNPSC Official Update').trim().slice(0, 95);
-    const cleanExam = (examBadge || 'TNPSC Official Notification').trim().slice(0, 60);
-    const cleanDate = (dateBadge || '').trim().slice(0, 45);
-    const cleanSummary = (summary || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const cleanTitle = (title || 'TNPSC Official Update').trim().slice(0, 85);
+    const cleanExam = (examBadge || 'TNPSC OFFICIAL').trim().slice(0, 50);
+    const cleanDate = (dateBadge || '').trim().slice(0, 40);
 
-    const prompt = `Create a bold, studio-grade 16:9 YouTube/App announcement thumbnail for Indian competitive exam students (TNPSC) matching a dark navy-to-crimson gradient with bright gold (#FACC15) accents and a glowing golden official document/seal illustration on the right.
+    const prompt = `Create a viral, modern YouTube-style 16:9 educational thumbnail for TNPSC exam aspirants in India.
 
-TEXT TO DISPLAY CLEARLY & ACCURATELY (zero typos):
-- Top-left bright yellow pill: "${cleanExam}"
-- Main huge bold uppercase headline (white + gold): "${cleanTitle}"
-${cleanDate ? `- Bottom-left dark glass info bar: "${cleanDate}"` : ''}
-${cleanSummary ? `- Clean subtitle: "${cleanSummary}"` : ''}
-- Bottom-right subtle badge: "Mahesh IES Academy"
+VISUAL STYLE (exact reference feel):
+- Vibrant split/diagonal gradient background: rich Electric Royal Blue (#0040B8) on the left blending into energetic Bright Orange/Amber (#EA580C / #F59E0B) on the right.
+- Top-left: clean white rounded badge saying "TNPSC OFFICIAL".
+- Left side (60% width): MASSIVE, punchy, uppercase bold typography in bright White and vibrant Yellow (#FDE047) with heavy dark drop-shadow/outline for instant readability on mobile.
+- Middle-left dark navy horizontal ribbon/banner highlighting the key date or action.
+- Right side (40% width): eye-catching 3D-style glossy vector illustrations relevant to government exams (official scroll/document with checkmark, magnifying glass, golden target/trophy, glowing path to success).
+- Bottom-right small crisp pill: "Mahesh IES Academy".
 
-16:9 widescreen composition, crisp modern typography, no gibberish text.`;
+EXACT TEXT TO DISPLAY CLEARLY (zero typos):
+- Badge: "${cleanExam}"
+- Main Giant Headline: "${cleanTitle}"
+${cleanDate ? `- Highlight Banner: "${cleanDate}"` : ''}
+
+16:9 widescreen YouTube thumbnail composition, ultra-sharp, zero gibberish text.`;
 
     const res = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`,
@@ -90,41 +94,32 @@ ${cleanSummary ? `- Clean subtitle: "${cleanSummary}"` : ''}
     return uploadToR2(key, buffer, mimeType);
 }
 
-async function generateStudioEditorialPoster({
+async function generateYouTubeStylePoster({
     title,
-    examBadge = 'TNPSC OFFICIAL UPDATE',
+    examBadge = 'TNPSC OFFICIAL',
     dateBadge = '',
     summary = '',
 }) {
-    const cleanTitle = (title || 'TNPSC Official Update').trim().slice(0, 90);
+    const cleanTitle = (title || 'TNPSC Official Update').trim().slice(0, 88);
     const words = cleanTitle.toUpperCase().split(/\s+/);
-    const splitIdx = Math.max(1, Math.min(3, Math.ceil(words.length * 0.45)));
-    const topHeadline = words.slice(0, splitIdx).join(' ');
-    const goldSubline = words.slice(splitIdx).join(' ');
-    const mainFontSize = cleanTitle.length > 65 ? 52 : cleanTitle.length > 42 ? 60 : 68;
-    const subFontSize = cleanTitle.length > 65 ? 32 : 38;
+    const splitIdx = Math.max(1, Math.min(3, Math.ceil(words.length * 0.42)));
+    const topLine = words.slice(0, splitIdx).join(' ');
+    const yellowLine = words.slice(splitIdx).join(' ');
+    const bigSize = cleanTitle.length > 62 ? 54 : cleanTitle.length > 42 ? 62 : 70;
+    const subSize = cleanTitle.length > 62 ? 38 : 44;
 
-    const pillText = (examBadge || 'OFFICIAL UPDATE').toUpperCase().slice(0, 44);
-    const dateText = (dateBadge || 'Official Notice').slice(0, 34);
+    const pillLabel = (examBadge || 'TNPSC OFFICIAL').toUpperCase().slice(0, 38);
+    const dateLabel = (dateBadge || 'OFFICIAL NOTICE OUT').toUpperCase().slice(0, 34);
 
-    // Inline SVG for the golden official document + laurel seal illustration on the right
-    const badgeSvg = el(
+    // Bold target/checkmark vector graphic for right side (YouTube thumbnail energy)
+    const targetSvg = el(
         'svg',
-        {
-            width: '130',
-            height: '130',
-            viewBox: '0 0 120 120',
-            fill: 'none',
-        },
-        el('circle', { cx: '60', cy: '60', r: '50', stroke: '#FACC15', strokeWidth: '4', fill: 'rgba(250,204,21,0.12)' }),
-        el('circle', { cx: '60', cy: '60', r: '38', stroke: '#FDE047', strokeWidth: '2.5', strokeDasharray: '6 4' }),
-        el('path', {
-            d: 'M42 61L54 73L79 47',
-            stroke: '#FACC15',
-            strokeWidth: '8',
-            strokeLinecap: 'round',
-            strokeLinejoin: 'round',
-        })
+        { width: '130', height: '130', viewBox: '0 0 120 120', fill: 'none' },
+        el('circle', { cx: '60', cy: '60', r: '52', fill: '#FFFFFF', stroke: '#DC2626', strokeWidth: '10' }),
+        el('circle', { cx: '60', cy: '60', r: '32', fill: '#FFFFFF', stroke: '#DC2626', strokeWidth: '10' }),
+        el('circle', { cx: '60', cy: '60', r: '14', fill: '#DC2626' }),
+        el('path', { d: 'M62 58L102 18', stroke: '#0F172A', strokeWidth: '7', strokeLinecap: 'round' }),
+        el('path', { d: 'M92 14L106 14L106 28', stroke: '#FACC15', strokeWidth: '7', strokeLinecap: 'round', strokeLinejoin: 'round' })
     );
 
     const tree = el(
@@ -137,51 +132,28 @@ async function generateStudioEditorialPoster({
                 flexDirection: 'row',
                 justifyContent: 'space-between',
                 alignItems: 'stretch',
-                padding: '48px 56px',
-                background: 'linear-gradient(125deg, #0b1628 0%, #10203a 42%, #3b1722 76%, #611d20 100%)',
+                padding: '40px 48px',
+                background: 'linear-gradient(108deg, #003399 0%, #0052cc 46%, #d97706 78%, #ea580c 100%)',
                 color: '#ffffff',
                 fontFamily: 'sans-serif',
                 position: 'relative',
                 overflow: 'hidden',
             },
         },
-        // Warm Gold Top-Right Spotlight Glow
+        // Bright Radial Burst Behind Right Graphic
         el('div', {
             style: {
                 position: 'absolute',
-                top: '-140px',
-                right: '-80px',
-                width: '560px',
-                height: '560px',
+                top: '40px',
+                right: '-40px',
+                width: '540px',
+                height: '540px',
                 borderRadius: '999px',
-                background: 'radial-gradient(circle, rgba(250,204,21,0.26) 0%, rgba(234,88,12,0.12) 45%, rgba(0,0,0,0) 72%)',
-            },
-        }),
-        // Subtle Concentric Rings behind the right card
-        el('div', {
-            style: {
-                position: 'absolute',
-                top: '110px',
-                right: '75px',
-                width: '420px',
-                height: '420px',
-                borderRadius: '999px',
-                border: '1.5px solid rgba(250,204,21,0.12)',
-            },
-        }),
-        el('div', {
-            style: {
-                position: 'absolute',
-                top: '165px',
-                right: '130px',
-                width: '310px',
-                height: '310px',
-                borderRadius: '999px',
-                border: '1.5px solid rgba(250,204,21,0.16)',
+                background: 'radial-gradient(circle, rgba(253,224,71,0.35) 0%, rgba(255,255,255,0) 68%)',
             },
         }),
 
-        // LEFT COLUMN: Yellow Pill + Giant White/Gold Headline + Bottom Dark Glass Info Bar
+        // LEFT 62%: White TNPSC Emblem Pill + Huge White/Yellow Outlined Headline + Dark Navy Date Ribbon
         el(
             'div',
             {
@@ -189,69 +161,96 @@ async function generateStudioEditorialPoster({
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
-                    width: '720px',
+                    width: '710px',
                     zIndex: 2,
                 },
             },
-            // Top Yellow Pill
+            // Top-left White Badge Row
             el(
                 'div',
-                {
-                    style: {
-                        display: 'flex',
-                        alignSelf: 'flex-start',
-                        backgroundColor: '#facc15',
-                        color: '#0f172a',
-                        borderRadius: '999px',
-                        padding: '10px 24px',
-                        fontSize: '19px',
-                        fontWeight: 900,
-                        letterSpacing: '0.8px',
+                { style: { display: 'flex', flexDirection: 'row', alignItems: 'center', gap: '14px' } },
+                el(
+                    'div',
+                    {
+                        style: {
+                            display: 'flex',
+                            alignItems: 'center',
+                            backgroundColor: '#ffffff',
+                            color: '#0f172a',
+                            borderRadius: '14px',
+                            padding: '10px 22px',
+                            fontSize: '22px',
+                            fontWeight: 900,
+                            letterSpacing: '0.6px',
+                            boxShadow: '0 8px 20px rgba(0,0,0,0.3)',
+                        },
                     },
-                },
-                pillText
+                    '🏛️ TNPSC'
+                ),
+                el(
+                    'div',
+                    {
+                        style: {
+                            display: 'flex',
+                            alignItems: 'center',
+                            backgroundColor: '#dc2626',
+                            color: '#ffffff',
+                            border: '2px solid #ffffff',
+                            borderRadius: '12px',
+                            padding: '9px 18px',
+                            fontSize: '18px',
+                            fontWeight: 900,
+                            letterSpacing: '0.5px',
+                            boxShadow: '0 6px 16px rgba(0,0,0,0.3)',
+                        },
+                    },
+                    pillLabel
+                )
             ),
-            // Giant 2-Tone Headline
+
+            // Giant Bold Headline (White + Bright Yellow with Heavy Drop-Shadow)
             el(
                 'div',
                 {
                     style: {
                         display: 'flex',
                         flexDirection: 'column',
-                        gap: '10px',
-                        marginTop: '12px',
-                        marginBottom: '12px',
+                        gap: '6px',
+                        marginTop: '8px',
+                        marginBottom: '8px',
                     },
                 },
                 el(
                     'div',
                     {
                         style: {
-                            fontSize: `${mainFontSize}px`,
+                            fontSize: `${bigSize}px`,
                             fontWeight: 900,
-                            lineHeight: 1.06,
+                            lineHeight: 1.04,
                             color: '#ffffff',
-                            letterSpacing: '-0.5px',
+                            textShadow: '0 6px 18px rgba(0,0,0,0.65)',
                         },
                     },
-                    topHeadline
+                    topLine
                 ),
-                goldSubline
+                yellowLine
                     ? el(
                           'div',
                           {
                               style: {
-                                  fontSize: `${subFontSize}px`,
+                                  fontSize: `${subSize}px`,
                                   fontWeight: 900,
-                                  lineHeight: 1.15,
-                                  color: '#facc15',
+                                  lineHeight: 1.12,
+                                  color: '#fde047',
+                                  textShadow: '0 6px 18px rgba(0,0,0,0.7)',
                               },
                           },
-                          goldSubline
+                          yellowLine
                       )
                     : null
             ),
-            // Bottom-Left Translucent Stats/Info Bar
+
+            // High-Contrast Dark Navy Ribbon Banner
             el(
                 'div',
                 {
@@ -259,37 +258,40 @@ async function generateStudioEditorialPoster({
                         display: 'flex',
                         flexDirection: 'row',
                         alignItems: 'center',
-                        backgroundColor: 'rgba(255, 255, 255, 0.08)',
-                        border: '1.5px solid rgba(255, 255, 255, 0.18)',
+                        justifyContent: 'space-between',
+                        backgroundColor: '#0b1e42',
+                        border: '3px solid #fde047',
                         borderRadius: '16px',
                         padding: '16px 24px',
-                        gap: '24px',
+                        boxShadow: '0 10px 26px rgba(0,0,0,0.45)',
                     },
                 },
                 el(
                     'div',
-                    { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
-                    el('div', { style: { fontSize: '13px', fontWeight: 700, color: '#94a3b8', letterSpacing: '0.8px' } }, 'SOURCE'),
-                    el('div', { style: { fontSize: '20px', fontWeight: 800, color: '#ffffff' } }, 'TNPSC Official')
+                    { style: { display: 'flex', flexDirection: 'column' } },
+                    el('div', { style: { fontSize: '13px', fontWeight: 800, color: '#93c5fd', letterSpacing: '1px' } }, 'IMPORTANT DATES / ACTION'),
+                    el('div', { style: { fontSize: '24px', fontWeight: 900, color: '#ffffff', marginTop: '2px' } }, dateLabel)
                 ),
-                el('div', { style: { width: '1.5px', height: '38px', backgroundColor: 'rgba(255,255,255,0.2)' } }),
                 el(
                     'div',
-                    { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
-                    el('div', { style: { fontSize: '13px', fontWeight: 700, color: '#94a3b8', letterSpacing: '0.8px' } }, 'SCHEDULE / DATES'),
-                    el('div', { style: { fontSize: '20px', fontWeight: 800, color: '#fde047' } }, dateText)
-                ),
-                el('div', { style: { width: '1.5px', height: '38px', backgroundColor: 'rgba(255,255,255,0.2)' } }),
-                el(
-                    'div',
-                    { style: { display: 'flex', flexDirection: 'column', gap: '2px' } },
-                    el('div', { style: { fontSize: '13px', fontWeight: 700, color: '#94a3b8', letterSpacing: '0.8px' } }, 'STATUS'),
-                    el('div', { style: { fontSize: '20px', fontWeight: 800, color: '#34d399' } }, 'PDF & Link Inside')
+                    {
+                        style: {
+                            display: 'flex',
+                            alignItems: 'center',
+                            backgroundColor: '#22c55e',
+                            color: '#052e16',
+                            borderRadius: '999px',
+                            padding: '8px 18px',
+                            fontSize: '17px',
+                            fontWeight: 900,
+                        },
+                    },
+                    '✓ FULL PDF INSIDE'
                 )
             )
         ),
 
-        // RIGHT COLUMN: Floating Gold/Glass Official Document Card + Bottom-Right Brand Pill
+        // RIGHT 38%: Crisp Cream/Parchment Notice Card + Bullseye Target + Mahesh IES Academy Ribbon
         el(
             'div',
             {
@@ -297,12 +299,12 @@ async function generateStudioEditorialPoster({
                     display: 'flex',
                     flexDirection: 'column',
                     justifyContent: 'space-between',
-                    alignItems: 'flex-end',
-                    width: '340px',
+                    alignItems: 'center',
+                    width: '360px',
                     zIndex: 2,
                 },
             },
-            // Floating Official Document Card
+            // Notice Scroll Card
             el(
                 'div',
                 {
@@ -311,91 +313,13 @@ async function generateStudioEditorialPoster({
                         flexDirection: 'column',
                         alignItems: 'center',
                         justifyContent: 'space-between',
-                        width: '300px',
-                        height: '410px',
-                        marginTop: '14px',
-                        marginRight: '14px',
-                        borderRadius: '26px',
-                        background: 'linear-gradient(155deg, rgba(255,255,255,0.16) 0%, rgba(250,204,21,0.08) 100%)',
-                        border: '2px solid rgba(250,204,21,0.45)',
-                        padding: '28px 24px',
-                        boxShadow: '0 24px 60px rgba(0,0,0,0.45)',
-                    },
-                },
-                badgeSvg,
-                // Stylized Gold Progress / Document Lines
-                el(
-                    'div',
-                    { style: { display: 'flex', flexDirection: 'column', width: '100%', gap: '10px', marginTop: '8px' } },
-                    el('div', {
-                        style: {
-                            width: '100%',
-                            height: '12px',
-                            borderRadius: '999px',
-                            background: 'linear-gradient(90deg, #facc15 0%, rgba(250,204,21,0.25) 100%)',
-                        },
-                    }),
-                    el('div', {
-                        style: {
-                            width: '78%',
-                            height: '10px',
-                            borderRadius: '999px',
-                            backgroundColor: 'rgba(255,255,255,0.22)',
-                        },
-                    })
-                ),
-                // Mini Checklist Rows + Gold Badge
-                el(
-                    'div',
-                    {
-                        style: {
-                            display: 'flex',
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                            justifyContent: 'space-between',
-                            width: '100%',
-                            marginTop: '10px',
-                        },
-                    },
-                    el(
-                        'div',
-                        { style: { display: 'flex', flexDirection: 'column', gap: '8px', flex: 1 } },
-                        el('div', { style: { fontSize: '14px', fontWeight: 700, color: '#fde047' } }, '✓ Official Notice'),
-                        el('div', { style: { fontSize: '14px', fontWeight: 700, color: '#e2e8f0' } }, '✓ Key Dates'),
-                        el('div', { style: { fontSize: '14px', fontWeight: 700, color: '#e2e8f0' } }, '✓ Direct Link')
-                    ),
-                    el(
-                        'div',
-                        {
-                            style: {
-                                display: 'flex',
-                                flexDirection: 'column',
-                                alignItems: 'center',
-                                justifyContent: 'center',
-                                backgroundColor: 'rgba(250,204,21,0.18)',
-                                border: '1.5px solid #facc15',
-                                borderRadius: '14px',
-                                padding: '12px 14px',
-                            },
-                        },
-                        el('div', { style: { fontSize: '12px', fontWeight: 900, color: '#fde047' } }, 'VERIFIED'),
-                        el('div', { style: { fontSize: '18px', fontWeight: 900, color: '#ffffff', marginTop: '2px' } }, 'TNPSC')
-                    )
-                )
-            ),
-            // Bottom-Right Mahesh IES Academy Pill
-            el(
-                'div',
-                {
-                    style: {
-                        display: 'flex',
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: '10px',
-                        backgroundColor: 'rgba(15, 23, 42, 0.72)',
-                        border: '1.5px solid rgba(255, 255, 255, 0.2)',
-                        borderRadius: '12px',
-                        padding: '10px 18px',
+                        width: '330px',
+                        height: '440px',
+                        backgroundColor: '#fef3c7',
+                        border: '4px solid #b45309',
+                        borderRadius: '24px',
+                        padding: '24px 22px',
+                        boxShadow: '0 22px 45px rgba(0,0,0,0.45)',
                     },
                 },
                 el(
@@ -405,18 +329,57 @@ async function generateStudioEditorialPoster({
                             display: 'flex',
                             alignItems: 'center',
                             justifyContent: 'center',
-                            width: '26px',
-                            height: '26px',
-                            borderRadius: '6px',
-                            backgroundColor: '#facc15',
-                            color: '#0f172a',
-                            fontSize: '13px',
+                            backgroundColor: '#0f172a',
+                            color: '#fde047',
+                            borderRadius: '999px',
+                            padding: '6px 18px',
+                            fontSize: '15px',
                             fontWeight: 900,
+                            letterSpacing: '0.8px',
                         },
                     },
-                    'MI'
+                    'OFFICIAL NOTICE'
                 ),
-                el('div', { style: { fontSize: '18px', fontWeight: 700, color: '#f8fafc' } }, 'Mahesh IES Academy')
+                targetSvg,
+                el(
+                    'div',
+                    {
+                        style: {
+                            display: 'flex',
+                            flexDirection: 'column',
+                            width: '100%',
+                            backgroundColor: '#ffffff',
+                            border: '2px solid #f59e0b',
+                            borderRadius: '14px',
+                            padding: '12px 14px',
+                            gap: '6px',
+                        },
+                    },
+                    el('div', { style: { fontSize: '15px', fontWeight: 900, color: '#0f172a' } }, '✓ Verified TNPSC Update'),
+                    el('div', { style: { fontSize: '15px', fontWeight: 800, color: '#1d4ed8' } }, '✓ Direct Official Link'),
+                    el('div', { style: { fontSize: '15px', fontWeight: 800, color: '#b45309' } }, '✓ Step-by-Step Guide')
+                )
+            ),
+
+            // Bottom-Right Crisp Brand Banner
+            el(
+                'div',
+                {
+                    style: {
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        backgroundColor: '#fef9c3',
+                        border: '3px solid #0f172a',
+                        borderRadius: '12px',
+                        padding: '10px 22px',
+                        fontSize: '19px',
+                        fontWeight: 900,
+                        color: '#0f172a',
+                        boxShadow: '0 8px 20px rgba(0,0,0,0.35)',
+                    },
+                },
+                'MAHESH IES ACADEMY'
             )
         )
     );
