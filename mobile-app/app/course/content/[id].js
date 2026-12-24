@@ -535,6 +535,7 @@ export default function ContentPlayer() {
     const [slideIndex, setSlideIndex] = useState(0);
     const [slidePlaying, setSlidePlaying] = useState(false);
     const [slideAutoAdvance, setSlideAutoAdvance] = useState(true);
+    const [slideZoom, setSlideZoom] = useState(1);
     const [showSlideReportModal, setShowSlideReportModal] = useState(false);
     const slideSoundRef = useRef(null);
 
@@ -918,12 +919,28 @@ export default function ContentPlayer() {
                                         </View>
                                     </View>
 
-                                    {/* 1:1 MP4 Slate Stage + White Card */}
-                                    <View style={{ backgroundColor: '#cbd5e1', flex: 1, padding: 6 }}>
-                                        <ScrollView
-                                            style={{ backgroundColor: '#ffffff', borderRadius: 10, borderLeftWidth: 5, borderLeftColor: '#991b1b', flex: 1 }}
-                                            contentContainerStyle={{ padding: 10, gap: 6 }}
-                                            showsVerticalScrollIndicator={false}
+                                    {/* 1:1 MP4 Slate Stage + White Card (No scroll at 1x, Zoom allowed) */}
+                                    <ScrollView
+                                        horizontal={slideZoom > 1}
+                                        scrollEnabled={slideZoom > 1}
+                                        showsHorizontalScrollIndicator={false}
+                                        showsVerticalScrollIndicator={false}
+                                        style={{ backgroundColor: '#cbd5e1', flex: 1 }}
+                                        contentContainerStyle={{ padding: 6, flexGrow: 1 }}
+                                    >
+                                        <View
+                                            style={{
+                                                backgroundColor: '#ffffff',
+                                                borderRadius: 10,
+                                                borderLeftWidth: 5,
+                                                borderLeftColor: '#991b1b',
+                                                flex: 1,
+                                                padding: 8,
+                                                gap: 4,
+                                                overflow: 'hidden',
+                                                transform: [{ scale: slideZoom }],
+                                                width: slideZoom > 1 ? playerWidth * slideZoom : '100%',
+                                            }}
                                         >
                                             <View className="flex-row items-center flex-wrap gap-1.5">
                                                 <View style={{ backgroundColor: '#fde68a', borderColor: '#f59e0b', borderWidth: 1 }} className="px-2 py-0.5 rounded">
@@ -942,7 +959,7 @@ export default function ContentPlayer() {
 
                                             <MathWebView
                                                 content={videoSlides[activeSlideIdx]?.title || ''}
-                                                fontSize={14}
+                                                fontSize={12}
                                                 fontWeight="800"
                                                 color="#991b1b"
                                             />
@@ -950,22 +967,22 @@ export default function ContentPlayer() {
                                             {videoSlides[activeSlideIdx]?.imageUrl ? (
                                                 <Image
                                                     source={{ uri: videoSlides[activeSlideIdx].imageUrl }}
-                                                    style={{ width: '100%', height: 100, borderRadius: 8 }}
+                                                    style={{ width: '100%', height: 75, borderRadius: 6 }}
                                                     resizeMode="contain"
                                                 />
                                             ) : null}
 
                                             {(videoSlides[activeSlideIdx]?.points || []).length > 0 && (
-                                                <View style={{ backgroundColor: '#fecdd3', borderColor: '#fb7185', borderWidth: 1, borderRadius: 10, padding: 8, gap: 6 }}>
+                                                <View style={{ backgroundColor: '#fecdd3', borderColor: '#fb7185', borderWidth: 1, borderRadius: 8, padding: 6, gap: 4, flex: 1, overflow: 'hidden' }}>
                                                     {(videoSlides[activeSlideIdx]?.points || []).map((pt, pIdx) => (
-                                                        <View key={pIdx} className="flex-row items-start gap-2">
-                                                            <View style={{ backgroundColor: '#991b1b', width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', marginTop: 1 }}>
-                                                                <Text className="text-white text-[10px] font-black">{pIdx + 1}</Text>
+                                                        <View key={pIdx} className="flex-row items-start gap-1.5">
+                                                            <View style={{ backgroundColor: '#991b1b', width: 15, height: 15, borderRadius: 8, alignItems: 'center', justifyContent: 'center', marginTop: 1 }}>
+                                                                <Text className="text-white text-[9px] font-black">{pIdx + 1}</Text>
                                                             </View>
                                                             <View className="flex-1">
                                                                 <MathWebView
                                                                     content={String(pt).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')}
-                                                                    fontSize={12}
+                                                                    fontSize={(videoSlides[activeSlideIdx]?.points || []).length >= 5 ? 10 : 11}
                                                                     color="#1e293b"
                                                                 />
                                                             </View>
@@ -973,29 +990,44 @@ export default function ContentPlayer() {
                                                     ))}
                                                 </View>
                                             )}
-                                        </ScrollView>
-                                    </View>
+                                        </View>
+                                    </ScrollView>
 
                                     <View style={{ backgroundColor: '#0f172a' }} className="flex-row items-center justify-between px-3 py-1.5">
-                                        <TouchableOpacity
-                                            onPress={async () => {
-                                                if (!slideSoundRef.current) {
-                                                    playSlideAtIndex(activeSlideIdx);
-                                                } else if (slidePlaying) {
-                                                    await slideSoundRef.current.pauseAsync();
-                                                    setSlidePlaying(false);
-                                                } else {
-                                                    await slideSoundRef.current.playAsync();
-                                                    setSlidePlaying(true);
-                                                }
-                                            }}
-                                            className="bg-indigo-600 px-3.5 py-2 rounded-lg flex-row items-center gap-1.5"
-                                        >
-                                            <Ionicons name={slidePlaying ? 'pause' : 'play'} size={14} color="#fff" />
-                                            <Text className="text-white text-xs font-bold">
-                                                {slidePlaying ? 'Pause' : 'Play Slide'}
-                                            </Text>
-                                        </TouchableOpacity>
+                                        <View className="flex-row items-center gap-2">
+                                            <TouchableOpacity
+                                                onPress={async () => {
+                                                    if (!slideSoundRef.current) {
+                                                        playSlideAtIndex(activeSlideIdx);
+                                                    } else if (slidePlaying) {
+                                                        await slideSoundRef.current.pauseAsync();
+                                                        setSlidePlaying(false);
+                                                    } else {
+                                                        await slideSoundRef.current.playAsync();
+                                                        setSlidePlaying(true);
+                                                    }
+                                                }}
+                                                className="bg-indigo-600 px-3 py-1.5 rounded-lg flex-row items-center gap-1"
+                                            >
+                                                <Ionicons name={slidePlaying ? 'pause' : 'play'} size={13} color="#fff" />
+                                                <Text className="text-white text-[11px] font-bold">
+                                                    {slidePlaying ? 'Pause' : 'Play'}
+                                                </Text>
+                                            </TouchableOpacity>
+                                            <TouchableOpacity
+                                                onPress={() => {
+                                                    const levels = [1, 1.25, 1.5, 2];
+                                                    const next = levels[(levels.indexOf(slideZoom) + 1) % levels.length];
+                                                    setSlideZoom(next);
+                                                }}
+                                                className="bg-slate-800 border border-slate-700 px-2.5 py-1.5 rounded-lg flex-row items-center gap-1"
+                                            >
+                                                <Ionicons name="search" size={12} color="#e2e8f0" />
+                                                <Text className="text-slate-200 text-[11px] font-bold">
+                                                    {slideZoom === 1 ? 'Zoom' : `${slideZoom}x`}
+                                                </Text>
+                                            </TouchableOpacity>
+                                        </View>
                                         <TouchableOpacity
                                             onPress={() => setSlideAutoAdvance((v) => !v)}
                                             className="flex-row items-center gap-1.5"

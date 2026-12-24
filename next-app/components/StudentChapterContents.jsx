@@ -56,6 +56,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const [slideIndex, setSlideIndex] = useState(0);
     const [slidePlaying, setSlidePlaying] = useState(false);
     const [slideAutoAdvance, setSlideAutoAdvance] = useState(true);
+    const [slideZoom, setSlideZoom] = useState(1);
     const slideAudioRef = React.useRef(null);
     const [showSlideReportModal, setShowSlideReportModal] = useState(false);
     const [slideReportType, setSlideReportType] = useState('audio_mismatch');
@@ -73,6 +74,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
         setVideoMode('video');
         setSlideIndex(0);
         setSlidePlaying(false);
+        setSlideZoom(1);
     };
 
     const closeVideoModal = () => {
@@ -86,6 +88,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
         setRemoteSlideMeta(null);
         setVideoMode('video');
         setSlidePlaying(false);
+        setSlideZoom(1);
         setShowSlideReportModal(false);
     };
 
@@ -921,6 +924,8 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                             const secHeading = remoteSlideMeta?.headingTitle || activeVideoContent?.title || 'Lecture';
                                             const pts = curSlide.points || [];
                                             const hasImg = Boolean(curSlide.imageUrl);
+                                            const totalChars = pts.reduce((a, p) => a + String(p).length, 0);
+                                            const isDense = pts.length >= 6 || totalChars > 650;
                                             const pct = Math.round(((activeSlideIdx + 1) / activeVideoSlides.length) * 100);
                                             return (
                                                 <>
@@ -934,10 +939,18 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                         </div>
                                                     </div>
 
-                                                    {/* 1:1 MP4 Slate Stage & White Card */}
-                                                    <div className="flex-1 min-h-0 bg-[#cbd5e1] p-2.5 md:p-4 flex">
-                                                        <div className="flex-1 bg-white rounded-2xl border-l-[8px] border-[#991b1b] px-4 py-3 md:px-8 md:py-5 flex flex-col overflow-y-auto shadow-lg">
-                                                            <div className="flex items-center gap-2.5 flex-wrap mb-2">
+                                                    {/* 1:1 MP4 Slate Stage & White Card (No scroll, Zoom allowed) */}
+                                                    <div className={`flex-1 min-h-0 bg-[#cbd5e1] p-2.5 md:p-4 flex ${slideZoom > 1 ? 'overflow-auto' : 'overflow-hidden'}`}>
+                                                        <div
+                                                            style={{
+                                                                transform: `scale(${slideZoom})`,
+                                                                transformOrigin: 'top left',
+                                                                width: '100%',
+                                                                height: '100%',
+                                                            }}
+                                                            className="flex-1 bg-white rounded-2xl border-l-[8px] border-[#991b1b] px-4 py-3 md:px-7 md:py-4 flex flex-col overflow-hidden shadow-lg transition-transform duration-150"
+                                                        >
+                                                            <div className="flex items-center gap-2 flex-wrap mb-1.5 shrink-0">
                                                                 <span className="bg-[#fde68a] border border-[#f59e0b] text-[#451a03] px-2.5 py-0.5 rounded-md text-[11px] font-extrabold max-w-[360px] truncate">
                                                                     {secHeading}
                                                                 </span>
@@ -948,33 +961,33 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                 ) : null}
                                                             </div>
 
-                                                            <h2 className="text-lg md:text-2xl font-black text-[#991b1b] leading-snug m-0 mb-1">
+                                                            <h2 className={`${isDense ? 'text-base md:text-xl' : 'text-lg md:text-2xl'} font-black text-[#991b1b] leading-snug m-0 mb-1 shrink-0`}>
                                                                 <MathText text={curSlide.title} />
                                                             </h2>
                                                             {curSlide.subtitle ? (
-                                                                <div className="text-xs md:text-sm text-[#475569] font-medium mb-3">
+                                                                <div className="text-xs text-[#475569] font-medium mb-2 shrink-0">
                                                                     <MathText text={curSlide.subtitle} />
                                                                 </div>
                                                             ) : null}
 
-                                                            <div className={`flex-1 min-h-0 grid ${hasImg ? 'grid-cols-1 md:grid-cols-12' : 'grid-cols-1'} gap-4 items-start`}>
+                                                            <div className={`flex-1 min-h-0 grid ${hasImg ? 'grid-cols-1 md:grid-cols-12' : 'grid-cols-1'} gap-3 items-start overflow-hidden`}>
                                                                 {hasImg && (
-                                                                    <div className="md:col-span-5 flex justify-center">
+                                                                    <div className="md:col-span-5 flex justify-center h-full overflow-hidden">
                                                                         <img
                                                                             src={curSlide.imageUrl}
                                                                             alt={curSlide.title}
-                                                                            className="max-h-56 w-full rounded-xl border border-slate-200 object-contain bg-slate-50"
+                                                                            className="max-h-full w-full rounded-xl border border-slate-200 object-contain bg-slate-50"
                                                                         />
                                                                     </div>
                                                                 )}
                                                                 {pts.length > 0 && (
-                                                                    <div className={`${hasImg ? 'md:col-span-7' : ''} bg-[#fecdd3] border-2 border-[#fb7185] rounded-2xl p-3 md:p-4 flex flex-col gap-2`}>
+                                                                    <div className={`${hasImg ? 'md:col-span-7' : ''} bg-[#fecdd3] border-2 border-[#fb7185] rounded-2xl ${isDense ? 'p-2.5 gap-1.5' : 'p-3 md:p-4 gap-2'} flex flex-col overflow-hidden`}>
                                                                         {pts.map((pt, pIdx) => (
-                                                                            <div key={pIdx} className="flex items-start gap-2.5">
-                                                                                <span className="w-6 h-6 rounded-full bg-[#991b1b] text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
+                                                                            <div key={pIdx} className="flex items-start gap-2">
+                                                                                <span className={`${isDense ? 'w-5 h-5 text-[11px]' : 'w-6 h-6 text-xs'} rounded-full bg-[#991b1b] text-white font-black flex items-center justify-center shrink-0 mt-0.5`}>
                                                                                     {pIdx + 1}
                                                                                 </span>
-                                                                                <div className="text-xs md:text-sm text-[#1e293b] font-semibold leading-relaxed flex-1 min-w-0">
+                                                                                <div className={`${isDense ? 'text-[11px] md:text-xs leading-snug' : 'text-xs md:text-sm leading-relaxed'} text-[#1e293b] font-semibold flex-1 min-w-0`}>
                                                                                     <MathText text={String(pt).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')} />
                                                                                 </div>
                                                                             </div>
@@ -985,9 +998,9 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                         </div>
                                                     </div>
 
-                                                    {/* Compact Audio Bar */}
+                                                    {/* Compact Audio & Zoom Bar */}
                                                     <div className="px-4 py-2 bg-[#0f172a] border-t border-white/10 flex items-center justify-between gap-3 flex-wrap shrink-0">
-                                                        <div className="flex items-center gap-2.5">
+                                                        <div className="flex items-center gap-2.5 flex-wrap">
                                                             <button
                                                                 onClick={() => {
                                                                     if (!slideAudioRef.current) return;
@@ -1011,6 +1024,34 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                 />
                                                                 Auto-next
                                                             </label>
+                                                            <div className="flex items-center gap-1 bg-white/10 rounded-lg px-1.5 py-0.5 border border-white/15">
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={slideZoom <= 1}
+                                                                    onClick={() => setSlideZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))}
+                                                                    className="p-1 text-white disabled:opacity-35 cursor-pointer bg-transparent border-none"
+                                                                    title="Zoom Out"
+                                                                >
+                                                                    <Minus size={13} />
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setSlideZoom(1)}
+                                                                    className="px-1.5 text-[11px] font-bold text-slate-200 cursor-pointer bg-transparent border-none"
+                                                                    title="Reset Zoom"
+                                                                >
+                                                                    {Math.round(slideZoom * 100)}%
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    disabled={slideZoom >= 2.5}
+                                                                    onClick={() => setSlideZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
+                                                                    className="p-1 text-white disabled:opacity-35 cursor-pointer bg-transparent border-none"
+                                                                    title="Zoom In"
+                                                                >
+                                                                    <Plus size={13} />
+                                                                </button>
+                                                            </div>
                                                         </div>
 
                                                         <audio
