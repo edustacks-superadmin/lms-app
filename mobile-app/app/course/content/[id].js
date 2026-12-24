@@ -1,7 +1,8 @@
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
-import { View, Text, ActivityIndicator, TouchableOpacity, StatusBar, ScrollView, useWindowDimensions } from 'react-native';
+import { View, Text, ActivityIndicator, TouchableOpacity, StatusBar, ScrollView, Image, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Audio } from 'expo-av';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { supabase } from '../../../lib/supabase';
 import CustomVideoPlayer from '../../../components/CustomVideoPlayer';
@@ -11,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FeedbackModal from '../../../components/FeedbackModal';
 import ENotesReader from '../../../components/enotes/ENotesReader';
+import ENotesReportModal from '../../../components/enotes/ENotesReportModal';
 import EBookletReader from '../../../components/ebooklet/EBookletReader';
 import { getApiUrl } from '../../../config/organization';
 import * as ScreenCapture from 'expo-screen-capture';
@@ -526,9 +528,22 @@ export default function ContentPlayer() {
     };
 
     const [videoSlides, setVideoSlides] = useState([]);
+    const [slideMeta, setSlideMeta] = useState(null);
     const [videoCurrentTime, setVideoCurrentTime] = useState(0);
+    const [videoMode, setVideoMode] = useState('video'); // 'video' | 'slides'
+    const [slideIndex, setSlideIndex] = useState(0);
+    const [slidePlaying, setSlidePlaying] = useState(false);
+    const [slideAutoAdvance, setSlideAutoAdvance] = useState(true);
+    const [showSlideReportModal, setShowSlideReportModal] = useState(false);
+    const slideSoundRef = useRef(null);
+
+    const hasPerSlideAudio = useMemo(
+        () => videoSlides.some((s) => Boolean(s?.audioUrl)),
+        [videoSlides]
+    );
 
     const activeSlideIdx = useMemo(() => {
+        if (videoMode === 'slides') return Math.min(slideIndex, Math.max(0, videoSlides.length - 1));
         if (videoSlides.length === 0) return 0;
         let idx = 0;
         for (let i = 0; i < videoSlides.length; i++) {
@@ -537,11 +552,104 @@ export default function ContentPlayer() {
             }
         }
         return idx;
-    }, [videoSlides, videoCurrentTime]);
+    }, [videoMode, slideIndex, videoSlides, videoCurrentTime]);
+
+    const stopSlideAudio = async () => {
+        if (slideSoundRef.current) {
+            try {
+                await slideSoundRef.current.stopAsync();
+                await slideSoundRef.current.unloadAsync();
+            } catch {}
+            slideSoundRef.current = null;
+        }
+        setSlidePlaying(false);
+    };
+
+    const playSlideAtIndex = async (idx) => {
+        const slide = videoSlides[idx];
+        await stopSlideAudio();
+        if (!slide?.audioUrl) return;
+        try {
+            await Audio.setAudioModeAsync({
+                allowsRecordingIOS: false,
+                staysActiveInBackground: true,
+                playsInSilentModeIOS: true,
+                shouldDuckAndroid: true,
+            });
+            const { sound } = await Audio.Sound.createAsync(
+                { uri: slide.audioUrl },
+                { shouldPlay: true, rate: playbackRate || 1, shouldCorrectPitch: true },
+                (status) => {
+                    if (!status.isLoaded) return;
+                    setSlidePlaying(Boolean(status.isPlaying));
+                    if (typeof status.positionMillis === 'number') {
+                        setVideoCurrentTime((slide.startTime || 0) + status.positionMillis / 1000);
+                    }
+                    if (status.didJustFinish) {
+                        if (slideAutoAdvance && idx < videoSlides.length - 1) {
+                            setSlideIndex(idx + 1);
+                            playSlideAtIndex(idx + 1);
+                        } else {
+                            setSlidePlaying(false);
+                            if (idx >= videoSlides.length - 1 && !isCompleted && !isMarkingComplete) {
+                                markAsComplete();
+                            }
+                        }
+                    }
+                }
+            );
+            slideSoundRef.current = sound;
+            setSlidePlaying(true);
+        } catch (err) {
+            console.error('Slide audio error:', err);
+            setSlidePlaying(false);
+        }
+    };
+
+    useEffect(() => {
+        return () => {
+            stopSlideAudio();
+        };
+    }, []);
+
+    useEffect(() => {
+        if (videoMode === 'slides' && slideSoundRef.current) {
+            slideSoundRef.current.setRateAsync(playbackRate || 1, true).catch(() => {});
+        }
+    }, [playbackRate, videoMode]);
+
+    const switchVideoMode = async (nextMode) => {
+        if (nextMode === videoMode) return;
+        if (nextMode === 'slides') {
+            const targetIdx = activeSlideIdx;
+            if (videoPlayerRef.current) {
+                videoPlayerRef.current.injectJavaScript(`var v=document.querySelector('video'); if(v) v.pause(); true;`);
+            }
+            setSlideIndex(targetIdx);
+            setVideoMode('slides');
+            playSlideAtIndex(targetIdx);
+        } else {
+            await stopSlideAudio();
+            const targetStart = videoSlides[activeSlideIdx]?.startTime || 0;
+            setVideoMode('video');
+            setTimeout(() => {
+                if (videoPlayerRef.current) {
+                    videoPlayerRef.current.injectJavaScript(`window.__lmsSeekTo && window.__lmsSeekTo(${targetStart}); true;`);
+                }
+            }, 150);
+        }
+    };
 
     const seekToSlide = (idx) => {
         const slide = videoSlides[idx];
-        if (!slide || !videoPlayerRef.current) return;
+        if (!slide) return;
+        if (videoMode === 'slides') {
+            setSlideIndex(idx);
+            setVideoCurrentTime(slide.startTime);
+            playSlideAtIndex(idx);
+            return;
+        }
+        if (!videoPlayerRef.current) return;
         setVideoCurrentTime(slide.startTime);
         videoPlayerRef.current.injectJavaScript(`window.__lmsSeekTo && window.__lmsSeekTo(${slide.startTime}); true;`);
     };
@@ -549,6 +657,7 @@ export default function ContentPlayer() {
     useEffect(() => {
         if (!content || content.type !== 'video' || !content.title) {
             setVideoSlides([]);
+            setSlideMeta(null);
             return;
         }
         let cancelled = false;
@@ -557,6 +666,12 @@ export default function ContentPlayer() {
             .then((resData) => {
                 if (!cancelled && resData?.success && Array.isArray(resData.slides) && resData.slides.length > 1) {
                     setVideoSlides(resData.slides);
+                    setSlideMeta({
+                        sourceEnotesId: resData.sourceEnotesId || null,
+                        headingIndex: resData.headingIndex ?? 0,
+                        headingTitle: resData.headingTitle || content.title,
+                        hasPerSlideAudio: Boolean(resData.hasPerSlideAudio),
+                    });
                 }
             })
             .catch(() => {});
@@ -788,6 +903,70 @@ export default function ContentPlayer() {
                                     <Text className="text-white font-bold text-xl mt-4">Limit Reached</Text>
                                     <Text className="text-slate-400 text-center mt-2">{videoAccess?.reason || 'You have reached the viewing limit for this video.'}</Text>
                                 </View>
+                            ) : videoMode === 'slides' && videoSlides[activeSlideIdx] ? (
+                                <View style={{ width: playerWidth, height: playerHeight }} className="bg-slate-900 p-4 justify-between">
+                                    <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
+                                        <View className="flex-row items-center justify-between mb-2">
+                                            {videoSlides[activeSlideIdx]?.badge ? (
+                                                <View className="bg-indigo-600/40 border border-indigo-400/50 px-2.5 py-0.5 rounded-full">
+                                                    <Text className="text-indigo-200 text-[10px] font-bold uppercase">
+                                                        {videoSlides[activeSlideIdx].badge}
+                                                    </Text>
+                                                </View>
+                                            ) : <View />}
+                                            <Text className="text-amber-300 text-xs font-bold">
+                                                Slide {activeSlideIdx + 1} / {videoSlides.length}
+                                            </Text>
+                                        </View>
+                                        <Text className="text-white text-base font-extrabold mb-2">
+                                            {videoSlides[activeSlideIdx]?.title}
+                                        </Text>
+                                        {videoSlides[activeSlideIdx]?.imageUrl ? (
+                                            <Image
+                                                source={{ uri: videoSlides[activeSlideIdx].imageUrl }}
+                                                style={{ width: '100%', height: 120, borderRadius: 10, marginBottom: 8 }}
+                                                resizeMode="contain"
+                                            />
+                                        ) : null}
+                                        {(videoSlides[activeSlideIdx]?.points || []).map((pt, pIdx) => (
+                                            <Text key={pIdx} className="text-slate-200 text-xs leading-5 mb-1.5">
+                                                • {String(pt).replace(/\*\*/g, '')}
+                                            </Text>
+                                        ))}
+                                    </ScrollView>
+                                    <View className="flex-row items-center justify-between pt-2 border-t border-slate-800">
+                                        <TouchableOpacity
+                                            onPress={async () => {
+                                                if (!slideSoundRef.current) {
+                                                    playSlideAtIndex(activeSlideIdx);
+                                                } else if (slidePlaying) {
+                                                    await slideSoundRef.current.pauseAsync();
+                                                    setSlidePlaying(false);
+                                                } else {
+                                                    await slideSoundRef.current.playAsync();
+                                                    setSlidePlaying(true);
+                                                }
+                                            }}
+                                            className="bg-indigo-600 px-3.5 py-2 rounded-lg flex-row items-center gap-1.5"
+                                        >
+                                            <Ionicons name={slidePlaying ? 'pause' : 'play'} size={14} color="#fff" />
+                                            <Text className="text-white text-xs font-bold">
+                                                {slidePlaying ? 'Pause' : 'Play Slide'}
+                                            </Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            onPress={() => setSlideAutoAdvance((v) => !v)}
+                                            className="flex-row items-center gap-1.5"
+                                        >
+                                            <Ionicons
+                                                name={slideAutoAdvance ? 'checkbox' : 'square-outline'}
+                                                size={16}
+                                                color={slideAutoAdvance ? '#818cf8' : '#94a3b8'}
+                                            />
+                                            <Text className="text-slate-300 text-xs font-semibold">Auto-next</Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                </View>
                             ) : (
                                 <CustomVideoPlayer
                                     ref={videoPlayerRef}
@@ -806,6 +985,45 @@ export default function ContentPlayer() {
                             )}
                             {videoSlides.length > 1 && (
                                 <View className="w-full bg-slate-900 border-t border-slate-800 px-3 py-2.5">
+                                    {(hasPerSlideAudio || videoSlides.length > 1) && (
+                                        <View className="flex-row items-center justify-between mb-2 gap-2">
+                                            {hasPerSlideAudio ? (
+                                                <View className="flex-row bg-slate-800 rounded-lg p-0.5 border border-slate-700">
+                                                    <TouchableOpacity
+                                                        onPress={() => switchVideoMode('video')}
+                                                        className={`px-2.5 py-1 rounded-md ${videoMode === 'video' ? 'bg-indigo-600' : ''}`}
+                                                    >
+                                                        <Text className={`text-[11px] font-bold ${videoMode === 'video' ? 'text-white' : 'text-slate-300'}`}>
+                                                            🎬 Video
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                    <TouchableOpacity
+                                                        onPress={() => switchVideoMode('slides')}
+                                                        className={`px-2.5 py-1 rounded-md ${videoMode === 'slides' ? 'bg-indigo-600' : ''}`}
+                                                    >
+                                                        <Text className={`text-[11px] font-bold ${videoMode === 'slides' ? 'text-white' : 'text-slate-300'}`}>
+                                                            📑 Slide + Audio
+                                                        </Text>
+                                                    </TouchableOpacity>
+                                                </View>
+                                            ) : <View />}
+                                            <TouchableOpacity
+                                                onPress={async () => {
+                                                    if (videoMode === 'slides' && slideSoundRef.current) {
+                                                        await slideSoundRef.current.pauseAsync().catch(() => {});
+                                                        setSlidePlaying(false);
+                                                    } else if (videoPlayerRef.current) {
+                                                        videoPlayerRef.current.injectJavaScript(`var v=document.querySelector('video'); if(v) v.pause(); true;`);
+                                                    }
+                                                    setShowSlideReportModal(true);
+                                                }}
+                                                className="bg-amber-500/20 border border-amber-400/30 px-2.5 py-1 rounded-lg flex-row items-center gap-1"
+                                            >
+                                                <Ionicons name="flag" size={12} color="#fcd34d" />
+                                                <Text className="text-amber-200 text-[11px] font-bold">Report Slide/Audio</Text>
+                                            </TouchableOpacity>
+                                        </View>
+                                    )}
                                     <View className="flex-row items-center justify-between mb-2 gap-2">
                                         <View className="flex-1">
                                             <Text className="text-indigo-400 text-[11px] font-bold">
@@ -1213,6 +1431,20 @@ export default function ContentPlayer() {
                     setShowFeedbackModal(false);
                     // Optional: Toast message
                 }}
+            />
+
+            <ENotesReportModal
+                visible={showSlideReportModal}
+                onClose={() => setShowSlideReportModal(false)}
+                contentId={slideMeta?.sourceEnotesId || content?.id}
+                headingIndex={slideMeta?.headingIndex ?? 0}
+                headingTitle={slideMeta?.headingTitle || content?.title || 'Video Lecture'}
+                defaultSubheading={
+                    videoSlides[activeSlideIdx]
+                        ? `Slide ${activeSlideIdx + 1}: ${videoSlides[activeSlideIdx].title}`
+                        : content?.title || ''
+                }
+                defaultReportType="audio_mismatch"
             />
         </SafeAreaView >
     );

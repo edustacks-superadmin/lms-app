@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../supabaseClient';
-import { FileText, Video, File, ArrowLeft, PlayCircle, Eye, ExternalLink, X, Plus, Minus, RotateCw, Maximize, Minimize, CheckCircle, ChevronRight, ChevronLeft, Folder, BookOpen, Clock, Zap, SkipBack, SkipForward } from 'lucide-react';
+import { FileText, Video, File, ArrowLeft, PlayCircle, Play, Pause, Flag, Eye, ExternalLink, X, Plus, Minus, RotateCw, Maximize, Minimize, CheckCircle, ChevronRight, ChevronLeft, Folder, BookOpen, Clock, Zap, SkipBack, SkipForward } from 'lucide-react';
 import PYQEbookletViewer from './PYQEbookletViewer';
 import ENotesViewer from './ENotesViewer';
 import { pdfjs, Document, Page } from 'react-pdf';
@@ -50,6 +50,17 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const activeVideoIdx = activeVideoContent ? videoContents.findIndex((c) => c.id === activeVideoContent.id) : -1;
 
     const [remoteVideoSlides, setRemoteVideoSlides] = useState([]);
+    const [remoteSlideMeta, setRemoteSlideMeta] = useState(null);
+    const [videoMode, setVideoMode] = useState('video'); // 'video' | 'slides'
+    const [slideIndex, setSlideIndex] = useState(0);
+    const [slidePlaying, setSlidePlaying] = useState(false);
+    const [slideAutoAdvance, setSlideAutoAdvance] = useState(true);
+    const slideAudioRef = React.useRef(null);
+    const [showSlideReportModal, setShowSlideReportModal] = useState(false);
+    const [slideReportType, setSlideReportType] = useState('audio_mismatch');
+    const [slideReportComment, setSlideReportComment] = useState('');
+    const [submittingSlideReport, setSubmittingSlideReport] = useState(false);
+    const [slideReportFeedback, setSlideReportFeedback] = useState(null);
 
     const openVideoItem = (item) => {
         setActiveVideoContent(item);
@@ -57,18 +68,30 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
         setVideoPlaybackRate(1);
         setVideoCurrentTime(0);
         setRemoteVideoSlides([]);
+        setRemoteSlideMeta(null);
+        setVideoMode('video');
+        setSlideIndex(0);
+        setSlidePlaying(false);
     };
 
     const closeVideoModal = () => {
+        if (slideAudioRef.current) {
+            slideAudioRef.current.pause();
+        }
         setVideoViewerUrl(null);
         setActiveVideoContent(null);
         setVideoCurrentTime(0);
         setRemoteVideoSlides([]);
+        setRemoteSlideMeta(null);
+        setVideoMode('video');
+        setSlidePlaying(false);
+        setShowSlideReportModal(false);
     };
 
     useEffect(() => {
         if (!activeVideoContent?.title) {
             setRemoteVideoSlides([]);
+            setRemoteSlideMeta(null);
             return;
         }
         let cancelled = false;
@@ -77,6 +100,12 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
             .then((data) => {
                 if (!cancelled && data?.success && Array.isArray(data.slides)) {
                     setRemoteVideoSlides(data.slides);
+                    setRemoteSlideMeta({
+                        sourceEnotesId: data.sourceEnotesId || null,
+                        headingIndex: data.headingIndex ?? 0,
+                        headingTitle: data.headingTitle || activeVideoContent.title,
+                        hasPerSlideAudio: Boolean(data.hasPerSlideAudio),
+                    });
                 }
             })
             .catch(() => {});
@@ -122,7 +151,13 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
         }
     }, [remoteVideoSlides, activeVideoContent, contents]);
 
+    const hasPerSlideAudio = useMemo(
+        () => activeVideoSlides.some((s) => Boolean(s?.audioUrl)),
+        [activeVideoSlides]
+    );
+
     const activeSlideIdx = useMemo(() => {
+        if (videoMode === 'slides') return Math.min(slideIndex, Math.max(0, activeVideoSlides.length - 1));
         if (activeVideoSlides.length === 0) return 0;
         let idx = 0;
         for (let i = 0; i < activeVideoSlides.length; i++) {
@@ -131,11 +166,58 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
             }
         }
         return idx;
-    }, [activeVideoSlides, videoCurrentTime]);
+    }, [videoMode, slideIndex, activeVideoSlides, videoCurrentTime]);
+
+    // Preload next slide MP3 for gapless playback in Slide + Audio Mode
+    useEffect(() => {
+        if (videoMode !== 'slides' || activeVideoSlides.length === 0) return;
+        const nextSlide = activeVideoSlides[activeSlideIdx + 1];
+        if (nextSlide?.audioUrl && typeof Audio !== 'undefined') {
+            const pre = new Audio();
+            pre.preload = 'auto';
+            pre.src = nextSlide.audioUrl;
+        }
+    }, [videoMode, activeSlideIdx, activeVideoSlides]);
+
+    useEffect(() => {
+        if (videoMode === 'slides' && slideAudioRef.current) {
+            slideAudioRef.current.playbackRate = videoPlaybackRate;
+        }
+    }, [videoMode, videoPlaybackRate, activeSlideIdx]);
+
+    const switchVideoMode = (nextMode) => {
+        if (nextMode === videoMode) return;
+        if (nextMode === 'slides') {
+            const targetIdx = activeSlideIdx;
+            if (videoElRef.current) videoElRef.current.pause();
+            setSlideIndex(targetIdx);
+            setVideoMode('slides');
+            setSlidePlaying(true);
+        } else {
+            if (slideAudioRef.current) slideAudioRef.current.pause();
+            setSlidePlaying(false);
+            const targetStart = activeVideoSlides[activeSlideIdx]?.startTime || 0;
+            setVideoMode('video');
+            setTimeout(() => {
+                if (videoElRef.current) {
+                    videoElRef.current.currentTime = targetStart;
+                    setVideoCurrentTime(targetStart);
+                    videoElRef.current.play().catch(() => {});
+                }
+            }, 50);
+        }
+    };
 
     const seekToSlide = (idx) => {
         const slide = activeVideoSlides[idx];
-        if (!slide || !videoElRef.current) return;
+        if (!slide) return;
+        if (videoMode === 'slides') {
+            setSlideIndex(idx);
+            setVideoCurrentTime(slide.startTime);
+            setSlidePlaying(true);
+            return;
+        }
+        if (!videoElRef.current) return;
         videoElRef.current.currentTime = slide.startTime;
         setVideoCurrentTime(slide.startTime);
         if (videoElRef.current.paused) {
@@ -146,11 +228,61 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const handleVideoSpeed = (rate) => {
         setVideoPlaybackRate(rate);
         if (videoElRef.current) videoElRef.current.playbackRate = rate;
+        if (slideAudioRef.current) slideAudioRef.current.playbackRate = rate;
     };
 
     const handleVideoSeek = (delta) => {
+        if (videoMode === 'slides' && slideAudioRef.current) {
+            slideAudioRef.current.currentTime = Math.max(0, (slideAudioRef.current.currentTime || 0) + delta);
+            return;
+        }
         if (videoElRef.current) {
             videoElRef.current.currentTime = Math.max(0, (videoElRef.current.currentTime || 0) + delta);
+        }
+    };
+
+    const openSlideReportModal = () => {
+        if (videoElRef.current && !videoElRef.current.paused) videoElRef.current.pause();
+        if (slideAudioRef.current && !slideAudioRef.current.paused) slideAudioRef.current.pause();
+        setSlidePlaying(false);
+        setSlideReportType('audio_mismatch');
+        setSlideReportComment('');
+        setSlideReportFeedback(null);
+        setShowSlideReportModal(true);
+    };
+
+    const submitSlideReport = async () => {
+        const targetContentId = remoteSlideMeta?.sourceEnotesId || activeVideoContent?.id;
+        if (!targetContentId || submittingSlideReport) return;
+        setSubmittingSlideReport(true);
+        setSlideReportFeedback(null);
+        try {
+            const currentSlide = activeVideoSlides[activeSlideIdx];
+            const subheadingText = currentSlide
+                ? `Slide ${activeSlideIdx + 1}: ${currentSlide.title}`
+                : activeVideoContent?.title;
+            const res = await fetch('/api/student/enotes/report', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    contentId: targetContentId,
+                    headingIndex: remoteSlideMeta?.headingIndex ?? 0,
+                    headingTitle: remoteSlideMeta?.headingTitle || activeVideoContent?.title || 'Video Lecture',
+                    subheading: subheadingText,
+                    reportType: slideReportType,
+                    comment: slideReportComment.trim() || null,
+                }),
+            });
+            const data = await res.json();
+            if (!res.ok || !data?.success) {
+                throw new Error(data?.error || 'Failed to submit report');
+            }
+            setSlideReportFeedback({ ok: true, text: 'Report submitted! Our team will fix this slide/audio.' });
+            setTimeout(() => setShowSlideReportModal(false), 1200);
+        } catch (err) {
+            setSlideReportFeedback({ ok: false, text: err?.message || 'Could not submit report.' });
+        } finally {
+            setSubmittingSlideReport(false);
         }
     };
 
@@ -724,7 +856,37 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                     )}
                                 </div>
                             </div>
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                                {hasPerSlideAudio && (
+                                    <div className="flex items-center bg-white/10 rounded-lg p-0.5 border border-white/15">
+                                        <button
+                                            onClick={() => switchVideoMode('video')}
+                                            className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors border-none ${
+                                                videoMode === 'video' ? 'bg-indigo-600 text-white' : 'bg-transparent text-slate-300 hover:text-white'
+                                            }`}
+                                        >
+                                            🎬 Video
+                                        </button>
+                                        <button
+                                            onClick={() => switchVideoMode('slides')}
+                                            className={`px-2.5 py-1 rounded-md text-xs font-semibold cursor-pointer transition-colors border-none ${
+                                                videoMode === 'slides' ? 'bg-indigo-600 text-white' : 'bg-transparent text-slate-300 hover:text-white'
+                                            }`}
+                                        >
+                                            📑 Slide + Audio
+                                        </button>
+                                    </div>
+                                )}
+                                {activeVideoSlides.length > 1 && (
+                                    <button
+                                        onClick={openSlideReportModal}
+                                        className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/30 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
+                                        title="Report slide or audio issue"
+                                    >
+                                        <Flag size={14} />
+                                        <span className="hidden sm:inline">Report Slide/Audio</span>
+                                    </button>
+                                )}
                                 {memberId && (
                                     <button
                                         onClick={() => toggleItemCompleted(activeVideoContent)}
@@ -751,29 +913,136 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
 
                         <div className="flex-1 min-h-0 w-full flex items-center justify-center p-2 md:p-4">
                             <div className="w-full h-full max-w-[1440px] flex items-center justify-center">
-                                <video
-                                    ref={videoElRef}
-                                    key={videoViewerUrl}
-                                    controls
-                                    autoPlay
-                                    controlsList="nodownload"
-                                    onLoadedMetadata={() => {
-                                        if (videoElRef.current) videoElRef.current.playbackRate = videoPlaybackRate;
-                                    }}
-                                    onTimeUpdate={(e) => {
-                                        setVideoCurrentTime(e.currentTarget.currentTime || 0);
-                                    }}
-                                    onEnded={() => {
-                                        if (activeVideoContent && !completedIds[activeVideoContent.id]) {
-                                            toggleItemCompleted(activeVideoContent, true);
-                                        }
-                                    }}
-                                    className="max-w-full max-h-full aspect-video bg-black rounded-xl shadow-2xl ring-1 ring-white/10 object-contain"
-                                >
-                                    <source src={videoViewerUrl} type="video/mp4" />
-                                    <source src={videoViewerUrl} type="video/webm" />
-                                    Your browser does not support the video tag.
-                                </video>
+                                {videoMode === 'slides' && activeVideoSlides[activeSlideIdx] ? (
+                                    <div className="w-full max-w-5xl aspect-video bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 rounded-2xl border border-indigo-400/30 shadow-2xl p-6 md:p-10 flex flex-col justify-between overflow-y-auto">
+                                        {(() => {
+                                            const curSlide = activeVideoSlides[activeSlideIdx];
+                                            return (
+                                                <>
+                                                    <div className="space-y-4">
+                                                        <div className="flex items-center justify-between gap-3 flex-wrap">
+                                                            <div className="flex items-center gap-2">
+                                                                {curSlide.badge ? (
+                                                                    <span className="px-3 py-1 rounded-full bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 text-xs font-bold uppercase tracking-wider">
+                                                                        {curSlide.badge}
+                                                                    </span>
+                                                                ) : null}
+                                                                {curSlide.subtitle ? (
+                                                                    <span className="text-xs font-medium text-slate-300">{curSlide.subtitle}</span>
+                                                                ) : null}
+                                                            </div>
+                                                            <span className="text-xs font-bold text-amber-300">
+                                                                Slide {activeSlideIdx + 1} / {activeVideoSlides.length}
+                                                            </span>
+                                                        </div>
+
+                                                        <h2 className="text-xl md:text-3xl font-extrabold text-white leading-snug m-0">
+                                                            {curSlide.title}
+                                                        </h2>
+
+                                                        {curSlide.imageUrl && (
+                                                            <div className="flex justify-center my-2">
+                                                                <img
+                                                                    src={curSlide.imageUrl}
+                                                                    alt={curSlide.title}
+                                                                    className="max-h-56 rounded-xl border border-white/15 object-contain bg-white/5"
+                                                                />
+                                                            </div>
+                                                        )}
+
+                                                        {Array.isArray(curSlide.points) && curSlide.points.length > 0 && (
+                                                            <ul className="space-y-2.5 text-sm md:text-lg text-slate-100 leading-relaxed pl-5 m-0">
+                                                                {curSlide.points.map((pt, pIdx) => (
+                                                                    <li key={pIdx} className="marker:text-amber-400">
+                                                                        {String(pt).replace(/\*\*/g, '')}
+                                                                    </li>
+                                                                ))}
+                                                            </ul>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="pt-4 mt-4 border-t border-white/10 flex items-center justify-between gap-3 flex-wrap">
+                                                        <div className="flex items-center gap-2">
+                                                            <button
+                                                                onClick={() => {
+                                                                    if (!slideAudioRef.current) return;
+                                                                    if (slideAudioRef.current.paused) {
+                                                                        slideAudioRef.current.play().catch(() => {});
+                                                                    } else {
+                                                                        slideAudioRef.current.pause();
+                                                                    }
+                                                                }}
+                                                                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer border-none"
+                                                            >
+                                                                {slidePlaying ? <Pause size={15} /> : <Play size={15} />}
+                                                                <span>{slidePlaying ? 'Pause' : 'Play Slide Audio'}</span>
+                                                            </button>
+                                                            <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    checked={slideAutoAdvance}
+                                                                    onChange={(e) => setSlideAutoAdvance(e.target.checked)}
+                                                                    className="accent-indigo-500"
+                                                                />
+                                                                Auto-next slide
+                                                            </label>
+                                                        </div>
+
+                                                        <audio
+                                                            ref={slideAudioRef}
+                                                            key={curSlide.audioUrl || curSlide.id}
+                                                            src={curSlide.audioUrl || undefined}
+                                                            autoPlay
+                                                            controls
+                                                            onPlay={() => setSlidePlaying(true)}
+                                                            onPause={() => setSlidePlaying(false)}
+                                                            onTimeUpdate={(e) => {
+                                                                const t = e.currentTarget.currentTime || 0;
+                                                                setVideoCurrentTime((curSlide.startTime || 0) + t);
+                                                            }}
+                                                            onEnded={() => {
+                                                                if (slideAutoAdvance && activeSlideIdx < activeVideoSlides.length - 1) {
+                                                                    setSlideIndex(activeSlideIdx + 1);
+                                                                    setSlidePlaying(true);
+                                                                } else {
+                                                                    setSlidePlaying(false);
+                                                                    if (activeSlideIdx >= activeVideoSlides.length - 1 && activeVideoContent && !completedIds[activeVideoContent.id]) {
+                                                                        toggleItemCompleted(activeVideoContent, true);
+                                                                    }
+                                                                }
+                                                            }}
+                                                            className="h-9 max-w-xs"
+                                                        />
+                                                    </div>
+                                                </>
+                                            );
+                                        })()}
+                                    </div>
+                                ) : (
+                                    <video
+                                        ref={videoElRef}
+                                        key={videoViewerUrl}
+                                        controls
+                                        autoPlay
+                                        controlsList="nodownload"
+                                        onLoadedMetadata={() => {
+                                            if (videoElRef.current) videoElRef.current.playbackRate = videoPlaybackRate;
+                                        }}
+                                        onTimeUpdate={(e) => {
+                                            setVideoCurrentTime(e.currentTarget.currentTime || 0);
+                                        }}
+                                        onEnded={() => {
+                                            if (activeVideoContent && !completedIds[activeVideoContent.id]) {
+                                                toggleItemCompleted(activeVideoContent, true);
+                                            }
+                                        }}
+                                        className="max-w-full max-h-full aspect-video bg-black rounded-xl shadow-2xl ring-1 ring-white/10 object-contain"
+                                    >
+                                        <source src={videoViewerUrl} type="video/mp4" />
+                                        <source src={videoViewerUrl} type="video/webm" />
+                                        Your browser does not support the video tag.
+                                    </video>
+                                )}
                             </div>
                         </div>
 
@@ -903,6 +1172,96 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                 )}
 
                 {/* PDF Viewer Modal */}
+                {showSlideReportModal && (
+                    <div className="fixed inset-0 z-[120] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
+                        <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
+                            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <Flag size={16} className="text-amber-400 shrink-0" />
+                                    <h3 className="text-sm font-bold m-0 truncate">Report Slide / Audio Issue</h3>
+                                </div>
+                                <button
+                                    onClick={() => setShowSlideReportModal(false)}
+                                    className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-white border-none cursor-pointer"
+                                >
+                                    <X size={16} />
+                                </button>
+                            </div>
+                            <div className="p-5 space-y-4">
+                                <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+                                    <div className="text-[11px] font-bold uppercase text-slate-400">Detected Slide</div>
+                                    <div className="text-xs font-semibold text-slate-800 mt-0.5 truncate">
+                                        {activeVideoSlides[activeSlideIdx]
+                                            ? `Slide ${activeSlideIdx + 1}: ${activeVideoSlides[activeSlideIdx].title}`
+                                            : activeVideoContent?.title}
+                                    </div>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <label className="block text-xs font-bold text-slate-700">Issue Type</label>
+                                    <div className="grid grid-cols-1 gap-1.5">
+                                        {[
+                                            { id: 'audio_mismatch', label: 'Audio pronunciation / slide mismatch' },
+                                            { id: 'audio_broken', label: 'Audio not playing / cut off / noisy' },
+                                            { id: 'slide_visual_error', label: 'Slide text / diagram / formula error' },
+                                            { id: 'factual_error', label: 'Factual / answer mistake' },
+                                            { id: 'other', label: 'Other feedback' },
+                                        ].map((opt) => (
+                                            <button
+                                                key={opt.id}
+                                                type="button"
+                                                onClick={() => setSlideReportType(opt.id)}
+                                                className={`text-left px-3 py-2 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                                                    slideReportType === opt.id
+                                                        ? 'bg-indigo-50 border-indigo-500 text-indigo-800'
+                                                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                                }`}
+                                            >
+                                                {opt.label}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                <div className="space-y-1.5">
+                                    <label className="block text-xs font-bold text-slate-700">Details (optional)</label>
+                                    <textarea
+                                        rows={3}
+                                        value={slideReportComment}
+                                        onChange={(e) => setSlideReportComment(e.target.value)}
+                                        placeholder="Tell us which word or part had an issue..."
+                                        className="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 outline-none focus:border-indigo-500 resize-none"
+                                    />
+                                </div>
+
+                                {slideReportFeedback && (
+                                    <div className={`text-xs font-semibold px-3 py-2 rounded-lg ${slideReportFeedback.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
+                                        {slideReportFeedback.text}
+                                    </div>
+                                )}
+
+                                <div className="flex justify-end gap-2 pt-1">
+                                    <button
+                                        type="button"
+                                        onClick={() => setShowSlideReportModal(false)}
+                                        className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-600 text-xs font-semibold cursor-pointer hover:bg-slate-50"
+                                    >
+                                        Cancel
+                                    </button>
+                                    <button
+                                        type="button"
+                                        disabled={submittingSlideReport}
+                                        onClick={submitSlideReport}
+                                        className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold border-none cursor-pointer"
+                                    >
+                                        {submittingSlideReport ? 'Submitting...' : 'Submit Report'}
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
                 {pdfViewerContent && (
                     <div className="fixed inset-0 bg-gray-900/40 z-50 flex items-center justify-center p-4 backdrop-blur-md animate-in fade-in duration-200">
                         <div className="w-full max-w-[95vw] h-[95vh] bg-white rounded-2xl overflow-hidden shadow-2xl flex flex-col ring-1 ring-gray-900/5">

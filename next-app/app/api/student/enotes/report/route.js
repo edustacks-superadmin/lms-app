@@ -7,6 +7,9 @@ const VALID_REPORT_TYPES = new Set([
   'needs_diagram',
   'formatting_issue',
   'factual_error',
+  'audio_broken',
+  'audio_mismatch',
+  'slide_visual_error',
   'other',
 ]);
 

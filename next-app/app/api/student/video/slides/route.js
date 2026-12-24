@@ -15,7 +15,7 @@ const normTitle = (s) =>
         .toLowerCase();
 
 function extractSlidesFromDoc(doc, targetTitleNorm) {
-    if (!doc || typeof doc !== 'object') return [];
+    if (!doc || typeof doc !== 'object') return null;
 
     const groups = [
         ...(Array.isArray(doc.headings) ? doc.headings : []),
@@ -25,13 +25,16 @@ function extractSlidesFromDoc(doc, targetTitleNorm) {
     ];
 
     let matchedGroup = null;
+    let matchedIndex = 0;
     if (groups.length > 0 && targetTitleNorm) {
-        matchedGroup =
-            groups.find((g) => normTitle(g?.heading || g?.title) === targetTitleNorm) ||
-            groups.find((g) => {
+        matchedIndex = groups.findIndex((g) => normTitle(g?.heading || g?.title) === targetTitleNorm);
+        if (matchedIndex < 0) {
+            matchedIndex = groups.findIndex((g) => {
                 const gh = normTitle(g?.heading || g?.title);
                 return gh && (gh.includes(targetTitleNorm) || targetTitleNorm.includes(gh));
             });
+        }
+        if (matchedIndex >= 0) matchedGroup = groups[matchedIndex];
     }
 
     const rawSlides = matchedGroup?.slides
@@ -40,14 +43,21 @@ function extractSlidesFromDoc(doc, targetTitleNorm) {
             ? doc.slides
             : [];
 
-    if (!Array.isArray(rawSlides) || rawSlides.length <= 1) return [];
+    if (!Array.isArray(rawSlides) || rawSlides.length <= 1) return null;
 
     let acc = 0;
-    const mapped = rawSlides.map((s, idx) => {
+    const slides = rawSlides.map((s, idx) => {
         const dur = Number(s?.duration || 0);
         const item = {
             index: idx,
+            id: s?.id || `slide-${idx + 1}`,
+            badge: s?.badge || '',
             title: s?.title || s?.heading || `Slide ${idx + 1}`,
+            subtitle: s?.subtitle || '',
+            points: Array.isArray(s?.points) ? s.points : [],
+            imageUrl: s?.imageUrl || s?.image_url || null,
+            table: s?.table || null,
+            audioUrl: s?.audioUrl || s?.audio_url || null,
             startTime: Number(acc.toFixed(2)),
             duration: Number(dur.toFixed(2)),
         };
@@ -55,7 +65,13 @@ function extractSlidesFromDoc(doc, targetTitleNorm) {
         return item;
     });
 
-    return acc > 0 ? mapped : [];
+    if (acc <= 0 && !slides.some((s) => s.audioUrl)) return null;
+
+    return {
+        headingIndex: Math.max(0, matchedIndex),
+        headingTitle: matchedGroup?.heading || matchedGroup?.title || doc.title || '',
+        slides,
+    };
 }
 
 export async function GET(request) {
@@ -80,14 +96,17 @@ export async function GET(request) {
             if (!row?.url) continue;
             try {
                 const doc = typeof row.url === 'string' ? JSON.parse(row.url) : row.url;
-                const slides = extractSlidesFromDoc(doc, targetNorm);
-                if (slides.length > 1) {
-                    const totalDuration = slides.reduce((sum, s) => sum + (s.duration || 0), 0);
+                const extracted = extractSlidesFromDoc(doc, targetNorm);
+                if (extracted && extracted.slides.length > 1) {
+                    const totalDuration = extracted.slides.reduce((sum, s) => sum + (s.duration || 0), 0);
                     return NextResponse.json({
                         success: true,
                         sourceEnotesId: row.id,
+                        headingIndex: extracted.headingIndex,
+                        headingTitle: extracted.headingTitle,
+                        hasPerSlideAudio: extracted.slides.some((s) => Boolean(s.audioUrl)),
                         totalDuration: Number(totalDuration.toFixed(2)),
-                        slides,
+                        slides: extracted.slides,
                     });
                 }
             } catch {
