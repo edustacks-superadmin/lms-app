@@ -18,6 +18,7 @@ import ENotesReportModal from '../../../components/enotes/ENotesReportModal';
 import EBookletReader from '../../../components/ebooklet/EBookletReader';
 import { getApiUrl } from '../../../config/organization';
 import * as ScreenCapture from 'expo-screen-capture';
+import * as ScreenOrientation from 'expo-screen-orientation';
 import { isScreenshotProtectionEnabled } from '../../../lib/configService';
 import {
     getMemoryContentMeta,
@@ -537,8 +538,21 @@ export default function ContentPlayer() {
     const [slidePlaying, setSlidePlaying] = useState(false);
     const [slideAutoAdvance, setSlideAutoAdvance] = useState(true);
     const [slideZoom, setSlideZoom] = useState(1);
+    const [slideFullscreen, setSlideFullscreen] = useState(false);
     const [showSlideReportModal, setShowSlideReportModal] = useState(false);
     const slideSoundRef = useRef(null);
+
+    const toggleSlideLandscape = async () => {
+        const next = !slideFullscreen;
+        setSlideFullscreen(next);
+        try {
+            if (next) {
+                await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE);
+            } else {
+                await ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP);
+            }
+        } catch {}
+    };
 
     const hasPerSlideAudio = useMemo(
         () => videoSlides.some((s) => Boolean(s?.audioUrl)),
@@ -612,6 +626,7 @@ export default function ContentPlayer() {
     useEffect(() => {
         return () => {
             stopSlideAudio();
+            ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
         };
     }, []);
 
@@ -633,6 +648,10 @@ export default function ContentPlayer() {
             playSlideAtIndex(targetIdx);
         } else {
             await stopSlideAudio();
+            if (slideFullscreen) {
+                setSlideFullscreen(false);
+                ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+            }
             const targetStart = videoSlides[activeSlideIdx]?.startTime || 0;
             setVideoMode('video');
             setTimeout(() => {
@@ -844,6 +863,7 @@ export default function ContentPlayer() {
             <StatusBar barStyle="light-content" backgroundColor="#0f172a" />
 
             {/* Header / Back Button */}
+            {!(videoMode === 'slides' && slideFullscreen) && (
             <View className="px-4 py-3 flex-row items-center bg-slate-900 border-b border-slate-800">
                 <TouchableOpacity onPress={() => router.back()} className="mr-3 p-1">
                     <Ionicons name="arrow-back" size={24} color="white" />
@@ -880,6 +900,7 @@ export default function ContentPlayer() {
                     </TouchableOpacity>
                 )}
             </View>
+            )}
 
             <View className="flex-1 bg-slate-950 px-0">
                 {content.type === 'video' ? (
@@ -907,7 +928,14 @@ export default function ContentPlayer() {
                                     <Text className="text-slate-400 text-center mt-2">{videoAccess?.reason || 'You have reached the viewing limit for this video.'}</Text>
                                 </View>
                             ) : videoMode === 'slides' && videoSlides[activeSlideIdx] ? (
-                                <View style={{ width: playerWidth, height: playerHeight, backgroundColor: '#0f172a' }} className="justify-between">
+                                <View
+                                    style={{
+                                        width: slideFullscreen ? winW : playerWidth,
+                                        height: slideFullscreen ? winH : playerHeight,
+                                        backgroundColor: '#040814',
+                                        position: 'relative',
+                                    }}
+                                >
                                     {/* Locked 1920x1080 PNG-identical Slide WebView */}
                                     <View style={{ flex: 1, backgroundColor: '#040814', overflow: 'hidden' }}>
                                         {(() => {
@@ -1042,51 +1070,65 @@ export default function ContentPlayer() {
                                         })()}
                                     </View>
 
-                                    <View style={{ backgroundColor: '#0f172a' }} className="flex-row items-center justify-between px-3 py-1.5">
-                                        <View className="flex-row items-center gap-2">
-                                            <TouchableOpacity
-                                                onPress={async () => {
-                                                    if (!slideSoundRef.current) {
-                                                        playSlideAtIndex(activeSlideIdx);
-                                                    } else if (slidePlaying) {
-                                                        await slideSoundRef.current.pauseAsync();
-                                                        setSlidePlaying(false);
-                                                    } else {
-                                                        await slideSoundRef.current.playAsync();
-                                                        setSlidePlaying(true);
-                                                    }
-                                                }}
-                                                className="bg-indigo-600 px-3 py-1.5 rounded-lg flex-row items-center gap-1"
-                                            >
-                                                <Ionicons name={slidePlaying ? 'pause' : 'play'} size={13} color="#fff" />
-                                                <Text className="text-white text-[11px] font-bold">
-                                                    {slidePlaying ? 'Pause' : 'Play'}
-                                                </Text>
-                                            </TouchableOpacity>
-                                            <TouchableOpacity
-                                                onPress={() => {
-                                                    const levels = [1, 1.25, 1.5, 2];
-                                                    const next = levels[(levels.indexOf(slideZoom) + 1) % levels.length];
-                                                    setSlideZoom(next);
-                                                }}
-                                                className="bg-slate-800 border border-slate-700 px-2.5 py-1.5 rounded-lg flex-row items-center gap-1"
-                                            >
-                                                <Ionicons name="search" size={12} color="#e2e8f0" />
-                                                <Text className="text-slate-200 text-[11px] font-bold">
-                                                    {slideZoom === 1 ? 'Zoom' : `${slideZoom}x`}
-                                                </Text>
-                                            </TouchableOpacity>
-                                        </View>
+                                    {/* Floating Overlay Controls on top of slide (no separate sector below) */}
+                                    <View
+                                        style={{
+                                            position: 'absolute',
+                                            bottom: 8,
+                                            right: 8,
+                                            backgroundColor: 'rgba(15, 23, 42, 0.84)',
+                                            borderRadius: 999,
+                                            borderWidth: 1,
+                                            borderColor: 'rgba(255,255,255,0.2)',
+                                            paddingHorizontal: 8,
+                                            paddingVertical: 5,
+                                        }}
+                                        className="flex-row items-center gap-1.5"
+                                    >
+                                        <TouchableOpacity
+                                            onPress={async () => {
+                                                if (!slideSoundRef.current) {
+                                                    playSlideAtIndex(activeSlideIdx);
+                                                } else if (slidePlaying) {
+                                                    await slideSoundRef.current.pauseAsync();
+                                                    setSlidePlaying(false);
+                                                } else {
+                                                    await slideSoundRef.current.playAsync();
+                                                    setSlidePlaying(true);
+                                                }
+                                            }}
+                                            className="bg-indigo-600 px-2.5 py-1 rounded-full flex-row items-center gap-1"
+                                        >
+                                            <Ionicons name={slidePlaying ? 'pause' : 'play'} size={12} color="#fff" />
+                                            <Text className="text-white text-[10px] font-bold">
+                                                {slidePlaying ? 'Pause' : 'Play'}
+                                            </Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            onPress={() => {
+                                                const levels = [1, 1.25, 1.5, 2];
+                                                const next = levels[(levels.indexOf(slideZoom) + 1) % levels.length];
+                                                setSlideZoom(next);
+                                            }}
+                                            className="bg-slate-800 px-2 py-1 rounded-full flex-row items-center gap-1"
+                                        >
+                                            <Ionicons name="search" size={11} color="#e2e8f0" />
+                                            <Text className="text-slate-200 text-[10px] font-bold">
+                                                {slideZoom === 1 ? '1x' : `${slideZoom}x`}
+                                            </Text>
+                                        </TouchableOpacity>
                                         <TouchableOpacity
                                             onPress={() => setSlideAutoAdvance((v) => !v)}
-                                            className="flex-row items-center gap-1.5"
+                                            className={`px-2 py-1 rounded-full flex-row items-center gap-1 ${slideAutoAdvance ? 'bg-emerald-600/80' : 'bg-slate-800'}`}
                                         >
-                                            <Ionicons
-                                                name={slideAutoAdvance ? 'checkbox' : 'square-outline'}
-                                                size={16}
-                                                color={slideAutoAdvance ? '#818cf8' : '#94a3b8'}
-                                            />
-                                            <Text className="text-slate-300 text-xs font-semibold">Auto-next</Text>
+                                            <Ionicons name={slideAutoAdvance ? 'checkmark-circle' : 'ellipse-outline'} size={11} color="#fff" />
+                                            <Text className="text-white text-[10px] font-bold">Auto</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            onPress={toggleSlideLandscape}
+                                            className="bg-slate-800 px-2 py-1 rounded-full"
+                                        >
+                                            <Ionicons name={slideFullscreen ? 'contract' : 'expand'} size={13} color="#fff" />
                                         </TouchableOpacity>
                                     </View>
                                 </View>
@@ -1106,7 +1148,7 @@ export default function ContentPlayer() {
                                     }}
                                 />
                             )}
-                            {videoSlides.length > 1 && (
+                            {videoSlides.length > 1 && !(videoMode === 'slides' && slideFullscreen) && (
                                 <View className="w-full bg-slate-900 border-t border-slate-800 px-3 py-2.5">
                                     {(hasPerSlideAudio || videoSlides.length > 1) && (
                                         <View className="flex-row items-center justify-between mb-2 gap-2">
@@ -1542,6 +1584,7 @@ export default function ContentPlayer() {
                     </View>
                 )}
             </View>
+            )}
 
 
             {/* Feedback Modal */}

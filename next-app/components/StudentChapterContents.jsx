@@ -940,7 +940,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                         <div className="flex-1 min-h-0 w-full flex items-center justify-center p-2 md:p-4">
                             <div className="w-full h-full max-w-[1440px] flex items-center justify-center">
                                 {videoMode === 'slides' && activeVideoSlides[activeSlideIdx] ? (
-                                    <div className="w-full h-full max-w-[1440px] bg-[#0f172a] rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/15 flex flex-col">
+                                    <div className="w-full h-full max-w-[1440px] bg-[#0f172a] rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/15 flex flex-col relative">
                                         {(() => {
                                             const curSlide = activeVideoSlides[activeSlideIdx];
                                             const secHeading = remoteSlideMeta?.headingTitle || activeVideoContent?.title || 'Lecture';
@@ -1066,8 +1066,8 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                         </div>
                                                     </div>
 
-                                                    {/* Compact Audio & Zoom Bar */}
-                                                    <div className="px-4 py-2 bg-[#0f172a] border-t border-white/10 flex items-center justify-between gap-3 flex-wrap shrink-0">
+                                                    {/* Floating Overlay Controls (No separate sector below slide) */}
+                                                    <div className="absolute bottom-3 right-3 z-20 px-3 py-1.5 rounded-full bg-slate-950/80 backdrop-blur-md border border-white/20 shadow-xl flex items-center gap-2.5 flex-wrap">
                                                         <div className="flex items-center gap-2.5 flex-wrap">
                                                             <button
                                                                 onClick={() => {
