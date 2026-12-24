@@ -940,7 +940,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                         <div className="flex-1 min-h-0 w-full flex items-center justify-center p-2 md:p-4">
                             <div className="w-full h-full max-w-[1440px] flex items-center justify-center">
                                 {videoMode === 'slides' && activeVideoSlides[activeSlideIdx] ? (
-                                    <div className="w-full h-full max-w-[1440px] bg-[#0f172a] rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/15 flex flex-col relative">
+                                    <div className="group w-full h-full max-w-[1440px] bg-[#0f172a] rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/15 flex flex-col relative">
                                         {(() => {
                                             const curSlide = activeVideoSlides[activeSlideIdx];
                                             const secHeading = remoteSlideMeta?.headingTitle || activeVideoContent?.title || 'Lecture';
@@ -1066,8 +1066,8 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                         </div>
                                                     </div>
 
-                                                    {/* Floating Overlay Controls (No separate sector below slide) */}
-                                                    <div className="absolute bottom-3 right-3 z-20 px-3 py-1.5 rounded-full bg-slate-950/80 backdrop-blur-md border border-white/20 shadow-xl flex items-center gap-2.5 flex-wrap">
+                                                    {/* Floating Overlay Controls (Hidden until hover) */}
+                                                    <div className="absolute bottom-3 right-3 z-20 px-3 py-1.5 rounded-full bg-slate-950/85 backdrop-blur-md border border-white/20 shadow-xl flex items-center gap-2.5 flex-wrap opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
                                                         <div className="flex items-center gap-2.5 flex-wrap">
                                                             <button
                                                                 onClick={() => {

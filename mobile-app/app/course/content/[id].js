@@ -539,8 +539,15 @@ export default function ContentPlayer() {
     const [slideAutoAdvance, setSlideAutoAdvance] = useState(true);
     const [slideZoom, setSlideZoom] = useState(1);
     const [slideFullscreen, setSlideFullscreen] = useState(false);
+    const [showSlideControls, setShowSlideControls] = useState(true);
     const [showSlideReportModal, setShowSlideReportModal] = useState(false);
     const slideSoundRef = useRef(null);
+
+    useEffect(() => {
+        if (videoMode !== 'slides' || !showSlideControls) return;
+        const timer = setTimeout(() => setShowSlideControls(false), 3500);
+        return () => clearTimeout(timer);
+    }, [videoMode, showSlideControls, activeSlideIdx]);
 
     const toggleSlideLandscape = async () => {
         const next = !slideFullscreen;
@@ -858,9 +865,9 @@ export default function ContentPlayer() {
     }
 
     return (
-        <SafeAreaView className="flex-1 bg-slate-900" edges={['top']}>
+        <SafeAreaView className="flex-1 bg-slate-900" edges={videoMode === 'slides' && slideFullscreen ? [] : ['top']}>
             <Stack.Screen options={{ headerShown: false }} />
-            <StatusBar barStyle="light-content" backgroundColor="#0f172a" />
+            <StatusBar hidden={videoMode === 'slides' && slideFullscreen} barStyle="light-content" backgroundColor="#0f172a" />
 
             {/* Header / Back Button */}
             {!(videoMode === 'slides' && slideFullscreen) && (
@@ -1053,6 +1060,9 @@ export default function ContentPlayer() {
     window.addEventListener('load', fitCanvas);
     window.addEventListener('resize', fitCanvas);
     setTimeout(fitCanvas, 50);
+    document.addEventListener('click', function() {
+      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage('toggleControls');
+    });
   </script>
 </body></html>`;
                                             return (
@@ -1065,12 +1075,18 @@ export default function ContentPlayer() {
                                                     showsVerticalScrollIndicator={false}
                                                     showsHorizontalScrollIndicator={false}
                                                     javaScriptEnabled
+                                                    onMessage={(e) => {
+                                                        if (e?.nativeEvent?.data === 'toggleControls') {
+                                                            setShowSlideControls((v) => !v);
+                                                        }
+                                                    }}
                                                 />
                                             );
                                         })()}
                                     </View>
 
-                                    {/* Floating Overlay Controls on top of slide (no separate sector below) */}
+                                    {/* Floating Overlay Controls on top of slide (tap slide to hide/show) */}
+                                    {showSlideControls && (
                                     <View
                                         style={{
                                             position: 'absolute',
@@ -1131,6 +1147,7 @@ export default function ContentPlayer() {
                                             <Ionicons name={slideFullscreen ? 'contract' : 'expand'} size={13} color="#fff" />
                                         </TouchableOpacity>
                                     </View>
+                                    )}
                                 </View>
                             ) : (
                                 <CustomVideoPlayer
