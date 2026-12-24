@@ -157,7 +157,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                 }),
             });
             const data = await res.json();
-            setSlideAiReply(data?.reply || data?.message || data?.error || 'Could not get an answer right now.');
+            setSlideAiReply(data?.text || data?.reply || data?.message || data?.error || 'Could not get an answer right now.');
         } catch {
             setSlideAiReply('Network error while asking AI Mentor. Please try again.');
         } finally {
