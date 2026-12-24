@@ -2032,7 +2032,7 @@ export default function ContentPlayer() {
             />
 
             <Modal visible={showSlideAiModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowSlideAiModal(false)}>
-                <SafeAreaView className="flex-1 bg-slate-50">
+                <SafeAreaView className="flex-1 bg-slate-50" edges={['top', 'bottom']}>
                     <View className="bg-indigo-600 px-4 py-3 flex-row items-center justify-between">
                         <View className="flex-row items-center gap-2">
                             <Ionicons name="sparkles" size={18} color="#fff" />
@@ -2058,7 +2058,10 @@ export default function ContentPlayer() {
                                 <Text className="text-white text-xs font-bold">{slideAiLoading ? '...' : 'Ask'}</Text>
                             </TouchableOpacity>
                         </View>
-                        <ScrollView className="flex-1 bg-white border border-slate-200 rounded-xl p-3">
+                        <ScrollView
+                            className="flex-1 bg-white border border-slate-200 rounded-xl"
+                            contentContainerStyle={{ padding: 12, paddingBottom: 44 }}
+                        >
                             {slideAiLoading ? (
                                 <ActivityIndicator size="small" color="#4f46e5" />
                             ) : slideAiReply ? (

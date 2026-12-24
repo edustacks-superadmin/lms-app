@@ -1512,7 +1512,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                             {slideAiLoading ? '...' : 'Ask'}
                                                                         </button>
                                                                     </div>
-                                                                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-800 leading-relaxed min-h-[100px] overflow-x-auto">
+                                                                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 pb-6 text-xs text-slate-800 leading-relaxed min-h-[100px] overflow-x-auto">
                                                                         {slideAiLoading ? 'Thinking...' : (
                                                                             slideAiReply
                                                                                 ? <MathText text={formatAiMarkdownHtml(slideAiReply)} />
