@@ -198,13 +198,10 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
             const stage = slideStageRef.current;
             const card = slideCardRef.current;
             if (!stage || !card) return;
-            const availW = Math.max(100, stage.clientWidth - 24);
-            const availH = Math.max(100, stage.clientHeight - 24);
+            const availH = Math.max(120, stage.clientHeight - 20);
             const needH = card.scrollHeight;
-            const needW = card.scrollWidth;
-            const scaleH = needH > 0 ? Math.min(1, availH / needH) : 1;
-            const scaleW = needW > 0 ? Math.min(1, availW / needW) : 1;
-            setSlideFitScale(Math.max(0.35, Math.min(scaleH, scaleW)));
+            const scaleH = needH > availH ? Math.max(0.55, availH / needH) : 1;
+            setSlideFitScale(scaleH);
         };
         setSlideFitScale(1);
         const raf = requestAnimationFrame(() => setTimeout(measure, 40));
@@ -944,7 +941,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                         <div className="flex-1 min-h-0 w-full flex items-center justify-center p-2 md:p-4">
                             <div className="w-full h-full max-w-[1440px] flex items-center justify-center">
                                 {videoMode === 'slides' && activeVideoSlides[activeSlideIdx] ? (
-                                    <div className="w-full max-w-5xl max-h-full aspect-video bg-[#0f172a] rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/15 flex flex-col">
+                                    <div className="w-full h-full max-w-[1440px] bg-[#0f172a] rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/15 flex flex-col">
                                         {(() => {
                                             const curSlide = activeVideoSlides[activeSlideIdx];
                                             const secHeading = remoteSlideMeta?.headingTitle || activeVideoContent?.title || 'Lecture';
@@ -965,20 +962,21 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                         </div>
                                                     </div>
 
-                                                    {/* 1:1 MP4 Slate Stage & White Card (Auto-fit 100% inside frame, Zoom allowed) */}
+                                                    {/* 1:1 MP4 Slate Stage & White Card (Full 100% width, auto-fit height, Zoom allowed) */}
                                                     <div
                                                         ref={slideStageRef}
-                                                        className={`flex-1 min-h-0 bg-[#cbd5e1] p-2.5 md:p-3 relative ${slideZoom > 1 ? 'overflow-auto' : 'overflow-hidden'}`}
+                                                        className={`flex-1 min-h-0 bg-[#cbd5e1] p-2.5 md:p-4 flex ${slideZoom > 1 ? 'overflow-auto' : 'overflow-hidden'}`}
                                                     >
                                                         <div
                                                             ref={slideCardRef}
                                                             style={{
-                                                                transform: `scale(${slideFitScale * slideZoom})`,
+                                                                transform: slideZoom > 1 ? `scale(${slideZoom})` : 'none',
                                                                 transformOrigin: 'top left',
-                                                                width: `${100 / slideFitScale}%`,
-                                                                minHeight: `${100 / slideFitScale}%`,
+                                                                width: '100%',
+                                                                height: slideFitScale < 1 ? 'auto' : '100%',
+                                                                zoom: slideFitScale < 1 ? slideFitScale : 1,
                                                             }}
-                                                            className="bg-white rounded-2xl border-l-[8px] border-[#991b1b] px-5 py-4 md:px-8 md:py-5 flex flex-col shadow-lg transition-transform duration-150"
+                                                            className="w-full bg-white rounded-2xl border-l-[10px] border-[#991b1b] px-6 py-4 md:px-10 md:py-6 flex flex-col shadow-lg transition-transform duration-150"
                                                         >
                                                             <div className="flex items-center gap-2 flex-wrap mb-1.5 shrink-0">
                                                                 <span className="bg-[#fde68a] border border-[#f59e0b] text-[#451a03] px-2.5 py-0.5 rounded-md text-[11px] font-extrabold max-w-[420px] truncate">

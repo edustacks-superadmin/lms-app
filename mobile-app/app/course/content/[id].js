@@ -995,8 +995,16 @@ export default function ContentPlayer() {
       var availW = Math.max(100, window.innerWidth - 12);
       var availH = Math.max(80, window.innerHeight - 12);
       var cw = card.offsetWidth || 960;
+      var baseScale = availW / cw;
+      // Keep 100% full width; shrink inner typography/padding if taller than availH
+      var steps = [17, 15, 13.5, 12, 10.5];
+      for (var i = 0; i < steps.length; i++) {
+        var fs = steps[i];
+        card.querySelectorAll('.txt').forEach(function(el) { el.style.fontSize = fs + 'px'; el.style.lineHeight = '1.32'; });
+        card.querySelector('h1').style.fontSize = Math.round(fs * 1.45) + 'px';
+        if (card.scrollHeight * baseScale <= availH) break;
+      }
       var ch = card.scrollHeight || 540;
-      var baseScale = Math.min(availW / cw, availH / ch);
       var finalScale = baseScale * ${slideZoom};
       card.style.transform = 'scale(' + finalScale + ')';
       stage.style.width = (cw * finalScale + 12) + 'px';
