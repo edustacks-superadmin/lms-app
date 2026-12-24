@@ -1,7 +1,8 @@
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
-import { View, Text, ActivityIndicator, TouchableOpacity, StatusBar, ScrollView, Image, useWindowDimensions } from 'react-native';
+import { View, Text, ActivityIndicator, TouchableOpacity, StatusBar, ScrollView, Image, Modal, TextInput, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import * as FileSystem from 'expo-file-system';
 import { Audio } from 'expo-av';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { supabase } from '../../../lib/supabase';
@@ -542,9 +543,115 @@ export default function ContentPlayer() {
     const [showSlideControls, setShowSlideControls] = useState(true);
     const [showSlideCaptions, setShowSlideCaptions] = useState(false);
     const [slideSeekHud, setSlideSeekHud] = useState('');
+    const [slideBookmarks, setSlideBookmarks] = useState([]);
+    const [showSlideDrawer, setShowSlideDrawer] = useState(false);
+    const [slideDrawerFilter, setSlideDrawerFilter] = useState('all');
+    const [slideLectureCompleted, setSlideLectureCompleted] = useState(false);
+    const [showSlideAiModal, setShowSlideAiModal] = useState(false);
+    const [slideAiPrompt, setSlideAiPrompt] = useState('Explain this slide simply with 1 exam tip.');
+    const [slideAiReply, setSlideAiReply] = useState('');
+    const [slideAiLoading, setSlideAiLoading] = useState(false);
+    const [offlineAudioMap, setOfflineAudioMap] = useState({});
+    const [offlineDownloading, setOfflineDownloading] = useState(false);
+    const [offlineProgress, setOfflineProgress] = useState('');
     const [showSlideReportModal, setShowSlideReportModal] = useState(false);
     const slideSoundRef = useRef(null);
     const lastSlideSaveRef = useRef(0);
+
+    // Load bookmarks & check offline cached MP3s
+    useEffect(() => {
+        if (!content?.id || videoSlides.length === 0) return;
+        AsyncStorage.getItem(`@slide_bookmarks_${content.id}`)
+            .then((raw) => { if (raw) setSlideBookmarks(JSON.parse(raw)); })
+            .catch(() => {});
+
+        const dir = `${FileSystem.documentDirectory}slide_audio/${content.id}/`;
+        FileSystem.getInfoAsync(dir).then(async (info) => {
+            if (!info.exists) return;
+            const found = {};
+            for (let i = 0; i < videoSlides.length; i++) {
+                const p = `${dir}s_${i}.mp3`;
+                const fi = await FileSystem.getInfoAsync(p);
+                if (fi.exists && fi.size > 0) found[i] = p;
+            }
+            if (Object.keys(found).length > 0) setOfflineAudioMap(found);
+        }).catch(() => {});
+    }, [content?.id, videoSlides.length]);
+
+    const toggleSlideBookmark = (idx) => {
+        if (!content?.id) return;
+        setSlideBookmarks((prev) => {
+            const next = prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx].sort((a, b) => a - b);
+            AsyncStorage.setItem(`@slide_bookmarks_${content.id}`, JSON.stringify(next)).catch(() => {});
+            return next;
+        });
+    };
+
+    const downloadLectureOffline = async () => {
+        if (!content?.id || videoSlides.length === 0 || offlineDownloading) return;
+        setOfflineDownloading(true);
+        try {
+            const dir = `${FileSystem.documentDirectory}slide_audio/${content.id}/`;
+            await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
+            const nextMap = { ...offlineAudioMap };
+            let done = 0;
+            for (let i = 0; i < videoSlides.length; i++) {
+                const url = videoSlides[i]?.audioUrl;
+                if (!url) continue;
+                const dest = `${dir}s_${i}.mp3`;
+                const fi = await FileSystem.getInfoAsync(dest);
+                if (!fi.exists || fi.size === 0) {
+                    await FileSystem.downloadAsync(url, dest);
+                }
+                nextMap[i] = dest;
+                done++;
+                setOfflineProgress(`${done}/${videoSlides.length}`);
+            }
+            setOfflineAudioMap(nextMap);
+            setSlideSeekHud(`✅ Saved ${done} slides offline`);
+            setTimeout(() => setSlideSeekHud(''), 2000);
+        } catch (err) {
+            console.error('Offline download error:', err);
+            setSlideSeekHud('⚠️ Offline save failed');
+            setTimeout(() => setSlideSeekHud(''), 2000);
+        } finally {
+            setOfflineDownloading(false);
+            setOfflineProgress('');
+        }
+    };
+
+    const askAiAboutCurrentSlide = async (customQ) => {
+        const cur = videoSlides[activeSlideIdx];
+        if (!cur || slideAiLoading) return;
+        if (slideSoundRef.current) {
+            await slideSoundRef.current.pauseAsync().catch(() => {});
+            setSlidePlaying(false);
+        }
+        setShowSlideAiModal(true);
+        setSlideAiLoading(true);
+        setSlideAiReply('');
+        const q = (customQ || slideAiPrompt || 'Explain this slide simply with 1 exam tip.').trim();
+        const ctx = `Slide ${activeSlideIdx + 1}: ${cur.title}\nPoints:\n${(cur.points || []).map((p, i) => `${i + 1}. ${p}`).join('\n')}`;
+        try {
+            const { data: { session } } = await supabase.auth.getSession();
+            const headers = { 'Content-Type': 'application/json' };
+            if (session?.access_token) headers.Authorization = `Bearer ${session.access_token}`;
+            const res = await fetch(getApiUrl('/api/student/chat'), {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                    message: `From lecture "${content?.title || ''}", here is the slide I am watching:\n${ctx}\n\nStudent question: ${q}`,
+                    courseId: content?.course_id,
+                }),
+            });
+            const data = await res.json();
+            setSlideAiReply(data?.reply || data?.message || data?.error || 'Could not get an answer right now.');
+        } catch {
+            setSlideAiReply('Network error while asking AI Mentor.');
+        } finally {
+            setSlideAiLoading(false);
+        }
+    };
 
     const fmtSlideClock = (sec) => {
         const s = Math.max(0, Math.floor(Number(sec) || 0));
@@ -617,7 +724,8 @@ export default function ContentPlayer() {
     const playSlideAtIndex = async (idx, startOffsetMs = 0) => {
         const slide = videoSlides[idx];
         await stopSlideAudio();
-        if (!slide?.audioUrl) return;
+        const audioUri = offlineAudioMap[idx] || slide?.audioUrl;
+        if (!audioUri) return;
         try {
             await Audio.setAudioModeAsync({
                 allowsRecordingIOS: false,
@@ -626,7 +734,7 @@ export default function ContentPlayer() {
                 shouldDuckAndroid: true,
             });
             const { sound } = await Audio.Sound.createAsync(
-                { uri: slide.audioUrl },
+                { uri: audioUri },
                 { shouldPlay: true, positionMillis: Math.max(0, startOffsetMs), rate: playbackRate || 1, shouldCorrectPitch: true },
                 (status) => {
                     if (!status.isLoaded) return;
@@ -648,8 +756,11 @@ export default function ContentPlayer() {
                             playSlideAtIndex(idx + 1, 0);
                         } else {
                             setSlidePlaying(false);
-                            if (idx >= videoSlides.length - 1 && !isCompleted && !isMarkingComplete) {
-                                markAsComplete();
+                            if (idx >= videoSlides.length - 1) {
+                                setSlideLectureCompleted(true);
+                                if (!isCompleted && !isMarkingComplete) {
+                                    markAsComplete();
+                                }
                             }
                         }
                     }
@@ -1292,12 +1403,113 @@ export default function ContentPlayer() {
                                             <Text className="text-white text-[10px] font-bold">Auto</Text>
                                         </TouchableOpacity>
                                         <TouchableOpacity
+                                            onPress={() => toggleSlideBookmark(activeSlideIdx)}
+                                            className={`px-2 py-1 rounded-full ${slideBookmarks.includes(activeSlideIdx) ? 'bg-amber-500' : 'bg-slate-800'}`}
+                                        >
+                                            <Ionicons name={slideBookmarks.includes(activeSlideIdx) ? 'star' : 'star-outline'} size={12} color={slideBookmarks.includes(activeSlideIdx) ? '#0f172a' : '#fde047'} />
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            onPress={() => setShowSlideDrawer((v) => !v)}
+                                            className={`px-2 py-1 rounded-full ${showSlideDrawer ? 'bg-indigo-600' : 'bg-slate-800'}`}
+                                        >
+                                            <Ionicons name="list" size={12} color="#fff" />
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            onPress={() => askAiAboutCurrentSlide()}
+                                            className="bg-violet-600 px-2 py-1 rounded-full flex-row items-center gap-0.5"
+                                        >
+                                            <Ionicons name="sparkles" size={11} color="#fff" />
+                                            <Text className="text-white text-[10px] font-bold">AI</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            onPress={downloadLectureOffline}
+                                            disabled={offlineDownloading}
+                                            className="bg-slate-800 px-2 py-1 rounded-full flex-row items-center gap-0.5"
+                                        >
+                                            <Ionicons name={Object.keys(offlineAudioMap).length >= videoSlides.length ? 'cloud-done' : 'cloud-download-outline'} size={12} color={Object.keys(offlineAudioMap).length >= videoSlides.length ? '#34d399' : '#e2e8f0'} />
+                                            {offlineProgress ? <Text className="text-white text-[9px] font-bold">{offlineProgress}</Text> : null}
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
                                             onPress={toggleSlideLandscape}
                                             className="bg-slate-800 px-2 py-1 rounded-full"
                                         >
                                             <Ionicons name={slideFullscreen ? 'contract' : 'expand'} size={13} color="#fff" />
                                         </TouchableOpacity>
                                     </View>
+                                    )}
+
+                                    {/* #2 & #3 Slide Jump & Bookmarks Drawer */}
+                                    {showSlideDrawer && (
+                                        <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: 240, backgroundColor: 'rgba(15,23,42,0.96)', borderLeftWidth: 1, borderLeftColor: 'rgba(255,255,255,0.15)', zIndex: 30 }}>
+                                            <View className="px-3 py-2 border-b border-slate-800 flex-row items-center justify-between">
+                                                <View className="flex-row gap-1">
+                                                    <TouchableOpacity
+                                                        onPress={() => setSlideDrawerFilter('all')}
+                                                        className={`px-2 py-1 rounded ${slideDrawerFilter === 'all' ? 'bg-indigo-600' : 'bg-slate-800'}`}
+                                                    >
+                                                        <Text className="text-white text-[10px] font-bold">All ({videoSlides.length})</Text>
+                                                    </TouchableOpacity>
+                                                    <TouchableOpacity
+                                                        onPress={() => setSlideDrawerFilter('saved')}
+                                                        className={`px-2 py-1 rounded ${slideDrawerFilter === 'saved' ? 'bg-amber-500' : 'bg-slate-800'}`}
+                                                    >
+                                                        <Text className={`text-[10px] font-bold ${slideDrawerFilter === 'saved' ? 'text-slate-950' : 'text-white'}`}>⭐ ({slideBookmarks.length})</Text>
+                                                    </TouchableOpacity>
+                                                </View>
+                                                <TouchableOpacity onPress={() => setShowSlideDrawer(false)} className="p-1">
+                                                    <Ionicons name="close" size={16} color="#fff" />
+                                                </TouchableOpacity>
+                                            </View>
+                                            <ScrollView className="flex-1 p-2" contentContainerStyle={{ gap: 6 }}>
+                                                {videoSlides
+                                                    .filter((s) => slideDrawerFilter === 'all' || slideBookmarks.includes(s.index))
+                                                    .map((s) => (
+                                                        <TouchableOpacity
+                                                            key={s.index}
+                                                            onPress={() => {
+                                                                setSlideLectureCompleted(false);
+                                                                seekToSlide(s.index);
+                                                                setShowSlideDrawer(false);
+                                                            }}
+                                                            className={`p-2 rounded-lg border flex-row items-center justify-between ${s.index === activeSlideIdx ? 'bg-indigo-600/30 border-indigo-400' : 'bg-slate-800/70 border-slate-700'}`}
+                                                        >
+                                                            <View className="flex-1 pr-1">
+                                                                <Text className="text-white text-[11px] font-bold" numberOfLines={1}>{s.index + 1}. {s.title}</Text>
+                                                                <Text className="text-slate-400 text-[9px]">{fmtSlideClock(s.startTime)}</Text>
+                                                            </View>
+                                                            {slideBookmarks.includes(s.index) && <Ionicons name="star" size={11} color="#fbbf24" />}
+                                                        </TouchableOpacity>
+                                                    ))}
+                                            </ScrollView>
+                                        </View>
+                                    )}
+
+                                    {/* #4 End-of-Lecture Quick Quiz Overlay */}
+                                    {slideLectureCompleted && (
+                                        <View style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(2,6,23,0.88)', zIndex: 35, alignItems: 'center', justifyContent: 'center', padding: 16 }}>
+                                            <View className="bg-slate-900 border border-slate-700 rounded-2xl p-4 w-full max-w-xs items-center gap-2.5">
+                                                <Text className="text-2xl">🎉</Text>
+                                                <Text className="text-white text-sm font-extrabold">Lecture Complete!</Text>
+                                                <TouchableOpacity
+                                                    onPress={() => {
+                                                        setSlideLectureCompleted(false);
+                                                        router.push('/(drawer)/daily-practice');
+                                                    }}
+                                                    className="w-full bg-emerald-600 py-2 rounded-xl items-center"
+                                                >
+                                                    <Text className="text-white text-xs font-bold">🎯 Practice PYQs Now</Text>
+                                                </TouchableOpacity>
+                                                <TouchableOpacity
+                                                    onPress={() => {
+                                                        setSlideLectureCompleted(false);
+                                                        seekToSlide(0);
+                                                    }}
+                                                    className="w-full bg-slate-800 py-2 rounded-xl items-center"
+                                                >
+                                                    <Text className="text-slate-200 text-xs font-semibold">🔄 Replay Lecture</Text>
+                                                </TouchableOpacity>
+                                            </View>
+                                        </View>
                                     )}
                                 </View>
                             ) : (
@@ -1780,6 +1992,46 @@ export default function ContentPlayer() {
                 }
                 defaultReportType="audio_mismatch"
             />
+
+            <Modal visible={showSlideAiModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowSlideAiModal(false)}>
+                <SafeAreaView className="flex-1 bg-slate-50">
+                    <View className="bg-indigo-600 px-4 py-3 flex-row items-center justify-between">
+                        <View className="flex-row items-center gap-2">
+                            <Ionicons name="sparkles" size={18} color="#fff" />
+                            <Text className="text-white font-bold text-base">AI Mentor • Slide {activeSlideIdx + 1}</Text>
+                        </View>
+                        <TouchableOpacity onPress={() => setShowSlideAiModal(false)} className="bg-white/20 p-1.5 rounded-lg">
+                            <Ionicons name="close" size={18} color="#fff" />
+                        </TouchableOpacity>
+                    </View>
+                    <View className="p-4 flex-1 gap-3">
+                        <View className="flex-row gap-2">
+                            <TextInput
+                                value={slideAiPrompt}
+                                onChangeText={setSlideAiPrompt}
+                                placeholder="Ask anything about this slide..."
+                                className="flex-1 bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800"
+                            />
+                            <TouchableOpacity
+                                disabled={slideAiLoading}
+                                onPress={() => askAiAboutCurrentSlide(slideAiPrompt)}
+                                className="bg-indigo-600 px-4 py-2 rounded-xl justify-center"
+                            >
+                                <Text className="text-white text-xs font-bold">{slideAiLoading ? '...' : 'Ask'}</Text>
+                            </TouchableOpacity>
+                        </View>
+                        <ScrollView className="flex-1 bg-white border border-slate-200 rounded-xl p-3">
+                            {slideAiLoading ? (
+                                <ActivityIndicator size="small" color="#4f46e5" />
+                            ) : (
+                                <Text className="text-slate-800 text-xs leading-5">
+                                    {slideAiReply || 'Ask a doubt or tap Ask for an instant explanation.'}
+                                </Text>
+                            )}
+                        </ScrollView>
+                    </View>
+                </SafeAreaView>
+            </Modal>
         </SafeAreaView >
     );
 }

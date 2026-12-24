@@ -3,7 +3,7 @@
 import React, { useEffect, useState, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../supabaseClient';
-import { FileText, Video, File, ArrowLeft, PlayCircle, Play, Pause, Flag, Eye, ExternalLink, X, Plus, Minus, RotateCw, Maximize, Minimize, CheckCircle, ChevronRight, ChevronLeft, Folder, BookOpen, Clock, Zap, SkipBack, SkipForward } from 'lucide-react';
+import { FileText, Video, File, ArrowLeft, PlayCircle, Play, Pause, Flag, Eye, ExternalLink, X, Plus, Minus, RotateCw, RotateCcw, Maximize, Minimize, CheckCircle, ChevronRight, ChevronLeft, Folder, BookOpen, Clock, Zap, SkipBack, SkipForward, Star, Sparkles, List } from 'lucide-react';
 import PYQEbookletViewer from './PYQEbookletViewer';
 import ENotesViewer from './ENotesViewer';
 import MathText from './MathText';
@@ -60,6 +60,14 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const [slideFitScale, setSlideFitScale] = useState(1);
     const [showSlideCaptions, setShowSlideCaptions] = useState(false);
     const [pendingSlideOffset, setPendingSlideOffset] = useState(0);
+    const [slideBookmarks, setSlideBookmarks] = useState([]);
+    const [showSlideDrawer, setShowSlideDrawer] = useState(false);
+    const [slideDrawerFilter, setSlideDrawerFilter] = useState('all'); // 'all' | 'saved'
+    const [slideLectureCompleted, setSlideLectureCompleted] = useState(false);
+    const [showSlideAiModal, setShowSlideAiModal] = useState(false);
+    const [slideAiPrompt, setSlideAiPrompt] = useState('Explain this slide simply with 1 exam tip.');
+    const [slideAiReply, setSlideAiReply] = useState('');
+    const [slideAiLoading, setSlideAiLoading] = useState(false);
     const slideBoxRef = React.useRef(null);
     const slideStageRef = React.useRef(null);
     const slideCardRef = React.useRef(null);
@@ -81,6 +89,9 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
         setSlideIndex(0);
         setSlidePlaying(false);
         setSlideZoom(1);
+        setSlideLectureCompleted(false);
+        setShowSlideDrawer(false);
+        setShowSlideAiModal(false);
     };
 
     const closeVideoModal = () => {
@@ -95,7 +106,63 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
         setVideoMode('video');
         setSlidePlaying(false);
         setSlideZoom(1);
+        setSlideLectureCompleted(false);
+        setShowSlideDrawer(false);
+        setShowSlideAiModal(false);
         setShowSlideReportModal(false);
+    };
+
+    // Load saved slide bookmarks for this lecture
+    useEffect(() => {
+        if (!activeVideoContent?.id) {
+            setSlideBookmarks([]);
+            return;
+        }
+        try {
+            const raw = localStorage.getItem(`slide_bookmarks_${activeVideoContent.id}`);
+            setSlideBookmarks(raw ? JSON.parse(raw) : []);
+        } catch {
+            setSlideBookmarks([]);
+        }
+    }, [activeVideoContent?.id]);
+
+    const toggleSlideBookmark = (idx) => {
+        if (!activeVideoContent?.id) return;
+        setSlideBookmarks((prev) => {
+            const next = prev.includes(idx) ? prev.filter((i) => i !== idx) : [...prev, idx].sort((a, b) => a - b);
+            try {
+                localStorage.setItem(`slide_bookmarks_${activeVideoContent.id}`, JSON.stringify(next));
+            } catch {}
+            return next;
+        });
+    };
+
+    const askAiAboutCurrentSlide = async (customPrompt) => {
+        const cur = activeVideoSlides[activeSlideIdx];
+        if (!cur || slideAiLoading) return;
+        if (slideAudioRef.current && !slideAudioRef.current.paused) slideAudioRef.current.pause();
+        setSlidePlaying(false);
+        setShowSlideAiModal(true);
+        setSlideAiLoading(true);
+        setSlideAiReply('');
+        const q = (customPrompt || slideAiPrompt || 'Explain this slide simply with 1 exam tip.').trim();
+        const ctx = `Slide ${activeSlideIdx + 1}: ${cur.title}\nPoints:\n${(cur.points || []).map((p, i) => `${i + 1}. ${p}`).join('\n')}`;
+        try {
+            const res = await fetch('/api/student/chat', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    message: `From lecture "${activeVideoContent?.title || ''}", here is the slide I am watching:\n${ctx}\n\nStudent question: ${q}`,
+                    courseId,
+                }),
+            });
+            const data = await res.json();
+            setSlideAiReply(data?.reply || data?.message || data?.error || 'Could not get an answer right now.');
+        } catch {
+            setSlideAiReply('Network error while asking AI Mentor. Please try again.');
+        } finally {
+            setSlideAiLoading(false);
+        }
     };
 
     useEffect(() => {
@@ -1240,6 +1307,32 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                             </div>
                                                             <button
                                                                 type="button"
+                                                                onClick={() => toggleSlideBookmark(activeSlideIdx)}
+                                                                className={`p-1.5 rounded-full border cursor-pointer ${slideBookmarks.includes(activeSlideIdx) ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-white/10 text-slate-200 border-white/15'}`}
+                                                                title="Bookmark Slide"
+                                                            >
+                                                                <Star size={12} fill={slideBookmarks.includes(activeSlideIdx) ? 'currentColor' : 'none'} />
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setShowSlideDrawer((v) => !v)}
+                                                                className={`px-2 py-1 rounded-full text-[11px] font-bold cursor-pointer border flex items-center gap-1 ${showSlideDrawer ? 'bg-indigo-600 text-white border-indigo-400' : 'bg-white/10 text-slate-200 border-white/15'}`}
+                                                                title="All Slides & Bookmarks"
+                                                            >
+                                                                <List size={12} />
+                                                                <span>Slides</span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => askAiAboutCurrentSlide()}
+                                                                className="px-2.5 py-1 rounded-full bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-[11px] font-bold cursor-pointer border border-white/15 flex items-center gap-1"
+                                                                title="Ask AI Mentor about this slide"
+                                                            >
+                                                                <Sparkles size={12} />
+                                                                <span>Ask AI</span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
                                                                 onClick={() => {
                                                                     if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
                                                                     else if (slideBoxRef.current?.requestFullscreen) slideBoxRef.current.requestFullscreen().catch(() => {});
@@ -1281,14 +1374,164 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                     setSlidePlaying(true);
                                                                 } else {
                                                                     setSlidePlaying(false);
-                                                                    if (activeSlideIdx >= activeVideoSlides.length - 1 && activeVideoContent && !completedIds[activeVideoContent.id]) {
-                                                                        toggleItemCompleted(activeVideoContent, true);
+                                                                    if (activeSlideIdx >= activeVideoSlides.length - 1) {
+                                                                        setSlideLectureCompleted(true);
+                                                                        if (activeVideoContent && !completedIds[activeVideoContent.id]) {
+                                                                            toggleItemCompleted(activeVideoContent, true);
+                                                                        }
                                                                     }
                                                                 }
                                                             }}
                                                             className="hidden"
                                                         />
                                                     </div>
+
+                                                    {/* #2 & #3 Slide Jump & Bookmarks Drawer */}
+                                                    {showSlideDrawer && (
+                                                        <div className="absolute top-0 right-0 bottom-0 w-80 max-w-[85vw] bg-slate-950/95 backdrop-blur-md border-l border-white/15 z-30 flex flex-col">
+                                                            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                                                                <div className="flex items-center gap-1.5">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setSlideDrawerFilter('all')}
+                                                                        className={`px-2.5 py-1 rounded-md text-xs font-bold border-none cursor-pointer ${slideDrawerFilter === 'all' ? 'bg-indigo-600 text-white' : 'bg-white/10 text-slate-300'}`}
+                                                                    >
+                                                                        All ({activeVideoSlides.length})
+                                                                    </button>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setSlideDrawerFilter('saved')}
+                                                                        className={`px-2.5 py-1 rounded-md text-xs font-bold border-none cursor-pointer ${slideDrawerFilter === 'saved' ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-slate-300'}`}
+                                                                    >
+                                                                        ⭐ Saved ({slideBookmarks.length})
+                                                                    </button>
+                                                                </div>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => setShowSlideDrawer(false)}
+                                                                    className="p-1 rounded-lg bg-white/10 text-white border-none cursor-pointer"
+                                                                >
+                                                                    <X size={15} />
+                                                                </button>
+                                                            </div>
+                                                            <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+                                                                {activeVideoSlides
+                                                                    .filter((s) => slideDrawerFilter === 'all' || slideBookmarks.includes(s.index))
+                                                                    .map((s) => (
+                                                                        <button
+                                                                            key={s.index}
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                setSlideLectureCompleted(false);
+                                                                                seekToSlide(s.index);
+                                                                                setShowSlideDrawer(false);
+                                                                            }}
+                                                                            className={`w-full text-left px-3 py-2 rounded-xl border text-xs flex items-start justify-between gap-2 cursor-pointer ${s.index === activeSlideIdx ? 'bg-indigo-600/30 border-indigo-400 text-white' : 'bg-white/5 border-white/10 text-slate-200 hover:bg-white/10'}`}
+                                                                        >
+                                                                            <div className="min-w-0 flex-1">
+                                                                                <div className="font-bold truncate">{s.index + 1}. {s.title}</div>
+                                                                                <div className="text-[10px] text-slate-400 mt-0.5">{fmtClock(s.startTime)}</div>
+                                                                            </div>
+                                                                            {slideBookmarks.includes(s.index) && <Star size={12} className="text-amber-400 shrink-0 mt-0.5" fill="currentColor" />}
+                                                                        </button>
+                                                                    ))}
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    {/* #1 Ask AI About This Slide Modal */}
+                                                    {showSlideAiModal && (
+                                                        <div className="absolute inset-0 z-40 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
+                                                            <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
+                                                                <div className="px-4 py-3 bg-indigo-600 text-white flex items-center justify-between">
+                                                                    <div className="flex items-center gap-2 min-w-0">
+                                                                        <Sparkles size={16} />
+                                                                        <span className="text-sm font-bold truncate">AI Mentor • Slide {activeSlideIdx + 1}</span>
+                                                                    </div>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setShowSlideAiModal(false)}
+                                                                        className="p-1 rounded-lg bg-white/15 text-white border-none cursor-pointer"
+                                                                    >
+                                                                        <X size={15} />
+                                                                    </button>
+                                                                </div>
+                                                                <div className="p-4 space-y-3 overflow-y-auto flex-1">
+                                                                    <div className="flex gap-2">
+                                                                        <input
+                                                                            type="text"
+                                                                            value={slideAiPrompt}
+                                                                            onChange={(e) => setSlideAiPrompt(e.target.value)}
+                                                                            placeholder="Ask anything about this slide..."
+                                                                            className="flex-1 rounded-xl border border-slate-200 px-3 py-2 text-xs text-slate-800 outline-none focus:border-indigo-500"
+                                                                        />
+                                                                        <button
+                                                                            type="button"
+                                                                            disabled={slideAiLoading}
+                                                                            onClick={() => askAiAboutCurrentSlide(slideAiPrompt)}
+                                                                            className="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold border-none cursor-pointer disabled:opacity-50"
+                                                                        >
+                                                                            {slideAiLoading ? '...' : 'Ask'}
+                                                                        </button>
+                                                                    </div>
+                                                                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-800 whitespace-pre-wrap leading-relaxed min-h-[100px]">
+                                                                        {slideAiLoading ? 'Thinking...' : (slideAiReply || 'Ask a doubt or click Ask for an instant explanation.')}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    )}
+
+                                                    {/* #4 End-of-Lecture Quick Quiz / Next Lesson Overlay */}
+                                                    {slideLectureCompleted && (
+                                                        <div className="absolute inset-0 z-30 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+                                                            <div className="bg-slate-900 border border-white/15 rounded-2xl p-6 max-w-md w-full text-center space-y-4 shadow-2xl">
+                                                                <div className="text-3xl">🎉</div>
+                                                                <h3 className="text-lg font-extrabold text-white m-0">Lecture Complete!</h3>
+                                                                <p className="text-xs text-slate-300 m-0">
+                                                                    Test your retention on this chapter or continue to the next lesson.
+                                                                </p>
+                                                                <div className="flex flex-col gap-2">
+                                                                    {(() => {
+                                                                        const chapterExam = contents.find((c) => c.type === 'exam');
+                                                                        return (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => {
+                                                                                    closeVideoModal();
+                                                                                    router.push(chapterExam ? `/student/exam/${chapterExam.id}?courseId=${courseId}` : '/questions-bank');
+                                                                                }}
+                                                                                className="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold border-none cursor-pointer"
+                                                                            >
+                                                                                🎯 {chapterExam ? 'Take Chapter Quiz' : 'Practice Free PYQs'}
+                                                                            </button>
+                                                                        );
+                                                                    })()}
+                                                                    <div className="flex gap-2">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => {
+                                                                                setSlideLectureCompleted(false);
+                                                                                seekToSlide(0);
+                                                                            }}
+                                                                            className="flex-1 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold border border-white/15 cursor-pointer flex items-center justify-center gap-1"
+                                                                        >
+                                                                            <RotateCcw size={13} /> Replay
+                                                                        </button>
+                                                                        {activeVideoIdx >= 0 && activeVideoIdx < videoContents.length - 1 && (
+                                                                            <button
+                                                                                type="button"
+                                                                                onClick={() => openVideoItem(videoContents[activeVideoIdx + 1])}
+                                                                                className="flex-1 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold border-none cursor-pointer"
+                                                                            >
+                                                                                Next Lesson →
+                                                                            </button>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    )}
                                                 </>
                                             );
                                         })()}
