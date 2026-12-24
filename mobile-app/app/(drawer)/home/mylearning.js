@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { View, Text, FlatList, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, RefreshControl, Image, Alert } from 'react-native';
+import { View, Text, FlatList, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, RefreshControl, Image, Alert, Modal } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useRouter, useNavigation } from 'expo-router';
 import { DrawerActions, useFocusEffect } from '@react-navigation/native';
@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { sortStudentCourses, getContinueLearningCourses, getHighlightedPublicCourses, isRecentlyPublic } from '../../../lib/courseSort';
 import { useTheme } from '../../../context/ThemeContext';
+import { listOfflineLectures, removeOfflineLecture, formatBytes } from '../../../utils/offlineSlidesStorage';
 
 const MYLEARNING_CACHE_KEY = '@mylearning_courses_cache';
 
@@ -33,6 +34,8 @@ export default function MyLearning() {
     const { isDark, colors } = useTheme();
     const router = useRouter();
     const navigation = useNavigation();
+    const [offlineLectures, setOfflineLectures] = useState([]);
+    const [showOfflineModal, setShowOfflineModal] = useState(false);
     const [courses, setCourses] = useState([]);
     const [allTags, setAllTags] = useState([]);
     const [memberId, setMemberId] = useState(null);
@@ -94,6 +97,7 @@ export default function MyLearning() {
     // Refresh courses whenever student returns to My Courses / Learn tab (throttled to 15s to avoid duplicate hits)
     useFocusEffect(
         useCallback(() => {
+            listOfflineLectures().then(setOfflineLectures).catch(() => {});
             const now = Date.now();
             if (now - lastFetchRef.current > 15000) {
                 fetchEnrolledCourses(coursesCountRef.current > 0);
@@ -698,10 +702,25 @@ export default function MyLearning() {
                             <Text className="text-[11px] text-blue-500 font-medium">Continue your learning journey</Text>
                         </View>
                     </View>
-                    <View style={isDark ? { backgroundColor: '#1e293b' } : undefined} className="bg-blue-50 px-2.5 py-1 rounded-full">
-                        <Text className="text-[11px] font-bold text-blue-500">
-                            {courses.length} {courses.length === 1 ? 'Course' : 'Courses'}
-                        </Text>
+                    <View className="flex-row items-center gap-2">
+                        {offlineLectures.length > 0 && (
+                            <TouchableOpacity
+                                activeOpacity={0.75}
+                                onPress={() => setShowOfflineModal(true)}
+                                style={isDark ? { backgroundColor: '#064e3b' } : undefined}
+                                className="bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-full flex-row items-center gap-1"
+                            >
+                                <Ionicons name="cloud-done" size={12} color="#10b981" />
+                                <Text className="text-[11px] font-bold text-emerald-600">
+                                    Offline ({offlineLectures.length})
+                                </Text>
+                            </TouchableOpacity>
+                        )}
+                        <View style={isDark ? { backgroundColor: '#1e293b' } : undefined} className="bg-blue-50 px-2.5 py-1 rounded-full">
+                            <Text className="text-[11px] font-bold text-blue-500">
+                                {courses.length} {courses.length === 1 ? 'Course' : 'Courses'}
+                            </Text>
+                        </View>
                     </View>
                 </View>
 
@@ -794,6 +813,17 @@ export default function MyLearning() {
                                 <Ionicons name="sparkles-outline" size={16} color="#fff" style={{ marginRight: 6 }} />
                                 <Text className="text-white font-bold text-sm">Explore Store & Courses</Text>
                             </TouchableOpacity>
+                            {offlineLectures.length > 0 && (
+                                <TouchableOpacity
+                                    onPress={() => setShowOfflineModal(true)}
+                                    className="mt-3 bg-slate-900 px-5 py-2.5 rounded-full flex-row items-center"
+                                >
+                                    <Ionicons name="cloud-done" size={15} color="#34d399" style={{ marginRight: 6 }} />
+                                    <Text className="text-white font-bold text-sm">
+                                        Play Offline Lectures ({offlineLectures.length})
+                                    </Text>
+                                </TouchableOpacity>
+                            )}
                         </View>
                     ) : (
                         <View className="flex-1 justify-center items-center mt-16 px-8">
@@ -817,6 +847,108 @@ export default function MyLearning() {
                     )
                 }
             />
+
+            {/* Offline Lectures Modal */}
+            <Modal
+                visible={showOfflineModal}
+                animationType="slide"
+                transparent
+                onRequestClose={() => setShowOfflineModal(false)}
+            >
+                <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'flex-end' }}>
+                    <View
+                        style={{
+                            backgroundColor: colors.surface,
+                            borderTopLeftRadius: 20,
+                            borderTopRightRadius: 20,
+                            maxHeight: '80%',
+                            paddingBottom: 24,
+                        }}
+                    >
+                        <View
+                            style={{ borderBottomColor: colors.border, borderBottomWidth: 1 }}
+                            className="flex-row items-center justify-between px-4 py-3.5"
+                        >
+                            <View className="flex-row items-center gap-2">
+                                <Ionicons name="cloud-done" size={18} color="#10b981" />
+                                <Text style={{ color: colors.text }} className="text-base font-bold">
+                                    Offline Slide Lectures ({offlineLectures.length})
+                                </Text>
+                            </View>
+                            <TouchableOpacity onPress={() => setShowOfflineModal(false)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                                <Ionicons name="close" size={22} color="#64748b" />
+                            </TouchableOpacity>
+                        </View>
+
+                        <ScrollView className="px-4 pt-3" contentContainerStyle={{ gap: 10, paddingBottom: 16 }}>
+                            {offlineLectures.map((item) => (
+                                <View
+                                    key={String(item.id)}
+                                    style={{ backgroundColor: colors.subtle, borderColor: colors.border, borderWidth: 1 }}
+                                    className="rounded-xl p-3 flex-row items-center justify-between"
+                                >
+                                    <TouchableOpacity
+                                        className="flex-1 pr-3"
+                                        onPress={() => {
+                                            setShowOfflineModal(false);
+                                            router.push({
+                                                pathname: '/course/content/[id]',
+                                                params: { id: String(item.id), offline: '1' },
+                                            });
+                                        }}
+                                    >
+                                        <Text style={{ color: colors.text }} className="text-sm font-bold" numberOfLines={2}>
+                                            {item.title}
+                                        </Text>
+                                        <Text className="text-[11px] text-slate-500 mt-1">
+                                            {item.slideCount} slides • {formatBytes(item.totalBytes)} • Works without internet
+                                        </Text>
+                                    </TouchableOpacity>
+                                    <View className="flex-row items-center gap-2">
+                                        <TouchableOpacity
+                                            onPress={() => {
+                                                setShowOfflineModal(false);
+                                                router.push({
+                                                    pathname: '/course/content/[id]',
+                                                    params: { id: String(item.id), offline: '1' },
+                                                });
+                                            }}
+                                            className="bg-emerald-600 px-3 py-1.5 rounded-lg flex-row items-center gap-1"
+                                        >
+                                            <Ionicons name="play" size={12} color="#fff" />
+                                            <Text className="text-white text-xs font-bold">Play</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            onPress={() => {
+                                                Alert.alert(
+                                                    'Remove Offline Lecture',
+                                                    `Delete "${item.title}" from offline storage?`,
+                                                    [
+                                                        { text: 'Cancel', style: 'cancel' },
+                                                        {
+                                                            text: 'Delete',
+                                                            style: 'destructive',
+                                                            onPress: async () => {
+                                                                await removeOfflineLecture(item.id);
+                                                                const updated = await listOfflineLectures();
+                                                                setOfflineLectures(updated);
+                                                                if (updated.length === 0) setShowOfflineModal(false);
+                                                            },
+                                                        },
+                                                    ]
+                                                );
+                                            }}
+                                            className="p-1.5"
+                                        >
+                                            <Ionicons name="trash-outline" size={16} color="#ef4444" />
+                                        </TouchableOpacity>
+                                    </View>
+                                </View>
+                            ))}
+                        </ScrollView>
+                    </View>
+                </View>
+            </Modal>
         </SafeAreaView>
     );
 }
