@@ -620,6 +620,44 @@ export default function ContentPlayer() {
         }
     };
 
+    const formatAiMarkdownHtml = (mdText) => {
+        if (!mdText) return '';
+        const escHtml = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        const inlineFmt = (s) => escHtml(s)
+            .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+            .replace(/\*([^*]+)\*/g, '<em>$1</em>')
+            .replace(/`([^`]+)`/g, '<code style="background:#e2e8f0;padding:1px 4px;border-radius:4px;">$1</code>');
+
+        const lines = String(mdText).split(/\r?\n/);
+        const out = [];
+        let i = 0;
+        while (i < lines.length) {
+            const line = lines[i];
+            if (line.trim().startsWith('|') && i + 1 < lines.length && /^\s*\|[\s:-]+\|/.test(lines[i + 1])) {
+                const headers = line.trim().replace(/^\|+|\|+$/g, '').split('|').map((c) => c.trim());
+                i += 2;
+                const rows = [];
+                while (i < lines.length && lines[i].trim().startsWith('|')) {
+                    rows.push(lines[i].trim().replace(/^\|+|\|+$/g, '').split('|').map((c) => c.trim()));
+                    i++;
+                }
+                out.push(`<table style="width:100%;border-collapse:collapse;margin:8px 0;font-size:12px;"><thead><tr>${headers.map((h) => `<th style="border:1px solid #cbd5e1;background:#e0e7ff;color:#1e1b4b;padding:6px 8px;text-align:left;">${inlineFmt(h)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td style="border:1px solid #cbd5e1;padding:6px 8px;background:#fff;">${inlineFmt(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+                continue;
+            }
+            if (/^#{1,4}\s+/.test(line.trim())) {
+                out.push(`<div style="font-weight:800;color:#1e1b4b;margin:8px 0 4px;">${inlineFmt(line.trim().replace(/^#{1,4}\s+/, ''))}</div>`);
+            } else if (/^\s*[-*•]\s+/.test(line)) {
+                out.push(`<div style="display:flex;gap:6px;margin:2px 0;"><span>•</span><span>${inlineFmt(line.replace(/^\s*[-*•]\s+/, ''))}</span></div>`);
+            } else if (!line.trim()) {
+                out.push('<div style="height:6px;"></div>');
+            } else {
+                out.push(`<div style="margin:2px 0;">${inlineFmt(line)}</div>`);
+            }
+            i++;
+        }
+        return out.join('');
+    };
+
     const askAiAboutCurrentSlide = async (customQ) => {
         const cur = videoSlides[activeSlideIdx];
         if (!cur || slideAiLoading) return;
@@ -2023,9 +2061,11 @@ export default function ContentPlayer() {
                         <ScrollView className="flex-1 bg-white border border-slate-200 rounded-xl p-3">
                             {slideAiLoading ? (
                                 <ActivityIndicator size="small" color="#4f46e5" />
+                            ) : slideAiReply ? (
+                                <MathWebView content={formatAiMarkdownHtml(slideAiReply)} fontSize={13} color="#1e293b" />
                             ) : (
-                                <Text className="text-slate-800 text-xs leading-5">
-                                    {slideAiReply || 'Ask a doubt or tap Ask for an instant explanation.'}
+                                <Text className="text-slate-500 text-xs leading-5">
+                                    Ask a doubt or tap Ask for an instant explanation.
                                 </Text>
                             )}
                         </ScrollView>
