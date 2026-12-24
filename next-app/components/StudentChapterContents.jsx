@@ -914,55 +914,79 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                         <div className="flex-1 min-h-0 w-full flex items-center justify-center p-2 md:p-4">
                             <div className="w-full h-full max-w-[1440px] flex items-center justify-center">
                                 {videoMode === 'slides' && activeVideoSlides[activeSlideIdx] ? (
-                                    <div className="w-full max-w-5xl aspect-video bg-gradient-to-br from-slate-900 via-indigo-950 to-slate-900 rounded-2xl border border-indigo-400/30 shadow-2xl p-6 md:p-10 flex flex-col justify-between overflow-y-auto">
+                                    <div className="w-full max-w-5xl aspect-video bg-[#0f172a] rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/15 flex flex-col">
                                         {(() => {
                                             const curSlide = activeVideoSlides[activeSlideIdx];
+                                            const secHeading = remoteSlideMeta?.headingTitle || activeVideoContent?.title || 'Lecture';
+                                            const pts = curSlide.points || [];
+                                            const hasImg = Boolean(curSlide.imageUrl);
+                                            const pct = Math.round(((activeSlideIdx + 1) / activeVideoSlides.length) * 100);
                                             return (
                                                 <>
-                                                    <div className="space-y-4">
-                                                        <div className="flex items-center justify-between gap-3 flex-wrap">
-                                                            <div className="flex items-center gap-2">
+                                                    {/* 1:1 MP4 Top Bar */}
+                                                    <div className="h-9 md:h-10 bg-[#0f172a] text-slate-50 px-4 md:px-6 flex items-center justify-between text-xs font-bold shrink-0">
+                                                        <div className="text-[#facc15] tracking-wide truncate">
+                                                            MAHESH IES ACADEMY <span className="text-white font-semibold hidden sm:inline">• Slide Lecture</span>
+                                                        </div>
+                                                        <div className="bg-[#f59e0b] text-[#0f172a] px-3 py-0.5 rounded-full text-[11px] font-extrabold shrink-0">
+                                                            SLIDE {activeSlideIdx + 1} / {activeVideoSlides.length} ({pct}%)
+                                                        </div>
+                                                    </div>
+
+                                                    {/* 1:1 MP4 Slate Stage & White Card */}
+                                                    <div className="flex-1 min-h-0 bg-[#cbd5e1] p-2.5 md:p-4 flex">
+                                                        <div className="flex-1 bg-white rounded-2xl border-l-[8px] border-[#991b1b] px-4 py-3 md:px-8 md:py-5 flex flex-col overflow-y-auto shadow-lg">
+                                                            <div className="flex items-center gap-2.5 flex-wrap mb-2">
+                                                                <span className="bg-[#fde68a] border border-[#f59e0b] text-[#451a03] px-2.5 py-0.5 rounded-md text-[11px] font-extrabold max-w-[360px] truncate">
+                                                                    {secHeading}
+                                                                </span>
                                                                 {curSlide.badge ? (
-                                                                    <span className="px-3 py-1 rounded-full bg-indigo-500/25 border border-indigo-400/40 text-indigo-200 text-xs font-bold uppercase tracking-wider">
+                                                                    <span className="bg-[#dbeafe] text-[#1d4ed8] px-2.5 py-0.5 rounded-md text-[11px] font-extrabold">
                                                                         {curSlide.badge}
                                                                     </span>
                                                                 ) : null}
-                                                                {curSlide.subtitle ? (
-                                                                    <span className="text-xs font-medium text-slate-300">{curSlide.subtitle}</span>
-                                                                ) : null}
                                                             </div>
-                                                            <span className="text-xs font-bold text-amber-300">
-                                                                Slide {activeSlideIdx + 1} / {activeVideoSlides.length}
-                                                            </span>
+
+                                                            <h2 className="text-lg md:text-2xl font-black text-[#991b1b] leading-snug m-0 mb-1">
+                                                                {curSlide.title}
+                                                            </h2>
+                                                            {curSlide.subtitle ? (
+                                                                <div className="text-xs md:text-sm text-[#475569] font-medium mb-3">
+                                                                    {curSlide.subtitle}
+                                                                </div>
+                                                            ) : null}
+
+                                                            <div className={`flex-1 min-h-0 grid ${hasImg ? 'grid-cols-1 md:grid-cols-12' : 'grid-cols-1'} gap-4 items-start`}>
+                                                                {hasImg && (
+                                                                    <div className="md:col-span-5 flex justify-center">
+                                                                        <img
+                                                                            src={curSlide.imageUrl}
+                                                                            alt={curSlide.title}
+                                                                            className="max-h-56 w-full rounded-xl border border-slate-200 object-contain bg-slate-50"
+                                                                        />
+                                                                    </div>
+                                                                )}
+                                                                {pts.length > 0 && (
+                                                                    <div className={`${hasImg ? 'md:col-span-7' : ''} bg-[#fecdd3] border-2 border-[#fb7185] rounded-2xl p-3 md:p-4 flex flex-col gap-2`}>
+                                                                        {pts.map((pt, pIdx) => (
+                                                                            <div key={pIdx} className="flex items-start gap-2.5">
+                                                                                <span className="w-6 h-6 rounded-full bg-[#991b1b] text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
+                                                                                    {pIdx + 1}
+                                                                                </span>
+                                                                                <span className="text-xs md:text-sm text-[#1e293b] font-semibold leading-relaxed">
+                                                                                    {String(pt).replace(/\*\*/g, '')}
+                                                                                </span>
+                                                                            </div>
+                                                                        ))}
+                                                                    </div>
+                                                                )}
+                                                            </div>
                                                         </div>
-
-                                                        <h2 className="text-xl md:text-3xl font-extrabold text-white leading-snug m-0">
-                                                            {curSlide.title}
-                                                        </h2>
-
-                                                        {curSlide.imageUrl && (
-                                                            <div className="flex justify-center my-2">
-                                                                <img
-                                                                    src={curSlide.imageUrl}
-                                                                    alt={curSlide.title}
-                                                                    className="max-h-56 rounded-xl border border-white/15 object-contain bg-white/5"
-                                                                />
-                                                            </div>
-                                                        )}
-
-                                                        {Array.isArray(curSlide.points) && curSlide.points.length > 0 && (
-                                                            <ul className="space-y-2.5 text-sm md:text-lg text-slate-100 leading-relaxed pl-5 m-0">
-                                                                {curSlide.points.map((pt, pIdx) => (
-                                                                    <li key={pIdx} className="marker:text-amber-400">
-                                                                        {String(pt).replace(/\*\*/g, '')}
-                                                                    </li>
-                                                                ))}
-                                                            </ul>
-                                                        )}
                                                     </div>
 
-                                                    <div className="pt-4 mt-4 border-t border-white/10 flex items-center justify-between gap-3 flex-wrap">
-                                                        <div className="flex items-center gap-2">
+                                                    {/* Compact Audio Bar */}
+                                                    <div className="px-4 py-2 bg-[#0f172a] border-t border-white/10 flex items-center justify-between gap-3 flex-wrap shrink-0">
+                                                        <div className="flex items-center gap-2.5">
                                                             <button
                                                                 onClick={() => {
                                                                     if (!slideAudioRef.current) return;
@@ -972,10 +996,10 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                         slideAudioRef.current.pause();
                                                                     }
                                                                 }}
-                                                                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer border-none"
+                                                                className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer border-none"
                                                             >
-                                                                {slidePlaying ? <Pause size={15} /> : <Play size={15} />}
-                                                                <span>{slidePlaying ? 'Pause' : 'Play Slide Audio'}</span>
+                                                                {slidePlaying ? <Pause size={14} /> : <Play size={14} />}
+                                                                <span>{slidePlaying ? 'Pause' : 'Play'}</span>
                                                             </button>
                                                             <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none">
                                                                 <input
@@ -984,7 +1008,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                     onChange={(e) => setSlideAutoAdvance(e.target.checked)}
                                                                     className="accent-indigo-500"
                                                                 />
-                                                                Auto-next slide
+                                                                Auto-next
                                                             </label>
                                                         </div>
 
@@ -1011,7 +1035,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                     }
                                                                 }
                                                             }}
-                                                            className="h-9 max-w-xs"
+                                                            className="h-8 max-w-xs"
                                                         />
                                                     </div>
                                                 </>

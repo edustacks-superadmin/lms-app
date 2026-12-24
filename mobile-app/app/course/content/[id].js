@@ -904,37 +904,71 @@ export default function ContentPlayer() {
                                     <Text className="text-slate-400 text-center mt-2">{videoAccess?.reason || 'You have reached the viewing limit for this video.'}</Text>
                                 </View>
                             ) : videoMode === 'slides' && videoSlides[activeSlideIdx] ? (
-                                <View style={{ width: playerWidth, height: playerHeight }} className="bg-slate-900 p-4 justify-between">
-                                    <ScrollView className="flex-1" showsVerticalScrollIndicator={false}>
-                                        <View className="flex-row items-center justify-between mb-2">
-                                            {videoSlides[activeSlideIdx]?.badge ? (
-                                                <View className="bg-indigo-600/40 border border-indigo-400/50 px-2.5 py-0.5 rounded-full">
-                                                    <Text className="text-indigo-200 text-[10px] font-bold uppercase">
-                                                        {videoSlides[activeSlideIdx].badge}
-                                                    </Text>
-                                                </View>
-                                            ) : <View />}
-                                            <Text className="text-amber-300 text-xs font-bold">
-                                                Slide {activeSlideIdx + 1} / {videoSlides.length}
+                                <View style={{ width: playerWidth, height: playerHeight, backgroundColor: '#0f172a' }} className="justify-between">
+                                    {/* 1:1 MP4 Top Bar */}
+                                    <View style={{ backgroundColor: '#0f172a' }} className="px-3 py-1.5 flex-row items-center justify-between">
+                                        <Text style={{ color: '#facc15' }} className="text-[10px] font-bold" numberOfLines={1}>
+                                            MAHESH IES ACADEMY
+                                        </Text>
+                                        <View style={{ backgroundColor: '#f59e0b' }} className="px-2 py-0.5 rounded-full">
+                                            <Text style={{ color: '#0f172a' }} className="text-[10px] font-extrabold">
+                                                SLIDE {activeSlideIdx + 1}/{videoSlides.length} ({Math.round(((activeSlideIdx + 1) / videoSlides.length) * 100)}%)
                                             </Text>
                                         </View>
-                                        <Text className="text-white text-base font-extrabold mb-2">
-                                            {videoSlides[activeSlideIdx]?.title}
-                                        </Text>
-                                        {videoSlides[activeSlideIdx]?.imageUrl ? (
-                                            <Image
-                                                source={{ uri: videoSlides[activeSlideIdx].imageUrl }}
-                                                style={{ width: '100%', height: 120, borderRadius: 10, marginBottom: 8 }}
-                                                resizeMode="contain"
-                                            />
-                                        ) : null}
-                                        {(videoSlides[activeSlideIdx]?.points || []).map((pt, pIdx) => (
-                                            <Text key={pIdx} className="text-slate-200 text-xs leading-5 mb-1.5">
-                                                • {String(pt).replace(/\*\*/g, '')}
+                                    </View>
+
+                                    {/* 1:1 MP4 Slate Stage + White Card */}
+                                    <View style={{ backgroundColor: '#cbd5e1', flex: 1, padding: 6 }}>
+                                        <ScrollView
+                                            style={{ backgroundColor: '#ffffff', borderRadius: 10, borderLeftWidth: 5, borderLeftColor: '#991b1b', flex: 1 }}
+                                            contentContainerStyle={{ padding: 10, gap: 6 }}
+                                            showsVerticalScrollIndicator={false}
+                                        >
+                                            <View className="flex-row items-center flex-wrap gap-1.5">
+                                                <View style={{ backgroundColor: '#fde68a', borderColor: '#f59e0b', borderWidth: 1 }} className="px-2 py-0.5 rounded">
+                                                    <Text style={{ color: '#451a03' }} className="text-[9px] font-extrabold" numberOfLines={1}>
+                                                        {slideMeta?.headingTitle || content?.title || 'Lecture'}
+                                                    </Text>
+                                                </View>
+                                                {videoSlides[activeSlideIdx]?.badge ? (
+                                                    <View style={{ backgroundColor: '#dbeafe' }} className="px-2 py-0.5 rounded">
+                                                        <Text style={{ color: '#1d4ed8' }} className="text-[9px] font-extrabold uppercase">
+                                                            {videoSlides[activeSlideIdx].badge}
+                                                        </Text>
+                                                    </View>
+                                                ) : null}
+                                            </View>
+
+                                            <Text style={{ color: '#991b1b' }} className="text-sm font-black leading-5">
+                                                {videoSlides[activeSlideIdx]?.title}
                                             </Text>
-                                        ))}
-                                    </ScrollView>
-                                    <View className="flex-row items-center justify-between pt-2 border-t border-slate-800">
+
+                                            {videoSlides[activeSlideIdx]?.imageUrl ? (
+                                                <Image
+                                                    source={{ uri: videoSlides[activeSlideIdx].imageUrl }}
+                                                    style={{ width: '100%', height: 100, borderRadius: 8 }}
+                                                    resizeMode="contain"
+                                                />
+                                            ) : null}
+
+                                            {(videoSlides[activeSlideIdx]?.points || []).length > 0 && (
+                                                <View style={{ backgroundColor: '#fecdd3', borderColor: '#fb7185', borderWidth: 1, borderRadius: 10, padding: 8, gap: 6 }}>
+                                                    {(videoSlides[activeSlideIdx]?.points || []).map((pt, pIdx) => (
+                                                        <View key={pIdx} className="flex-row items-start gap-2">
+                                                            <View style={{ backgroundColor: '#991b1b', width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', marginTop: 1 }}>
+                                                                <Text className="text-white text-[10px] font-black">{pIdx + 1}</Text>
+                                                            </View>
+                                                            <Text style={{ color: '#1e293b' }} className="text-[11px] font-semibold leading-4 flex-1">
+                                                                {String(pt).replace(/\*\*/g, '')}
+                                                            </Text>
+                                                        </View>
+                                                    ))}
+                                                </View>
+                                            )}
+                                        </ScrollView>
+                                    </View>
+
+                                    <View style={{ backgroundColor: '#0f172a' }} className="flex-row items-center justify-between px-3 py-1.5">
                                         <TouchableOpacity
                                             onPress={async () => {
                                                 if (!slideSoundRef.current) {
