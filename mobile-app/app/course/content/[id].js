@@ -20,6 +20,7 @@ import EBookletReader from '../../../components/ebooklet/EBookletReader';
 import { getApiUrl } from '../../../config/organization';
 import * as ScreenCapture from 'expo-screen-capture';
 import * as ScreenOrientation from 'expo-screen-orientation';
+import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { isScreenshotProtectionEnabled } from '../../../lib/configService';
 import {
     getMemoryContentMeta,
@@ -718,6 +719,18 @@ export default function ContentPlayer() {
         const timer = setTimeout(() => setShowSlideControls(false), 3500);
         return () => clearTimeout(timer);
     }, [videoMode, showSlideControls, activeSlideIdx]);
+
+    useEffect(() => {
+        const tag = 'slide-lecture-player';
+        if (videoMode === 'slides' && slidePlaying) {
+            activateKeepAwakeAsync(tag).catch(() => {});
+        } else {
+            deactivateKeepAwake(tag).catch(() => {});
+        }
+        return () => {
+            deactivateKeepAwake(tag).catch(() => {});
+        };
+    }, [videoMode, slidePlaying]);
 
     const toggleSlideLandscape = async () => {
         const next = !slideFullscreen;
