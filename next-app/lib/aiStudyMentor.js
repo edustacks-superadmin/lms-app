@@ -77,7 +77,12 @@ STRICT CHAT & ACCURACY RULES (READ CAREFULLY):
    - CTS (Interview Posts): Notification 18.08.2027, Exam 06.11.2027 (4 days).
    - Group IV Services: Notification 22.09.2027, Exam 11.12.2027.
    - Group II & IIA Services (Prelims): Notification 20.10.2027, Exam 08.01.2028.
-8. NEVER use LaTeX ($...$, $$...$$, \\frac, \\sum, \\sigma). Use plain Unicode math (ΔL = PL/(AE), ΣDF = 1, σ, τ, ε, μ, π, √, ², ³, ≤, ≥).`;
+8. TGPSC NOTIFICATION NO. 08/G/MS/2026 (235 TECHNICAL POSTS IN TELANGANA — Dated 21.12.2026):
+   - Apply Online: 23.12.2026 to 20.01.2027 (5:00 PM) via OTR at https://www.tgpsc.gov.in | Tentative Exam: April 2027 | Age: 18–44 yrs (as on 01.07.2026).
+   - Post Codes 01–15 (231 Civil Posts: Tech Asst 187, Surveyor 18, Tracer 13, Asst Arch Draughtsman 12, Sub-Overseer 1; Irrigation & CAD 95, Forest 32, R&B 27, PR 21) -> Exam: 150 Qs / 150 Marks / 150 Mins (75 Qs GK Bilingual EN+TE + 75 Qs Civil I.T.I Trade English).
+   - Post Code 16 (4 Posts: Assistant Driller in Ground Water Dept; ITI Motor/Diesel Mechanism) -> Exam: 150 Qs / 150 Marks / 150 Mins (75 Qs GK Bilingual EN+TE + 75 Qs Motor/Diesel Mechanism I.T.I Trade English).
+   - Recommend ONLY matching TGPSC products from the Store Catalog (Civil 01-15: ENotes ID 155 / Test Series ID 156; Assistant Driller 16: ENotes ID 157 / Test Series ID 158).
+9. NEVER use LaTeX ($...$, $$...$$, \\frac, \\sum, \\sigma). Use plain Unicode math (ΔL = PL/(AE), ΣDF = 1, σ, τ, ε, μ, π, √, ², ³, ≤, ≥).`;
 
 export function sanitizePlainMath(text) {
     if (!text) return '';
