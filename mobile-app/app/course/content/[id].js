@@ -547,50 +547,21 @@ export default function ContentPlayer() {
     };
 
     useEffect(() => {
-        if (!content || content.type !== 'video' || !content.chapter_id) {
+        if (!content || content.type !== 'video' || !content.title) {
             setVideoSlides([]);
             return;
         }
         let cancelled = false;
-        supabase
-            .from('chapter_contents')
-            .select('id, title, url')
-            .eq('chapter_id', content.chapter_id)
-            .eq('type', 'enotes')
-            .then(({ data }) => {
-                if (cancelled || !Array.isArray(data) || data.length === 0) return;
-                const norm = (s) => String(s || '').replace(/^\d+\.\s*/, '').trim().toLowerCase();
-                const vTitle = norm(content.title);
-                const match =
-                    data.find((e) => norm(e.title) === vTitle) ||
-                    data.find((e) => vTitle && (norm(e.title).includes(vTitle) || vTitle.includes(norm(e.title)))) ||
-                    (data.length === 1 ? data[0] : null);
-                if (!match?.url) return;
-                try {
-                    const doc = typeof match.url === 'string' ? JSON.parse(match.url) : match.url;
-                    const rawSlides = Array.isArray(doc?.slides)
-                        ? doc.slides
-                        : Array.isArray(doc?.sections)
-                            ? doc.sections.flatMap((sec) => (Array.isArray(sec?.slides) ? sec.slides : []))
-                            : [];
-                    if (rawSlides.length <= 1) return;
-                    let acc = 0;
-                    const mapped = rawSlides.map((s, idx) => {
-                        const dur = Number(s?.duration || 0);
-                        const item = {
-                            index: idx,
-                            title: s?.title || s?.heading || `Slide ${idx + 1}`,
-                            startTime: acc,
-                            duration: dur,
-                        };
-                        acc += dur > 0 ? dur : 0;
-                        return item;
-                    });
-                    if (acc > 0) setVideoSlides(mapped);
-                } catch {}
-            });
+        fetch(getApiUrl(`/api/student/video/slides?title=${encodeURIComponent(content.title)}`))
+            .then((r) => r.json())
+            .then((resData) => {
+                if (!cancelled && resData?.success && Array.isArray(resData.slides) && resData.slides.length > 1) {
+                    setVideoSlides(resData.slides);
+                }
+            })
+            .catch(() => {});
         return () => { cancelled = true; };
-    }, [content?.id, content?.type, content?.chapter_id, content?.title]);
+    }, [content?.id, content?.type, content?.title]);
 
     const handleVideoEvents = (event) => {
         if (event.type === 'play') {
@@ -860,6 +831,31 @@ export default function ContentPlayer() {
                                                 <Text className="text-white text-xs font-bold">Next ›</Text>
                                             </TouchableOpacity>
                                         </View>
+                                    </View>
+                                    <View className="flex-row items-center gap-[2px] w-full mb-2">
+                                        {videoSlides.map((s, idx) => {
+                                            const totalDur = videoSlides.reduce((sum, x) => sum + (x.duration || 1), 0) || 1;
+                                            const pct = Math.max(1.5, ((s.duration || 1) / totalDur) * 100);
+                                            const endT = s.startTime + (s.duration || 0);
+                                            const fillPct = videoCurrentTime >= endT
+                                                ? 100
+                                                : videoCurrentTime <= s.startTime
+                                                    ? 0
+                                                    : ((videoCurrentTime - s.startTime) / Math.max(0.1, s.duration || 1)) * 100;
+                                            return (
+                                                <TouchableOpacity
+                                                    key={s.index}
+                                                    onPress={() => seekToSlide(idx)}
+                                                    style={{ width: `${pct}%`, height: 10 }}
+                                                    className="bg-slate-700 rounded-sm overflow-hidden"
+                                                >
+                                                    <View
+                                                        style={{ width: `${fillPct}%`, height: '100%' }}
+                                                        className={idx === activeSlideIdx ? 'bg-amber-400' : 'bg-indigo-400'}
+                                                    />
+                                                </TouchableOpacity>
+                                            );
+                                        })}
                                     </View>
                                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
                                         {videoSlides.map((s, idx) => {

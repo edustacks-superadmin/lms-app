@@ -49,20 +49,42 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const videoContents = contents.filter((c) => c.type === 'video' && c.url);
     const activeVideoIdx = activeVideoContent ? videoContents.findIndex((c) => c.id === activeVideoContent.id) : -1;
 
+    const [remoteVideoSlides, setRemoteVideoSlides] = useState([]);
+
     const openVideoItem = (item) => {
         setActiveVideoContent(item);
         setVideoViewerUrl(item.url);
         setVideoPlaybackRate(1);
         setVideoCurrentTime(0);
+        setRemoteVideoSlides([]);
     };
 
     const closeVideoModal = () => {
         setVideoViewerUrl(null);
         setActiveVideoContent(null);
         setVideoCurrentTime(0);
+        setRemoteVideoSlides([]);
     };
 
+    useEffect(() => {
+        if (!activeVideoContent?.title) {
+            setRemoteVideoSlides([]);
+            return;
+        }
+        let cancelled = false;
+        fetch(`/api/student/video/slides?title=${encodeURIComponent(activeVideoContent.title)}`)
+            .then((r) => r.json())
+            .then((data) => {
+                if (!cancelled && data?.success && Array.isArray(data.slides)) {
+                    setRemoteVideoSlides(data.slides);
+                }
+            })
+            .catch(() => {});
+        return () => { cancelled = true; };
+    }, [activeVideoContent?.id, activeVideoContent?.title]);
+
     const activeVideoSlides = useMemo(() => {
+        if (remoteVideoSlides.length > 1) return remoteVideoSlides;
         if (!activeVideoContent) return [];
         const enotesItems = contents.filter((c) => c.type === 'enotes' && c.url);
         if (enotesItems.length === 0) return [];
@@ -75,11 +97,12 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
         if (!match) return [];
         try {
             const doc = typeof match.url === 'string' ? JSON.parse(match.url) : match.url;
-            const rawSlides = Array.isArray(doc?.slides)
-                ? doc.slides
-                : Array.isArray(doc?.sections)
-                    ? doc.sections.flatMap((sec) => (Array.isArray(sec?.slides) ? sec.slides : []))
-                    : [];
+            const groups = [
+                ...(Array.isArray(doc?.headings) ? doc.headings : []),
+                ...(Array.isArray(doc?.sections) ? doc.sections : []),
+            ];
+            const gMatch = groups.find((g) => norm(g?.heading || g?.title) === vTitle);
+            const rawSlides = gMatch?.slides || (Array.isArray(doc?.slides) ? doc.slides : []);
             if (rawSlides.length <= 1) return [];
             let acc = 0;
             const mapped = rawSlides.map((s, idx) => {
@@ -97,7 +120,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
         } catch {
             return [];
         }
-    }, [activeVideoContent, contents]);
+    }, [remoteVideoSlides, activeVideoContent, contents]);
 
     const activeSlideIdx = useMemo(() => {
         if (activeVideoSlides.length === 0) return 0;
@@ -781,16 +804,36 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                             </button>
                                         </div>
                                     </div>
-                                    <input
-                                        type="range"
-                                        min={0}
-                                        max={activeVideoSlides.length - 1}
-                                        step={1}
-                                        value={activeSlideIdx}
-                                        onChange={(e) => seekToSlide(Number(e.target.value))}
-                                        aria-label="Slide slider"
-                                        className="w-full accent-indigo-500 cursor-pointer h-1.5"
-                                    />
+                                    {/* YouTube-style Segmented Chapter Timeline Bar */}
+                                    <div className="flex items-center gap-[3px] w-full py-1" role="group" aria-label="Video slide timeline">
+                                        {activeVideoSlides.map((s, idx) => {
+                                            const totalDur = activeVideoSlides.reduce((sum, x) => sum + (x.duration || 1), 0) || 1;
+                                            const pct = Math.max(1.5, ((s.duration || 1) / totalDur) * 100);
+                                            const endT = s.startTime + (s.duration || 0);
+                                            const fillPct = videoCurrentTime >= endT
+                                                ? 100
+                                                : videoCurrentTime <= s.startTime
+                                                    ? 0
+                                                    : ((videoCurrentTime - s.startTime) / Math.max(0.1, s.duration || 1)) * 100;
+                                            const mm = Math.floor(s.startTime / 60);
+                                            const ss = String(Math.floor(s.startTime % 60)).padStart(2, '0');
+                                            return (
+                                                <button
+                                                    key={s.index}
+                                                    type="button"
+                                                    onClick={() => seekToSlide(idx)}
+                                                    title={`Slide ${idx + 1}: ${s.title} (${mm}:${ss})`}
+                                                    style={{ width: `${pct}%` }}
+                                                    className="group relative h-2.5 bg-white/15 hover:h-3.5 rounded-sm overflow-hidden transition-all cursor-pointer border-none p-0"
+                                                >
+                                                    <div
+                                                        style={{ width: `${fillPct}%` }}
+                                                        className={`h-full transition-all ${idx === activeSlideIdx ? 'bg-amber-400' : 'bg-indigo-400'}`}
+                                                    />
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
                                     <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
                                         {activeVideoSlides.map((s, idx) => {
                                             const isActive = idx === activeSlideIdx;
