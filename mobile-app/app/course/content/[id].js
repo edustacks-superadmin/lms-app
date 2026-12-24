@@ -1020,11 +1020,11 @@ export default function ContentPlayer() {
                                                 </div>`).join('');
                                             const slideHtml = `<!DOCTYPE html><html><head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=${slideZoom > 1 ? 'yes' : 'no'}">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <style>${KATEX_CSS}</style>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 100%; height: 100%; overflow: ${slideZoom > 1 ? 'auto' : 'hidden'}; background: #040814; font-family: sans-serif; }
+  html, body { width: 100%; height: 100%; overflow: auto; background: #040814; font-family: sans-serif; overscroll-behavior: none; }
   #wrap { width: 100%; height: 100%; display: flex; align-items: ${slideZoom > 1 ? 'flex-start' : 'center'}; justify-content: ${slideZoom > 1 ? 'flex-start' : 'center'}; }
   #canvas { width: 1920px; height: 1080px; background: #0f172a; display: flex; flex-direction: column; overflow: hidden; transform-origin: top left; flex-shrink: 0; }
   .topbar { height: 54px; background: #0f172a; color: #f8fafc; padding: 0 34px; display: flex; align-items: center; justify-content: space-between; font-size: 17px; font-weight: 700; flex-shrink: 0; }
@@ -1083,6 +1083,22 @@ export default function ContentPlayer() {
   <script>${KATEX_JS}</script>
   <script>${KATEX_AUTO_RENDER_JS}</script>
   <script>
+    var pinchZoom = ${slideZoom};
+    function applyScale(z) {
+      pinchZoom = Math.max(1, Math.min(3, z));
+      var base = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+      var scale = base * pinchZoom;
+      var wrap = document.getElementById('wrap');
+      var box = document.getElementById('box');
+      var canvas = document.getElementById('canvas');
+      if (wrap) {
+        wrap.style.alignItems = pinchZoom > 1 ? 'flex-start' : 'center';
+        wrap.style.justifyContent = pinchZoom > 1 ? 'flex-start' : 'center';
+      }
+      box.style.width = Math.round(1920 * scale) + 'px';
+      box.style.height = Math.round(1080 * scale) + 'px';
+      canvas.style.transform = 'scale(' + scale + ')';
+    }
     function fitCanvas() {
       try {
         if (window.renderMathInElement) {
@@ -1097,16 +1113,35 @@ export default function ContentPlayer() {
           });
         }
       } catch (e) {}
-      var scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080) * ${slideZoom};
-      var box = document.getElementById('box');
-      var canvas = document.getElementById('canvas');
-      box.style.width = Math.round(1920 * scale) + 'px';
-      box.style.height = Math.round(1080 * scale) + 'px';
-      canvas.style.transform = 'scale(' + scale + ')';
+      applyScale(pinchZoom);
     }
     window.addEventListener('load', fitCanvas);
     window.addEventListener('resize', fitCanvas);
     setTimeout(fitCanvas, 50);
+
+    var pinchStartDist = 0;
+    var pinchStartZoom = 1;
+    function getDist(t1, t2) {
+      var dx = t1.clientX - t2.clientX;
+      var dy = t1.clientY - t2.clientY;
+      return Math.sqrt(dx * dx + dy * dy);
+    }
+    document.addEventListener('touchstart', function(ev) {
+      if (ev.touches.length === 2) {
+        pinchStartDist = getDist(ev.touches[0], ev.touches[1]);
+        pinchStartZoom = pinchZoom;
+      }
+    }, { passive: true });
+    document.addEventListener('touchmove', function(ev) {
+      if (ev.touches.length === 2 && pinchStartDist > 0) {
+        ev.preventDefault();
+        var d = getDist(ev.touches[0], ev.touches[1]);
+        applyScale(pinchStartZoom * (d / pinchStartDist));
+      }
+    }, { passive: false });
+    document.addEventListener('touchend', function(ev) {
+      if (ev.touches.length < 2) pinchStartDist = 0;
+    }, { passive: true });
     var lastTap = 0;
     document.addEventListener('click', function(ev) {
       var now = Date.now();
@@ -1133,7 +1168,7 @@ export default function ContentPlayer() {
                                                     originWhitelist={['*']}
                                                     source={{ html: slideHtml }}
                                                     style={{ flex: 1, backgroundColor: '#040814' }}
-                                                    scrollEnabled={slideZoom > 1}
+                                                    scrollEnabled={true}
                                                     showsVerticalScrollIndicator={false}
                                                     showsHorizontalScrollIndicator={false}
                                                     javaScriptEnabled
