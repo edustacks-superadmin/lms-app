@@ -6,6 +6,7 @@ import { supabase } from '../supabaseClient';
 import { FileText, Video, File, ArrowLeft, PlayCircle, Play, Pause, Flag, Eye, ExternalLink, X, Plus, Minus, RotateCw, Maximize, Minimize, CheckCircle, ChevronRight, ChevronLeft, Folder, BookOpen, Clock, Zap, SkipBack, SkipForward } from 'lucide-react';
 import PYQEbookletViewer from './PYQEbookletViewer';
 import ENotesViewer from './ENotesViewer';
+import MathText from './MathText';
 import { pdfjs, Document, Page } from 'react-pdf';
 import { useAuth } from '../context/AuthContext';
 import { setPresenceDetail, clearPresenceDetail } from '../lib/presenceClient';
@@ -948,11 +949,11 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                             </div>
 
                                                             <h2 className="text-lg md:text-2xl font-black text-[#991b1b] leading-snug m-0 mb-1">
-                                                                {curSlide.title}
+                                                                <MathText text={curSlide.title} />
                                                             </h2>
                                                             {curSlide.subtitle ? (
                                                                 <div className="text-xs md:text-sm text-[#475569] font-medium mb-3">
-                                                                    {curSlide.subtitle}
+                                                                    <MathText text={curSlide.subtitle} />
                                                                 </div>
                                                             ) : null}
 
@@ -973,9 +974,9 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                                 <span className="w-6 h-6 rounded-full bg-[#991b1b] text-white text-xs font-black flex items-center justify-center shrink-0 mt-0.5">
                                                                                     {pIdx + 1}
                                                                                 </span>
-                                                                                <span className="text-xs md:text-sm text-[#1e293b] font-semibold leading-relaxed">
-                                                                                    {String(pt).replace(/\*\*/g, '')}
-                                                                                </span>
+                                                                                <div className="text-xs md:text-sm text-[#1e293b] font-semibold leading-relaxed flex-1 min-w-0">
+                                                                                    <MathText text={String(pt).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')} />
+                                                                                </div>
                                                                             </div>
                                                                         ))}
                                                                     </div>

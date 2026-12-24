@@ -939,9 +939,12 @@ export default function ContentPlayer() {
                                                 ) : null}
                                             </View>
 
-                                            <Text style={{ color: '#991b1b' }} className="text-sm font-black leading-5">
-                                                {videoSlides[activeSlideIdx]?.title}
-                                            </Text>
+                                            <MathWebView
+                                                content={videoSlides[activeSlideIdx]?.title || ''}
+                                                fontSize={14}
+                                                fontWeight="800"
+                                                color="#991b1b"
+                                            />
 
                                             {videoSlides[activeSlideIdx]?.imageUrl ? (
                                                 <Image
@@ -958,9 +961,13 @@ export default function ContentPlayer() {
                                                             <View style={{ backgroundColor: '#991b1b', width: 18, height: 18, borderRadius: 9, alignItems: 'center', justifyContent: 'center', marginTop: 1 }}>
                                                                 <Text className="text-white text-[10px] font-black">{pIdx + 1}</Text>
                                                             </View>
-                                                            <Text style={{ color: '#1e293b' }} className="text-[11px] font-semibold leading-4 flex-1">
-                                                                {String(pt).replace(/\*\*/g, '')}
-                                                            </Text>
+                                                            <View className="flex-1">
+                                                                <MathWebView
+                                                                    content={String(pt).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')}
+                                                                    fontSize={12}
+                                                                    color="#1e293b"
+                                                                />
+                                                            </View>
                                                         </View>
                                                     ))}
                                                 </View>
