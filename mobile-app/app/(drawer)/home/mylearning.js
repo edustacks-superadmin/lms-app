@@ -97,7 +97,10 @@ export default function MyLearning() {
     // Refresh courses whenever student returns to My Courses / Learn tab (throttled to 15s to avoid duplicate hits)
     useFocusEffect(
         useCallback(() => {
-            listOfflineLectures().then(setOfflineLectures).catch(() => {});
+            AsyncStorage.getItem('app_logged_in_member_id')
+                .then((mid) => listOfflineLectures(mid || null))
+                .then(setOfflineLectures)
+                .catch(() => {});
             const now = Date.now();
             if (now - lastFetchRef.current > 15000) {
                 fetchEnrolledCourses(coursesCountRef.current > 0);

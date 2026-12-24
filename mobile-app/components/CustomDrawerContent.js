@@ -13,6 +13,7 @@ import Constants from 'expo-constants';
 import * as StoreReview from 'expo-store-review';
 import { fetchAppConfig, isFeatureEnabled, getAppVersion } from '../lib/configService';
 import { useTheme } from '../context/ThemeContext';
+import { clearAllOfflineLectures } from '../utils/offlineSlidesStorage';
 
 export default function CustomDrawerContent(props) {
     const { isDark, themeMode, toggleNightMode, resetToSystemTheme, colors } = useTheme();
@@ -83,6 +84,7 @@ export default function CustomDrawerContent(props) {
             console.log('Logging out from drawer...');
             props.navigation.closeDrawer();
             try {
+                await clearAllOfflineLectures();
                 await AsyncStorage.multiRemove([
                     'app_active_session_id',
                     '@dashboard_cache_v2',
@@ -124,6 +126,7 @@ export default function CustomDrawerContent(props) {
                             });
 
                             try {
+                                await clearAllOfflineLectures();
                                 await AsyncStorage.multiRemove([
                                     'app_active_session_id',
                                     '@dashboard_cache_v2',

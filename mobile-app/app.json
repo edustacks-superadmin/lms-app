@@ -25,6 +25,7 @@
       "package": "com.maheshiesacademy.mobile",
       "versionCode": 32,
       "targetSdkVersion": 34,
+      "allowBackup": false,
       "navigationBar": {
         "barStyle": "dark-content",
         "backgroundColor": "#ffffff"

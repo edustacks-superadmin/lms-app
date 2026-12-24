@@ -27,7 +27,11 @@ import {
     loadCachedContentMeta,
     saveCachedContentMeta,
 } from '../../../utils/contentMetaCache';
-import { saveOfflineLectureIndex } from '../../../utils/offlineSlidesStorage';
+import {
+    saveOfflineLectureIndex,
+    encryptAndSaveAudioFile,
+    decryptAudioToTempFile,
+} from '../../../utils/offlineSlidesStorage';
 
 export default function ContentPlayer() {
     const { id, offline } = useLocalSearchParams();
@@ -558,6 +562,7 @@ export default function ContentPlayer() {
     const [offlineProgress, setOfflineProgress] = useState('');
     const [showSlideReportModal, setShowSlideReportModal] = useState(false);
     const slideSoundRef = useRef(null);
+    const lastTempAudioRef = useRef(null);
     const lastSlideSaveRef = useRef(0);
 
     // Load bookmarks & check offline cached MP3s
@@ -572,9 +577,15 @@ export default function ContentPlayer() {
             if (!info.exists) return;
             const found = {};
             for (let i = 0; i < videoSlides.length; i++) {
-                const p = `${dir}s_${i}.mp3`;
-                const fi = await FileSystem.getInfoAsync(p);
-                if (fi.exists && fi.size > 0) found[i] = p;
+                const encPath = `${dir}s_${i}.enc`;
+                const encInfo = await FileSystem.getInfoAsync(encPath);
+                if (encInfo.exists && encInfo.size > 0) {
+                    found[i] = encPath;
+                    continue;
+                }
+                const legacyPath = `${dir}s_${i}.mp3`;
+                const legacyInfo = await FileSystem.getInfoAsync(legacyPath);
+                if (legacyInfo.exists && legacyInfo.size > 0) found[i] = legacyPath;
             }
             if (Object.keys(found).length > 0) {
                 setOfflineAudioMap(found);
@@ -599,23 +610,27 @@ export default function ContentPlayer() {
             const dir = `${FileSystem.documentDirectory}slide_audio/${content.id}/`;
             await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
             const nextMap = { ...offlineAudioMap };
+            const activeMemberId = memberId || content?.member_id || null;
             let done = 0;
             let totalBytes = 0;
             for (let i = 0; i < videoSlides.length; i++) {
                 const url = videoSlides[i]?.audioUrl;
                 if (!url) continue;
-                const dest = `${dir}s_${i}.mp3`;
-                let fi = await FileSystem.getInfoAsync(dest);
+                const encDest = `${dir}s_${i}.enc`;
+                let fi = await FileSystem.getInfoAsync(encDest);
                 if (!fi.exists || fi.size === 0) {
-                    const dl = await FileSystem.downloadAsync(url, dest);
+                    const tmpDest = `${FileSystem.cacheDirectory}dl_${content.id}_${i}_${Date.now()}.tmp`;
+                    const dl = await FileSystem.downloadAsync(url, tmpDest);
                     if (dl?.status && dl.status >= 400) {
-                        await FileSystem.deleteAsync(dest, { idempotent: true }).catch(() => {});
+                        await FileSystem.deleteAsync(tmpDest, { idempotent: true }).catch(() => {});
                         throw new Error(`HTTP ${dl.status}`);
                     }
-                    fi = await FileSystem.getInfoAsync(dest);
+                    const encRes = await encryptAndSaveAudioFile(tmpDest, encDest, activeMemberId);
+                    totalBytes += encRes?.size || 0;
+                } else {
+                    totalBytes += fi?.size || 0;
                 }
-                totalBytes += fi?.size || 0;
-                nextMap[i] = dest;
+                nextMap[i] = encDest;
                 done++;
                 setOfflineProgress(`${done}/${videoSlides.length}`);
             }
@@ -625,11 +640,12 @@ export default function ContentPlayer() {
                 id: content.id,
                 title: content.title,
                 courseId: content.course_id,
+                memberId: activeMemberId,
                 slideCount: done,
                 totalBytes,
                 downloadedAt: Date.now(),
             });
-            setSlideSeekHud(`✅ Saved ${done} slides offline`);
+            setSlideSeekHud(`✅ Saved ${done} slides offline (encrypted)`);
             setTimeout(() => setSlideSeekHud(''), 2000);
         } catch (err) {
             console.error('Offline download error:', err);
@@ -789,15 +805,28 @@ export default function ContentPlayer() {
             } catch {}
             slideSoundRef.current = null;
         }
+        if (lastTempAudioRef.current) {
+            FileSystem.deleteAsync(lastTempAudioRef.current, { idempotent: true }).catch(() => {});
+            lastTempAudioRef.current = null;
+        }
         setSlidePlaying(false);
     };
 
     const playSlideAtIndex = async (idx, startOffsetMs = 0) => {
         const slide = videoSlides[idx];
         await stopSlideAudio();
-        const audioUri = offlineAudioMap[idx] || slide?.audioUrl;
+        let audioUri = offlineAudioMap[idx] || slide?.audioUrl;
         if (!audioUri) return;
         try {
+            if (audioUri.endsWith('.enc')) {
+                const tempPath = `${FileSystem.cacheDirectory}play_${content?.id || 'lec'}_${idx}_${Date.now()}.mp3`;
+                audioUri = await decryptAudioToTempFile(
+                    audioUri,
+                    tempPath,
+                    memberId || content?.member_id || null
+                );
+                lastTempAudioRef.current = audioUri;
+            }
             await Audio.setAudioModeAsync({
                 allowsRecordingIOS: false,
                 staysActiveInBackground: true,
