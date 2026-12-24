@@ -58,6 +58,9 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const [slideAutoAdvance, setSlideAutoAdvance] = useState(true);
     const [slideZoom, setSlideZoom] = useState(1);
     const [slideFitScale, setSlideFitScale] = useState(1);
+    const [showSlideCaptions, setShowSlideCaptions] = useState(false);
+    const [pendingSlideOffset, setPendingSlideOffset] = useState(0);
+    const slideBoxRef = React.useRef(null);
     const slideStageRef = React.useRef(null);
     const slideCardRef = React.useRef(null);
     const slideAudioRef = React.useRef(null);
@@ -234,22 +237,85 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
         }
     };
 
-    const seekToSlide = (idx) => {
+    const fmtClock = (sec) => {
+        const s = Math.max(0, Math.floor(Number(sec) || 0));
+        const m = Math.floor(s / 60);
+        const r = s % 60;
+        return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+    };
+
+    const totalSlideLectureDur = useMemo(
+        () => activeVideoSlides.reduce((sum, s) => sum + (Number(s?.duration) || 0), 0),
+        [activeVideoSlides]
+    );
+
+    const seekToSlide = (idx, offsetSec = 0) => {
         const slide = activeVideoSlides[idx];
         if (!slide) return;
+        const safeOffset = Math.max(0, Number(offsetSec) || 0);
         if (videoMode === 'slides') {
             setSlideIndex(idx);
-            setVideoCurrentTime(slide.startTime);
+            setPendingSlideOffset(safeOffset);
+            setVideoCurrentTime((slide.startTime || 0) + safeOffset);
             setSlidePlaying(true);
+            if (slideAudioRef.current && idx === activeSlideIdx) {
+                slideAudioRef.current.currentTime = safeOffset;
+                slideAudioRef.current.play().catch(() => {});
+            }
             return;
         }
         if (!videoElRef.current) return;
-        videoElRef.current.currentTime = slide.startTime;
-        setVideoCurrentTime(slide.startTime);
+        videoElRef.current.currentTime = (slide.startTime || 0) + safeOffset;
+        setVideoCurrentTime((slide.startTime || 0) + safeOffset);
         if (videoElRef.current.paused) {
             videoElRef.current.play().catch(() => {});
         }
     };
+
+    // #6 Auto-Resume: restore saved slide + second when switching to Slide Mode
+    useEffect(() => {
+        if (videoMode !== 'slides' || !activeVideoContent?.id || activeVideoSlides.length === 0) return;
+        try {
+            const raw = localStorage.getItem(`slide_resume_${activeVideoContent.id}`);
+            if (raw) {
+                const saved = JSON.parse(raw);
+                if (typeof saved?.slideIndex === 'number' && saved.slideIndex >= 0 && saved.slideIndex < activeVideoSlides.length) {
+                    setSlideIndex(saved.slideIndex);
+                    setPendingSlideOffset(Number(saved.offsetSec || 0));
+                }
+            }
+        } catch {}
+    }, [videoMode, activeVideoContent?.id, activeVideoSlides.length]);
+
+    // #3 Keyboard Shortcuts (Space, ArrowLeft/Right, F) in Slide Mode
+    useEffect(() => {
+        if (!videoViewerUrl || videoMode !== 'slides' || showSlideReportModal) return;
+        const onKeyDown = (e) => {
+            const tag = e.target?.tagName;
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+            if (e.code === 'Space') {
+                e.preventDefault();
+                if (!slideAudioRef.current) return;
+                if (slideAudioRef.current.paused) slideAudioRef.current.play().catch(() => {});
+                else slideAudioRef.current.pause();
+            } else if (e.code === 'ArrowLeft') {
+                e.preventDefault();
+                handleVideoSeek(-5);
+            } else if (e.code === 'ArrowRight') {
+                e.preventDefault();
+                handleVideoSeek(5);
+            } else if (e.key === 'f' || e.key === 'F') {
+                e.preventDefault();
+                if (document.fullscreenElement) {
+                    document.exitFullscreen().catch(() => {});
+                } else if (slideBoxRef.current?.requestFullscreen) {
+                    slideBoxRef.current.requestFullscreen().catch(() => {});
+                }
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [videoViewerUrl, videoMode, showSlideReportModal]);
 
     const handleVideoSpeed = (rate) => {
         setVideoPlaybackRate(rate);
@@ -940,7 +1006,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                         <div className="flex-1 min-h-0 w-full flex items-center justify-center p-2 md:p-4">
                             <div className="w-full h-full max-w-[1440px] flex items-center justify-center">
                                 {videoMode === 'slides' && activeVideoSlides[activeSlideIdx] ? (
-                                    <div className="group w-full h-full max-w-[1440px] bg-[#0f172a] rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/15 flex flex-col relative">
+                                    <div ref={slideBoxRef} className="group w-full h-full max-w-[1440px] bg-[#0f172a] rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/15 flex flex-col relative">
                                         {(() => {
                                             const curSlide = activeVideoSlides[activeSlideIdx];
                                             const secHeading = remoteSlideMeta?.headingTitle || activeVideoContent?.title || 'Lecture';
@@ -1066,9 +1132,38 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                         </div>
                                                     </div>
 
+                                                    {/* #4 Overlay Prev / Next Slide Arrows */}
+                                                    {activeSlideIdx > 0 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => seekToSlide(activeSlideIdx - 1)}
+                                                            className="absolute left-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-slate-950/75 hover:bg-indigo-600 text-white border border-white/20 flex items-center justify-center cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity"
+                                                            title="Previous Slide"
+                                                        >
+                                                            <ChevronLeft size={20} />
+                                                        </button>
+                                                    )}
+                                                    {activeSlideIdx < activeVideoSlides.length - 1 && (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => seekToSlide(activeSlideIdx + 1)}
+                                                            className="absolute right-3 top-1/2 -translate-y-1/2 z-20 w-10 h-10 rounded-full bg-slate-950/75 hover:bg-indigo-600 text-white border border-white/20 flex items-center justify-center cursor-pointer opacity-0 group-hover:opacity-100 transition-opacity"
+                                                            title="Next Slide"
+                                                        >
+                                                            <ChevronRight size={20} />
+                                                        </button>
+                                                    )}
+
+                                                    {/* #5 Live Subtitles (CC) from speakerNotes */}
+                                                    {showSlideCaptions && curSlide.speakerNotes && (
+                                                        <div className="absolute bottom-16 left-1/2 -translate-x-1/2 z-20 max-w-3xl px-4 py-2 rounded-xl bg-slate-950/85 text-white text-xs md:text-sm font-medium text-center border border-white/15 shadow-lg pointer-events-none line-clamp-2">
+                                                            {curSlide.speakerNotes}
+                                                        </div>
+                                                    )}
+
                                                     {/* Floating Overlay Controls (Hidden until hover) */}
-                                                    <div className="absolute bottom-3 right-3 z-20 px-3 py-1.5 rounded-full bg-slate-950/85 backdrop-blur-md border border-white/20 shadow-xl flex items-center gap-2.5 flex-wrap opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
-                                                        <div className="flex items-center gap-2.5 flex-wrap">
+                                                    <div className="absolute bottom-3 right-3 z-20 px-3 py-1.5 rounded-full bg-slate-950/85 backdrop-blur-md border border-white/20 shadow-xl flex items-center gap-2 flex-wrap opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
+                                                        <div className="flex items-center gap-2 flex-wrap">
                                                             <button
                                                                 onClick={() => {
                                                                     if (!slideAudioRef.current) return;
@@ -1078,34 +1173,57 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                         slideAudioRef.current.pause();
                                                                     }
                                                                 }}
-                                                                className="px-3.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer border-none"
+                                                                className="px-3 py-1 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold flex items-center gap-1 cursor-pointer border-none"
                                                             >
-                                                                {slidePlaying ? <Pause size={14} /> : <Play size={14} />}
+                                                                {slidePlaying ? <Pause size={13} /> : <Play size={13} />}
                                                                 <span>{slidePlaying ? 'Pause' : 'Play'}</span>
                                                             </button>
-                                                            <label className="flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer select-none">
+                                                            <span className="text-[11px] font-mono font-bold text-slate-200 px-1">
+                                                                {fmtClock(videoCurrentTime)} / {fmtClock(totalSlideLectureDur)}
+                                                            </span>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    const rates = [0.75, 1, 1.25, 1.5, 2];
+                                                                    const next = rates[(rates.indexOf(videoPlaybackRate) + 1) % rates.length];
+                                                                    handleVideoSpeed(next);
+                                                                }}
+                                                                className="px-2 py-1 rounded-full bg-white/10 hover:bg-white/20 text-slate-100 text-[11px] font-bold cursor-pointer border border-white/15"
+                                                                title="Playback Speed"
+                                                            >
+                                                                {videoPlaybackRate}x
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => setShowSlideCaptions((v) => !v)}
+                                                                className={`px-2 py-1 rounded-full text-[11px] font-bold cursor-pointer border ${showSlideCaptions ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-white/10 text-slate-200 border-white/15'}`}
+                                                                title="Toggle Subtitles (CC)"
+                                                            >
+                                                                CC
+                                                            </button>
+                                                            <label className="flex items-center gap-1 text-[11px] text-slate-200 cursor-pointer select-none">
                                                                 <input
                                                                     type="checkbox"
                                                                     checked={slideAutoAdvance}
                                                                     onChange={(e) => setSlideAutoAdvance(e.target.checked)}
                                                                     className="accent-indigo-500"
                                                                 />
-                                                                Auto-next
+                                                                Auto
                                                             </label>
-                                                            <div className="flex items-center gap-1 bg-white/10 rounded-lg px-1.5 py-0.5 border border-white/15">
+                                                            <div className="flex items-center gap-0.5 bg-white/10 rounded-full px-1.5 py-0.5 border border-white/15">
                                                                 <button
                                                                     type="button"
                                                                     disabled={slideZoom <= 1}
                                                                     onClick={() => setSlideZoom((z) => Math.max(1, Number((z - 0.25).toFixed(2))))}
-                                                                    className="p-1 text-white disabled:opacity-35 cursor-pointer bg-transparent border-none"
+                                                                    className="p-0.5 text-white disabled:opacity-35 cursor-pointer bg-transparent border-none"
                                                                     title="Zoom Out"
                                                                 >
-                                                                    <Minus size={13} />
+                                                                    <Minus size={12} />
                                                                 </button>
                                                                 <button
                                                                     type="button"
                                                                     onClick={() => setSlideZoom(1)}
-                                                                    className="px-1.5 text-[11px] font-bold text-slate-200 cursor-pointer bg-transparent border-none"
+                                                                    className="px-1 text-[11px] font-bold text-slate-200 cursor-pointer bg-transparent border-none"
                                                                     title="Reset Zoom"
                                                                 >
                                                                     {Math.round(slideZoom * 100)}%
@@ -1114,12 +1232,23 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                     type="button"
                                                                     disabled={slideZoom >= 2.5}
                                                                     onClick={() => setSlideZoom((z) => Math.min(2.5, Number((z + 0.25).toFixed(2))))}
-                                                                    className="p-1 text-white disabled:opacity-35 cursor-pointer bg-transparent border-none"
+                                                                    className="p-0.5 text-white disabled:opacity-35 cursor-pointer bg-transparent border-none"
                                                                     title="Zoom In"
                                                                 >
-                                                                    <Plus size={13} />
+                                                                    <Plus size={12} />
                                                                 </button>
                                                             </div>
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => {
+                                                                    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+                                                                    else if (slideBoxRef.current?.requestFullscreen) slideBoxRef.current.requestFullscreen().catch(() => {});
+                                                                }}
+                                                                className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/15 cursor-pointer"
+                                                                title="Fullscreen (F)"
+                                                            >
+                                                                <Maximize size={12} />
+                                                            </button>
                                                         </div>
 
                                                         <audio
@@ -1127,15 +1256,27 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                             key={curSlide.audioUrl || curSlide.id}
                                                             src={curSlide.audioUrl || undefined}
                                                             autoPlay
-                                                            controls
+                                                            onLoadedMetadata={(e) => {
+                                                                e.currentTarget.playbackRate = videoPlaybackRate;
+                                                                if (pendingSlideOffset > 0) {
+                                                                    e.currentTarget.currentTime = pendingSlideOffset;
+                                                                    setPendingSlideOffset(0);
+                                                                }
+                                                            }}
                                                             onPlay={() => setSlidePlaying(true)}
                                                             onPause={() => setSlidePlaying(false)}
                                                             onTimeUpdate={(e) => {
                                                                 const t = e.currentTarget.currentTime || 0;
                                                                 setVideoCurrentTime((curSlide.startTime || 0) + t);
+                                                                if (activeVideoContent?.id && Math.floor(t) % 2 === 0) {
+                                                                    try {
+                                                                        localStorage.setItem(`slide_resume_${activeVideoContent.id}`, JSON.stringify({ slideIndex: activeSlideIdx, offsetSec: Math.floor(t) }));
+                                                                    } catch {}
+                                                                }
                                                             }}
                                                             onEnded={() => {
                                                                 if (slideAutoAdvance && activeSlideIdx < activeVideoSlides.length - 1) {
+                                                                    setPendingSlideOffset(0);
                                                                     setSlideIndex(activeSlideIdx + 1);
                                                                     setSlidePlaying(true);
                                                                 } else {
@@ -1145,7 +1286,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                     }
                                                                 }
                                                             }}
-                                                            className="h-8 max-w-xs"
+                                                            className="hidden"
                                                         />
                                                     </div>
                                                 </>
@@ -1224,7 +1365,12 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                 <button
                                                     key={s.index}
                                                     type="button"
-                                                    onClick={() => seekToSlide(idx)}
+                                                    onClick={(e) => {
+                                                        const rect = e.currentTarget.getBoundingClientRect();
+                                                        const ratio = rect.width > 0 ? Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)) : 0;
+                                                        const offsetSec = ratio * (s.duration || 0);
+                                                        seekToSlide(idx, offsetSec);
+                                                    }}
                                                     title={`Slide ${idx + 1}: ${s.title} (${mm}:${ss})`}
                                                     style={{ width: `${pct}%` }}
                                                     className="group relative h-2.5 bg-white/15 hover:h-3.5 rounded-sm overflow-hidden transition-all cursor-pointer border-none p-0"

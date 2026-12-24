@@ -540,8 +540,33 @@ export default function ContentPlayer() {
     const [slideZoom, setSlideZoom] = useState(1);
     const [slideFullscreen, setSlideFullscreen] = useState(false);
     const [showSlideControls, setShowSlideControls] = useState(true);
+    const [showSlideCaptions, setShowSlideCaptions] = useState(false);
+    const [slideSeekHud, setSlideSeekHud] = useState('');
     const [showSlideReportModal, setShowSlideReportModal] = useState(false);
     const slideSoundRef = useRef(null);
+    const lastSlideSaveRef = useRef(0);
+
+    const fmtSlideClock = (sec) => {
+        const s = Math.max(0, Math.floor(Number(sec) || 0));
+        return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+    };
+
+    const totalSlideLectureDur = useMemo(
+        () => videoSlides.reduce((sum, s) => sum + (Number(s?.duration) || 0), 0),
+        [videoSlides]
+    );
+
+    const seekSlideBy = async (deltaSec) => {
+        if (!slideSoundRef.current) return;
+        try {
+            const st = await slideSoundRef.current.getStatusAsync();
+            if (!st.isLoaded) return;
+            const nextMs = Math.max(0, Math.min(st.durationMillis || 1e9, (st.positionMillis || 0) + deltaSec * 1000));
+            await slideSoundRef.current.setPositionAsync(nextMs);
+            setSlideSeekHud(deltaSec < 0 ? `⏪ ${deltaSec}s` : `⏩ +${deltaSec}s`);
+            setTimeout(() => setSlideSeekHud(''), 900);
+        } catch {}
+    };
 
     useEffect(() => {
         if (videoMode !== 'slides' || !showSlideControls) return;
@@ -589,7 +614,7 @@ export default function ContentPlayer() {
         setSlidePlaying(false);
     };
 
-    const playSlideAtIndex = async (idx) => {
+    const playSlideAtIndex = async (idx, startOffsetMs = 0) => {
         const slide = videoSlides[idx];
         await stopSlideAudio();
         if (!slide?.audioUrl) return;
@@ -602,17 +627,25 @@ export default function ContentPlayer() {
             });
             const { sound } = await Audio.Sound.createAsync(
                 { uri: slide.audioUrl },
-                { shouldPlay: true, rate: playbackRate || 1, shouldCorrectPitch: true },
+                { shouldPlay: true, positionMillis: Math.max(0, startOffsetMs), rate: playbackRate || 1, shouldCorrectPitch: true },
                 (status) => {
                     if (!status.isLoaded) return;
                     setSlidePlaying(Boolean(status.isPlaying));
                     if (typeof status.positionMillis === 'number') {
                         setVideoCurrentTime((slide.startTime || 0) + status.positionMillis / 1000);
+                        const now = Date.now();
+                        if (content?.id && now - lastSlideSaveRef.current > 2000) {
+                            lastSlideSaveRef.current = now;
+                            AsyncStorage.setItem(
+                                `@slide_resume_${content.id}`,
+                                JSON.stringify({ slideIndex: idx, positionMillis: status.positionMillis })
+                            ).catch(() => {});
+                        }
                     }
                     if (status.didJustFinish) {
                         if (slideAutoAdvance && idx < videoSlides.length - 1) {
                             setSlideIndex(idx + 1);
-                            playSlideAtIndex(idx + 1);
+                            playSlideAtIndex(idx + 1, 0);
                         } else {
                             setSlidePlaying(false);
                             if (idx >= videoSlides.length - 1 && !isCompleted && !isMarkingComplete) {
@@ -646,13 +679,27 @@ export default function ContentPlayer() {
     const switchVideoMode = async (nextMode) => {
         if (nextMode === videoMode) return;
         if (nextMode === 'slides') {
-            const targetIdx = activeSlideIdx;
+            let targetIdx = activeSlideIdx;
+            let resumeMs = 0;
+            if (content?.id) {
+                try {
+                    const raw = await AsyncStorage.getItem(`@slide_resume_${content.id}`);
+                    if (raw) {
+                        const saved = JSON.parse(raw);
+                        if (typeof saved?.slideIndex === 'number' && saved.slideIndex >= 0 && saved.slideIndex < videoSlides.length) {
+                            targetIdx = saved.slideIndex;
+                            resumeMs = Number(saved.positionMillis || 0);
+                        }
+                    }
+                } catch {}
+            }
             if (videoPlayerRef.current) {
                 videoPlayerRef.current.injectJavaScript(`var v=document.querySelector('video'); if(v) v.pause(); true;`);
             }
             setSlideIndex(targetIdx);
             setVideoMode('slides');
-            playSlideAtIndex(targetIdx);
+            setShowSlideControls(true);
+            playSlideAtIndex(targetIdx, resumeMs);
         } else {
             await stopSlideAudio();
             if (slideFullscreen) {
@@ -1060,8 +1107,23 @@ export default function ContentPlayer() {
     window.addEventListener('load', fitCanvas);
     window.addEventListener('resize', fitCanvas);
     setTimeout(fitCanvas, 50);
-    document.addEventListener('click', function() {
-      if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage('toggleControls');
+    var lastTap = 0;
+    document.addEventListener('click', function(ev) {
+      var now = Date.now();
+      var xRatio = ev.clientX / Math.max(1, window.innerWidth);
+      if (now - lastTap < 280) {
+        lastTap = 0;
+        if (xRatio < 0.35) {
+          window.ReactNativeWebView && window.ReactNativeWebView.postMessage('seekBack10');
+          return;
+        }
+        if (xRatio > 0.65) {
+          window.ReactNativeWebView && window.ReactNativeWebView.postMessage('seekFwd10');
+          return;
+        }
+      }
+      lastTap = now;
+      window.ReactNativeWebView && window.ReactNativeWebView.postMessage('toggleControls');
     });
   </script>
 </body></html>`;
@@ -1076,14 +1138,49 @@ export default function ContentPlayer() {
                                                     showsHorizontalScrollIndicator={false}
                                                     javaScriptEnabled
                                                     onMessage={(e) => {
-                                                        if (e?.nativeEvent?.data === 'toggleControls') {
-                                                            setShowSlideControls((v) => !v);
-                                                        }
+                                                        const msg = e?.nativeEvent?.data;
+                                                        if (msg === 'toggleControls') setShowSlideControls((v) => !v);
+                                                        else if (msg === 'seekBack10') seekSlideBy(-10);
+                                                        else if (msg === 'seekFwd10') seekSlideBy(10);
                                                     }}
                                                 />
                                             );
                                         })()}
                                     </View>
+
+                                    {/* #3 Double-tap Seek HUD */}
+                                    {slideSeekHud ? (
+                                        <View style={{ position: 'absolute', top: '42%', alignSelf: 'center', backgroundColor: 'rgba(15,23,42,0.85)', paddingHorizontal: 14, paddingVertical: 6, borderRadius: 999 }}>
+                                            <Text className="text-white text-xs font-extrabold">{slideSeekHud}</Text>
+                                        </View>
+                                    ) : null}
+
+                                    {/* #4 Overlay Prev / Next Slide Arrows */}
+                                    {showSlideControls && activeSlideIdx > 0 && (
+                                        <TouchableOpacity
+                                            onPress={() => seekToSlide(activeSlideIdx - 1)}
+                                            style={{ position: 'absolute', left: 8, top: '42%', backgroundColor: 'rgba(15,23,42,0.78)', borderRadius: 999, padding: 6, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }}
+                                        >
+                                            <Ionicons name="chevron-back" size={18} color="#fff" />
+                                        </TouchableOpacity>
+                                    )}
+                                    {showSlideControls && activeSlideIdx < videoSlides.length - 1 && (
+                                        <TouchableOpacity
+                                            onPress={() => seekToSlide(activeSlideIdx + 1)}
+                                            style={{ position: 'absolute', right: 8, top: '42%', backgroundColor: 'rgba(15,23,42,0.78)', borderRadius: 999, padding: 6, borderWidth: 1, borderColor: 'rgba(255,255,255,0.2)' }}
+                                        >
+                                            <Ionicons name="chevron-forward" size={18} color="#fff" />
+                                        </TouchableOpacity>
+                                    )}
+
+                                    {/* #5 Live Subtitles (CC) from speakerNotes */}
+                                    {showSlideCaptions && videoSlides[activeSlideIdx]?.speakerNotes ? (
+                                        <View style={{ position: 'absolute', bottom: showSlideControls ? 46 : 8, left: 12, right: 12, backgroundColor: 'rgba(15,23,42,0.86)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 }}>
+                                            <Text className="text-white text-[11px] font-medium text-center" numberOfLines={2}>
+                                                {videoSlides[activeSlideIdx].speakerNotes}
+                                            </Text>
+                                        </View>
+                                    ) : null}
 
                                     {/* Floating Overlay Controls on top of slide (tap slide to hide/show) */}
                                     {showSlideControls && (
@@ -1092,7 +1189,7 @@ export default function ContentPlayer() {
                                             position: 'absolute',
                                             bottom: 8,
                                             right: 8,
-                                            backgroundColor: 'rgba(15, 23, 42, 0.84)',
+                                            backgroundColor: 'rgba(15, 23, 42, 0.86)',
                                             borderRadius: 999,
                                             borderWidth: 1,
                                             borderColor: 'rgba(255,255,255,0.2)',
@@ -1119,6 +1216,25 @@ export default function ContentPlayer() {
                                             <Text className="text-white text-[10px] font-bold">
                                                 {slidePlaying ? 'Pause' : 'Play'}
                                             </Text>
+                                        </TouchableOpacity>
+                                        <Text className="text-slate-200 text-[10px] font-bold px-0.5">
+                                            {fmtSlideClock(videoCurrentTime)}/{fmtSlideClock(totalSlideLectureDur)}
+                                        </Text>
+                                        <TouchableOpacity
+                                            onPress={() => {
+                                                const rates = [0.75, 1, 1.25, 1.5, 2];
+                                                const next = rates[(rates.indexOf(playbackRate) + 1) % rates.length];
+                                                setPlaybackRate(next);
+                                            }}
+                                            className="bg-slate-800 px-2 py-1 rounded-full"
+                                        >
+                                            <Text className="text-slate-200 text-[10px] font-bold">{playbackRate}x</Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            onPress={() => setShowSlideCaptions((v) => !v)}
+                                            className={`px-2 py-1 rounded-full ${showSlideCaptions ? 'bg-amber-500' : 'bg-slate-800'}`}
+                                        >
+                                            <Text className={`text-[10px] font-bold ${showSlideCaptions ? 'text-slate-950' : 'text-slate-200'}`}>CC</Text>
                                         </TouchableOpacity>
                                         <TouchableOpacity
                                             onPress={() => {

@@ -48,6 +48,11 @@ function extractSlidesFromDoc(doc, targetTitleNorm) {
     let acc = 0;
     const slides = rawSlides.map((s, idx) => {
         const dur = Number(s?.duration || 0);
+        const rawNotes = Array.isArray(s?.speakerNotes)
+            ? s.speakerNotes.map((n) => (typeof n === 'string' ? n : n?.text || '')).filter(Boolean).join(' ')
+            : typeof s?.speakerNotes === 'string'
+                ? s.speakerNotes
+                : '';
         const item = {
             index: idx,
             id: s?.id || `slide-${idx + 1}`,
@@ -58,6 +63,7 @@ function extractSlidesFromDoc(doc, targetTitleNorm) {
             imageUrl: s?.imageUrl || s?.image_url || null,
             table: s?.table || null,
             audioUrl: s?.audioUrl || s?.audio_url || null,
+            speakerNotes: rawNotes.trim(),
             startTime: Number(acc.toFixed(2)),
             duration: Number(dur.toFixed(2)),
         };
