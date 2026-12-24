@@ -11,6 +11,7 @@ import { WebView } from 'react-native-webview';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FeedbackModal from '../../../components/FeedbackModal';
+import MathWebView from '../../../components/MathWebView';
 import ENotesReader from '../../../components/enotes/ENotesReader';
 import ENotesReportModal from '../../../components/enotes/ENotesReportModal';
 import EBookletReader from '../../../components/ebooklet/EBookletReader';
