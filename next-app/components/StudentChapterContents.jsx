@@ -57,6 +57,9 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const [slidePlaying, setSlidePlaying] = useState(false);
     const [slideAutoAdvance, setSlideAutoAdvance] = useState(true);
     const [slideZoom, setSlideZoom] = useState(1);
+    const [slideFitScale, setSlideFitScale] = useState(1);
+    const slideStageRef = React.useRef(null);
+    const slideCardRef = React.useRef(null);
     const slideAudioRef = React.useRef(null);
     const [showSlideReportModal, setShowSlideReportModal] = useState(false);
     const [slideReportType, setSlideReportType] = useState('audio_mismatch');
@@ -188,6 +191,29 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
             slideAudioRef.current.playbackRate = videoPlaybackRate;
         }
     }, [videoMode, videoPlaybackRate, activeSlideIdx]);
+
+    useEffect(() => {
+        if (videoMode !== 'slides') return;
+        const measure = () => {
+            const stage = slideStageRef.current;
+            const card = slideCardRef.current;
+            if (!stage || !card) return;
+            const availW = Math.max(100, stage.clientWidth - 24);
+            const availH = Math.max(100, stage.clientHeight - 24);
+            const needH = card.scrollHeight;
+            const needW = card.scrollWidth;
+            const scaleH = needH > 0 ? Math.min(1, availH / needH) : 1;
+            const scaleW = needW > 0 ? Math.min(1, availW / needW) : 1;
+            setSlideFitScale(Math.max(0.35, Math.min(scaleH, scaleW)));
+        };
+        setSlideFitScale(1);
+        const raf = requestAnimationFrame(() => setTimeout(measure, 40));
+        window.addEventListener('resize', measure);
+        return () => {
+            cancelAnimationFrame(raf);
+            window.removeEventListener('resize', measure);
+        };
+    }, [videoMode, activeSlideIdx, activeVideoSlides.length]);
 
     const switchVideoMode = (nextMode) => {
         if (nextMode === videoMode) return;
@@ -939,19 +965,23 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                         </div>
                                                     </div>
 
-                                                    {/* 1:1 MP4 Slate Stage & White Card (No scroll, Zoom allowed) */}
-                                                    <div className={`flex-1 min-h-0 bg-[#cbd5e1] p-2.5 md:p-4 flex ${slideZoom > 1 ? 'overflow-auto' : 'overflow-hidden'}`}>
+                                                    {/* 1:1 MP4 Slate Stage & White Card (Auto-fit 100% inside frame, Zoom allowed) */}
+                                                    <div
+                                                        ref={slideStageRef}
+                                                        className={`flex-1 min-h-0 bg-[#cbd5e1] p-2.5 md:p-3 relative ${slideZoom > 1 ? 'overflow-auto' : 'overflow-hidden'}`}
+                                                    >
                                                         <div
+                                                            ref={slideCardRef}
                                                             style={{
-                                                                transform: `scale(${slideZoom})`,
+                                                                transform: `scale(${slideFitScale * slideZoom})`,
                                                                 transformOrigin: 'top left',
-                                                                width: '100%',
-                                                                height: '100%',
+                                                                width: `${100 / slideFitScale}%`,
+                                                                minHeight: `${100 / slideFitScale}%`,
                                                             }}
-                                                            className="flex-1 bg-white rounded-2xl border-l-[8px] border-[#991b1b] px-4 py-3 md:px-7 md:py-4 flex flex-col overflow-hidden shadow-lg transition-transform duration-150"
+                                                            className="bg-white rounded-2xl border-l-[8px] border-[#991b1b] px-5 py-4 md:px-8 md:py-5 flex flex-col shadow-lg transition-transform duration-150"
                                                         >
                                                             <div className="flex items-center gap-2 flex-wrap mb-1.5 shrink-0">
-                                                                <span className="bg-[#fde68a] border border-[#f59e0b] text-[#451a03] px-2.5 py-0.5 rounded-md text-[11px] font-extrabold max-w-[360px] truncate">
+                                                                <span className="bg-[#fde68a] border border-[#f59e0b] text-[#451a03] px-2.5 py-0.5 rounded-md text-[11px] font-extrabold max-w-[420px] truncate">
                                                                     {secHeading}
                                                                 </span>
                                                                 {curSlide.badge ? (
@@ -961,33 +991,33 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                 ) : null}
                                                             </div>
 
-                                                            <h2 className={`${isDense ? 'text-base md:text-xl' : 'text-lg md:text-2xl'} font-black text-[#991b1b] leading-snug m-0 mb-1 shrink-0`}>
+                                                            <h2 className="text-lg md:text-2xl font-black text-[#991b1b] leading-snug m-0 mb-1 shrink-0">
                                                                 <MathText text={curSlide.title} />
                                                             </h2>
                                                             {curSlide.subtitle ? (
-                                                                <div className="text-xs text-[#475569] font-medium mb-2 shrink-0">
+                                                                <div className="text-xs md:text-sm text-[#475569] font-medium mb-2.5 shrink-0">
                                                                     <MathText text={curSlide.subtitle} />
                                                                 </div>
                                                             ) : null}
 
-                                                            <div className={`flex-1 min-h-0 grid ${hasImg ? 'grid-cols-1 md:grid-cols-12' : 'grid-cols-1'} gap-3 items-start overflow-hidden`}>
+                                                            <div className={`flex-1 grid ${hasImg ? 'grid-cols-1 md:grid-cols-12' : 'grid-cols-1'} gap-4 items-start`}>
                                                                 {hasImg && (
-                                                                    <div className="md:col-span-5 flex justify-center h-full overflow-hidden">
+                                                                    <div className="md:col-span-5 flex justify-center">
                                                                         <img
                                                                             src={curSlide.imageUrl}
                                                                             alt={curSlide.title}
-                                                                            className="max-h-full w-full rounded-xl border border-slate-200 object-contain bg-slate-50"
+                                                                            className="max-h-64 w-full rounded-xl border border-slate-200 object-contain bg-slate-50"
                                                                         />
                                                                     </div>
                                                                 )}
                                                                 {pts.length > 0 && (
-                                                                    <div className={`${hasImg ? 'md:col-span-7' : ''} bg-[#fecdd3] border-2 border-[#fb7185] rounded-2xl ${isDense ? 'p-2.5 gap-1.5' : 'p-3 md:p-4 gap-2'} flex flex-col overflow-hidden`}>
+                                                                    <div className={`${hasImg ? 'md:col-span-7' : ''} bg-[#fecdd3] border-2 border-[#fb7185] rounded-2xl p-3.5 md:p-4 flex flex-col gap-2.5`}>
                                                                         {pts.map((pt, pIdx) => (
-                                                                            <div key={pIdx} className="flex items-start gap-2">
-                                                                                <span className={`${isDense ? 'w-5 h-5 text-[11px]' : 'w-6 h-6 text-xs'} rounded-full bg-[#991b1b] text-white font-black flex items-center justify-center shrink-0 mt-0.5`}>
+                                                                            <div key={pIdx} className="flex items-start gap-2.5">
+                                                                                <span className="w-6 h-6 text-xs rounded-full bg-[#991b1b] text-white font-black flex items-center justify-center shrink-0 mt-0.5">
                                                                                     {pIdx + 1}
                                                                                 </span>
-                                                                                <div className={`${isDense ? 'text-[11px] md:text-xs leading-snug' : 'text-xs md:text-sm leading-relaxed'} text-[#1e293b] font-semibold flex-1 min-w-0`}>
+                                                                                <div className="text-xs md:text-sm leading-relaxed text-[#1e293b] font-semibold flex-1 min-w-0">
                                                                                     <MathText text={String(pt).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')} />
                                                                                 </div>
                                                                             </div>

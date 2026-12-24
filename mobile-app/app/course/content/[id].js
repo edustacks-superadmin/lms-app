@@ -12,6 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import FeedbackModal from '../../../components/FeedbackModal';
 import MathWebView from '../../../components/MathWebView';
+import { KATEX_CSS, KATEX_JS, KATEX_AUTO_RENDER_JS } from '../../../utils/katexBundle';
 import ENotesReader from '../../../components/enotes/ENotesReader';
 import ENotesReportModal from '../../../components/enotes/ENotesReportModal';
 import EBookletReader from '../../../components/ebooklet/EBookletReader';
@@ -919,79 +920,107 @@ export default function ContentPlayer() {
                                         </View>
                                     </View>
 
-                                    {/* 1:1 MP4 Slate Stage + White Card (No scroll at 1x, Zoom allowed) */}
-                                    <ScrollView
-                                        horizontal={slideZoom > 1}
-                                        scrollEnabled={slideZoom > 1}
-                                        showsHorizontalScrollIndicator={false}
-                                        showsVerticalScrollIndicator={false}
-                                        style={{ backgroundColor: '#cbd5e1', flex: 1 }}
-                                        contentContainerStyle={{ padding: 6, flexGrow: 1 }}
-                                    >
-                                        <View
-                                            style={{
-                                                backgroundColor: '#ffffff',
-                                                borderRadius: 10,
-                                                borderLeftWidth: 5,
-                                                borderLeftColor: '#991b1b',
-                                                flex: 1,
-                                                padding: 8,
-                                                gap: 4,
-                                                overflow: 'hidden',
-                                                transform: [{ scale: slideZoom }],
-                                                width: slideZoom > 1 ? playerWidth * slideZoom : '100%',
-                                            }}
-                                        >
-                                            <View className="flex-row items-center flex-wrap gap-1.5">
-                                                <View style={{ backgroundColor: '#fde68a', borderColor: '#f59e0b', borderWidth: 1 }} className="px-2 py-0.5 rounded">
-                                                    <Text style={{ color: '#451a03' }} className="text-[9px] font-extrabold" numberOfLines={1}>
-                                                        {slideMeta?.headingTitle || content?.title || 'Lecture'}
-                                                    </Text>
-                                                </View>
-                                                {videoSlides[activeSlideIdx]?.badge ? (
-                                                    <View style={{ backgroundColor: '#dbeafe' }} className="px-2 py-0.5 rounded">
-                                                        <Text style={{ color: '#1d4ed8' }} className="text-[9px] font-extrabold uppercase">
-                                                            {videoSlides[activeSlideIdx].badge}
-                                                        </Text>
-                                                    </View>
-                                                ) : null}
-                                            </View>
-
-                                            <MathWebView
-                                                content={videoSlides[activeSlideIdx]?.title || ''}
-                                                fontSize={12}
-                                                fontWeight="800"
-                                                color="#991b1b"
-                                            />
-
-                                            {videoSlides[activeSlideIdx]?.imageUrl ? (
-                                                <Image
-                                                    source={{ uri: videoSlides[activeSlideIdx].imageUrl }}
-                                                    style={{ width: '100%', height: 75, borderRadius: 6 }}
-                                                    resizeMode="contain"
+                                    {/* 1:1 MP4 Auto-Fit 16:9 Slide WebView (Zero scroll at 1x, Auto-fits 100% + Zoom allowed) */}
+                                    <View style={{ flex: 1, backgroundColor: '#cbd5e1', overflow: 'hidden' }}>
+                                        {(() => {
+                                            const curSlide = videoSlides[activeSlideIdx];
+                                            const secTitle = slideMeta?.headingTitle || content?.title || 'Lecture';
+                                            const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                                            const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>');
+                                            const ptsHtml = (curSlide.points || []).map((p, i) => `
+                                                <div class="pt">
+                                                    <div class="num">${i + 1}</div>
+                                                    <div class="txt">${md(p)}</div>
+                                                </div>`).join('');
+                                            const hasImg = Boolean(curSlide.imageUrl);
+                                            const slideHtml = `<!DOCTYPE html><html><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=${slideZoom > 1 ? 'yes' : 'no'}">
+<style>${KATEX_CSS}</style>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 100%; height: 100%; overflow: ${slideZoom > 1 ? 'auto' : 'hidden'}; background: #cbd5e1; font-family: sans-serif; }
+  #stage { width: 100%; height: 100%; display: flex; align-items: flex-start; justify-content: flex-start; padding: 6px; }
+  #card {
+    width: 960px; background: #ffffff; border-radius: 16px; border-left: 8px solid #991b1b;
+    padding: 18px 26px; box-shadow: 0 6px 18px rgba(15,23,42,0.16);
+    transform-origin: top left;
+  }
+  .meta { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+  .pill-sec { background: #fde68a; border: 1px solid #f59e0b; color: #451a03; padding: 3px 10px; border-radius: 6px; font-size: 13px; font-weight: 800; }
+  .pill-badge { background: #dbeafe; color: #1d4ed8; padding: 3px 10px; border-radius: 6px; font-size: 13px; font-weight: 800; }
+  h1 { font-size: 26px; line-height: 1.25; color: #991b1b; font-weight: 900; margin-bottom: 6px; }
+  .sub { font-size: 15px; color: #475569; margin-bottom: 10px; font-weight: 600; }
+  .grid { display: grid; grid-template-columns: ${hasImg ? '5fr 7fr' : '1fr'}; gap: 14px; align-items: start; }
+  .rose { background: #fecdd3; border: 2px solid #fb7185; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .pt { display: flex; align-items: flex-start; gap: 10px; }
+  .num { width: 24px; height: 24px; border-radius: 50%; background: #991b1b; color: #fff; font-size: 13px; font-weight: 900; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; }
+  .txt { font-size: 17px; line-height: 1.4; color: #1e293b; font-weight: 600; }
+  img.diag { width: 100%; max-height: 280px; object-fit: contain; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; }
+</style></head>
+<body>
+  <div id="stage">
+    <div id="card">
+      <div class="meta">
+        <span class="pill-sec">${esc(secTitle)}</span>
+        ${curSlide.badge ? `<span class="pill-badge">${esc(curSlide.badge)}</span>` : ''}
+      </div>
+      <h1>${md(curSlide.title)}</h1>
+      ${curSlide.subtitle ? `<div class="sub">${md(curSlide.subtitle)}</div>` : ''}
+      <div class="grid">
+        ${hasImg ? `<img class="diag" src="${esc(curSlide.imageUrl)}" />` : ''}
+        ${ptsHtml ? `<div class="rose">${ptsHtml}</div>` : ''}
+      </div>
+    </div>
+  </div>
+  <script>${KATEX_JS}</script>
+  <script>${KATEX_AUTO_RENDER_JS}</script>
+  <script>
+    function fitSlide() {
+      try {
+        if (window.renderMathInElement) {
+          renderMathInElement(document.getElementById('card'), {
+            delimiters: [
+              {left: '$$', right: '$$', display: true},
+              {left: '$', right: '$', display: false},
+              {left: '\\\\(', right: '\\\\)', display: false},
+              {left: '\\\\[', right: '\\\\]', display: true}
+            ],
+            throwOnError: false
+          });
+        }
+      } catch (e) {}
+      var stage = document.getElementById('stage');
+      var card = document.getElementById('card');
+      var availW = Math.max(100, window.innerWidth - 12);
+      var availH = Math.max(80, window.innerHeight - 12);
+      var cw = card.offsetWidth || 960;
+      var ch = card.scrollHeight || 540;
+      var baseScale = Math.min(availW / cw, availH / ch);
+      var finalScale = baseScale * ${slideZoom};
+      card.style.transform = 'scale(' + finalScale + ')';
+      stage.style.width = (cw * finalScale + 12) + 'px';
+      stage.style.height = (ch * finalScale + 12) + 'px';
+    }
+    window.addEventListener('load', fitSlide);
+    window.addEventListener('resize', fitSlide);
+    setTimeout(fitSlide, 50);
+  </script>
+</body></html>`;
+                                            return (
+                                                <WebView
+                                                    key={`${curSlide.id || activeSlideIdx}-${slideZoom}`}
+                                                    originWhitelist={['*']}
+                                                    source={{ html: slideHtml }}
+                                                    style={{ flex: 1, backgroundColor: '#cbd5e1' }}
+                                                    scrollEnabled={slideZoom > 1}
+                                                    showsVerticalScrollIndicator={false}
+                                                    showsHorizontalScrollIndicator={false}
+                                                    javaScriptEnabled
                                                 />
-                                            ) : null}
-
-                                            {(videoSlides[activeSlideIdx]?.points || []).length > 0 && (
-                                                <View style={{ backgroundColor: '#fecdd3', borderColor: '#fb7185', borderWidth: 1, borderRadius: 8, padding: 6, gap: 4, flex: 1, overflow: 'hidden' }}>
-                                                    {(videoSlides[activeSlideIdx]?.points || []).map((pt, pIdx) => (
-                                                        <View key={pIdx} className="flex-row items-start gap-1.5">
-                                                            <View style={{ backgroundColor: '#991b1b', width: 15, height: 15, borderRadius: 8, alignItems: 'center', justifyContent: 'center', marginTop: 1 }}>
-                                                                <Text className="text-white text-[9px] font-black">{pIdx + 1}</Text>
-                                                            </View>
-                                                            <View className="flex-1">
-                                                                <MathWebView
-                                                                    content={String(pt).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')}
-                                                                    fontSize={(videoSlides[activeSlideIdx]?.points || []).length >= 5 ? 10 : 11}
-                                                                    color="#1e293b"
-                                                                />
-                                                            </View>
-                                                        </View>
-                                                    ))}
-                                                </View>
-                                            )}
-                                        </View>
-                                    </ScrollView>
+                                            );
+                                        })()}
+                                    </View>
 
                                     <View style={{ backgroundColor: '#0f172a' }} className="flex-row items-center justify-between px-3 py-1.5">
                                         <View className="flex-row items-center gap-2">
