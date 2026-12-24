@@ -908,78 +908,103 @@ export default function ContentPlayer() {
                                 </View>
                             ) : videoMode === 'slides' && videoSlides[activeSlideIdx] ? (
                                 <View style={{ width: playerWidth, height: playerHeight, backgroundColor: '#0f172a' }} className="justify-between">
-                                    {/* 1:1 MP4 Top Bar */}
-                                    <View style={{ backgroundColor: '#0f172a' }} className="px-3 py-1.5 flex-row items-center justify-between">
-                                        <Text style={{ color: '#facc15' }} className="text-[10px] font-bold" numberOfLines={1}>
-                                            MAHESH IES ACADEMY
-                                        </Text>
-                                        <View style={{ backgroundColor: '#f59e0b' }} className="px-2 py-0.5 rounded-full">
-                                            <Text style={{ color: '#0f172a' }} className="text-[10px] font-extrabold">
-                                                SLIDE {activeSlideIdx + 1}/{videoSlides.length} ({Math.round(((activeSlideIdx + 1) / videoSlides.length) * 100)}%)
-                                            </Text>
-                                        </View>
-                                    </View>
-
-                                    {/* 1:1 MP4 Auto-Fit 16:9 Slide WebView (Zero scroll at 1x, Auto-fits 100% + Zoom allowed) */}
-                                    <View style={{ flex: 1, backgroundColor: '#cbd5e1', overflow: 'hidden' }}>
+                                    {/* Locked 1920x1080 PNG-identical Slide WebView */}
+                                    <View style={{ flex: 1, backgroundColor: '#040814', overflow: 'hidden' }}>
                                         {(() => {
                                             const curSlide = videoSlides[activeSlideIdx];
                                             const secTitle = slideMeta?.headingTitle || content?.title || 'Lecture';
+                                            const pts = curSlide.points || [];
+                                            const hasImg = Boolean(curSlide.imageUrl);
+                                            const maxPtLen = Math.max(0, ...pts.map((p) => String(p).length));
+                                            const totalChars = pts.reduce((a, p) => a + String(p).length, 0);
+                                            let ptSize = 26, cardPad = 24, gap = 16;
+                                            if (hasImg) {
+                                                ptSize = totalChars > 480 ? 20 : 22;
+                                                cardPad = 18; gap = 12;
+                                            } else if (totalChars > 900 || pts.length >= 6) {
+                                                ptSize = 21; cardPad = 18; gap = 11;
+                                            } else if (totalChars > 650 || maxPtLen > 240) {
+                                                ptSize = 23; cardPad = 20; gap = 13;
+                                            }
+                                            const titleLen = String(curSlide.title || '').length;
+                                            const titleSize = titleLen > 65 ? 38 : titleLen > 42 ? 44 : 50;
+                                            const pct = Math.round(((activeSlideIdx + 1) / videoSlides.length) * 100);
                                             const esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
                                             const md = (s) => esc(s).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>').replace(/\*([^*]+)\*/g, '<em>$1</em>');
-                                            const ptsHtml = (curSlide.points || []).map((p, i) => `
+                                            const ptsHtml = pts.map((p, i) => `
                                                 <div class="pt">
                                                     <div class="num">${i + 1}</div>
                                                     <div class="txt">${md(p)}</div>
                                                 </div>`).join('');
-                                            const hasImg = Boolean(curSlide.imageUrl);
                                             const slideHtml = `<!DOCTYPE html><html><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=3.0, user-scalable=${slideZoom > 1 ? 'yes' : 'no'}">
 <style>${KATEX_CSS}</style>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 100%; height: 100%; overflow: ${slideZoom > 1 ? 'auto' : 'hidden'}; background: #cbd5e1; font-family: sans-serif; }
-  #stage { width: 100%; height: 100%; display: flex; align-items: flex-start; justify-content: flex-start; padding: 6px; }
-  #card {
-    width: 960px; background: #ffffff; border-radius: 16px; border-left: 8px solid #991b1b;
-    padding: 18px 26px; box-shadow: 0 6px 18px rgba(15,23,42,0.16);
-    transform-origin: top left;
-  }
-  .meta { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
-  .pill-sec { background: #fde68a; border: 1px solid #f59e0b; color: #451a03; padding: 3px 10px; border-radius: 6px; font-size: 13px; font-weight: 800; }
-  .pill-badge { background: #dbeafe; color: #1d4ed8; padding: 3px 10px; border-radius: 6px; font-size: 13px; font-weight: 800; }
-  h1 { font-size: 26px; line-height: 1.25; color: #991b1b; font-weight: 900; margin-bottom: 6px; }
-  .sub { font-size: 15px; color: #475569; margin-bottom: 10px; font-weight: 600; }
-  .grid { display: grid; grid-template-columns: ${hasImg ? '5fr 7fr' : '1fr'}; gap: 14px; align-items: start; }
-  .rose { background: #fecdd3; border: 2px solid #fb7185; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
-  .pt { display: flex; align-items: flex-start; gap: 10px; }
-  .num { width: 24px; height: 24px; border-radius: 50%; background: #991b1b; color: #fff; font-size: 13px; font-weight: 900; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; }
-  .txt { font-size: 17px; line-height: 1.4; color: #1e293b; font-weight: 600; }
-  img.diag { width: 100%; max-height: 280px; object-fit: contain; border-radius: 10px; border: 1px solid #e2e8f0; background: #f8fafc; }
+  html, body { width: 100%; height: 100%; overflow: ${slideZoom > 1 ? 'auto' : 'hidden'}; background: #040814; font-family: sans-serif; }
+  #wrap { width: 100%; height: 100%; display: flex; align-items: ${slideZoom > 1 ? 'flex-start' : 'center'}; justify-content: ${slideZoom > 1 ? 'flex-start' : 'center'}; }
+  #canvas { width: 1920px; height: 1080px; background: #0f172a; display: flex; flex-direction: column; overflow: hidden; transform-origin: top left; flex-shrink: 0; }
+  .topbar { height: 54px; background: #0f172a; color: #f8fafc; padding: 0 34px; display: flex; align-items: center; justify-content: space-between; font-size: 17px; font-weight: 700; flex-shrink: 0; }
+  .topbar .left { color: #facc15; letter-spacing: 0.4px; }
+  .topbar .left span { color: #ffffff; }
+  .topbar .right { background: #f59e0b; color: #0f172a; padding: 6px 18px; border-radius: 999px; font-size: 15px; font-weight: 800; }
+  .stage { flex: 1; background: #cbd5e1; padding: 18px 26px 14px; display: flex; min-height: 0; }
+  .card { flex: 1; background: #ffffff; border-radius: 20px; border-left: 10px solid #991b1b; padding: 34px 54px 24px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 10px 30px rgba(15,23,42,0.18); }
+  .meta { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; flex-shrink: 0; }
+  .pill-sec { background: #fde68a; border: 1.5px solid #f59e0b; color: #451a03; padding: 5px 14px; border-radius: 8px; font-size: 15px; font-weight: 800; max-width: 680px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pill-num { color: #64748b; font-size: 16px; font-weight: 800; letter-spacing: 0.6px; }
+  .pill-badge { background: #dbeafe; color: #1d4ed8; padding: 5px 14px; border-radius: 8px; font-size: 15px; font-weight: 800; }
+  h1 { font-size: ${titleSize}px; line-height: 1.22; color: #991b1b; font-weight: 900; margin-bottom: 10px; flex-shrink: 0; }
+  .sub { font-size: 22px; color: #475569; margin-bottom: 18px; font-weight: 500; flex-shrink: 0; }
+  .content { flex: 1; display: grid; grid-template-columns: ${hasImg ? '7fr 5fr' : '1fr'}; gap: 26px; align-items: start; min-height: 0; overflow: hidden; }
+  .rose { background: #fecdd3; border: 2px solid #fb7185; border-radius: 18px; padding: ${cardPad}px 28px; display: flex; flex-direction: column; gap: ${gap}px; }
+  .pt { display: flex; align-items: flex-start; gap: 16px; }
+  .num { width: 36px; height: 36px; border-radius: 50%; background: #991b1b; color: #ffffff; font-size: 18px; font-weight: 900; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-top: 2px; }
+  .txt { font-size: ${ptSize}px; line-height: 1.42; color: #0f172a; font-weight: 500; }
+  .txt strong { color: #0f172a; font-weight: 800; }
+  .imgbox { background: #ffffff; border: 2px solid #e2e8f0; border-radius: 16px; padding: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; max-height: 100%; }
+  .imgbox img { max-width: 100%; max-height: 600px; object-fit: contain; border-radius: 10px; }
+  .prog { height: 7px; background: #e2e8f0; border-radius: 99px; overflow: hidden; margin-top: 16px; flex-shrink: 0; }
+  .prog > div { height: 100%; width: ${pct}%; background: linear-gradient(90deg, #991b1b, #f59e0b); }
+  .foot { height: 36px; background: #0f172a; color: #cbd5e1; padding: 0 34px; display: flex; align-items: center; justify-content: space-between; font-size: 14px; font-weight: 600; flex-shrink: 0; }
 </style></head>
 <body>
-  <div id="stage">
-    <div id="card">
-      <div class="meta">
-        <span class="pill-sec">${esc(secTitle)}</span>
-        ${curSlide.badge ? `<span class="pill-badge">${esc(curSlide.badge)}</span>` : ''}
-      </div>
-      <h1>${md(curSlide.title)}</h1>
-      ${curSlide.subtitle ? `<div class="sub">${md(curSlide.subtitle)}</div>` : ''}
-      <div class="grid">
-        ${hasImg ? `<img class="diag" src="${esc(curSlide.imageUrl)}" />` : ''}
-        ${ptsHtml ? `<div class="rose">${ptsHtml}</div>` : ''}
+  <div id="wrap">
+    <div id="box">
+      <div id="canvas">
+        <div class="topbar">
+          <div class="left">MAHESH IES ACADEMY • <span>${esc(secTitle)}</span></div>
+          <div class="right">Slide ${activeSlideIdx + 1} / ${videoSlides.length}</div>
+        </div>
+        <div class="stage"><div class="card">
+          <div class="meta">
+            <div class="pill-sec">${esc(secTitle)}</div>
+            <div class="pill-num">SLIDE ${activeSlideIdx + 1} / ${videoSlides.length}</div>
+            ${curSlide.badge ? `<div class="pill-badge">${esc(curSlide.badge)}</div>` : ''}
+          </div>
+          <h1>${md(curSlide.title)}</h1>
+          ${curSlide.subtitle ? `<div class="sub">${md(curSlide.subtitle)}</div>` : ''}
+          <div class="content">
+            ${ptsHtml ? `<div class="rose">${ptsHtml}</div>` : ''}
+            ${hasImg ? `<div class="imgbox"><img src="${esc(curSlide.imageUrl)}" /></div>` : ''}
+          </div>
+          <div class="prog"><div></div></div>
+        </div></div>
+        <div class="foot">
+          <div>Mahesh IES Academy • Digital Classroom</div>
+          <div>${pct}% Complete</div>
+        </div>
       </div>
     </div>
   </div>
   <script>${KATEX_JS}</script>
   <script>${KATEX_AUTO_RENDER_JS}</script>
   <script>
-    function fitSlide() {
+    function fitCanvas() {
       try {
         if (window.renderMathInElement) {
-          renderMathInElement(document.getElementById('card'), {
+          renderMathInElement(document.getElementById('canvas'), {
             delimiters: [
               {left: '$$', right: '$$', display: true},
               {left: '$', right: '$', display: false},
@@ -990,29 +1015,16 @@ export default function ContentPlayer() {
           });
         }
       } catch (e) {}
-      var stage = document.getElementById('stage');
-      var card = document.getElementById('card');
-      var availW = Math.max(100, window.innerWidth - 12);
-      var availH = Math.max(80, window.innerHeight - 12);
-      var cw = card.offsetWidth || 960;
-      var baseScale = availW / cw;
-      // Keep 100% full width; shrink inner typography/padding if taller than availH
-      var steps = [17, 15, 13.5, 12, 10.5];
-      for (var i = 0; i < steps.length; i++) {
-        var fs = steps[i];
-        card.querySelectorAll('.txt').forEach(function(el) { el.style.fontSize = fs + 'px'; el.style.lineHeight = '1.32'; });
-        card.querySelector('h1').style.fontSize = Math.round(fs * 1.45) + 'px';
-        if (card.scrollHeight * baseScale <= availH) break;
-      }
-      var ch = card.scrollHeight || 540;
-      var finalScale = baseScale * ${slideZoom};
-      card.style.transform = 'scale(' + finalScale + ')';
-      stage.style.width = (cw * finalScale + 12) + 'px';
-      stage.style.height = (ch * finalScale + 12) + 'px';
+      var scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080) * ${slideZoom};
+      var box = document.getElementById('box');
+      var canvas = document.getElementById('canvas');
+      box.style.width = Math.round(1920 * scale) + 'px';
+      box.style.height = Math.round(1080 * scale) + 'px';
+      canvas.style.transform = 'scale(' + scale + ')';
     }
-    window.addEventListener('load', fitSlide);
-    window.addEventListener('resize', fitSlide);
-    setTimeout(fitSlide, 50);
+    window.addEventListener('load', fitCanvas);
+    window.addEventListener('resize', fitCanvas);
+    setTimeout(fitCanvas, 50);
   </script>
 </body></html>`;
                                             return (
@@ -1020,7 +1032,7 @@ export default function ContentPlayer() {
                                                     key={`${curSlide.id || activeSlideIdx}-${slideZoom}`}
                                                     originWhitelist={['*']}
                                                     source={{ html: slideHtml }}
-                                                    style={{ flex: 1, backgroundColor: '#cbd5e1' }}
+                                                    style={{ flex: 1, backgroundColor: '#040814' }}
                                                     scrollEnabled={slideZoom > 1}
                                                     showsVerticalScrollIndicator={false}
                                                     showsHorizontalScrollIndicator={false}

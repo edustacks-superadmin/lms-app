@@ -196,15 +196,14 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
         if (videoMode !== 'slides') return;
         const measure = () => {
             const stage = slideStageRef.current;
-            const card = slideCardRef.current;
-            if (!stage || !card) return;
-            const availH = Math.max(120, stage.clientHeight - 20);
-            const needH = card.scrollHeight;
-            const scaleH = needH > availH ? Math.max(0.55, availH / needH) : 1;
-            setSlideFitScale(scaleH);
+            if (!stage) return;
+            const availW = Math.max(200, stage.clientWidth);
+            const availH = Math.max(120, stage.clientHeight);
+            const scale = Math.min(availW / 1920, availH / 1080);
+            setSlideFitScale(scale);
         };
-        setSlideFitScale(1);
-        const raf = requestAnimationFrame(() => setTimeout(measure, 40));
+        measure();
+        const raf = requestAnimationFrame(measure);
         window.addEventListener('resize', measure);
         return () => {
             cancelAnimationFrame(raf);
@@ -947,81 +946,122 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                             const secHeading = remoteSlideMeta?.headingTitle || activeVideoContent?.title || 'Lecture';
                                             const pts = curSlide.points || [];
                                             const hasImg = Boolean(curSlide.imageUrl);
+                                            const maxPtLen = Math.max(0, ...pts.map((p) => String(p).length));
                                             const totalChars = pts.reduce((a, p) => a + String(p).length, 0);
-                                            const isDense = pts.length >= 6 || totalChars > 650;
+                                            let ptSize = 26, cardPad = 24, gap = 16;
+                                            if (hasImg) {
+                                                ptSize = totalChars > 480 ? 20 : 22;
+                                                cardPad = 18; gap = 12;
+                                            } else if (totalChars > 900 || pts.length >= 6) {
+                                                ptSize = 21; cardPad = 18; gap = 11;
+                                            } else if (totalChars > 650 || maxPtLen > 240) {
+                                                ptSize = 23; cardPad = 20; gap = 13;
+                                            }
+                                            const titleLen = String(curSlide.title || '').length;
+                                            const titleSize = titleLen > 65 ? 38 : titleLen > 42 ? 44 : 50;
                                             const pct = Math.round(((activeSlideIdx + 1) / activeVideoSlides.length) * 100);
+                                            const finalScale = slideFitScale * slideZoom;
                                             return (
                                                 <>
-                                                    {/* 1:1 MP4 Top Bar */}
-                                                    <div className="h-9 md:h-10 bg-[#0f172a] text-slate-50 px-4 md:px-6 flex items-center justify-between text-xs font-bold shrink-0">
-                                                        <div className="text-[#facc15] tracking-wide truncate">
-                                                            MAHESH IES ACADEMY <span className="text-white font-semibold hidden sm:inline">• Slide Lecture</span>
-                                                        </div>
-                                                        <div className="bg-[#f59e0b] text-[#0f172a] px-3 py-0.5 rounded-full text-[11px] font-extrabold shrink-0">
-                                                            SLIDE {activeSlideIdx + 1} / {activeVideoSlides.length} ({pct}%)
-                                                        </div>
-                                                    </div>
-
-                                                    {/* 1:1 MP4 Slate Stage & White Card (Full 100% width, auto-fit height, Zoom allowed) */}
+                                                    {/* Locked 1920x1080 PNG-identical Stage */}
                                                     <div
                                                         ref={slideStageRef}
-                                                        className={`flex-1 min-h-0 bg-[#cbd5e1] p-2.5 md:p-4 flex ${slideZoom > 1 ? 'overflow-auto' : 'overflow-hidden'}`}
+                                                        className={`flex-1 min-h-0 bg-[#040814] flex ${slideZoom > 1 ? 'overflow-auto items-start justify-start' : 'overflow-hidden items-center justify-center'}`}
                                                     >
                                                         <div
-                                                            ref={slideCardRef}
                                                             style={{
-                                                                transform: slideZoom > 1 ? `scale(${slideZoom})` : 'none',
-                                                                transformOrigin: 'top left',
-                                                                width: '100%',
-                                                                height: slideFitScale < 1 ? 'auto' : '100%',
-                                                                zoom: slideFitScale < 1 ? slideFitScale : 1,
+                                                                width: Math.round(1920 * finalScale),
+                                                                height: Math.round(1080 * finalScale),
+                                                                position: 'relative',
+                                                                flexShrink: 0,
                                                             }}
-                                                            className="w-full bg-white rounded-2xl border-l-[10px] border-[#991b1b] px-6 py-4 md:px-10 md:py-6 flex flex-col shadow-lg transition-transform duration-150"
                                                         >
-                                                            <div className="flex items-center gap-2 flex-wrap mb-1.5 shrink-0">
-                                                                <span className="bg-[#fde68a] border border-[#f59e0b] text-[#451a03] px-2.5 py-0.5 rounded-md text-[11px] font-extrabold max-w-[420px] truncate">
-                                                                    {secHeading}
-                                                                </span>
-                                                                {curSlide.badge ? (
-                                                                    <span className="bg-[#dbeafe] text-[#1d4ed8] px-2.5 py-0.5 rounded-md text-[11px] font-extrabold">
-                                                                        {curSlide.badge}
-                                                                    </span>
-                                                                ) : null}
-                                                            </div>
-
-                                                            <h2 className="text-lg md:text-2xl font-black text-[#991b1b] leading-snug m-0 mb-1 shrink-0">
-                                                                <MathText text={curSlide.title} />
-                                                            </h2>
-                                                            {curSlide.subtitle ? (
-                                                                <div className="text-xs md:text-sm text-[#475569] font-medium mb-2.5 shrink-0">
-                                                                    <MathText text={curSlide.subtitle} />
+                                                            <div
+                                                                ref={slideCardRef}
+                                                                style={{
+                                                                    width: 1920,
+                                                                    height: 1080,
+                                                                    transform: `scale(${finalScale})`,
+                                                                    transformOrigin: 'top left',
+                                                                    background: '#0f172a',
+                                                                    display: 'flex',
+                                                                    flexDirection: 'column',
+                                                                    overflow: 'hidden',
+                                                                }}
+                                                            >
+                                                                {/* Topbar (54px) */}
+                                                                <div style={{ height: 54, background: '#0f172a', color: '#f8fafc', padding: '0 34px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 17, fontWeight: 700, flexShrink: 0 }}>
+                                                                    <div style={{ color: '#facc15', letterSpacing: 0.4 }}>
+                                                                        MAHESH IES ACADEMY • <span style={{ color: '#ffffff' }}>{secHeading}</span>
+                                                                    </div>
+                                                                    <div style={{ background: '#f59e0b', color: '#0f172a', padding: '6px 18px', borderRadius: 999, fontSize: 15, fontWeight: 800 }}>
+                                                                        Slide {activeSlideIdx + 1} / {activeVideoSlides.length}
+                                                                    </div>
                                                                 </div>
-                                                            ) : null}
 
-                                                            <div className={`flex-1 grid ${hasImg ? 'grid-cols-1 md:grid-cols-12' : 'grid-cols-1'} gap-4 items-start`}>
-                                                                {hasImg && (
-                                                                    <div className="md:col-span-5 flex justify-center">
-                                                                        <img
-                                                                            src={curSlide.imageUrl}
-                                                                            alt={curSlide.title}
-                                                                            className="max-h-64 w-full rounded-xl border border-slate-200 object-contain bg-slate-50"
-                                                                        />
-                                                                    </div>
-                                                                )}
-                                                                {pts.length > 0 && (
-                                                                    <div className={`${hasImg ? 'md:col-span-7' : ''} bg-[#fecdd3] border-2 border-[#fb7185] rounded-2xl p-3.5 md:p-4 flex flex-col gap-2.5`}>
-                                                                        {pts.map((pt, pIdx) => (
-                                                                            <div key={pIdx} className="flex items-start gap-2.5">
-                                                                                <span className="w-6 h-6 text-xs rounded-full bg-[#991b1b] text-white font-black flex items-center justify-center shrink-0 mt-0.5">
-                                                                                    {pIdx + 1}
-                                                                                </span>
-                                                                                <div className="text-xs md:text-sm leading-relaxed text-[#1e293b] font-semibold flex-1 min-w-0">
-                                                                                    <MathText text={String(pt).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')} />
-                                                                                </div>
+                                                                {/* Slate Stage + White Card */}
+                                                                <div style={{ flex: 1, background: '#cbd5e1', padding: '18px 26px 14px', display: 'flex', minHeight: 0 }}>
+                                                                    <div style={{ flex: 1, background: '#ffffff', borderRadius: 20, borderLeft: '10px solid #991b1b', padding: '34px 54px 24px', display: 'flex', flexDirection: 'column', overflow: 'hidden', boxShadow: '0 10px 30px rgba(15,23,42,0.18)' }}>
+                                                                        <div style={{ display: 'flex', alignItems: 'center', gap: 14, marginBottom: 14, flexShrink: 0 }}>
+                                                                            <div style={{ background: '#fde68a', border: '1.5px solid #f59e0b', color: '#451a03', padding: '5px 14px', borderRadius: 8, fontSize: 15, fontWeight: 800, maxWidth: 680, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                                                                                {secHeading}
                                                                             </div>
-                                                                        ))}
+                                                                            <div style={{ color: '#64748b', fontSize: 16, fontWeight: 800, letterSpacing: 0.6 }}>
+                                                                                SLIDE {activeSlideIdx + 1} / {activeVideoSlides.length}
+                                                                            </div>
+                                                                            {curSlide.badge ? (
+                                                                                <div style={{ background: '#dbeafe', color: '#1d4ed8', padding: '5px 14px', borderRadius: 8, fontSize: 15, fontWeight: 800 }}>
+                                                                                    {curSlide.badge}
+                                                                                </div>
+                                                                            ) : null}
+                                                                        </div>
+
+                                                                        <h2 style={{ fontSize: titleSize, lineHeight: 1.22, color: '#991b1b', fontWeight: 900, margin: '0 0 10px 0', flexShrink: 0 }}>
+                                                                            <MathText text={curSlide.title} />
+                                                                        </h2>
+                                                                        {curSlide.subtitle ? (
+                                                                            <div style={{ fontSize: 22, color: '#475569', marginBottom: 18, fontWeight: 500, flexShrink: 0 }}>
+                                                                                <MathText text={curSlide.subtitle} />
+                                                                            </div>
+                                                                        ) : null}
+
+                                                                        <div style={{ flex: 1, display: 'grid', gridTemplateColumns: hasImg ? '7fr 5fr' : '1fr', gap: 26, alignItems: 'start', minHeight: 0, overflow: 'hidden' }}>
+                                                                            {pts.length > 0 && (
+                                                                                <div style={{ background: '#fecdd3', border: '2px solid #fb7185', borderRadius: 18, padding: `${cardPad}px 28px`, display: 'flex', flexDirection: 'column', gap }}>
+                                                                                    {pts.map((pt, pIdx) => (
+                                                                                        <div key={pIdx} style={{ display: 'flex', alignItems: 'flex-start', gap: 16 }}>
+                                                                                            <span style={{ width: 36, height: 36, borderRadius: '50%', background: '#991b1b', color: '#ffffff', fontSize: 18, fontWeight: 900, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, marginTop: 2 }}>
+                                                                                                {pIdx + 1}
+                                                                                            </span>
+                                                                                            <div style={{ fontSize: ptSize, lineHeight: 1.42, color: '#0f172a', fontWeight: 500, flex: 1, minWidth: 0 }}>
+                                                                                                <MathText text={String(pt).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')} />
+                                                                                            </div>
+                                                                                        </div>
+                                                                                    ))}
+                                                                                </div>
+                                                                            )}
+                                                                            {hasImg && (
+                                                                                <div style={{ background: '#ffffff', border: '2px solid #e2e8f0', borderRadius: 16, padding: 10, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', maxHeight: '100%' }}>
+                                                                                    <img
+                                                                                        src={curSlide.imageUrl}
+                                                                                        alt={curSlide.title}
+                                                                                        style={{ maxWidth: '100%', maxHeight: 600, objectFit: 'contain', borderRadius: 10 }}
+                                                                                    />
+                                                                                </div>
+                                                                            )}
+                                                                        </div>
+
+                                                                        <div style={{ height: 7, background: '#e2e8f0', borderRadius: 99, overflow: 'hidden', marginTop: 16, flexShrink: 0 }}>
+                                                                            <div style={{ height: '100%', width: `${pct}%`, background: 'linear-gradient(90deg, #991b1b, #f59e0b)' }} />
+                                                                        </div>
                                                                     </div>
-                                                                )}
+                                                                </div>
+
+                                                                {/* Footer (36px) */}
+                                                                <div style={{ height: 36, background: '#0f172a', color: '#cbd5e1', padding: '0 34px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 14, fontWeight: 600, flexShrink: 0 }}>
+                                                                    <div>Mahesh IES Academy • Digital Classroom</div>
+                                                                    <div>{pct}% Complete</div>
+                                                                </div>
                                                             </div>
                                                         </div>
                                                     </div>
