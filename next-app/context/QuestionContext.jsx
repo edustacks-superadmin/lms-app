@@ -36,6 +36,7 @@ export const QuestionProvider = ({ children }) => {
                 difficultyLevel = null,
                 folderId = null,
                 tags = null,
+                questionId = null,
                 search = '',
                 instituteId = institute?.id
             } = filters;
@@ -53,6 +54,7 @@ export const QuestionProvider = ({ children }) => {
             if (difficultyLevel) params.append('difficulty', difficultyLevel);
             if (folderId) params.append('folderId', folderId);
             if (tags) params.append('tags', tags);
+            if (questionId) params.append('questionId', questionId);
             if (search) params.append('search', search);
             if (instituteId) params.append('instituteId', instituteId);
 

@@ -28,6 +28,7 @@ export async function GET(request) {
 
         const folderId = searchParams.get('folderId');
         const tags = searchParams.get('tags');
+        const questionId = searchParams.get('questionId');
 
         console.log('API Request Params:', { page, perPage, search, subjectId, questionType, difficultyLevel, folderId, tags });
 
@@ -130,6 +131,23 @@ export async function GET(request) {
         if (difficultyLevel && difficultyLevel !== 'null' && difficultyLevel !== 'undefined') {
             const levels = difficultyLevel.split(',').filter(Boolean);
             if (levels.length > 0) query = query.in('difficulty_level', levels);
+        }
+
+        if (questionId && questionId !== 'null' && questionId !== 'undefined') {
+            const parsedIds = questionId
+                .split(/[,\s]+/)
+                .map((s) => s.replace(/^#/, '').trim())
+                .filter((s) => /^\d+$/.test(s) || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s));
+
+            if (parsedIds.length === 0) {
+                return NextResponse.json({
+                    success: true,
+                    data: [],
+                    count: 0,
+                    pagination: { page, perPage, totalPages: 0, total: 0 }
+                });
+            }
+            query = query.in('id', parsedIds);
         }
 
         if (search) {

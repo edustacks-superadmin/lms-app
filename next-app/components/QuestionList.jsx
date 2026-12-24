@@ -64,7 +64,8 @@ const QuestionList = () => {
         questionType: searchParams.get('type'),
         difficultyLevel: searchParams.get('difficulty'),
         folderId: searchParams.get('folderId'),
-        tags: searchParams.get('tags')
+        tags: searchParams.get('tags'),
+        questionId: searchParams.get('questionId')
     }));
 
     useEffect(() => {
@@ -78,14 +79,16 @@ const QuestionList = () => {
             questionType: searchParams.get('type'),
             difficultyLevel: searchParams.get('difficulty'),
             folderId: searchParams.get('folderId'),
-            tags: searchParams.get('tags')
+            tags: searchParams.get('tags'),
+            questionId: searchParams.get('questionId')
         };
         setFilters((prev) => (
             prev.subjectId === nextFilters.subjectId &&
             prev.questionType === nextFilters.questionType &&
             prev.difficultyLevel === nextFilters.difficultyLevel &&
             prev.folderId === nextFilters.folderId &&
-            prev.tags === nextFilters.tags
+            prev.tags === nextFilters.tags &&
+            prev.questionId === nextFilters.questionId
                 ? prev
                 : nextFilters
         ));

@@ -33,6 +33,7 @@ const QuestionFilters = () => {
     const [selectedType, setSelectedType] = useState(searchParams.get('type') ? searchParams.get('type').split(',') : []);
     const [selectedFolder, setSelectedFolder] = useState(searchParams.get('folderId') ? searchParams.get('folderId').split(',') : []);
     const [selectedTag, setSelectedTag] = useState(searchParams.get('tags') ? searchParams.get('tags').split(',') : []);
+    const [questionIdInput, setQuestionIdInput] = useState(searchParams.get('questionId') || '');
 
     // Sync state with searchParams when URL changes
     useEffect(() => {
@@ -41,6 +42,7 @@ const QuestionFilters = () => {
         setSelectedType(searchParams.get('type') ? searchParams.get('type').split(',') : []);
         setSelectedFolder(searchParams.get('folderId') ? searchParams.get('folderId').split(',') : []);
         setSelectedTag(searchParams.get('tags') ? searchParams.get('tags').split(',') : []);
+        setQuestionIdInput(searchParams.get('questionId') || '');
     }, [searchParams]);
 
     // Fetch Tags for Dropdown (using admin API to get all available question tags)
@@ -77,17 +79,41 @@ const QuestionFilters = () => {
         router.push(`${basePath}?${current.toString()}`);
     };
 
+    const applyQuestionIdFilter = (rawVal) => {
+        const cleaned = rawVal.trim();
+        const current = new URLSearchParams(Array.from(searchParams.entries()));
+        if (cleaned) {
+            current.set('questionId', cleaned);
+        } else {
+            current.delete('questionId');
+        }
+        current.set('page', '1');
+        const basePath = isInsideFolder ? pathname : '/questions';
+        router.push(`${basePath}?${current.toString()}`);
+    };
+
+    // Debounce Question ID filter updates while typing
+    useEffect(() => {
+        const urlVal = searchParams.get('questionId') || '';
+        if (questionIdInput.trim() === urlVal.trim()) return;
+        const timer = setTimeout(() => {
+            applyQuestionIdFilter(questionIdInput);
+        }, 400);
+        return () => clearTimeout(timer);
+    }, [questionIdInput]);
+
     const clearFilters = () => {
         setSelectedSubject([]);
         setSelectedDifficulty([]);
         setSelectedType([]);
         setSelectedFolder([]);
         setSelectedTag([]);
+        setQuestionIdInput('');
         const basePath = isInsideFolder ? pathname : '/questions';
         router.push(basePath);
     };
 
-    const hasActiveFilters = selectedSubject.length > 0 || selectedDifficulty.length > 0 || selectedType.length > 0 || selectedFolder.length > 0 || selectedTag.length > 0;
+    const hasActiveFilters = Boolean(questionIdInput.trim()) || selectedSubject.length > 0 || selectedDifficulty.length > 0 || selectedType.length > 0 || selectedFolder.length > 0 || selectedTag.length > 0;
 
     return (
         <div className="p-4 border-t border-slate-200">
@@ -106,6 +132,39 @@ const QuestionFilters = () => {
             </div>
 
             <div className="space-y-4">
+                <div>
+                    <label className="block text-xs font-medium text-slate-700 mb-1">
+                        Question ID
+                    </label>
+                    <div className="relative">
+                        <input
+                            type="text"
+                            value={questionIdInput}
+                            onChange={(e) => setQuestionIdInput(e.target.value)}
+                            onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                    applyQuestionIdFilter(questionIdInput);
+                                }
+                            }}
+                            placeholder="e.g. 19095 or 19095, 19096"
+                            className="w-full min-h-[38px] pl-3 pr-8 py-2 bg-white border border-slate-200 hover:border-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 rounded-lg text-sm text-slate-700 placeholder:text-slate-400 outline-none"
+                        />
+                        {questionIdInput && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setQuestionIdInput('');
+                                    applyQuestionIdFilter('');
+                                }}
+                                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                                title="Clear Question ID"
+                            >
+                                <X size={14} />
+                            </button>
+                        )}
+                    </div>
+                </div>
+
                 <MultiSelect
                     label="Subjects"
                     placeholder="All Subjects"
