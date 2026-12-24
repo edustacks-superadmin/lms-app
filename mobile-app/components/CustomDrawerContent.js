@@ -13,7 +13,7 @@ import Constants from 'expo-constants';
 import * as StoreReview from 'expo-store-review';
 import { fetchAppConfig, isFeatureEnabled, getAppVersion } from '../lib/configService';
 import { useTheme } from '../context/ThemeContext';
-import { clearAllOfflineLectures } from '../utils/offlineSlidesStorage';
+import { clearAllOfflineLectures, listOfflineLectures } from '../utils/offlineSlidesStorage';
 
 export default function CustomDrawerContent(props) {
     const { isDark, themeMode, toggleNightMode, resetToSystemTheme, colors } = useTheme();
@@ -79,7 +79,7 @@ export default function CustomDrawerContent(props) {
         }
     };
 
-    const handleLogout = async () => {
+    const performLogout = async () => {
         try {
             console.log('Logging out from drawer...');
             props.navigation.closeDrawer();
@@ -98,6 +98,30 @@ export default function CustomDrawerContent(props) {
         } catch (err) {
             console.error('Unexpected logout error:', err);
         }
+    };
+
+    const handleLogout = async () => {
+        let offlineCount = 0;
+        try {
+            const mid = await AsyncStorage.getItem('app_logged_in_member_id');
+            const list = await listOfflineLectures(mid || null);
+            offlineCount = list.length;
+        } catch (_) {}
+
+        Alert.alert(
+            'Logout',
+            offlineCount > 0
+                ? `Logging out will delete your ${offlineCount} offline downloaded lecture${offlineCount === 1 ? '' : 's'} from this device. Are you sure you want to continue?`
+                : 'Are you sure you want to logout?',
+            [
+                { text: 'Cancel', style: 'cancel' },
+                {
+                    text: offlineCount > 0 ? 'Logout & Delete' : 'Logout',
+                    style: 'destructive',
+                    onPress: performLogout,
+                },
+            ]
+        );
     };
 
     const handleDeleteAccount = () => {

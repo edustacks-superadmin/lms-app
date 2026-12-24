@@ -884,6 +884,12 @@ export default function MyLearning() {
                         </View>
 
                         <ScrollView className="px-4 pt-3" contentContainerStyle={{ gap: 10, paddingBottom: 16 }}>
+                            <View className="bg-amber-50 border border-amber-200 rounded-xl px-3 py-2 flex-row items-center gap-2">
+                                <Ionicons name="lock-closed-outline" size={14} color="#b45309" />
+                                <Text className="text-[11px] text-amber-800 flex-1">
+                                    Encrypted for your account on this device. Logging out will delete your offline downloads.
+                                </Text>
+                            </View>
                             {offlineLectures.map((item) => (
                                 <View
                                     key={String(item.id)}
