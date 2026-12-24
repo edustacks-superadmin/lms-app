@@ -2,7 +2,7 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { View, Text, ActivityIndicator, TouchableOpacity, StatusBar, ScrollView, Image, Modal, TextInput, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as FileSystem from 'expo-file-system';
+import * as FileSystem from 'expo-file-system/legacy';
 import { Audio } from 'expo-av';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { supabase } from '../../../lib/supabase';
@@ -602,7 +602,11 @@ export default function ContentPlayer() {
                 const dest = `${dir}s_${i}.mp3`;
                 const fi = await FileSystem.getInfoAsync(dest);
                 if (!fi.exists || fi.size === 0) {
-                    await FileSystem.downloadAsync(url, dest);
+                    const dl = await FileSystem.downloadAsync(url, dest);
+                    if (dl?.status && dl.status >= 400) {
+                        await FileSystem.deleteAsync(dest, { idempotent: true }).catch(() => {});
+                        throw new Error(`HTTP ${dl.status}`);
+                    }
                 }
                 nextMap[i] = dest;
                 done++;
