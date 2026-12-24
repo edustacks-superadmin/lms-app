@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../supabaseClient';
 import { FileText, Video, File, ArrowLeft, PlayCircle, Eye, ExternalLink, X, Plus, Minus, RotateCw, Maximize, Minimize, CheckCircle, ChevronRight, ChevronLeft, Folder, BookOpen, Clock, Zap, SkipBack, SkipForward } from 'lucide-react';
@@ -27,6 +27,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const [videoViewerUrl, setVideoViewerUrl] = useState(null);
     const [activeVideoContent, setActiveVideoContent] = useState(null);
     const [videoPlaybackRate, setVideoPlaybackRate] = useState(1);
+    const [videoCurrentTime, setVideoCurrentTime] = useState(0);
     const videoElRef = React.useRef(null);
     const [pdfViewerContent, setPdfViewerContent] = useState(null);
     const [activeEbookletContent, setActiveEbookletContent] = useState(null);
@@ -52,11 +53,71 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
         setActiveVideoContent(item);
         setVideoViewerUrl(item.url);
         setVideoPlaybackRate(1);
+        setVideoCurrentTime(0);
     };
 
     const closeVideoModal = () => {
         setVideoViewerUrl(null);
         setActiveVideoContent(null);
+        setVideoCurrentTime(0);
+    };
+
+    const activeVideoSlides = useMemo(() => {
+        if (!activeVideoContent) return [];
+        const enotesItems = contents.filter((c) => c.type === 'enotes' && c.url);
+        if (enotesItems.length === 0) return [];
+        const norm = (s) => String(s || '').replace(/^\d+\.\s*/, '').trim().toLowerCase();
+        const vTitle = norm(activeVideoContent.title);
+        const match =
+            enotesItems.find((e) => norm(e.title) === vTitle) ||
+            enotesItems.find((e) => vTitle && (norm(e.title).includes(vTitle) || vTitle.includes(norm(e.title)))) ||
+            (enotesItems.length === 1 ? enotesItems[0] : null);
+        if (!match) return [];
+        try {
+            const doc = typeof match.url === 'string' ? JSON.parse(match.url) : match.url;
+            const rawSlides = Array.isArray(doc?.slides)
+                ? doc.slides
+                : Array.isArray(doc?.sections)
+                    ? doc.sections.flatMap((sec) => (Array.isArray(sec?.slides) ? sec.slides : []))
+                    : [];
+            if (rawSlides.length <= 1) return [];
+            let acc = 0;
+            const mapped = rawSlides.map((s, idx) => {
+                const dur = Number(s?.duration || 0);
+                const item = {
+                    index: idx,
+                    title: s?.title || s?.heading || `Slide ${idx + 1}`,
+                    startTime: acc,
+                    duration: dur,
+                };
+                acc += dur > 0 ? dur : 0;
+                return item;
+            });
+            return acc > 0 ? mapped : [];
+        } catch {
+            return [];
+        }
+    }, [activeVideoContent, contents]);
+
+    const activeSlideIdx = useMemo(() => {
+        if (activeVideoSlides.length === 0) return 0;
+        let idx = 0;
+        for (let i = 0; i < activeVideoSlides.length; i++) {
+            if (videoCurrentTime + 0.35 >= activeVideoSlides[i].startTime) {
+                idx = i;
+            }
+        }
+        return idx;
+    }, [activeVideoSlides, videoCurrentTime]);
+
+    const seekToSlide = (idx) => {
+        const slide = activeVideoSlides[idx];
+        if (!slide || !videoElRef.current) return;
+        videoElRef.current.currentTime = slide.startTime;
+        setVideoCurrentTime(slide.startTime);
+        if (videoElRef.current.paused) {
+            videoElRef.current.play().catch(() => {});
+        }
     };
 
     const handleVideoSpeed = (rate) => {
@@ -676,6 +737,9 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                     onLoadedMetadata={() => {
                                         if (videoElRef.current) videoElRef.current.playbackRate = videoPlaybackRate;
                                     }}
+                                    onTimeUpdate={(e) => {
+                                        setVideoCurrentTime(e.currentTarget.currentTime || 0);
+                                    }}
                                     onEnded={() => {
                                         if (activeVideoContent && !completedIds[activeVideoContent.id]) {
                                             toggleItemCompleted(activeVideoContent, true);
@@ -689,6 +753,65 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                 </video>
                             </div>
                         </div>
+
+                        {activeVideoSlides.length > 1 && (
+                            <div className="w-full px-4 md:px-6 py-2.5 bg-slate-900/95 border-t border-white/10 shrink-0">
+                                <div className="max-w-[1440px] mx-auto flex flex-col gap-2">
+                                    <div className="flex items-center gap-3 flex-wrap">
+                                        <span className="text-xs font-bold text-indigo-300 shrink-0">
+                                            Slide {activeSlideIdx + 1} / {activeVideoSlides.length}
+                                        </span>
+                                        <span className="text-xs text-slate-200 font-medium truncate flex-1 min-w-[140px]">
+                                            {activeVideoSlides[activeSlideIdx]?.title}
+                                        </span>
+                                        <div className="flex items-center gap-1.5 shrink-0">
+                                            <button
+                                                disabled={activeSlideIdx <= 0}
+                                                onClick={() => seekToSlide(activeSlideIdx - 1)}
+                                                className="px-2.5 py-1 rounded-md bg-white/10 hover:bg-white/20 disabled:opacity-35 disabled:cursor-not-allowed text-white text-xs font-semibold cursor-pointer"
+                                            >
+                                                ‹ Prev Slide
+                                            </button>
+                                            <button
+                                                disabled={activeSlideIdx >= activeVideoSlides.length - 1}
+                                                onClick={() => seekToSlide(activeSlideIdx + 1)}
+                                                className="px-2.5 py-1 rounded-md bg-indigo-600 hover:bg-indigo-500 disabled:opacity-35 disabled:cursor-not-allowed text-white text-xs font-semibold cursor-pointer"
+                                            >
+                                                Next Slide ›
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <input
+                                        type="range"
+                                        min={0}
+                                        max={activeVideoSlides.length - 1}
+                                        step={1}
+                                        value={activeSlideIdx}
+                                        onChange={(e) => seekToSlide(Number(e.target.value))}
+                                        aria-label="Slide slider"
+                                        className="w-full accent-indigo-500 cursor-pointer h-1.5"
+                                    />
+                                    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
+                                        {activeVideoSlides.map((s, idx) => {
+                                            const isActive = idx === activeSlideIdx;
+                                            return (
+                                                <button
+                                                    key={s.index}
+                                                    onClick={() => seekToSlide(idx)}
+                                                    className={`px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer border ${
+                                                        isActive
+                                                            ? 'bg-indigo-600 text-white border-indigo-400'
+                                                            : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/15'
+                                                    }`}
+                                                >
+                                                    {idx + 1}. {s.title}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
 
                         <div className="w-full px-4 md:px-6 py-2.5 bg-slate-900/90 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 shrink-0">
                             <div className="flex items-center gap-2">

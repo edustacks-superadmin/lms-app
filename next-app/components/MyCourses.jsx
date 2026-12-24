@@ -5,8 +5,24 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '../context/AuthContext';
 import { supabase } from '../supabaseClient';
 import SimpleCoursesListView from './SimpleCoursesListView';
-import { BookOpen, Award, Search, X, Filter, ArrowUpDown, Book, FileText, Pin, Flame, Sparkles, ChevronRight } from 'lucide-react';
+import { BookOpen, Award, Search, X, ArrowUpDown, Book } from 'lucide-react';
 import { sortStudentCourses, getContinueLearningCourses, getHighlightedPublicCourses } from '../lib/courseSort';
+
+const MY_FORMAT_DEFS = [
+    { key: 'videos', label: 'Videos', icon: '🎥', patterns: [/\bRecorded\s*Videos?\b/i, /\bVideo\s*Lectures?\b/i] },
+    { key: 'testseries', label: 'Test Series', icon: '✍️', patterns: [/\bTest\s*Series\b/i, /\bOnline\s*Test\b/i, /\bMock\b/i] },
+    { key: 'enotes', label: 'E-Notes', icon: '📚', patterns: [/\bENotes?\b/i, /\bE-Notes?\b/i] },
+    { key: 'pyqs', label: 'PYQs', icon: '📝', patterns: [/\bPYQ/i, /\bE-Booklet\b/i] },
+    { key: 'charts', label: 'QRC', icon: '📊', patterns: [/\bRevision\s*Chart\b/i, /\bQuick\s*Revision\b/i, /\bQRC\b/i] },
+];
+
+const matchesFormat = (course, fmtKey, tags = []) => {
+    const def = MY_FORMAT_DEFS.find(f => f.key === fmtKey);
+    if (!def) return false;
+    const title = course?.title || '';
+    const tagStr = tags.map(t => t?.name || '').join(' ');
+    return def.patterns.some(rx => rx.test(title) || rx.test(tagStr));
+};
 
 const CourseThumbnail = ({ src, alt, isCompleted }) => {
     const [imgError, setImgError] = useState(false);
@@ -376,13 +392,26 @@ const MyCourses = () => {
     }, [courses]);
 
     const filterTabs = useMemo(() => {
-        const tabs = [
-            { key: 'all', label: 'All', count: courses.length },
-            { key: 'in_progress', label: 'In Progress', count: courses.filter(e => (e.progress || 0) > 0 && (e.progress || 0) < 100).length },
-            { key: 'completed', label: 'Completed', count: courses.filter(e => (e.progress || 0) === 100).length },
-        ].filter(t => t.key === 'all' || t.count > 0);
+        const tabs = [{ key: 'all', label: 'All', count: courses.length }];
+        const pinnedCount = courses.filter(e => e.is_pinned).length;
+        if (pinnedCount > 0) {
+            tabs.push({ key: 'pinned', label: '📌 Pinned', count: pinnedCount });
+        }
+        MY_FORMAT_DEFS.forEach(def => {
+            const count = courses.filter(item => {
+                const c = item.courses || item;
+                return matchesFormat(c, def.key, getCourseTags(c));
+            }).length;
+            if (count > 0) {
+                tabs.push({ key: `fmt:${def.key}`, label: `${def.icon} ${def.label}`, count });
+            }
+        });
+        const inProgressCount = courses.filter(e => (e.progress || 0) > 0 && (e.progress || 0) < 100).length;
+        if (inProgressCount > 0) tabs.push({ key: 'in_progress', label: 'In Progress', count: inProgressCount });
+        const completedCount = courses.filter(e => (e.progress || 0) === 100).length;
+        if (completedCount > 0) tabs.push({ key: 'completed', label: 'Completed', count: completedCount });
         return [...tabs, ...dynamicTags, ...categories];
-    }, [courses, dynamicTags, categories]);
+    }, [courses, dynamicTags, categories, getCourseTags]);
 
     const filteredCourses = useMemo(() => {
         return courses
@@ -399,7 +428,12 @@ const MyCourses = () => {
                 );
 
                 let matchesFilter = true;
-                if (activeFilter === 'in_progress') {
+                if (activeFilter === 'pinned') {
+                    matchesFilter = Boolean(enrollment.is_pinned);
+                } else if (activeFilter.startsWith('fmt:')) {
+                    const fmtKey = activeFilter.slice(4);
+                    matchesFilter = matchesFormat(c, fmtKey, tags);
+                } else if (activeFilter === 'in_progress') {
                     matchesFilter = (enrollment.progress || 0) > 0 && (enrollment.progress || 0) < 100;
                 } else if (activeFilter === 'completed') {
                     matchesFilter = (enrollment.progress || 0) === 100;
@@ -495,8 +529,54 @@ const MyCourses = () => {
                                 </button>
                             )}
                         </div>
+
+                        <div className="relative flex items-center">
+                            <ArrowUpDown size={16} className="absolute left-3.5 text-gray-400 pointer-events-none" />
+                            <select
+                                value={sortBy}
+                                onChange={(e) => setSortBy(e.target.value)}
+                                aria-label="Sort courses"
+                                className="py-3.5 pl-9 pr-8 rounded-xl border border-gray-200 text-sm font-medium text-gray-700 bg-white shadow-xs outline-none cursor-pointer focus:border-blue-500"
+                            >
+                                <option value="smart">Smart Order</option>
+                                <option value="most_visited">Most Visited</option>
+                                <option value="newest">Newest</option>
+                                <option value="alphabetical">Title (A–Z)</option>
+                                <option value="progress_high">Progress (High–Low)</option>
+                            </select>
+                        </div>
                     </div>
                 </div>
+
+                {/* Filter Chips Bar (Format, Status, Tags & Categories) */}
+                {filterTabs.length > 1 && (
+                    <div className="flex items-center gap-2 flex-wrap pt-2">
+                        {filterTabs.map((tab) => {
+                            const isActive = activeFilter === tab.key;
+                            return (
+                                <button
+                                    key={tab.key}
+                                    type="button"
+                                    onClick={() => setActiveFilter(tab.key)}
+                                    className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-sm font-semibold border transition-all cursor-pointer ${
+                                        isActive
+                                            ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                                            : 'bg-white text-gray-700 border-gray-200 hover:border-blue-300 hover:bg-blue-50/60'
+                                    }`}
+                                >
+                                    <span>{tab.label}</span>
+                                    <span
+                                        className={`text-xs px-1.5 py-0.5 rounded-full ${
+                                            isActive ? 'bg-white/20 text-white' : 'bg-gray-100 text-gray-500'
+                                        }`}
+                                    >
+                                        {tab.count}
+                                    </span>
+                                </button>
+                            );
+                        })}
+                    </div>
+                )}
             </div>
 
             {/* Course Grid/List */}

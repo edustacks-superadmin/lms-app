@@ -4,10 +4,11 @@ import React, { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter, useSearchParams, usePathname } from 'next/navigation';
 import { 
     CheckCircle, XCircle, AlertTriangle, ArrowLeft, RotateCcw, Award, ChevronLeft, Bookmark, Flag, X,
-    Printer, Share2, Copy, Check, Trash2, User, Edit, RefreshCw, ChevronDown, Lock
+    Printer, Share2, Copy, Check, Trash2, User, Edit, RefreshCw, ChevronDown, Lock, Sparkles
 } from 'lucide-react';
 import MathText from './MathText';
 import ReviewPdfModal from './ReviewPdfModal';
+import ExamAiAnalysisModal from './ExamAiAnalysisModal';
 import SegmentedSemiCircleGauge from './SegmentedSemiCircleGauge';
 import { supabase } from '../supabaseClient';
 import { isNatQuestion, evaluateNatAnswer, formatNatAnswerDisplay } from '../utils/natEvaluator';
@@ -48,6 +49,7 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
     // Actions Dropdown & Modal States
     const [showActionsDropdown, setShowActionsDropdown] = useState(false);
     const [showPdfModal, setShowPdfModal] = useState(false);
+    const [showAiModal, setShowAiModal] = useState(false);
     const [copiedLink, setCopiedLink] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
     const [showDeleteModal, setShowDeleteModal] = useState(false);
@@ -776,7 +778,7 @@ ${reviewUrl}`;
                 }
             `}</style>
 
-            <div className="flex gap-2 w-full mb-4 no-print">
+            <div className="flex justify-between items-center gap-2 w-full mb-4 no-print">
                 <button
                     onClick={() => {
                         if (typeof window !== 'undefined' && window.history.length > 1) {
@@ -792,6 +794,14 @@ ${reviewUrl}`;
                     className="px-4 py-2 bg-blue-600 text-white border-none rounded-lg font-semibold cursor-pointer flex items-center justify-center gap-1.5 transition-colors hover:bg-blue-700 text-sm shadow-sm"
                 >
                     <ChevronLeft size={16} /> Back
+                </button>
+
+                <button
+                    onClick={() => setShowAiModal(true)}
+                    className="px-4 py-2 rounded-lg bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-700 hover:to-blue-700 text-white text-sm font-semibold flex items-center gap-1.5 border-none cursor-pointer shadow-sm transition-all"
+                >
+                    <Sparkles size={16} />
+                    <span>Analyze with AI</span>
                 </button>
             </div>
 
@@ -1401,6 +1411,14 @@ ${reviewUrl}`;
                     unanswered: Math.max(0, (resultData?.totalQuestions || 0) - (resultData?.totalCorrect || 0) - (resultData?.totalWrong || 0)),
                     total: resultData?.totalQuestions || 0
                 }}
+            />
+
+            <ExamAiAnalysisModal
+                isOpen={showAiModal}
+                onClose={() => setShowAiModal(false)}
+                attemptId={resultData?.attemptId || attemptId}
+                examId={id}
+                examTitle={resultData?.examTitle}
             />
 
             {/* Report Modal */}

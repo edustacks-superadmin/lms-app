@@ -7,6 +7,8 @@ import { supabase } from '../../../lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import MathWebView from '../../../components/MathWebView';
 import QuestionPager from '../../../components/QuestionPager';
+import PerformanceBreakdownSheet from '../../../components/PerformanceBreakdownSheet';
+import ExamAiAnalysisSheet from '../../../components/ExamAiAnalysisSheet';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as ScreenCapture from 'expo-screen-capture';
 import { isScreenshotProtectionEnabled } from '../../../lib/configService';
@@ -25,6 +27,8 @@ export default function ExamReviewScreen() {
     // Font size state: 'normal' | 'large' | 'xl'
     const [fontSizeLevel, setFontSizeLevel] = useState('normal');
     const [showFontSizeModal, setShowFontSizeModal] = useState(false);
+    const [showBreakdownModal, setShowBreakdownModal] = useState(false);
+    const [showAiAnalysisModal, setShowAiAnalysisModal] = useState(false);
 
     useEffect(() => {
         AsyncStorage.getItem('exam_font_size_preference_v1').then(val => {
@@ -752,15 +756,6 @@ export default function ExamReviewScreen() {
 
                     <View className="flex-row items-center gap-3">
                         <TouchableOpacity
-                            onPress={() => handleShareQuestion(item, effectiveMode)}
-                            className="flex-row items-center gap-1"
-                            accessibilityLabel="Share question link"
-                        >
-                            <Ionicons name="share-social-outline" size={15} color="#475569" />
-                            <Text className="text-xs text-slate-600">Share</Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity
                             onPress={() => handleGoogleSearch(item, effectiveMode)}
                             className="flex-row items-center gap-1"
                             accessibilityLabel="Search question on Google"
@@ -1082,11 +1077,26 @@ export default function ExamReviewScreen() {
                         <Ionicons name="arrow-back" size={24} color="#333" />
                     </TouchableOpacity>
                     {attempt && (
-                        <View className="bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200">
-                            <Text className="text-xs text-slate-700 font-bold">
-                                Score: {parseFloat(Number(attempt.score || 0).toFixed(2))}/{attempt.total_marks}
-                            </Text>
-                        </View>
+                        <>
+                            <TouchableOpacity
+                                onPress={() => setShowBreakdownModal(true)}
+                                activeOpacity={0.7}
+                                className="bg-slate-100 px-2.5 py-1 rounded-md border border-slate-200 flex-row items-center gap-1"
+                            >
+                                <Text className="text-xs text-slate-700 font-bold">
+                                    Score: {parseFloat(Number(attempt.score || 0).toFixed(2))}/{attempt.total_marks}
+                                </Text>
+                                <Ionicons name="chevron-down" size={12} color="#64748b" />
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                                onPress={() => setShowAiAnalysisModal(true)}
+                                activeOpacity={0.7}
+                                className="bg-indigo-600 px-2.5 py-1 rounded-md flex-row items-center gap-1"
+                            >
+                                <Ionicons name="sparkles" size={12} color="#ffffff" />
+                                <Text className="text-xs text-white font-bold">AI</Text>
+                            </TouchableOpacity>
+                        </>
                     )}
                 </View>
 
@@ -1519,6 +1529,27 @@ export default function ExamReviewScreen() {
                     </View>
                 </View>
             </Modal>
+
+            <PerformanceBreakdownSheet
+                visible={showBreakdownModal}
+                onClose={() => setShowBreakdownModal(false)}
+                totalQuestions={questions.length}
+                correct={reviewStats.correct}
+                incorrect={reviewStats.incorrect}
+                unattempted={reviewStats.unattempted}
+                score={attempt?.score || 0}
+                totalMarks={attempt?.total_marks || 0}
+                activeFilter={activeFilter}
+                onSelectFilter={setActiveFilter}
+            />
+
+            <ExamAiAnalysisSheet
+                visible={showAiAnalysisModal}
+                onClose={() => setShowAiAnalysisModal(false)}
+                attemptId={attempt?.id}
+                examId={id}
+                examTitle={exam?.title}
+            />
         </SafeAreaView>
     );
 }

@@ -1,5 +1,5 @@
 
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { View, Text, ActivityIndicator, TouchableOpacity, StatusBar, ScrollView, useWindowDimensions } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
@@ -525,10 +525,80 @@ export default function ContentPlayer() {
         }
     };
 
+    const [videoSlides, setVideoSlides] = useState([]);
+    const [videoCurrentTime, setVideoCurrentTime] = useState(0);
+
+    const activeSlideIdx = useMemo(() => {
+        if (videoSlides.length === 0) return 0;
+        let idx = 0;
+        for (let i = 0; i < videoSlides.length; i++) {
+            if (videoCurrentTime + 0.35 >= videoSlides[i].startTime) {
+                idx = i;
+            }
+        }
+        return idx;
+    }, [videoSlides, videoCurrentTime]);
+
+    const seekToSlide = (idx) => {
+        const slide = videoSlides[idx];
+        if (!slide || !videoPlayerRef.current) return;
+        setVideoCurrentTime(slide.startTime);
+        videoPlayerRef.current.injectJavaScript(`window.__lmsSeekTo && window.__lmsSeekTo(${slide.startTime}); true;`);
+    };
+
+    useEffect(() => {
+        if (!content || content.type !== 'video' || !content.chapter_id) {
+            setVideoSlides([]);
+            return;
+        }
+        let cancelled = false;
+        supabase
+            .from('chapter_contents')
+            .select('id, title, url')
+            .eq('chapter_id', content.chapter_id)
+            .eq('type', 'enotes')
+            .then(({ data }) => {
+                if (cancelled || !Array.isArray(data) || data.length === 0) return;
+                const norm = (s) => String(s || '').replace(/^\d+\.\s*/, '').trim().toLowerCase();
+                const vTitle = norm(content.title);
+                const match =
+                    data.find((e) => norm(e.title) === vTitle) ||
+                    data.find((e) => vTitle && (norm(e.title).includes(vTitle) || vTitle.includes(norm(e.title)))) ||
+                    (data.length === 1 ? data[0] : null);
+                if (!match?.url) return;
+                try {
+                    const doc = typeof match.url === 'string' ? JSON.parse(match.url) : match.url;
+                    const rawSlides = Array.isArray(doc?.slides)
+                        ? doc.slides
+                        : Array.isArray(doc?.sections)
+                            ? doc.sections.flatMap((sec) => (Array.isArray(sec?.slides) ? sec.slides : []))
+                            : [];
+                    if (rawSlides.length <= 1) return;
+                    let acc = 0;
+                    const mapped = rawSlides.map((s, idx) => {
+                        const dur = Number(s?.duration || 0);
+                        const item = {
+                            index: idx,
+                            title: s?.title || s?.heading || `Slide ${idx + 1}`,
+                            startTime: acc,
+                            duration: dur,
+                        };
+                        acc += dur > 0 ? dur : 0;
+                        return item;
+                    });
+                    if (acc > 0) setVideoSlides(mapped);
+                } catch {}
+            });
+        return () => { cancelled = true; };
+    }, [content?.id, content?.type, content?.chapter_id, content?.title]);
+
     const handleVideoEvents = (event) => {
         if (event.type === 'play') {
             trackVideoView();
         } else if (event.type === 'timeUpdate') {
+            if (typeof event.currentTime === 'number') {
+                setVideoCurrentTime(event.currentTime);
+            }
             if (event.currentTime && event.currentTime - lastWatchUpdate >= 10) {
                 const secondsToAdd = event.currentTime - lastWatchUpdate;
                 // Basic sanity check to avoid huge jumps
@@ -725,7 +795,7 @@ export default function ContentPlayer() {
             <View className="flex-1 bg-slate-950 px-0">
                 {content.type === 'video' ? (
                     <View className="flex-1 justify-between items-center bg-black">
-                        {videoAccess && (
+                        {videoAccess && (videoAccess.viewsRemaining != null || videoAccess.watchTimeRemaining != null) && (
                             <View className="w-full bg-slate-900/90 px-4 py-1.5 border-b border-slate-800 flex-row justify-between items-center">
                                 {videoAccess.viewsRemaining !== undefined && videoAccess.viewsRemaining !== null && (
                                     <Text className="text-blue-400 text-xs font-bold">
@@ -756,49 +826,63 @@ export default function ContentPlayer() {
                                     onPlay={() => handleVideoEvents({ type: 'play' })}
                                     onTimeUpdate={(data) => handleVideoEvents(data)}
                                     onEnded={() => handleVideoEvents({ type: 'ended' })}
+                                    onRateChange={(r) => setPlaybackRate(r)}
                                     onError={(error) => {
                                         console.error('Video Player Error:', error);
                                         alert('Video Error: ' + error);
                                     }}
                                 />
                             )}
-                        </View>
-
-                        {/* Compact Theater Control Bar (Seek + Speed + Mark Done) */}
-                        <View className="w-full bg-slate-900 border-t border-slate-800 px-3 py-2 flex-row items-center justify-between">
-                            <View className="flex-row items-center gap-2">
-                                <TouchableOpacity
-                                    onPress={() => handleSeekBy(-10)}
-                                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 flex-row items-center"
-                                >
-                                    <Ionicons name="play-back" size={14} color="#cbd5e1" />
-                                    <Text className="text-slate-200 text-xs font-bold ml-1">10s</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    onPress={() => handleSeekBy(10)}
-                                    className="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-slate-700 flex-row items-center"
-                                >
-                                    <Text className="text-slate-200 text-xs font-bold mr-1">10s</Text>
-                                    <Ionicons name="play-forward" size={14} color="#cbd5e1" />
-                                </TouchableOpacity>
-                            </View>
-
-                            <View className="flex-row items-center gap-1.5">
-                                {[1, 1.25, 1.5, 2].map((rate) => {
-                                    const active = playbackRate === rate;
-                                    return (
-                                        <TouchableOpacity
-                                            key={rate}
-                                            onPress={() => handleSetRate(rate)}
-                                            className={`px-2.5 py-1 rounded-lg border ${active ? 'bg-blue-600 border-blue-500' : 'bg-slate-800 border-slate-700'}`}
-                                        >
-                                            <Text className={`text-xs font-bold ${active ? 'text-white' : 'text-slate-300'}`}>
-                                                {rate}x
+                            {videoSlides.length > 1 && (
+                                <View className="w-full bg-slate-900 border-t border-slate-800 px-3 py-2.5">
+                                    <View className="flex-row items-center justify-between mb-2 gap-2">
+                                        <View className="flex-1">
+                                            <Text className="text-indigo-400 text-[11px] font-bold">
+                                                Slide {activeSlideIdx + 1} / {videoSlides.length}
                                             </Text>
-                                        </TouchableOpacity>
-                                    );
-                                })}
-                            </View>
+                                            <Text className="text-slate-100 text-xs font-semibold" numberOfLines={1}>
+                                                {videoSlides[activeSlideIdx]?.title}
+                                            </Text>
+                                        </View>
+                                        <View className="flex-row items-center gap-1.5">
+                                            <TouchableOpacity
+                                                disabled={activeSlideIdx <= 0}
+                                                onPress={() => seekToSlide(activeSlideIdx - 1)}
+                                                className={`px-2.5 py-1.5 rounded-lg bg-slate-800 ${activeSlideIdx <= 0 ? 'opacity-40' : ''}`}
+                                            >
+                                                <Text className="text-white text-xs font-bold">‹ Prev</Text>
+                                            </TouchableOpacity>
+                                            <TouchableOpacity
+                                                disabled={activeSlideIdx >= videoSlides.length - 1}
+                                                onPress={() => seekToSlide(activeSlideIdx + 1)}
+                                                className={`px-2.5 py-1.5 rounded-lg bg-indigo-600 ${activeSlideIdx >= videoSlides.length - 1 ? 'opacity-40' : ''}`}
+                                            >
+                                                <Text className="text-white text-xs font-bold">Next ›</Text>
+                                            </TouchableOpacity>
+                                        </View>
+                                    </View>
+                                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                                        {videoSlides.map((s, idx) => {
+                                            const isActive = idx === activeSlideIdx;
+                                            return (
+                                                <TouchableOpacity
+                                                    key={s.index}
+                                                    onPress={() => seekToSlide(idx)}
+                                                    className={`px-3 py-1.5 rounded-full border ${
+                                                        isActive
+                                                            ? 'bg-indigo-600 border-indigo-400'
+                                                            : 'bg-slate-800 border-slate-700'
+                                                    }`}
+                                                >
+                                                    <Text className={`text-[11px] font-semibold ${isActive ? 'text-white' : 'text-slate-300'}`}>
+                                                        {idx + 1}. {s.title}
+                                                    </Text>
+                                                </TouchableOpacity>
+                                            );
+                                        })}
+                                    </ScrollView>
+                                </View>
+                            )}
                         </View>
                     </View>
                 ) : content.type === 'pdf' ? (
