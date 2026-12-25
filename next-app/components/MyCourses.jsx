@@ -352,13 +352,16 @@ const MyCourses = () => {
             const course = item.courses || item;
             getCourseTags(course).forEach(tag => {
                 if (!tag?.name) return;
+                const trimmedName = tag.name.trim();
+                // Skip tags that duplicate the top-level format filter tabs (Videos, Test Series, E-Notes, PYQs, QRC)
+                if (MY_FORMAT_DEFS.some(def => def.patterns.some(rx => rx.test(trimmedName)))) return;
                 const existing = tagMap.get(tag.id);
                 if (existing) {
                     existing.count++;
                 } else {
                     tagMap.set(tag.id, {
                         id: tag.id,
-                        name: tag.name.trim(),
+                        name: trimmedName,
                         color: tag.color || '#2563EB',
                         count: 1
                     });

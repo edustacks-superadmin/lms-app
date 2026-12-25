@@ -312,10 +312,18 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
         };
         measure();
         const raf = requestAnimationFrame(measure);
+        let ro = null;
+        if (typeof ResizeObserver !== 'undefined' && slideStageRef.current) {
+            ro = new ResizeObserver(measure);
+            ro.observe(slideStageRef.current);
+        }
         window.addEventListener('resize', measure);
+        document.addEventListener('fullscreenchange', measure);
         return () => {
             cancelAnimationFrame(raf);
+            if (ro) ro.disconnect();
             window.removeEventListener('resize', measure);
+            document.removeEventListener('fullscreenchange', measure);
         };
     }, [videoMode, activeSlideIdx, activeVideoSlides.length]);
 
@@ -1108,10 +1116,10 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                             </div>
                         </div>
 
-                        <div className="flex-1 min-h-0 w-full flex items-center justify-center p-2 md:p-4">
-                            <div className="w-full h-full max-w-[1440px] flex items-center justify-center">
+                        <div className="flex-1 min-h-0 w-full flex items-center justify-center p-1 md:p-2">
+                            <div className="w-full h-full flex items-center justify-center">
                                 {videoMode === 'slides' && activeVideoSlides[activeSlideIdx] ? (
-                                    <div ref={slideBoxRef} className="group w-full h-full max-w-[1440px] bg-[#0f172a] rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/15 flex flex-col relative">
+                                    <div ref={slideBoxRef} className="group w-full h-full bg-[#0f172a] rounded-xl overflow-hidden shadow-2xl ring-1 ring-white/15 flex flex-col relative">
                                         {(() => {
                                             const curSlide = activeVideoSlides[activeSlideIdx];
                                             const secHeading = remoteSlideMeta?.headingTitle || activeVideoContent?.title || 'Lecture';
@@ -1188,11 +1196,11 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                         </div>
 
                                                                         <h2 style={{ fontSize: titleSize, lineHeight: 1.22, color: '#991b1b', fontWeight: 900, margin: '0 0 10px 0', flexShrink: 0 }}>
-                                                                            <MathText text={curSlide.title} />
+                                                                            <MathText>{curSlide.title}</MathText>
                                                                         </h2>
                                                                         {curSlide.subtitle ? (
                                                                             <div style={{ fontSize: 22, color: '#475569', marginBottom: 18, fontWeight: 500, flexShrink: 0 }}>
-                                                                                <MathText text={curSlide.subtitle} />
+                                                                                <MathText>{curSlide.subtitle}</MathText>
                                                                             </div>
                                                                         ) : null}
 
@@ -1205,7 +1213,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                                                 {pIdx + 1}
                                                                                             </span>
                                                                                             <div style={{ fontSize: ptSize, lineHeight: 1.42, color: '#0f172a', fontWeight: 500, flex: 1, minWidth: 0 }}>
-                                                                                                <MathText text={String(pt).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')} />
+                                                                                                <MathText>{String(pt).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')}</MathText>
                                                                                             </div>
                                                                                         </div>
                                                                                     ))}
@@ -1480,7 +1488,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                     {/* #1 Ask AI About This Slide Modal */}
                                                     {showSlideAiModal && (
                                                         <div className="absolute inset-0 z-40 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4">
-                                                            <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
+                                                            <div className="bg-white w-full max-w-2xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[85vh]">
                                                                 <div className="px-4 py-3 bg-indigo-600 text-white flex items-center justify-between">
                                                                     <div className="flex items-center gap-2 min-w-0">
                                                                         <Sparkles size={16} />
@@ -1512,10 +1520,10 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                             {slideAiLoading ? '...' : 'Ask'}
                                                                         </button>
                                                                     </div>
-                                                                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 pb-6 text-xs text-slate-800 leading-relaxed min-h-[100px] overflow-x-auto">
+                                                                    <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 pb-6 text-sm text-slate-800 leading-relaxed min-h-[160px] overflow-x-auto">
                                                                         {slideAiLoading ? 'Thinking...' : (
                                                                             slideAiReply
-                                                                                ? <MathText text={formatAiMarkdownHtml(slideAiReply)} />
+                                                                                ? <MathText>{formatAiMarkdownHtml(slideAiReply)}</MathText>
                                                                                 : 'Ask a doubt or click Ask for an instant explanation.'
                                                                         )}
                                                                     </div>
