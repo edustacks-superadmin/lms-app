@@ -562,6 +562,7 @@ export default function ContentPlayer() {
     const [offlineProgress, setOfflineProgress] = useState('');
     const [showSlideReportModal, setShowSlideReportModal] = useState(false);
     const slideSoundRef = useRef(null);
+    const slidePlayRequestIdRef = useRef(0);
     const lastTempAudioRef = useRef(null);
     const lastSlideSaveRef = useRef(0);
 
@@ -798,12 +799,14 @@ export default function ContentPlayer() {
     }, [videoMode, slideIndex, videoSlides, videoCurrentTime]);
 
     const stopSlideAudio = async () => {
-        if (slideSoundRef.current) {
+        slidePlayRequestIdRef.current += 1;
+        const prevSound = slideSoundRef.current;
+        slideSoundRef.current = null;
+        if (prevSound) {
             try {
-                await slideSoundRef.current.stopAsync();
-                await slideSoundRef.current.unloadAsync();
+                await prevSound.stopAsync();
+                await prevSound.unloadAsync();
             } catch {}
-            slideSoundRef.current = null;
         }
         if (lastTempAudioRef.current) {
             FileSystem.deleteAsync(lastTempAudioRef.current, { idempotent: true }).catch(() => {});
@@ -814,9 +817,27 @@ export default function ContentPlayer() {
 
     const playSlideAtIndex = async (idx, startOffsetMs = 0) => {
         const slide = videoSlides[idx];
-        await stopSlideAudio();
+        const reqId = ++slidePlayRequestIdRef.current;
+        const prevSound = slideSoundRef.current;
+        slideSoundRef.current = null;
+        if (prevSound) {
+            try {
+                await prevSound.stopAsync();
+                await prevSound.unloadAsync();
+            } catch {}
+        }
+        if (lastTempAudioRef.current) {
+            FileSystem.deleteAsync(lastTempAudioRef.current, { idempotent: true }).catch(() => {});
+            lastTempAudioRef.current = null;
+        }
+        if (reqId !== slidePlayRequestIdRef.current) return;
+
         let audioUri = offlineAudioMap[idx] || slide?.audioUrl;
-        if (!audioUri) return;
+        if (!audioUri) {
+            setSlidePlaying(false);
+            return;
+        }
+        let createdTempPath = null;
         try {
             if (audioUri.endsWith('.enc')) {
                 const tempPath = `${FileSystem.cacheDirectory}play_${content?.id || 'lec'}_${idx}_${Date.now()}.mp3`;
@@ -825,6 +846,11 @@ export default function ContentPlayer() {
                     tempPath,
                     memberId || content?.member_id || null
                 );
+                createdTempPath = audioUri;
+                if (reqId !== slidePlayRequestIdRef.current) {
+                    FileSystem.deleteAsync(createdTempPath, { idempotent: true }).catch(() => {});
+                    return;
+                }
                 lastTempAudioRef.current = audioUri;
             }
             await Audio.setAudioModeAsync({
@@ -833,10 +859,18 @@ export default function ContentPlayer() {
                 playsInSilentModeIOS: true,
                 shouldDuckAndroid: true,
             });
+            if (reqId !== slidePlayRequestIdRef.current) {
+                if (createdTempPath) {
+                    FileSystem.deleteAsync(createdTempPath, { idempotent: true }).catch(() => {});
+                    if (lastTempAudioRef.current === createdTempPath) lastTempAudioRef.current = null;
+                }
+                return;
+            }
             const { sound } = await Audio.Sound.createAsync(
                 { uri: audioUri },
                 { shouldPlay: true, positionMillis: Math.max(0, startOffsetMs), rate: playbackRate || 1, shouldCorrectPitch: true },
                 (status) => {
+                    if (reqId !== slidePlayRequestIdRef.current) return;
                     if (!status.isLoaded) return;
                     setSlidePlaying(Boolean(status.isPlaying));
                     if (typeof status.positionMillis === 'number') {
@@ -866,11 +900,24 @@ export default function ContentPlayer() {
                     }
                 }
             );
+            if (reqId !== slidePlayRequestIdRef.current) {
+                try {
+                    await sound.stopAsync();
+                    await sound.unloadAsync();
+                } catch {}
+                if (createdTempPath) {
+                    FileSystem.deleteAsync(createdTempPath, { idempotent: true }).catch(() => {});
+                    if (lastTempAudioRef.current === createdTempPath) lastTempAudioRef.current = null;
+                }
+                return;
+            }
             slideSoundRef.current = sound;
             setSlidePlaying(true);
         } catch (err) {
-            console.error('Slide audio error:', err);
-            setSlidePlaying(false);
+            if (reqId === slidePlayRequestIdRef.current) {
+                console.error('Slide audio error:', err);
+                setSlidePlaying(false);
+            }
         }
     };
 
