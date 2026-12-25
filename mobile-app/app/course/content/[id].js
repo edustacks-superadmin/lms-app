@@ -934,8 +934,10 @@ export default function ContentPlayer() {
         }
     }, [playbackRate, videoMode]);
 
-    const switchVideoMode = async (nextMode) => {
-        if (nextMode === videoMode) return;
+    const autoStartedSlidesRef = useRef(null);
+
+    const switchVideoMode = async (nextMode, force = false) => {
+        if (nextMode === videoMode && !force) return;
         if (nextMode === 'slides') {
             let targetIdx = activeSlideIdx;
             let resumeMs = 0;
@@ -1035,6 +1037,18 @@ export default function ContentPlayer() {
             .catch(() => {});
         return () => { cancelled = true; };
     }, [content?.id, content?.type, content?.title]);
+
+    // 1-tap auto-start Slide+Audio in Landscape Fullscreen whenever slide audio is available
+    useEffect(() => {
+        if (!content?.id || videoSlides.length <= 1) return;
+        const shouldAutoSlides = Boolean(slideMeta?.hasPerSlideAudio) || !content?.url || content.url === 'slides-only' || offline === '1';
+        if (!shouldAutoSlides) return;
+        if (autoStartedSlidesRef.current === content.id) return;
+        autoStartedSlidesRef.current = content.id;
+        switchVideoMode('slides', true);
+        setSlideFullscreen(true);
+        ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.LANDSCAPE).catch(() => {});
+    }, [content?.id, content?.url, videoSlides.length, slideMeta?.hasPerSlideAudio, offline]);
 
     const handleVideoEvents = (event) => {
         if (event.type === 'play') {
@@ -1679,7 +1693,13 @@ export default function ContentPlayer() {
 
                                     {/* #2 & #3 Slide Jump & Bookmarks Drawer */}
                                     {showSlideDrawer && (
-                                        <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: 240, backgroundColor: 'rgba(15,23,42,0.96)', borderLeftWidth: 1, borderLeftColor: 'rgba(255,255,255,0.15)', zIndex: 30 }}>
+                                        <>
+                                            <TouchableOpacity
+                                                activeOpacity={1}
+                                                onPress={() => setShowSlideDrawer(false)}
+                                                style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.35)', zIndex: 29 }}
+                                            />
+                                            <View style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: 240, backgroundColor: 'rgba(15,23,42,0.96)', borderLeftWidth: 1, borderLeftColor: 'rgba(255,255,255,0.15)', zIndex: 30 }}>
                                             <View className="px-3 py-2 border-b border-slate-800 flex-row items-center justify-between">
                                                 <View className="flex-row gap-1">
                                                     <TouchableOpacity
@@ -1727,6 +1747,7 @@ export default function ContentPlayer() {
                                                     })}
                                             </ScrollView>
                                         </View>
+                                        </>
                                     )}
 
                                     {/* #4 End-of-Lecture Quick Quiz Overlay */}

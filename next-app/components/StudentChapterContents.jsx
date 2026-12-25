@@ -1517,61 +1517,67 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
 
                                                     {/* #2 & #3 Slide Jump & Bookmarks Drawer */}
                                                     {showSlideDrawer && (
-                                                        <div className="absolute top-0 right-0 bottom-0 w-80 max-w-[85vw] bg-slate-950/95 backdrop-blur-md border-l border-white/15 z-30 flex flex-col">
-                                                            <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
-                                                                <div className="flex items-center gap-1.5">
+                                                        <>
+                                                            <div
+                                                                onClick={() => setShowSlideDrawer(false)}
+                                                                className="absolute inset-0 z-20 bg-black/35"
+                                                            />
+                                                            <div className="absolute top-0 right-0 bottom-0 w-80 max-w-[85vw] bg-slate-950/95 backdrop-blur-md border-l border-white/15 z-30 flex flex-col">
+                                                                <div className="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+                                                                    <div className="flex items-center gap-1.5">
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setSlideDrawerFilter('all')}
+                                                                            className={`px-2.5 py-1 rounded-md text-xs font-bold border-none cursor-pointer ${slideDrawerFilter === 'all' ? 'bg-indigo-600 text-white' : 'bg-white/10 text-slate-300'}`}
+                                                                        >
+                                                                            All ({activeVideoSlides.length})
+                                                                        </button>
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => setSlideDrawerFilter('saved')}
+                                                                            className={`px-2.5 py-1 rounded-md text-xs font-bold border-none cursor-pointer ${slideDrawerFilter === 'saved' ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-slate-300'}`}
+                                                                        >
+                                                                            ⭐ Saved ({slideBookmarks.length})
+                                                                        </button>
+                                                                    </div>
                                                                     <button
                                                                         type="button"
-                                                                        onClick={() => setSlideDrawerFilter('all')}
-                                                                        className={`px-2.5 py-1 rounded-md text-xs font-bold border-none cursor-pointer ${slideDrawerFilter === 'all' ? 'bg-indigo-600 text-white' : 'bg-white/10 text-slate-300'}`}
+                                                                        onClick={() => setShowSlideDrawer(false)}
+                                                                        className="p-1 rounded-lg bg-white/10 text-white border-none cursor-pointer"
                                                                     >
-                                                                        All ({activeVideoSlides.length})
-                                                                    </button>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => setSlideDrawerFilter('saved')}
-                                                                        className={`px-2.5 py-1 rounded-md text-xs font-bold border-none cursor-pointer ${slideDrawerFilter === 'saved' ? 'bg-amber-500 text-slate-950' : 'bg-white/10 text-slate-300'}`}
-                                                                    >
-                                                                        ⭐ Saved ({slideBookmarks.length})
+                                                                        <X size={15} />
                                                                     </button>
                                                                 </div>
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => setShowSlideDrawer(false)}
-                                                                    className="p-1 rounded-lg bg-white/10 text-white border-none cursor-pointer"
-                                                                >
-                                                                    <X size={15} />
-                                                                </button>
+                                                                <div className="flex-1 overflow-y-auto p-2.5 pb-16 space-y-1.5">
+                                                                    {activeVideoSlides
+                                                                        .filter((s) => slideDrawerFilter === 'all' || slideBookmarks.includes(s.index))
+                                                                        .map((s) => {
+                                                                            const cleanTitle = String(s.title || '').replace(new RegExp(`^${s.index + 1}[.):-]\\s*`), '');
+                                                                            return (
+                                                                                <button
+                                                                                    key={s.index}
+                                                                                    type="button"
+                                                                                    onClick={() => {
+                                                                                        setSlideLectureCompleted(false);
+                                                                                        seekToSlide(s.index);
+                                                                                        setShowSlideDrawer(false);
+                                                                                    }}
+                                                                                    className={`w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 cursor-pointer ${s.index === activeSlideIdx ? 'bg-indigo-600/30 border-indigo-400 text-white' : 'bg-white/5 border-white/10 text-slate-200 hover:bg-white/10'}`}
+                                                                                >
+                                                                                    <span className="w-6 h-6 rounded-md bg-slate-900/90 text-indigo-300 text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                                                                                        {s.index + 1}
+                                                                                    </span>
+                                                                                    <div className="min-w-0 flex-1">
+                                                                                        <div className="font-bold truncate">{cleanTitle}</div>
+                                                                                        <div className="text-[10px] text-slate-400 mt-0.5">{fmtClock(s.startTime)}</div>
+                                                                                    </div>
+                                                                                    {slideBookmarks.includes(s.index) && <Star size={12} className="text-amber-400 shrink-0 mt-0.5" fill="currentColor" />}
+                                                                                </button>
+                                                                            );
+                                                                        })}
+                                                                </div>
                                                             </div>
-                                                            <div className="flex-1 overflow-y-auto p-2.5 pb-16 space-y-1.5">
-                                                                {activeVideoSlides
-                                                                    .filter((s) => slideDrawerFilter === 'all' || slideBookmarks.includes(s.index))
-                                                                    .map((s) => {
-                                                                        const cleanTitle = String(s.title || '').replace(new RegExp(`^${s.index + 1}[.):-]\\s*`), '');
-                                                                        return (
-                                                                            <button
-                                                                                key={s.index}
-                                                                                type="button"
-                                                                                onClick={() => {
-                                                                                    setSlideLectureCompleted(false);
-                                                                                    seekToSlide(s.index);
-                                                                                    setShowSlideDrawer(false);
-                                                                                }}
-                                                                                className={`w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 cursor-pointer ${s.index === activeSlideIdx ? 'bg-indigo-600/30 border-indigo-400 text-white' : 'bg-white/5 border-white/10 text-slate-200 hover:bg-white/10'}`}
-                                                                            >
-                                                                                <span className="w-6 h-6 rounded-md bg-slate-900/90 text-indigo-300 text-[10px] font-extrabold flex items-center justify-center shrink-0">
-                                                                                    {s.index + 1}
-                                                                                </span>
-                                                                                <div className="min-w-0 flex-1">
-                                                                                    <div className="font-bold truncate">{cleanTitle}</div>
-                                                                                    <div className="text-[10px] text-slate-400 mt-0.5">{fmtClock(s.startTime)}</div>
-                                                                                </div>
-                                                                                {slideBookmarks.includes(s.index) && <Star size={12} className="text-amber-400 shrink-0 mt-0.5" fill="currentColor" />}
-                                                                            </button>
-                                                                        );
-                                                                    })}
-                                                            </div>
-                                                        </div>
+                                                        </>
                                                     )}
 
                                                     {/* #1 Ask AI About This Slide Modal */}
