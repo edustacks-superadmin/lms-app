@@ -236,34 +236,58 @@ export async function POST(request) {
         }
 
         const targetExamId = attempt.exam_id || examId;
-        const [{ data: exam }, { data: examQuestions }] = await Promise.all([
+        const [{ data: exam }, { data: eqRows }] = await Promise.all([
             admin.from('exams').select('*').eq('id', targetExamId).maybeSingle(),
             admin
                 .from('exam_questions')
-                .select(`
-                    question_id,
-                    order_index,
-                    marks,
-                    negative_marks,
-                    questions:question_id (
-                        id,
-                        question_text,
-                        subject,
-                        topic,
-                        difficulty,
-                        explanation,
-                        question_type,
-                        correct_answer,
-                        question_options (id, option_text, is_correct, option_order)
-                    )
-                `)
+                .select('*')
                 .eq('exam_id', targetExamId)
-                .order('order_index', { ascending: true }),
+                .order('order', { ascending: true })
+                .order('id', { ascending: true }),
         ]);
 
-        if (!exam || !examQuestions || examQuestions.length === 0) {
+        if (!exam) {
+            return NextResponse.json({ success: false, error: 'Exam not found' }, { status: 404 });
+        }
+
+        let baseEqRows = eqRows || [];
+        let questionIds = baseEqRows.map((eq) => eq.question_id).filter(Boolean);
+        if (questionIds.length === 0) {
+            const ansKeys = Object.keys(attempt.answers || {}).map((k) => Number(k)).filter(Boolean);
+            questionIds = ansKeys;
+            baseEqRows = ansKeys.map((qId, i) => ({ question_id: qId, order: i + 1 }));
+        }
+
+        if (questionIds.length === 0) {
             return NextResponse.json({ success: false, error: 'Exam questions not found' }, { status: 404 });
         }
+
+        const { data: qRows, error: qErr } = await admin
+            .from('questions')
+            .select(`
+                id,
+                question_text,
+                question_type,
+                answer,
+                explanation,
+                subjects (name),
+                question_options (
+                    id,
+                    option_label,
+                    option_text,
+                    is_correct
+                )
+            `)
+            .in('id', questionIds);
+
+        if (qErr || !qRows || qRows.length === 0) {
+            return NextResponse.json({ success: false, error: 'Exam questions not found' }, { status: 404 });
+        }
+
+        const qById = new Map(qRows.map((q) => [Number(q.id), q]));
+        const examQuestions = baseEqRows
+            .map((eq) => ({ ...eq, questions: qById.get(Number(eq.question_id)) }))
+            .filter((eq) => Boolean(eq.questions));
 
         // Order questions matching student's attempt if question_order exists
         let orderedRows = [...examQuestions];
@@ -290,12 +314,12 @@ export async function POST(request) {
         const evaluated = orderedRows.map((row, idx) => {
             const q = row.questions || {};
             const qNo = idx + 1;
-            const topicLabel = (q.topic || q.subject || 'General').trim();
+            const topicLabel = (q.subjects?.name || q.topic || q.subject || 'General').trim();
             const posMark = Number(row.marks ?? defaultPos);
             const negMark = Number(row.negative_marks ?? defaultNeg);
 
-            const opts = [...(q.question_options || [])].sort(
-                (a, b) => (a.option_order ?? 0) - (b.option_order ?? 0)
+            const opts = [...(q.question_options || [])].sort((a, b) =>
+                String(a.option_label || a.id).localeCompare(String(b.option_label || b.id))
             );
             const rawAns = answersObj[String(q.id)] ?? answersObj[q.id];
 
@@ -304,11 +328,11 @@ export async function POST(request) {
             let correctText = '';
 
             if (isNatQuestion(q)) {
-                correctText = String(q.correct_answer ?? '');
+                correctText = String(q.answer ?? q.correct_answer ?? '');
                 if (rawAns !== undefined && rawAns !== null && String(rawAns).trim() !== '') {
                     attempted++;
                     chosenText = String(rawAns);
-                    if (evaluateNatAnswer(rawAns, q.correct_answer)) {
+                    if (evaluateNatAnswer(rawAns, q.answer ?? q.correct_answer)) {
                         evalStatus = 'correct';
                         correct++;
                     } else {
