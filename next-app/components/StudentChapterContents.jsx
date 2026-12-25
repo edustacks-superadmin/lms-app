@@ -1363,7 +1363,10 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                         onWheel={(e) => {
                                                             if (e.ctrlKey || e.metaKey) {
                                                                 e.preventDefault();
-                                                                zoomSlideTo(slideZoom * Math.exp(-e.deltaY * 0.008), e.clientX, e.clientY);
+                                                                const nextZ = Math.abs(e.deltaY) >= 40
+                                                                    ? slideZoom + (e.deltaY < 0 ? 0.25 : -0.25)
+                                                                    : slideZoom * Math.exp(-e.deltaY * 0.004);
+                                                                zoomSlideTo(nextZ, e.clientX, e.clientY);
                                                             }
                                                         }}
                                                         onDoubleClick={(e) => {
