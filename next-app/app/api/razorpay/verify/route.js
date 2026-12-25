@@ -71,6 +71,28 @@ export async function POST(request) {
 
             if (updatedOrders && updatedOrders.length > 0) {
                 const userEmail = updatedOrders[0].user_email;
+                // Auto-close any older pending attempts for the same student + product so they don't show as abandoned leads
+                try {
+                    const completedProductIds = [...new Set(updatedOrders.map((o) => o.product_id).filter(Boolean))];
+                    const completedIds = updatedOrders.map((o) => o.id);
+                    if (completedProductIds.length > 0 && (userEmail || updatedOrders[0].member_id)) {
+                        let supersedeQ = supabaseAdmin
+                            .from('orders')
+                            .update({
+                                status: 'cancelled',
+                                recovery_sent: true,
+                                payment_notes: `Superseded by completed order #${completedIds[0]}`,
+                            })
+                            .eq('status', 'pending')
+                            .in('product_id', completedProductIds)
+                            .not('id', 'in', `(${completedIds.join(',')})`);
+                        if (userEmail) supersedeQ = supersedeQ.ilike('user_email', userEmail);
+                        else supersedeQ = supersedeQ.eq('member_id', updatedOrders[0].member_id);
+                        await supersedeQ;
+                    }
+                } catch (supErr) {
+                    console.warn('Non-fatal supersede pending error:', supErr?.message);
+                }
                 let guestMeta = {};
                 try {
                     if (updatedOrders[0].payment_notes) {

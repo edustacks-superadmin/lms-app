@@ -76,6 +76,38 @@ async function processAbandonedCheckouts(req) {
 
         for (const order of abandonedOrders) {
             try {
+                // Skip test accounts
+                if (String(order.user_email || '').toLowerCase() === 'reviewer@test.com') {
+                    await supabaseAdmin.from('orders').update({ status: 'cancelled', recovery_sent: true }).eq('id', order.id);
+                    results.push({ orderId: order.id, status: 'skipped_test_account' });
+                    continue;
+                }
+
+                // Skip if the student already completed an order for the same product
+                if (order.product_id && (order.user_email || order.member_id || order.user_id)) {
+                    let compQ = supabaseAdmin
+                        .from('orders')
+                        .select('id')
+                        .eq('status', 'completed')
+                        .eq('product_id', order.product_id)
+                        .limit(1);
+                    if (order.user_email) compQ = compQ.ilike('user_email', order.user_email);
+                    else compQ = compQ.eq('member_id', order.member_id || order.user_id);
+                    const { data: alreadyPaid } = await compQ;
+                    if (alreadyPaid && alreadyPaid.length > 0) {
+                        await supabaseAdmin
+                            .from('orders')
+                            .update({
+                                status: 'cancelled',
+                                recovery_sent: true,
+                                payment_notes: `Superseded by completed order #${alreadyPaid[0].id}`,
+                            })
+                            .eq('id', order.id);
+                        results.push({ orderId: order.id, status: 'superseded_already_completed', completedOrderId: alreadyPaid[0].id });
+                        continue;
+                    }
+                }
+
                 // Find member by user_email or user_id to get phone number
                 let member = null;
                 if (order.user_email) {
