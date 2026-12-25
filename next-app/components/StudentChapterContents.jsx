@@ -567,6 +567,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     };
 
     const openSlideReportModal = () => {
+        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         if (videoElRef.current && !videoElRef.current.paused) videoElRef.current.pause();
         if (slideAudioRef.current && !slideAudioRef.current.paused) slideAudioRef.current.pause();
         setSlidePlaying(false);
@@ -1626,6 +1627,15 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                             >
                                                                 <Sparkles size={12} />
                                                                 <span>Ask AI</span>
+                                                            </button>
+                                                            <button
+                                                                type="button"
+                                                                onClick={openSlideReportModal}
+                                                                className="px-2 py-1 rounded-full bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/35 text-[11px] font-bold cursor-pointer flex items-center gap-1"
+                                                                title="Report Slide or Audio Issue"
+                                                            >
+                                                                <Flag size={12} />
+                                                                <span>Report</span>
                                                             </button>
                                                             <button
                                                                 type="button"

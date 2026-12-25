@@ -1692,6 +1692,18 @@ export default function ContentPlayer() {
                                             <Text className="text-white text-[10px] font-bold">AI</Text>
                                         </TouchableOpacity>
                                         <TouchableOpacity
+                                            onPress={async () => {
+                                                if (slideSoundRef.current) {
+                                                    try { await slideSoundRef.current.pauseAsync(); } catch {}
+                                                }
+                                                setSlidePlaying(false);
+                                                setShowSlideReportModal(true);
+                                            }}
+                                            className="bg-amber-500/25 border border-amber-400/40 px-2 py-1 rounded-full flex-row items-center gap-0.5"
+                                        >
+                                            <Ionicons name="flag" size={11} color="#fcd34d" />
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
                                             onPress={downloadLectureOffline}
                                             disabled={offlineDownloading}
                                             className="bg-slate-800 px-2 py-1 rounded-full flex-row items-center gap-0.5"
