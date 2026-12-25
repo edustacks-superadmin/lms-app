@@ -14,6 +14,8 @@ import { setPresenceDetail, clearPresenceDetail } from '../lib/presenceClient';
 // Configure PDF worker
 pdfjs.GlobalWorkerOptions.workerSrc = `//unpkg.com/pdfjs-dist@4.8.69/build/pdf.worker.min.mjs`;
 
+const SLIDES_CLIENT_CACHE = new Map();
+
 const StudentChapterContents = ({ courseId, chapterId }) => {
     const router = useRouter();
     const searchParams = useSearchParams();
@@ -210,11 +212,29 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
             setRemoteSlideMeta(null);
             return;
         }
+        const cacheKey = activeVideoContent.title.trim().toLowerCase();
+        const cached = SLIDES_CLIENT_CACHE.get(cacheKey);
+        if (cached && Array.isArray(cached.slides) && cached.slides.length > 0) {
+            setRemoteVideoSlides(cached.slides);
+            setRemoteSlideMeta({
+                sourceEnotesId: cached.sourceEnotesId || null,
+                headingIndex: cached.headingIndex ?? 0,
+                headingTitle: cached.headingTitle || activeVideoContent.title,
+                hasPerSlideAudio: Boolean(cached.hasPerSlideAudio),
+            });
+            if (cached.slides.length > 1 && cached.hasPerSlideAudio) {
+                if (videoElRef.current) videoElRef.current.pause();
+                setVideoMode('slides');
+                setSlidePlaying(true);
+            }
+            return;
+        }
         let cancelled = false;
         fetch(`/api/student/video/slides?title=${encodeURIComponent(activeVideoContent.title)}`)
             .then((r) => r.json())
             .then((data) => {
                 if (!cancelled && data?.success && Array.isArray(data.slides)) {
+                    SLIDES_CLIENT_CACHE.set(cacheKey, data);
                     setRemoteVideoSlides(data.slides);
                     setRemoteSlideMeta({
                         sourceEnotesId: data.sourceEnotesId || null,

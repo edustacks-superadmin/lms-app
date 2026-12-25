@@ -14,8 +14,23 @@ const normTitle = (s) =>
         .trim()
         .toLowerCase();
 
-function extractSlidesFromDoc(doc, targetTitleNorm) {
-    if (!doc || typeof doc !== 'object') return null;
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const getIndexCache = () => {
+    if (!globalThis.__videoSlidesIndexCache) {
+        globalThis.__videoSlidesIndexCache = { builtAt: 0, entries: [], building: null };
+    }
+    return globalThis.__videoSlidesIndexCache;
+};
+
+function parseEnotesDoc(row) {
+    if (!row?.url) return [];
+    let doc;
+    try {
+        doc = typeof row.url === 'string' ? JSON.parse(row.url) : row.url;
+    } catch {
+        return [];
+    }
+    if (!doc || typeof doc !== 'object') return [];
 
     const groups = [
         ...(Array.isArray(doc.headings) ? doc.headings : []),
@@ -24,61 +39,93 @@ function extractSlidesFromDoc(doc, targetTitleNorm) {
         ...(Array.isArray(doc.content?.sections) ? doc.content.sections : []),
     ];
 
-    let matchedGroup = null;
-    let matchedIndex = 0;
-    if (groups.length > 0 && targetTitleNorm) {
-        matchedIndex = groups.findIndex((g) => normTitle(g?.heading || g?.title) === targetTitleNorm);
-        if (matchedIndex < 0) {
-            matchedIndex = groups.findIndex((g) => {
-                const gh = normTitle(g?.heading || g?.title);
-                return gh && (gh.includes(targetTitleNorm) || targetTitleNorm.includes(gh));
-            });
-        }
-        if (matchedIndex >= 0) matchedGroup = groups[matchedIndex];
+    const out = [];
+    const processSlides = (rawSlides, headingIndex, headingTitle) => {
+        if (!Array.isArray(rawSlides) || rawSlides.length <= 1) return;
+        let acc = 0;
+        const slides = rawSlides.map((s, idx) => {
+            const dur = Number(s?.duration || 0);
+            const rawNotes = Array.isArray(s?.speakerNotes)
+                ? s.speakerNotes.map((n) => (typeof n === 'string' ? n : n?.text || '')).filter(Boolean).join(' ')
+                : typeof s?.speakerNotes === 'string'
+                    ? s.speakerNotes
+                    : '';
+            const item = {
+                index: idx,
+                id: s?.id || `slide-${idx + 1}`,
+                badge: s?.badge || '',
+                title: s?.title || s?.heading || `Slide ${idx + 1}`,
+                subtitle: s?.subtitle || '',
+                points: Array.isArray(s?.points) ? s.points : [],
+                imageUrl: s?.imageUrl || s?.image_url || null,
+                table: s?.table || null,
+                audioUrl: s?.audioUrl || s?.audio_url || null,
+                speakerNotes: rawNotes.trim(),
+                captionWords: Array.isArray(s?.captionWords) ? s.captionWords : null,
+                startTime: Number(acc.toFixed(2)),
+                duration: Number(dur.toFixed(2)),
+            };
+            acc += dur > 0 ? dur : 0;
+            return item;
+        });
+
+        if (acc <= 0 && !slides.some((s) => s.audioUrl)) return;
+        const totalDuration = slides.reduce((sum, s) => sum + (s.duration || 0), 0);
+        out.push({
+            normHeading: normTitle(headingTitle),
+            payload: {
+                success: true,
+                sourceEnotesId: row.id,
+                headingIndex,
+                headingTitle,
+                hasPerSlideAudio: slides.some((s) => Boolean(s.audioUrl)),
+                totalDuration: Number(totalDuration.toFixed(2)),
+                slides,
+            },
+        });
+    };
+
+    if (groups.length > 0) {
+        groups.forEach((g, idx) => {
+            const hTitle = g?.heading || g?.title || doc.title || '';
+            processSlides(g?.slides, idx, hTitle);
+        });
+    } else if (Array.isArray(doc.slides)) {
+        processSlides(doc.slides, 0, doc.title || row.title || '');
     }
 
-    const rawSlides = matchedGroup?.slides
-        ? matchedGroup.slides
-        : Array.isArray(doc.slides)
-            ? doc.slides
-            : [];
+    return out;
+}
 
-    if (!Array.isArray(rawSlides) || rawSlides.length <= 1) return null;
+async function getEntries() {
+    const cache = getIndexCache();
+    const now = Date.now();
+    if (cache.entries.length > 0 && now - cache.builtAt < CACHE_TTL_MS) {
+        return cache.entries;
+    }
+    if (cache.building) return cache.building;
 
-    let acc = 0;
-    const slides = rawSlides.map((s, idx) => {
-        const dur = Number(s?.duration || 0);
-        const rawNotes = Array.isArray(s?.speakerNotes)
-            ? s.speakerNotes.map((n) => (typeof n === 'string' ? n : n?.text || '')).filter(Boolean).join(' ')
-            : typeof s?.speakerNotes === 'string'
-                ? s.speakerNotes
-                : '';
-        const item = {
-            index: idx,
-            id: s?.id || `slide-${idx + 1}`,
-            badge: s?.badge || '',
-            title: s?.title || s?.heading || `Slide ${idx + 1}`,
-            subtitle: s?.subtitle || '',
-            points: Array.isArray(s?.points) ? s.points : [],
-            imageUrl: s?.imageUrl || s?.image_url || null,
-            table: s?.table || null,
-            audioUrl: s?.audioUrl || s?.audio_url || null,
-            speakerNotes: rawNotes.trim(),
-            captionWords: Array.isArray(s?.captionWords) ? s.captionWords : null,
-            startTime: Number(acc.toFixed(2)),
-            duration: Number(dur.toFixed(2)),
-        };
-        acc += dur > 0 ? dur : 0;
-        return item;
-    });
+    cache.building = (async () => {
+        try {
+            const admin = getAdminClient();
+            const { data: enotesRows, error } = await admin
+                .from('chapter_contents')
+                .select('id, title, url')
+                .eq('type', 'enotes');
+            if (error) throw error;
+            const entries = [];
+            for (const row of enotesRows || []) {
+                entries.push(...parseEnotesDoc(row));
+            }
+            cache.entries = entries;
+            cache.builtAt = Date.now();
+            return entries;
+        } finally {
+            cache.building = null;
+        }
+    })();
 
-    if (acc <= 0 && !slides.some((s) => s.audioUrl)) return null;
-
-    return {
-        headingIndex: Math.max(0, matchedIndex),
-        headingTitle: matchedGroup?.heading || matchedGroup?.title || doc.title || '',
-        slides,
-    };
+    return cache.building;
 }
 
 export async function GET(request) {
@@ -91,37 +138,15 @@ export async function GET(request) {
             return NextResponse.json({ success: true, slides: [] });
         }
 
-        const admin = getAdminClient();
-        const { data: enotesRows, error } = await admin
-            .from('chapter_contents')
-            .select('id, title, url')
-            .eq('type', 'enotes');
+        const entries = await getEntries();
+        const match =
+            entries.find((e) => e.normHeading === targetNorm) ||
+            entries.find((e) => e.normHeading && (e.normHeading.includes(targetNorm) || targetNorm.includes(e.normHeading)));
 
-        if (error) throw error;
-
-        for (const row of enotesRows || []) {
-            if (!row?.url) continue;
-            try {
-                const doc = typeof row.url === 'string' ? JSON.parse(row.url) : row.url;
-                const extracted = extractSlidesFromDoc(doc, targetNorm);
-                if (extracted && extracted.slides.length > 1) {
-                    const totalDuration = extracted.slides.reduce((sum, s) => sum + (s.duration || 0), 0);
-                    return NextResponse.json({
-                        success: true,
-                        sourceEnotesId: row.id,
-                        headingIndex: extracted.headingIndex,
-                        headingTitle: extracted.headingTitle,
-                        hasPerSlideAudio: extracted.slides.some((s) => Boolean(s.audioUrl)),
-                        totalDuration: Number(totalDuration.toFixed(2)),
-                        slides: extracted.slides,
-                    });
-                }
-            } catch {
-                // Skip non-JSON enotes URLs
-            }
-        }
-
-        return NextResponse.json({ success: true, slides: [] });
+        return NextResponse.json(
+            match ? match.payload : { success: true, slides: [] },
+            { headers: { 'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300' } }
+        );
     } catch (err) {
         console.error('[video-slides] Error:', err);
         return NextResponse.json(

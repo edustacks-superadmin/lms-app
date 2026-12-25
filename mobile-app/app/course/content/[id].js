@@ -995,10 +995,31 @@ export default function ContentPlayer() {
             return;
         }
         let cancelled = false;
+        const slidesCacheKey = `@video_slides_cache_${content.id}`;
+        AsyncStorage.getItem(slidesCacheKey)
+            .then((raw) => {
+                if (cancelled || !raw) return;
+                const cached = JSON.parse(raw);
+                if (Array.isArray(cached?.slides) && cached.slides.length > 1) {
+                    setVideoSlides(cached.slides);
+                    setSlideMeta({
+                        sourceEnotesId: cached.sourceEnotesId || null,
+                        headingIndex: cached.headingIndex ?? 0,
+                        headingTitle: cached.headingTitle || content.title,
+                        hasPerSlideAudio: Boolean(cached.hasPerSlideAudio),
+                    });
+                    if (cached.hasPerSlideAudio || !content?.url || content.url === 'slides-only') {
+                        setVideoMode('slides');
+                    }
+                }
+            })
+            .catch(() => {});
+
         fetch(getApiUrl(`/api/student/video/slides?title=${encodeURIComponent(content.title)}`))
             .then((r) => r.json())
             .then((resData) => {
                 if (!cancelled && resData?.success && Array.isArray(resData.slides) && resData.slides.length > 1) {
+                    AsyncStorage.setItem(slidesCacheKey, JSON.stringify(resData)).catch(() => {});
                     setVideoSlides(resData.slides);
                     setSlideMeta({
                         sourceEnotesId: resData.sourceEnotesId || null,
