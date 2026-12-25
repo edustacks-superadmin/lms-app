@@ -1,10 +1,10 @@
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
-import { View, Text, ActivityIndicator, TouchableOpacity, StatusBar, ScrollView, Image, Modal, TextInput, useWindowDimensions } from 'react-native';
+import { View, Text, ActivityIndicator, TouchableOpacity, StatusBar, ScrollView, Image, Modal, TextInput, useWindowDimensions, BackHandler } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as FileSystem from 'expo-file-system/legacy';
 import { Audio } from 'expo-av';
-import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
+import { useLocalSearchParams, useRouter, Stack, useNavigation } from 'expo-router';
 import { supabase } from '../../../lib/supabase';
 import CustomVideoPlayer from '../../../components/CustomVideoPlayer';
 import PdfViewer from '../../../components/PdfViewer';
@@ -922,12 +922,27 @@ export default function ContentPlayer() {
         }
     };
 
+    const navigation = useNavigation();
+
     useEffect(() => {
+        const unsub = navigation.addListener('beforeRemove', () => {
+            stopSlideAudio();
+            setSlideFullscreen(false);
+            ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+        });
+        const backSub = BackHandler.addEventListener('hardwareBackPress', () => {
+            stopSlideAudio();
+            setSlideFullscreen(false);
+            ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
+            return false;
+        });
         return () => {
+            unsub();
+            backSub.remove();
             stopSlideAudio();
             ScreenOrientation.lockAsync(ScreenOrientation.OrientationLock.PORTRAIT_UP).catch(() => {});
         };
-    }, []);
+    }, [navigation]);
 
     useEffect(() => {
         if (videoMode === 'slides' && slideSoundRef.current) {
