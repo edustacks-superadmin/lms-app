@@ -1512,16 +1512,25 @@ export default function ContentPlayer() {
                                                     showsVerticalScrollIndicator={false}
                                                     showsHorizontalScrollIndicator={false}
                                                     javaScriptEnabled
-                                                    onMessage={(e) => {
+                                                    onMessage={async (e) => {
                                                         const msg = e?.nativeEvent?.data;
                                                         if (msg === 'togglePlay') {
                                                             if (showSlideDrawer) {
                                                                 setShowSlideDrawer(false);
                                                             } else {
-                                                                const wasPlaying = slidePlaying;
-                                                                toggleSlidePlay();
+                                                                if (!slideSoundRef.current) {
+                                                                    playSlideAtIndex(activeSlideIdx);
+                                                                    setSlideSeekHud('▶ Playing');
+                                                                } else if (slidePlaying) {
+                                                                    await slideSoundRef.current.pauseAsync().catch(() => {});
+                                                                    setSlidePlaying(false);
+                                                                    setSlideSeekHud('⏸ Paused');
+                                                                } else {
+                                                                    await slideSoundRef.current.playAsync().catch(() => {});
+                                                                    setSlidePlaying(true);
+                                                                    setSlideSeekHud('▶ Playing');
+                                                                }
                                                                 setShowSlideControls(true);
-                                                                setSlideSeekHud(wasPlaying ? '⏸ Paused' : '▶ Playing');
                                                                 setTimeout(() => setSlideSeekHud(''), 800);
                                                             }
                                                         }
