@@ -567,7 +567,6 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     };
 
     const openSlideReportModal = () => {
-        if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
         if (videoElRef.current && !videoElRef.current.paused) videoElRef.current.pause();
         if (slideAudioRef.current && !slideAudioRef.current.paused) slideAudioRef.current.pause();
         setSlidePlaying(false);
@@ -929,6 +928,100 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
 
     const hasSubChapters = subChapters.length > 0;
     const hasContents = contents.length > 0;
+
+    const renderSlideReportModal = (isInsideSlideBox = false) => {
+        if (!showSlideReportModal) return null;
+        return (
+            <div className={`${isInsideSlideBox ? 'absolute inset-0 z-50' : 'fixed inset-0 z-[120]'} bg-black/70 backdrop-blur-xs flex items-center justify-center p-4`}>
+                <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 overflow-hidden max-h-[90vh] flex flex-col">
+                    <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between shrink-0">
+                        <div className="flex items-center gap-2 min-w-0">
+                            <Flag size={16} className="text-amber-400 shrink-0" />
+                            <h3 className="text-sm font-bold m-0 truncate">Report Slide / Audio Issue</h3>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setShowSlideReportModal(false)}
+                            className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-white border-none cursor-pointer"
+                        >
+                            <X size={16} />
+                        </button>
+                    </div>
+                    <div className="p-5 space-y-4 overflow-y-auto">
+                        <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
+                            <div className="text-[11px] font-bold uppercase text-slate-400">Detected Slide</div>
+                            <div className="text-xs font-semibold text-slate-800 mt-0.5 truncate">
+                                {activeVideoSlides[activeSlideIdx]
+                                    ? `Slide ${activeSlideIdx + 1}: ${activeVideoSlides[activeSlideIdx].title}`
+                                    : activeVideoContent?.title}
+                            </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <label className="block text-xs font-bold text-slate-700">Issue Type</label>
+                            <div className="grid grid-cols-1 gap-1.5">
+                                {[
+                                    { id: 'audio_mismatch', label: 'Audio pronunciation / slide mismatch' },
+                                    { id: 'audio_broken', label: 'Audio not playing / cut off / noisy' },
+                                    { id: 'slide_visual_error', label: 'Slide text / diagram / formula error' },
+                                    { id: 'factual_error', label: 'Factual / answer mistake' },
+                                    { id: 'other', label: 'Other feedback' },
+                                ].map((opt) => (
+                                    <button
+                                        key={opt.id}
+                                        type="button"
+                                        onClick={() => setSlideReportType(opt.id)}
+                                        className={`text-left px-3 py-2 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
+                                            slideReportType === opt.id
+                                                ? 'bg-indigo-50 border-indigo-500 text-indigo-800'
+                                                : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                                        }`}
+                                    >
+                                        {opt.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="space-y-1.5">
+                            <label className="block text-xs font-bold text-slate-700">Details (optional)</label>
+                            <textarea
+                                rows={3}
+                                value={slideReportComment}
+                                onChange={(e) => setSlideReportComment(e.target.value)}
+                                placeholder="Tell us which word or part had an issue..."
+                                className="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 outline-none focus:border-indigo-500 resize-none"
+                            />
+                        </div>
+
+                        {slideReportFeedback && (
+                            <div className={`text-xs font-semibold px-3 py-2 rounded-lg ${slideReportFeedback.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
+                                {slideReportFeedback.text}
+                            </div>
+                        )}
+
+                        <div className="flex justify-end gap-2 pt-1">
+                            <button
+                                type="button"
+                                onClick={() => setShowSlideReportModal(false)}
+                                className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-600 text-xs font-semibold cursor-pointer hover:bg-slate-50"
+                            >
+                                Cancel
+                            </button>
+                            <button
+                                type="button"
+                                disabled={submittingSlideReport}
+                                onClick={submitSlideReport}
+                                className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold border-none cursor-pointer"
+                            >
+                                {submittingSlideReport ? 'Submitting...' : 'Submit Report'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        );
+    };
 
     return (
         <div className="min-h-screen bg-slate-50 p-4 md:p-8">
@@ -1404,39 +1497,6 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                         </div>
                                                     </div>
 
-                                                    {/* Top-right floating actions in Fullscreen mode */}
-                                                    {slideFullscreen && (
-                                                        <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
-                                                            {activeVideoSlides.length > 1 && !(videoMode === 'slides' && slideFullscreen) && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={openSlideReportModal}
-                                                                    className="px-2.5 py-1.5 rounded-full bg-slate-950/80 hover:bg-amber-500/30 text-amber-200 border border-amber-400/30 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
-                                                                    title="Report slide or audio issue"
-                                                                >
-                                                                    <Flag size={12} />
-                                                                    <span>Report</span>
-                                                                </button>
-                                                            )}
-                                                            <button
-                                                                type="button"
-                                                                onClick={toggleSlideFullscreen}
-                                                                className="px-2.5 py-1.5 rounded-full bg-slate-950/80 hover:bg-white/20 text-white border border-white/20 text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
-                                                                title="Show Header / Exit Fullscreen"
-                                                            >
-                                                                <span>Exit Fullscreen</span>
-                                                            </button>
-                                                            <button
-                                                                type="button"
-                                                                onClick={closeVideoModal}
-                                                                className="p-1.5 rounded-full bg-slate-950/80 hover:bg-red-600/80 text-white border border-white/20 cursor-pointer"
-                                                                title="Close Lesson"
-                                                            >
-                                                                <X size={14} />
-                                                            </button>
-                                                        </div>
-                                                    )}
-
                                                     {/* #3 Double-click / Keyboard Seek HUD */}
                                                     {slideSeekHud && (
                                                         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 z-30 px-4 py-2 rounded-full bg-slate-950/85 border border-white/20 text-white text-sm font-extrabold shadow-xl pointer-events-none">
@@ -1641,10 +1701,20 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                 type="button"
                                                                 onClick={toggleSlideFullscreen}
                                                                 className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/15 cursor-pointer"
-                                                                title="Fullscreen (F)"
+                                                                title={slideFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
                                                             >
                                                                 <Maximize size={12} />
                                                             </button>
+                                                            {slideFullscreen && (
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={closeVideoModal}
+                                                                    className="p-1.5 rounded-full bg-red-500/20 hover:bg-red-600/80 text-white border border-red-400/30 cursor-pointer"
+                                                                    title="Close Lesson"
+                                                                >
+                                                                    <X size={12} />
+                                                                </button>
+                                                            )}
                                                         </div>
 
                                                         <audio
@@ -1800,6 +1870,9 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                             </div>
                                                         </div>
                                                     )}
+
+                                                    {/* #1b Report Slide / Audio Modal (inside slideBoxRef so fullscreen stays active) */}
+                                                    {renderSlideReportModal(true)}
 
                                                     {/* #4 End-of-Lecture Quick Quiz / Next Lesson Overlay */}
                                                     {slideLectureCompleted && (
@@ -2018,95 +2091,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                 )}
 
                 {/* PDF Viewer Modal */}
-                {showSlideReportModal && (
-                    <div className="fixed inset-0 z-[120] bg-black/70 backdrop-blur-xs flex items-center justify-center p-4">
-                        <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
-                            <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
-                                <div className="flex items-center gap-2 min-w-0">
-                                    <Flag size={16} className="text-amber-400 shrink-0" />
-                                    <h3 className="text-sm font-bold m-0 truncate">Report Slide / Audio Issue</h3>
-                                </div>
-                                <button
-                                    onClick={() => setShowSlideReportModal(false)}
-                                    className="p-1 rounded-lg bg-white/10 hover:bg-white/20 text-white border-none cursor-pointer"
-                                >
-                                    <X size={16} />
-                                </button>
-                            </div>
-                            <div className="p-5 space-y-4">
-                                <div className="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5">
-                                    <div className="text-[11px] font-bold uppercase text-slate-400">Detected Slide</div>
-                                    <div className="text-xs font-semibold text-slate-800 mt-0.5 truncate">
-                                        {activeVideoSlides[activeSlideIdx]
-                                            ? `Slide ${activeSlideIdx + 1}: ${activeVideoSlides[activeSlideIdx].title}`
-                                            : activeVideoContent?.title}
-                                    </div>
-                                </div>
-
-                                <div className="space-y-1.5">
-                                    <label className="block text-xs font-bold text-slate-700">Issue Type</label>
-                                    <div className="grid grid-cols-1 gap-1.5">
-                                        {[
-                                            { id: 'audio_mismatch', label: 'Audio pronunciation / slide mismatch' },
-                                            { id: 'audio_broken', label: 'Audio not playing / cut off / noisy' },
-                                            { id: 'slide_visual_error', label: 'Slide text / diagram / formula error' },
-                                            { id: 'factual_error', label: 'Factual / answer mistake' },
-                                            { id: 'other', label: 'Other feedback' },
-                                        ].map((opt) => (
-                                            <button
-                                                key={opt.id}
-                                                type="button"
-                                                onClick={() => setSlideReportType(opt.id)}
-                                                className={`text-left px-3 py-2 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
-                                                    slideReportType === opt.id
-                                                        ? 'bg-indigo-50 border-indigo-500 text-indigo-800'
-                                                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                                                }`}
-                                            >
-                                                {opt.label}
-                                            </button>
-                                        ))}
-                                    </div>
-                                </div>
-
-                                <div className="space-y-1.5">
-                                    <label className="block text-xs font-bold text-slate-700">Details (optional)</label>
-                                    <textarea
-                                        rows={3}
-                                        value={slideReportComment}
-                                        onChange={(e) => setSlideReportComment(e.target.value)}
-                                        placeholder="Tell us which word or part had an issue..."
-                                        className="w-full rounded-xl border border-slate-200 p-2.5 text-xs text-slate-800 outline-none focus:border-indigo-500 resize-none"
-                                    />
-                                </div>
-
-                                {slideReportFeedback && (
-                                    <div className={`text-xs font-semibold px-3 py-2 rounded-lg ${slideReportFeedback.ok ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}`}>
-                                        {slideReportFeedback.text}
-                                    </div>
-                                )}
-
-                                <div className="flex justify-end gap-2 pt-1">
-                                    <button
-                                        type="button"
-                                        onClick={() => setShowSlideReportModal(false)}
-                                        className="px-4 py-2 rounded-lg border border-slate-200 bg-white text-slate-600 text-xs font-semibold cursor-pointer hover:bg-slate-50"
-                                    >
-                                        Cancel
-                                    </button>
-                                    <button
-                                        type="button"
-                                        disabled={submittingSlideReport}
-                                        onClick={submitSlideReport}
-                                        className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-bold border-none cursor-pointer"
-                                    >
-                                        {submittingSlideReport ? 'Submitting...' : 'Submit Report'}
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                )}
+                {videoMode !== 'slides' && renderSlideReportModal(false)}
 
                 {pdfViewerContent && (
                     <div className="fixed inset-0 bg-gray-900/40 z-50 flex items-center justify-center p-4 backdrop-blur-md animate-in fade-in duration-200">
