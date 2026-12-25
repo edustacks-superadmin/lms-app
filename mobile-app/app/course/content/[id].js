@@ -1491,8 +1491,8 @@ export default function ContentPlayer() {
                                                                     key={absIdx}
                                                                     style={{
                                                                         color: isActive ? '#facc15' : isPast ? '#ffffff' : '#cbd5e1',
-                                                                        fontWeight: isActive ? '800' : '500',
-                                                                        backgroundColor: isActive ? 'rgba(250,204,21,0.18)' : 'transparent',
+                                                                        fontWeight: '600',
+                                                                        backgroundColor: isActive ? 'rgba(250,204,21,0.22)' : 'transparent',
                                                                     }}
                                                                 >
                                                                     {item.w}{' '}

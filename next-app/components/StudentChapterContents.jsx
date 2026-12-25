@@ -1297,7 +1297,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                         return (
                                                                             <span
                                                                                 key={absIdx}
-                                                                                className={`inline-block mr-1.5 transition-colors duration-100 ${isActive ? 'bg-amber-400 text-slate-950 font-bold px-1 rounded' : isPast ? 'text-white' : 'text-slate-300'}`}
+                                                                                className={`inline-block mr-1 px-1 py-0.5 rounded font-semibold transition-colors duration-100 ${isActive ? 'bg-amber-400 text-slate-950' : isPast ? 'bg-transparent text-white' : 'bg-transparent text-slate-300'}`}
                                                                             >
                                                                                 {item.w}
                                                                             </span>
