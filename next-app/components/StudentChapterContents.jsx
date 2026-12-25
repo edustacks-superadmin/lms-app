@@ -222,6 +222,11 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                         headingTitle: data.headingTitle || activeVideoContent.title,
                         hasPerSlideAudio: Boolean(data.hasPerSlideAudio),
                     });
+                    if (data.slides.length > 1 && data.hasPerSlideAudio) {
+                        if (videoElRef.current) videoElRef.current.pause();
+                        setVideoMode('slides');
+                        setSlidePlaying(true);
+                    }
                 }
             })
             .catch(() => {});

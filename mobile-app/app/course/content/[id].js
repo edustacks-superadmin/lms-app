@@ -1006,7 +1006,7 @@ export default function ContentPlayer() {
                         headingTitle: resData.headingTitle || content.title,
                         hasPerSlideAudio: Boolean(resData.hasPerSlideAudio),
                     });
-                    if (!content?.url || content.url === 'slides-only') {
+                    if (resData.hasPerSlideAudio || !content?.url || content.url === 'slides-only') {
                         setVideoMode('slides');
                     }
                 }
