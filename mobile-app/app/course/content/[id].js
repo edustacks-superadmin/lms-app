@@ -1335,10 +1335,10 @@ export default function ContentPlayer() {
   #wrap { position: fixed; inset: 0; overflow: auto; -webkit-overflow-scrolling: touch; display: flex; align-items: ${slideZoom > 1 ? 'flex-start' : 'center'}; justify-content: ${slideZoom > 1 ? 'flex-start' : 'center'}; }
   #box { flex-shrink: 0; overflow: hidden; }
   #canvas { width: 1920px; height: 1080px; background: #0f172a; display: flex; flex-direction: column; overflow: hidden; transform-origin: top left; flex-shrink: 0; }
-  .topbar { height: 54px; background: #0f172a; color: #f8fafc; padding: 0 34px; display: flex; align-items: center; justify-content: space-between; font-size: 17px; font-weight: 700; flex-shrink: 0; }
-  .topbar .left { color: #facc15; letter-spacing: 0.4px; }
+  .topbar { height: 54px; background: #0f172a; color: #f8fafc; padding: 0 34px; display: flex; align-items: center; justify-content: space-between; gap: 20px; font-size: 17px; font-weight: 700; flex-shrink: 0; }
+  .topbar .left { color: #facc15; letter-spacing: 0.4px; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .topbar .left span { color: #ffffff; }
-  .topbar .right { background: #f59e0b; color: #0f172a; padding: 6px 18px; border-radius: 999px; font-size: 15px; font-weight: 800; }
+  .topbar .right { background: #f59e0b; color: #0f172a; padding: 6px 18px; border-radius: 999px; font-size: 15px; font-weight: 800; white-space: nowrap; flex-shrink: 0; }
   .stage { flex: 1; background: #cbd5e1; padding: 18px 26px 14px; display: flex; min-height: 0; }
   .card { flex: 1; background: #ffffff; border-radius: 20px; border-left: 10px solid #991b1b; padding: 34px 54px 24px; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 10px 30px rgba(15,23,42,0.18); }
   .meta { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; flex-shrink: 0; }

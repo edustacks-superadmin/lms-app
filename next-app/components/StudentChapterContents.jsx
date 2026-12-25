@@ -1461,11 +1461,11 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                 }}
                                                             >
                                                                 {/* Topbar (54px) */}
-                                                                <div style={{ height: 54, background: '#0f172a', color: '#f8fafc', padding: '0 34px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: 17, fontWeight: 700, flexShrink: 0 }}>
-                                                                    <div style={{ color: '#facc15', letterSpacing: 0.4 }}>
+                                                                <div style={{ height: 54, background: '#0f172a', color: '#f8fafc', padding: '0 34px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 20, fontSize: 17, fontWeight: 700, flexShrink: 0 }}>
+                                                                    <div style={{ color: '#facc15', letterSpacing: 0.4, minWidth: 0, flex: 1, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                                                                         MAHESH IES ACADEMY • <span style={{ color: '#ffffff' }}>{secHeading}</span>
                                                                     </div>
-                                                                    <div style={{ background: '#f59e0b', color: '#0f172a', padding: '6px 18px', borderRadius: 999, fontSize: 15, fontWeight: 800 }}>
+                                                                    <div style={{ background: '#f59e0b', color: '#0f172a', padding: '6px 18px', borderRadius: 999, fontSize: 15, fontWeight: 800, whiteSpace: 'nowrap', flexShrink: 0 }}>
                                                                         Slide {activeSlideIdx + 1} / {activeVideoSlides.length}
                                                                     </div>
                                                                 </div>
