@@ -1366,20 +1366,29 @@ export default function ContentPlayer() {
   <script>${KATEX_AUTO_RENDER_JS}</script>
   <script>
     var pinchZoom = ${slideZoom};
-    function applyScale(z) {
+    function applyScale(z, focusX, focusY, normX, normY) {
       pinchZoom = Math.max(1, Math.min(3, z));
       var base = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
       var scale = base * pinchZoom;
+      var newW = Math.round(1920 * scale);
+      var newH = Math.round(1080 * scale);
       var wrap = document.getElementById('wrap');
       var box = document.getElementById('box');
       var canvas = document.getElementById('canvas');
       if (wrap) {
-        wrap.style.alignItems = pinchZoom > 1 ? 'flex-start' : 'center';
-        wrap.style.justifyContent = pinchZoom > 1 ? 'flex-start' : 'center';
+        wrap.style.alignItems = newH > window.innerHeight ? 'flex-start' : 'center';
+        wrap.style.justifyContent = newW > window.innerWidth ? 'flex-start' : 'center';
       }
-      box.style.width = Math.round(1920 * scale) + 'px';
-      box.style.height = Math.round(1080 * scale) + 'px';
+      box.style.width = newW + 'px';
+      box.style.height = newH + 'px';
       canvas.style.transform = 'scale(' + scale + ')';
+      if (typeof normX === 'number' && typeof normY === 'number' && typeof focusX === 'number' && typeof focusY === 'number') {
+        var sx = newW > window.innerWidth ? Math.max(0, newW * normX - focusX) : 0;
+        var sy = newH > window.innerHeight ? Math.max(0, newH * normY - focusY) : 0;
+        window.scrollTo(sx, sy);
+      } else if (pinchZoom === 1) {
+        window.scrollTo(0, 0);
+      }
     }
     function fitCanvas() {
       try {
@@ -1403,6 +1412,8 @@ export default function ContentPlayer() {
 
     var pinchStartDist = 0;
     var pinchStartZoom = 1;
+    var pinchNormX = 0.5;
+    var pinchNormY = 0.5;
     function getDist(t1, t2) {
       var dx = t1.clientX - t2.clientX;
       var dy = t1.clientY - t2.clientY;
@@ -1412,13 +1423,20 @@ export default function ContentPlayer() {
       if (ev.touches.length === 2) {
         pinchStartDist = getDist(ev.touches[0], ev.touches[1]);
         pinchStartZoom = pinchZoom;
+        var midX = (ev.touches[0].clientX + ev.touches[1].clientX) / 2;
+        var midY = (ev.touches[0].clientY + ev.touches[1].clientY) / 2;
+        var rect = document.getElementById('box').getBoundingClientRect();
+        pinchNormX = rect.width > 0 ? Math.max(0, Math.min(1, (midX - rect.left) / rect.width)) : 0.5;
+        pinchNormY = rect.height > 0 ? Math.max(0, Math.min(1, (midY - rect.top) / rect.height)) : 0.5;
       }
     }, { passive: true });
     document.addEventListener('touchmove', function(ev) {
       if (ev.touches.length === 2 && pinchStartDist > 0) {
         ev.preventDefault();
         var d = getDist(ev.touches[0], ev.touches[1]);
-        applyScale(pinchStartZoom * (d / pinchStartDist));
+        var midX = (ev.touches[0].clientX + ev.touches[1].clientX) / 2;
+        var midY = (ev.touches[0].clientY + ev.touches[1].clientY) / 2;
+        applyScale(pinchStartZoom * (d / pinchStartDist), midX, midY, pinchNormX, pinchNormY);
       }
     }, { passive: false });
     document.addEventListener('touchend', function(ev) {
