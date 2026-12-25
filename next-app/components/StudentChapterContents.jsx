@@ -1358,7 +1358,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                     })()}
 
                                                     {/* Floating Overlay Controls (Hidden until hover) */}
-                                                    <div className="absolute bottom-3 right-3 z-20 px-3 py-1.5 rounded-full bg-slate-950/85 backdrop-blur-md border border-white/20 shadow-xl flex items-center gap-2 flex-wrap opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
+                                                    <div className="absolute bottom-3 left-1/2 -translate-x-1/2 max-w-[96%] z-20 px-3 py-1.5 rounded-full bg-slate-950/85 backdrop-blur-md border border-white/20 shadow-xl flex items-center justify-center gap-2 flex-wrap opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
                                                         <div className="flex items-center gap-2 flex-wrap">
                                                             <button
                                                                 onClick={() => {

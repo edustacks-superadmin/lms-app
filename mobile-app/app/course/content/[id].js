@@ -1584,10 +1584,11 @@ export default function ContentPlayer() {
                                     {/* Floating Overlay Controls on top of slide (tap slide to hide/show) */}
                                     {showSlideControls && (
                                     <View
+                                        pointerEvents="box-none"
+                                        style={{ position: 'absolute', bottom: 8, left: 8, right: 8, alignItems: 'center', zIndex: 20 }}
+                                    >
+                                    <View
                                         style={{
-                                            position: 'absolute',
-                                            bottom: 8,
-                                            right: 8,
                                             backgroundColor: 'rgba(15, 23, 42, 0.86)',
                                             borderRadius: 999,
                                             borderWidth: 1,
@@ -1688,6 +1689,7 @@ export default function ContentPlayer() {
                                         >
                                             <Ionicons name={slideFullscreen ? 'contract' : 'expand'} size={13} color="#fff" />
                                         </TouchableOpacity>
+                                    </View>
                                     </View>
                                     )}
 
