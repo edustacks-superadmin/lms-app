@@ -1331,8 +1331,9 @@ export default function ContentPlayer() {
 <style>${KATEX_CSS}</style>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 100%; height: 100%; overflow: auto; background: #040814; font-family: sans-serif; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
-  #wrap { width: 100%; height: 100%; display: flex; align-items: ${slideZoom > 1 ? 'flex-start' : 'center'}; justify-content: ${slideZoom > 1 ? 'flex-start' : 'center'}; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #040814; font-family: sans-serif; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  #wrap { position: fixed; inset: 0; overflow: auto; -webkit-overflow-scrolling: touch; display: flex; align-items: ${slideZoom > 1 ? 'flex-start' : 'center'}; justify-content: ${slideZoom > 1 ? 'flex-start' : 'center'}; }
+  #box { flex-shrink: 0; overflow: hidden; }
   #canvas { width: 1920px; height: 1080px; background: #0f172a; display: flex; flex-direction: column; overflow: hidden; transform-origin: top left; flex-shrink: 0; }
   .topbar { height: 54px; background: #0f172a; color: #f8fafc; padding: 0 34px; display: flex; align-items: center; justify-content: space-between; font-size: 17px; font-weight: 700; flex-shrink: 0; }
   .topbar .left { color: #facc15; letter-spacing: 0.4px; }
@@ -1393,26 +1394,30 @@ export default function ContentPlayer() {
     var pinchZoom = ${slideZoom};
     function applyScale(z, focusX, focusY, normX, normY) {
       pinchZoom = Math.max(1, Math.min(3, z));
-      var base = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
-      var scale = base * pinchZoom;
-      var newW = Math.round(1920 * scale);
-      var newH = Math.round(1080 * scale);
       var wrap = document.getElementById('wrap');
       var box = document.getElementById('box');
       var canvas = document.getElementById('canvas');
+      var vw = (wrap && wrap.clientWidth) || window.innerWidth;
+      var vh = (wrap && wrap.clientHeight) || window.innerHeight;
+      var base = Math.min(vw / 1920, vh / 1080);
+      var scale = base * pinchZoom;
+      var newW = Math.round(1920 * scale);
+      var newH = Math.round(1080 * scale);
       if (wrap) {
-        wrap.style.alignItems = newH > window.innerHeight ? 'flex-start' : 'center';
-        wrap.style.justifyContent = newW > window.innerWidth ? 'flex-start' : 'center';
+        wrap.style.alignItems = newH > vh ? 'flex-start' : 'center';
+        wrap.style.justifyContent = newW > vw ? 'flex-start' : 'center';
       }
       box.style.width = newW + 'px';
       box.style.height = newH + 'px';
       canvas.style.transform = 'scale(' + scale + ')';
-      if (typeof normX === 'number' && typeof normY === 'number' && typeof focusX === 'number' && typeof focusY === 'number') {
-        var sx = newW > window.innerWidth ? Math.max(0, newW * normX - focusX) : 0;
-        var sy = newH > window.innerHeight ? Math.max(0, newH * normY - focusY) : 0;
-        window.scrollTo(sx, sy);
-      } else if (pinchZoom === 1) {
-        window.scrollTo(0, 0);
+      if (wrap && typeof normX === 'number' && typeof normY === 'number' && typeof focusX === 'number' && typeof focusY === 'number') {
+        var sx = newW > vw ? Math.max(0, Math.min(newW - vw, newW * normX - focusX)) : 0;
+        var sy = newH > vh ? Math.max(0, Math.min(newH - vh, newH * normY - focusY)) : 0;
+        wrap.scrollLeft = sx;
+        wrap.scrollTop = sy;
+      } else if (wrap && pinchZoom === 1) {
+        wrap.scrollLeft = 0;
+        wrap.scrollTop = 0;
       }
     }
     function fitCanvas() {
