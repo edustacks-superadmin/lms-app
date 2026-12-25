@@ -1145,7 +1145,12 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                     {/* Locked 1920x1080 PNG-identical Stage */}
                                                     <div
                                                         ref={slideStageRef}
-                                                        className={`flex-1 min-h-0 bg-[#040814] flex ${slideZoom > 1 ? 'overflow-auto items-start justify-start' : 'overflow-hidden items-center justify-center'}`}
+                                                        onCopy={(e) => e.preventDefault()}
+                                                        onCut={(e) => e.preventDefault()}
+                                                        onContextMenu={(e) => e.preventDefault()}
+                                                        onDragStart={(e) => e.preventDefault()}
+                                                        style={{ userSelect: 'none', WebkitUserSelect: 'none', WebkitTouchCallout: 'none' }}
+                                                        className={`flex-1 min-h-0 bg-[#040814] select-none flex ${slideZoom > 1 ? 'overflow-auto items-start justify-start' : 'overflow-hidden items-center justify-center'}`}
                                                     >
                                                         <div
                                                             style={{
@@ -1269,7 +1274,11 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
 
                                                     {/* #5 Live Subtitles (CC) from speakerNotes */}
                                                     {showSlideCaptions && curSlide.speakerNotes && (
-                                                        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-6xl max-h-36 overflow-y-auto px-5 py-2.5 rounded-xl bg-slate-950/85 text-white text-xs md:text-sm font-medium text-center leading-relaxed border border-white/15 shadow-lg">
+                                                        <div
+                                                            onCopy={(e) => e.preventDefault()}
+                                                            onContextMenu={(e) => e.preventDefault()}
+                                                            className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-6xl max-h-36 overflow-y-auto px-5 py-2.5 rounded-xl bg-slate-950/85 text-white text-xs md:text-sm font-medium text-center leading-relaxed border border-white/15 shadow-lg select-none"
+                                                        >
                                                             {curSlide.speakerNotes}
                                                         </div>
                                                     )}

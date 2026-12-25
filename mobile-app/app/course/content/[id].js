@@ -1282,7 +1282,7 @@ export default function ContentPlayer() {
 <style>${KATEX_CSS}</style>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }
-  html, body { width: 100%; height: 100%; overflow: auto; background: #040814; font-family: sans-serif; overscroll-behavior: none; }
+  html, body { width: 100%; height: 100%; overflow: auto; background: #040814; font-family: sans-serif; overscroll-behavior: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   #wrap { width: 100%; height: 100%; display: flex; align-items: ${slideZoom > 1 ? 'flex-start' : 'center'}; justify-content: ${slideZoom > 1 ? 'flex-start' : 'center'}; }
   #canvas { width: 1920px; height: 1080px; background: #0f172a; display: flex; flex-direction: column; overflow: hidden; transform-origin: top left; flex-shrink: 0; }
   .topbar { height: 54px; background: #0f172a; color: #f8fafc; padding: 0 34px; display: flex; align-items: center; justify-content: space-between; font-size: 17px; font-weight: 700; flex-shrink: 0; }
