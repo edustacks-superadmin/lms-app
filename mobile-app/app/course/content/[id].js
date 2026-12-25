@@ -1473,11 +1473,13 @@ export default function ContentPlayer() {
       if (ev.touches.length < 2) pinchStartDist = 0;
     }, { passive: true });
     var lastTap = 0;
+    var singleTapTimer = null;
     document.addEventListener('click', function(ev) {
       var now = Date.now();
       var xRatio = ev.clientX / Math.max(1, window.innerWidth);
       if (now - lastTap < 280) {
         lastTap = 0;
+        if (singleTapTimer) { clearTimeout(singleTapTimer); singleTapTimer = null; }
         if (xRatio < 0.35) {
           window.ReactNativeWebView && window.ReactNativeWebView.postMessage('seekBack10');
           return;
@@ -1488,7 +1490,15 @@ export default function ContentPlayer() {
         }
       }
       lastTap = now;
-      window.ReactNativeWebView && window.ReactNativeWebView.postMessage('toggleControls');
+      if (xRatio < 0.35 || xRatio > 0.65) {
+        if (singleTapTimer) clearTimeout(singleTapTimer);
+        singleTapTimer = setTimeout(function() {
+          singleTapTimer = null;
+          window.ReactNativeWebView && window.ReactNativeWebView.postMessage('togglePlay');
+        }, 260);
+      } else {
+        window.ReactNativeWebView && window.ReactNativeWebView.postMessage('togglePlay');
+      }
     });
   </script>
 </body></html>`;
@@ -1504,7 +1514,18 @@ export default function ContentPlayer() {
                                                     javaScriptEnabled
                                                     onMessage={(e) => {
                                                         const msg = e?.nativeEvent?.data;
-                                                        if (msg === 'toggleControls') setShowSlideControls((v) => !v);
+                                                        if (msg === 'togglePlay') {
+                                                            if (showSlideDrawer) {
+                                                                setShowSlideDrawer(false);
+                                                            } else {
+                                                                const wasPlaying = slidePlaying;
+                                                                toggleSlidePlay();
+                                                                setShowSlideControls(true);
+                                                                setSlideSeekHud(wasPlaying ? '⏸ Paused' : '▶ Playing');
+                                                                setTimeout(() => setSlideSeekHud(''), 800);
+                                                            }
+                                                        }
+                                                        else if (msg === 'toggleControls') setShowSlideControls((v) => !v);
                                                         else if (msg === 'seekBack10') seekSlideBy(-10);
                                                         else if (msg === 'seekFwd10') seekSlideBy(10);
                                                     }}

@@ -78,7 +78,8 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const slideCardRef = React.useRef(null);
     const slideAudioRef = React.useRef(null);
     const slideSeekHudTimerRef = React.useRef(null);
-    const slidePanRef = React.useRef({ active: false, startX: 0, startY: 0, scrollLeft: 0, scrollTop: 0 });
+    const slideClickTimerRef = React.useRef(null);
+    const slidePanRef = React.useRef({ active: false, moved: false, startX: 0, startY: 0, scrollLeft: 0, scrollTop: 0 });
     const slidePendingScrollRef = React.useRef(null);
     const [showSlideReportModal, setShowSlideReportModal] = useState(false);
     const [slideReportType, setSlideReportType] = useState('audio_mismatch');
@@ -538,17 +539,11 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const toggleSlideFullscreen = () => {
         if (document.fullscreenElement) {
             document.exitFullscreen().catch(() => {});
-            setSlideFullscreen(false);
-        } else if (slideFullscreen) {
-            setSlideFullscreen(false);
-        } else {
-            setSlideFullscreen(true);
-            if (slideBoxRef.current?.requestFullscreen) {
-                slideBoxRef.current.requestFullscreen().catch(() => {});
-            }
-            if (slideAudioRef.current && slideAudioRef.current.paused) {
-                slideAudioRef.current.play().catch(() => {});
-            }
+        } else if (slideBoxRef.current?.requestFullscreen) {
+            slideBoxRef.current.requestFullscreen().catch(() => {});
+        }
+        if (slideAudioRef.current && slideAudioRef.current.paused) {
+            slideAudioRef.current.play().catch(() => {});
         }
     };
 
@@ -1261,7 +1256,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                 {/* Video Viewer Modal (Full-Viewport Theater Mode) */}
                 {videoViewerUrl && (
                     <div className="fixed inset-0 bg-slate-950/95 z-[100] flex flex-col justify-between backdrop-blur-md animate-in fade-in duration-200">
-                        {!(videoMode === 'slides' && slideFullscreen) && (
+                        {videoMode !== 'slides' && (
                         <div className="w-full px-4 md:px-6 py-3 bg-slate-900/90 border-b border-white/10 flex items-center justify-between gap-4 shrink-0">
                             <div className="flex items-center gap-3 min-w-0">
                                 <div className="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0">
@@ -1297,7 +1292,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                         </button>
                                     </div>
                                 )}
-                                {activeVideoSlides.length > 1 && !(videoMode === 'slides' && slideFullscreen) && (
+                                {activeVideoSlides.length > 1 && videoMode !== 'slides' && (
                                     <button
                                         onClick={openSlideReportModal}
                                         className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/30 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
@@ -1332,10 +1327,10 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                         </div>
                         )}
 
-                        <div className={`flex-1 min-h-0 w-full flex items-center justify-center ${videoMode === 'slides' && slideFullscreen ? 'p-0' : 'p-1 md:p-2'}`}>
+                        <div className={`flex-1 min-h-0 w-full flex items-center justify-center ${videoMode === 'slides' ? 'p-0' : 'p-1 md:p-2'}`}>
                             <div className="w-full h-full flex items-center justify-center">
                                 {videoMode === 'slides' && activeVideoSlides[activeSlideIdx] ? (
-                                    <div ref={slideBoxRef} className={`group w-full h-full bg-[#0f172a] overflow-hidden shadow-2xl flex flex-col relative ${slideFullscreen ? 'rounded-none ring-0' : 'rounded-xl ring-1 ring-white/15'}`}>
+                                    <div ref={slideBoxRef} className="group w-full h-full bg-[#0f172a] overflow-hidden shadow-2xl flex flex-col relative rounded-none ring-0">
                                         {(() => {
                                             const curSlide = activeVideoSlides[activeSlideIdx];
                                             const secHeading = remoteSlideMeta?.headingTitle || activeVideoContent?.title || 'Lecture';
@@ -1372,10 +1367,48 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                             }
                                                         }}
                                                         onDoubleClick={(e) => {
+                                                            if (slideClickTimerRef.current) {
+                                                                clearTimeout(slideClickTimerRef.current);
+                                                                slideClickTimerRef.current = null;
+                                                            }
                                                             const rect = e.currentTarget.getBoundingClientRect();
                                                             const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
                                                             if (ratio < 0.35) handleVideoSeek(-10);
                                                             else if (ratio > 0.65) handleVideoSeek(10);
+                                                        }}
+                                                        onClick={(e) => {
+                                                            if (slidePanRef.current.moved) {
+                                                                slidePanRef.current.moved = false;
+                                                                return;
+                                                            }
+                                                            if (showSlideDrawer) {
+                                                                setShowSlideDrawer(false);
+                                                                return;
+                                                            }
+                                                            const toggleAudio = () => {
+                                                                const el = slideAudioRef.current;
+                                                                if (!el) return;
+                                                                if (el.paused) {
+                                                                    el.play().catch(() => {});
+                                                                    setSlideSeekHud('▶ Playing');
+                                                                } else {
+                                                                    el.pause();
+                                                                    setSlideSeekHud('⏸ Paused');
+                                                                }
+                                                                if (slideSeekHudTimerRef.current) clearTimeout(slideSeekHudTimerRef.current);
+                                                                slideSeekHudTimerRef.current = setTimeout(() => setSlideSeekHud(''), 800);
+                                                            };
+                                                            const rect = e.currentTarget.getBoundingClientRect();
+                                                            const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
+                                                            if (ratio < 0.35 || ratio > 0.65) {
+                                                                if (slideClickTimerRef.current) clearTimeout(slideClickTimerRef.current);
+                                                                slideClickTimerRef.current = setTimeout(() => {
+                                                                    slideClickTimerRef.current = null;
+                                                                    toggleAudio();
+                                                                }, 220);
+                                                            } else {
+                                                                toggleAudio();
+                                                            }
                                                         }}
                                                         onMouseDown={(e) => {
                                                             if (slideZoom <= 1 || e.button !== 0) return;
@@ -1383,6 +1416,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                             if (!st) return;
                                                             slidePanRef.current = {
                                                                 active: true,
+                                                                moved: false,
                                                                 startX: e.clientX,
                                                                 startY: e.clientY,
                                                                 scrollLeft: st.scrollLeft,
@@ -1391,8 +1425,11 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                         }}
                                                         onMouseMove={(e) => {
                                                             if (!slidePanRef.current.active || !slideStageRef.current) return;
-                                                            slideStageRef.current.scrollLeft = slidePanRef.current.scrollLeft - (e.clientX - slidePanRef.current.startX);
-                                                            slideStageRef.current.scrollTop = slidePanRef.current.scrollTop - (e.clientY - slidePanRef.current.startY);
+                                                            const dx = e.clientX - slidePanRef.current.startX;
+                                                            const dy = e.clientY - slidePanRef.current.startY;
+                                                            if (Math.abs(dx) > 5 || Math.abs(dy) > 5) slidePanRef.current.moved = true;
+                                                            slideStageRef.current.scrollLeft = slidePanRef.current.scrollLeft - dx;
+                                                            slideStageRef.current.scrollTop = slidePanRef.current.scrollTop - dy;
                                                         }}
                                                         onMouseUp={() => { slidePanRef.current.active = false; }}
                                                         onMouseLeave={() => { slidePanRef.current.active = false; }}
@@ -1701,20 +1738,18 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                 type="button"
                                                                 onClick={toggleSlideFullscreen}
                                                                 className="p-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white border border-white/15 cursor-pointer"
-                                                                title={slideFullscreen ? 'Exit Fullscreen (F)' : 'Fullscreen (F)'}
+                                                                title="Toggle Fullscreen (F)"
                                                             >
                                                                 <Maximize size={12} />
                                                             </button>
-                                                            {slideFullscreen && (
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={closeVideoModal}
-                                                                    className="p-1.5 rounded-full bg-red-500/20 hover:bg-red-600/80 text-white border border-red-400/30 cursor-pointer"
-                                                                    title="Close Lesson"
-                                                                >
-                                                                    <X size={12} />
-                                                                </button>
-                                                            )}
+                                                            <button
+                                                                type="button"
+                                                                onClick={closeVideoModal}
+                                                                className="p-1.5 rounded-full bg-red-500/20 hover:bg-red-600/80 text-white border border-red-400/30 cursor-pointer"
+                                                                title="Close Lesson"
+                                                            >
+                                                                <X size={12} />
+                                                            </button>
                                                         </div>
 
                                                         <audio
@@ -1958,7 +1993,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                             </div>
                         </div>
 
-                        {activeVideoSlides.length > 1 && !(videoMode === 'slides' && slideFullscreen) && (
+                        {activeVideoSlides.length > 1 && videoMode !== 'slides' && (
                             <div className="w-full px-4 md:px-6 py-2.5 bg-slate-900/95 border-t border-white/10 shrink-0">
                                 <div className="max-w-[1440px] mx-auto flex flex-col gap-2">
                                     <div className="flex items-center gap-3 flex-wrap">
@@ -2042,7 +2077,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                             </div>
                         )}
 
-                        {!(videoMode === 'slides' && slideFullscreen) && (
+                        {videoMode !== 'slides' && (
                         <div className="w-full px-4 md:px-6 py-2.5 bg-slate-900/90 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 shrink-0">
                             <div className="flex items-center gap-2">
                                 <button
