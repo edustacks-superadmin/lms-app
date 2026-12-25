@@ -1466,14 +1466,64 @@ export default function ContentPlayer() {
                                         </TouchableOpacity>
                                     )}
 
-                                    {/* #5 Live Subtitles (CC) from speakerNotes */}
-                                    {showSlideCaptions && videoSlides[activeSlideIdx]?.speakerNotes ? (
-                                        <View style={{ position: 'absolute', bottom: showSlideControls ? 46 : 8, left: 12, right: 12, backgroundColor: 'rgba(15,23,42,0.86)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5 }}>
-                                            <Text className="text-white text-[11px] font-medium text-center" numberOfLines={2}>
-                                                {videoSlides[activeSlideIdx].speakerNotes}
-                                            </Text>
-                                        </View>
-                                    ) : null}
+                                    {/* #5 Live Subtitles (CC) — exact word-by-word highlight when captionWords exist, else sentence-synced */}
+                                    {showSlideCaptions && (videoSlides[activeSlideIdx]?.captionWords?.length > 0 || videoSlides[activeSlideIdx]?.speakerNotes) ? (() => {
+                                        const cur = videoSlides[activeSlideIdx];
+                                        const elapsed = Math.max(0, videoCurrentTime - (cur.startTime || 0));
+                                        const words = cur.captionWords;
+                                        if (Array.isArray(words) && words.length > 0) {
+                                            let activeWordIdx = 0;
+                                            for (let wi = 0; wi < words.length; wi++) {
+                                                if (elapsed + 0.06 >= words[wi].s) activeWordIdx = wi;
+                                                else break;
+                                            }
+                                            const winStart = Math.floor(activeWordIdx / 12) * 12;
+                                            const winWords = words.slice(winStart, winStart + 12);
+                                            return (
+                                                <View style={{ position: 'absolute', bottom: showSlideControls ? 46 : 8, left: 12, right: 12, backgroundColor: 'rgba(15,23,42,0.9)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 }}>
+                                                    <Text className="text-center text-xs font-medium leading-4">
+                                                        {winWords.map((item, i) => {
+                                                            const absIdx = winStart + i;
+                                                            const isActive = absIdx === activeWordIdx;
+                                                            const isPast = absIdx < activeWordIdx;
+                                                            return (
+                                                                <Text
+                                                                    key={absIdx}
+                                                                    style={{
+                                                                        color: isActive ? '#facc15' : isPast ? '#ffffff' : '#cbd5e1',
+                                                                        fontWeight: isActive ? '800' : '500',
+                                                                        backgroundColor: isActive ? 'rgba(250,204,21,0.18)' : 'transparent',
+                                                                    }}
+                                                                >
+                                                                    {item.w}{' '}
+                                                                </Text>
+                                                            );
+                                                        })}
+                                                    </Text>
+                                                </View>
+                                            );
+                                        }
+                                        const sents = String(cur.speakerNotes || '')
+                                            .split(/(?<=[.!?।])\s+/)
+                                            .map((x) => x.trim())
+                                            .filter(Boolean);
+                                        const dur = Math.max(1, cur.duration || 20);
+                                        const ratio = Math.min(0.999, Math.max(0, elapsed / dur));
+                                        const totalChars = sents.reduce((a, x) => a + x.length, 0) || 1;
+                                        let accC = 0;
+                                        let sIdx = 0;
+                                        for (let i = 0; i < sents.length; i++) {
+                                            accC += sents[i].length;
+                                            if (ratio <= accC / totalChars) { sIdx = i; break; }
+                                        }
+                                        return (
+                                            <View style={{ position: 'absolute', bottom: showSlideControls ? 46 : 8, left: 12, right: 12, backgroundColor: 'rgba(15,23,42,0.88)', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 6 }}>
+                                                <Text className="text-white text-xs font-medium text-center">
+                                                    {sents[sIdx] || cur.speakerNotes}
+                                                </Text>
+                                            </View>
+                                        );
+                                    })() : null}
 
                                     {/* Floating Overlay Controls on top of slide (tap slide to hide/show) */}
                                     {showSlideControls && (

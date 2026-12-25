@@ -64,6 +64,7 @@ function extractSlidesFromDoc(doc, targetTitleNorm) {
             table: s?.table || null,
             audioUrl: s?.audioUrl || s?.audio_url || null,
             speakerNotes: rawNotes.trim(),
+            captionWords: Array.isArray(s?.captionWords) ? s.captionWords : null,
             startTime: Number(acc.toFixed(2)),
             duration: Number(dur.toFixed(2)),
         };

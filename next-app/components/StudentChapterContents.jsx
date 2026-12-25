@@ -1272,16 +1272,64 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                         </button>
                                                     )}
 
-                                                    {/* #5 Live Subtitles (CC) from speakerNotes */}
-                                                    {showSlideCaptions && curSlide.speakerNotes && (
-                                                        <div
-                                                            onCopy={(e) => e.preventDefault()}
-                                                            onContextMenu={(e) => e.preventDefault()}
-                                                            className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-6xl max-h-36 overflow-y-auto px-5 py-2.5 rounded-xl bg-slate-950/85 text-white text-xs md:text-sm font-medium text-center leading-relaxed border border-white/15 shadow-lg select-none"
-                                                        >
-                                                            {curSlide.speakerNotes}
-                                                        </div>
-                                                    )}
+                                                    {/* #5 Live Subtitles (CC) — exact word-by-word highlight when captionWords exist, else sentence-synced */}
+                                                    {showSlideCaptions && (curSlide.captionWords?.length > 0 || curSlide.speakerNotes) && (() => {
+                                                        const elapsed = Math.max(0, videoCurrentTime - (curSlide.startTime || 0));
+                                                        const words = curSlide.captionWords;
+                                                        if (Array.isArray(words) && words.length > 0) {
+                                                            let activeWordIdx = 0;
+                                                            for (let wi = 0; wi < words.length; wi++) {
+                                                                if (elapsed + 0.06 >= words[wi].s) activeWordIdx = wi;
+                                                                else break;
+                                                            }
+                                                            const winStart = Math.floor(activeWordIdx / 14) * 14;
+                                                            const winWords = words.slice(winStart, winStart + 14);
+                                                            return (
+                                                                <div
+                                                                    onCopy={(e) => e.preventDefault()}
+                                                                    onContextMenu={(e) => e.preventDefault()}
+                                                                    className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-6xl px-5 py-2.5 rounded-xl bg-slate-950/90 text-sm md:text-base font-medium text-center leading-relaxed border border-white/15 shadow-lg select-none"
+                                                                >
+                                                                    {winWords.map((item, i) => {
+                                                                        const absIdx = winStart + i;
+                                                                        const isActive = absIdx === activeWordIdx;
+                                                                        const isPast = absIdx < activeWordIdx;
+                                                                        return (
+                                                                            <span
+                                                                                key={absIdx}
+                                                                                className={`inline-block mr-1.5 transition-colors duration-100 ${isActive ? 'bg-amber-400 text-slate-950 font-bold px-1 rounded' : isPast ? 'text-white' : 'text-slate-300'}`}
+                                                                            >
+                                                                                {item.w}
+                                                                            </span>
+                                                                        );
+                                                                    })}
+                                                                </div>
+                                                            );
+                                                        }
+                                                        const sents = String(curSlide.speakerNotes || '')
+                                                            .split(/(?<=[.!?।])\s+/)
+                                                            .map((x) => x.trim())
+                                                            .filter(Boolean);
+                                                        const dur = Math.max(1, curSlide.duration || 20);
+                                                        const ratio = Math.min(0.999, Math.max(0, elapsed / dur));
+                                                        const totalChars = sents.reduce((a, x) => a + x.length, 0) || 1;
+                                                        let accC = 0;
+                                                        let sIdx = 0;
+                                                        for (let i = 0; i < sents.length; i++) {
+                                                            accC += sents[i].length;
+                                                            if (ratio <= accC / totalChars) { sIdx = i; break; }
+                                                        }
+                                                        const activeLine = sents[sIdx] || curSlide.speakerNotes;
+                                                        return (
+                                                            <div
+                                                                onCopy={(e) => e.preventDefault()}
+                                                                onContextMenu={(e) => e.preventDefault()}
+                                                                className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-6xl max-h-36 overflow-y-auto px-5 py-2.5 rounded-xl bg-slate-950/85 text-white text-sm md:text-base font-medium text-center leading-relaxed border border-white/15 shadow-lg select-none"
+                                                            >
+                                                                {activeLine}
+                                                            </div>
+                                                        );
+                                                    })()}
 
                                                     {/* Floating Overlay Controls (Hidden until hover) */}
                                                     <div className="absolute bottom-3 right-3 z-20 px-3 py-1.5 rounded-full bg-slate-950/85 backdrop-blur-md border border-white/20 shadow-xl flex items-center gap-2 flex-wrap opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
