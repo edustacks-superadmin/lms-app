@@ -1204,7 +1204,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                         </button>
                                     </div>
                                 )}
-                                {activeVideoSlides.length > 1 && (
+                                {activeVideoSlides.length > 1 && !(videoMode === 'slides' && slideFullscreen) && (
                                     <button
                                         onClick={openSlideReportModal}
                                         className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-400/30 text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-colors"
@@ -1407,7 +1407,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                     {/* Top-right floating actions in Fullscreen mode */}
                                                     {slideFullscreen && (
                                                         <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity duration-200">
-                                                            {activeVideoSlides.length > 1 && (
+                                                            {activeVideoSlides.length > 1 && !(videoMode === 'slides' && slideFullscreen) && (
                                                                 <button
                                                                     type="button"
                                                                     onClick={openSlideReportModal}
@@ -1885,7 +1885,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                             </div>
                         </div>
 
-                        {activeVideoSlides.length > 1 && (
+                        {activeVideoSlides.length > 1 && !(videoMode === 'slides' && slideFullscreen) && (
                             <div className="w-full px-4 md:px-6 py-2.5 bg-slate-900/95 border-t border-white/10 shrink-0">
                                 <div className="max-w-[1440px] mx-auto flex flex-col gap-2">
                                     <div className="flex items-center gap-3 flex-wrap">
@@ -1969,6 +1969,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                             </div>
                         )}
 
+                        {!(videoMode === 'slides' && slideFullscreen) && (
                         <div className="w-full px-4 md:px-6 py-2.5 bg-slate-900/90 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 shrink-0">
                             <div className="flex items-center gap-2">
                                 <button
@@ -2012,6 +2013,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                 ))}
                             </div>
                         </div>
+                        )}
                     </div>
                 )}
 
