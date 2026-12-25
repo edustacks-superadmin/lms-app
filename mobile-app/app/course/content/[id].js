@@ -1006,6 +1006,9 @@ export default function ContentPlayer() {
                         headingTitle: resData.headingTitle || content.title,
                         hasPerSlideAudio: Boolean(resData.hasPerSlideAudio),
                     });
+                    if (!content?.url || content.url === 'slides-only') {
+                        setVideoMode('slides');
+                    }
                 }
             })
             .catch(() => {});
@@ -1729,7 +1732,7 @@ export default function ContentPlayer() {
                                 <View className="w-full bg-slate-900 border-t border-slate-800 px-3 py-2.5">
                                     {(hasPerSlideAudio || videoSlides.length > 1) && (
                                         <View className="flex-row items-center justify-between mb-2 gap-2">
-                                            {hasPerSlideAudio ? (
+                                            {hasPerSlideAudio && content?.url && content.url !== 'slides-only' ? (
                                                 <View className="flex-row bg-slate-800 rounded-lg p-0.5 border border-slate-700">
                                                     <TouchableOpacity
                                                         onPress={() => switchVideoMode('video')}

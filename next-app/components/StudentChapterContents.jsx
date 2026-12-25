@@ -47,7 +47,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
         return `${Math.max(1, mins)} min`;
     };
 
-    const videoContents = contents.filter((c) => c.type === 'video' && c.url);
+    const videoContents = contents.filter((c) => c.type === 'video' && (c.url || c.url === ''));
     const activeVideoIdx = activeVideoContent ? videoContents.findIndex((c) => c.id === activeVideoContent.id) : -1;
 
     const [remoteVideoSlides, setRemoteVideoSlides] = useState([]);
@@ -79,15 +79,16 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const [slideReportFeedback, setSlideReportFeedback] = useState(null);
 
     const openVideoItem = (item) => {
+        const hasVideoUrl = Boolean(item.url && String(item.url).trim() && item.url !== 'slides-only');
         setActiveVideoContent(item);
-        setVideoViewerUrl(item.url);
+        setVideoViewerUrl(hasVideoUrl ? item.url : 'slides-only');
         setVideoPlaybackRate(1);
         setVideoCurrentTime(0);
         setRemoteVideoSlides([]);
         setRemoteSlideMeta(null);
-        setVideoMode('video');
+        setVideoMode(hasVideoUrl ? 'video' : 'slides');
         setSlideIndex(0);
-        setSlidePlaying(false);
+        setSlidePlaying(!hasVideoUrl);
         setSlideZoom(1);
         setSlideLectureCompleted(false);
         setShowSlideDrawer(false);
@@ -1062,7 +1063,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                 </div>
                             </div>
                             <div className="flex items-center gap-2 shrink-0 flex-wrap">
-                                {hasPerSlideAudio && (
+                                {hasPerSlideAudio && videoViewerUrl !== 'slides-only' && (
                                     <div className="flex items-center bg-white/10 rounded-lg p-0.5 border border-white/15">
                                         <button
                                             onClick={() => switchVideoMode('video')}
@@ -1643,6 +1644,8 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                             );
                                         })()}
                                     </div>
+                                ) : videoViewerUrl === 'slides-only' ? (
+                                    <div className="text-slate-300 text-sm font-medium">Loading slides...</div>
                                 ) : (
                                     <video
                                         ref={videoElRef}
