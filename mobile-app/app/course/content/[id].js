@@ -541,6 +541,7 @@ export default function ContentPlayer() {
     const [slideMeta, setSlideMeta] = useState(null);
     const [videoCurrentTime, setVideoCurrentTime] = useState(0);
     const [videoMode, setVideoMode] = useState(offline === '1' ? 'slides' : 'video'); // 'video' | 'slides'
+    const [slidesChecked, setSlidesChecked] = useState(offline === '1');
     const [slideIndex, setSlideIndex] = useState(0);
     const [slidePlaying, setSlidePlaying] = useState(false);
     const [slideAutoAdvance, setSlideAutoAdvance] = useState(true);
@@ -1013,6 +1014,7 @@ export default function ContentPlayer() {
                     if (cached.hasPerSlideAudio || !content?.url || content.url === 'slides-only') {
                         setVideoMode('slides');
                     }
+                    setSlidesChecked(true);
                 }
             })
             .catch(() => {});
@@ -1020,7 +1022,8 @@ export default function ContentPlayer() {
         fetch(getApiUrl(`/api/student/video/slides?title=${encodeURIComponent(content.title)}`))
             .then((r) => r.json())
             .then((resData) => {
-                if (!cancelled && resData?.success && Array.isArray(resData.slides) && resData.slides.length > 1) {
+                if (cancelled) return;
+                if (resData?.success && Array.isArray(resData.slides) && resData.slides.length > 1) {
                     AsyncStorage.setItem(slidesCacheKey, JSON.stringify(resData)).catch(() => {});
                     setVideoSlides(resData.slides);
                     setSlideMeta({
@@ -1033,8 +1036,11 @@ export default function ContentPlayer() {
                         setVideoMode('slides');
                     }
                 }
+                setSlidesChecked(true);
             })
-            .catch(() => {});
+            .catch(() => {
+                if (!cancelled) setSlidesChecked(true);
+            });
         return () => { cancelled = true; };
     }, [content?.id, content?.type, content?.title]);
 
@@ -1271,7 +1277,12 @@ export default function ContentPlayer() {
                         )}
 
                         <View className="flex-1 w-full justify-center items-center bg-black">
-                            {videoBlocked ? (
+                            {!slidesChecked ? (
+                                <View style={{ width: playerWidth, height: playerHeight }} className="bg-black justify-center items-center">
+                                    <ActivityIndicator size="large" color="#6366f1" />
+                                    <Text className="text-slate-400 text-xs mt-2">Loading lecture...</Text>
+                                </View>
+                            ) : videoBlocked ? (
                                 <View style={{ width: playerWidth, height: playerHeight }} className="bg-black justify-center items-center p-8">
                                     <Ionicons name="ban" size={48} color="#ef4444" />
                                     <Text className="text-white font-bold text-xl mt-4">Limit Reached</Text>

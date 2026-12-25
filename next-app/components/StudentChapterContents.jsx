@@ -55,6 +55,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
     const [remoteVideoSlides, setRemoteVideoSlides] = useState([]);
     const [remoteSlideMeta, setRemoteSlideMeta] = useState(null);
     const [videoMode, setVideoMode] = useState('video'); // 'video' | 'slides'
+    const [slidesReady, setSlidesReady] = useState(false);
     const [slideIndex, setSlideIndex] = useState(0);
     const [slidePlaying, setSlidePlaying] = useState(false);
     const [slideAutoAdvance, setSlideAutoAdvance] = useState(true);
@@ -82,15 +83,24 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
 
     const openVideoItem = (item) => {
         const hasVideoUrl = Boolean(item.url && String(item.url).trim() && item.url !== 'slides-only');
+        const cacheKey = String(item.title || '').trim().toLowerCase();
+        const cached = SLIDES_CLIENT_CACHE.get(cacheKey);
+        const hasCachedSlides = Boolean(cached?.slides?.length > 1 && cached?.hasPerSlideAudio);
         setActiveVideoContent(item);
         setVideoViewerUrl(hasVideoUrl ? item.url : 'slides-only');
         setVideoPlaybackRate(1);
         setVideoCurrentTime(0);
-        setRemoteVideoSlides([]);
-        setRemoteSlideMeta(null);
-        setVideoMode(hasVideoUrl ? 'video' : 'slides');
+        setRemoteVideoSlides(hasCachedSlides ? cached.slides : []);
+        setRemoteSlideMeta(hasCachedSlides ? {
+            sourceEnotesId: cached.sourceEnotesId || null,
+            headingIndex: cached.headingIndex ?? 0,
+            headingTitle: cached.headingTitle || item.title,
+            hasPerSlideAudio: true,
+        } : null);
+        setVideoMode(hasCachedSlides || !hasVideoUrl ? 'slides' : 'video');
+        setSlidesReady(hasCachedSlides);
         setSlideIndex(0);
-        setSlidePlaying(!hasVideoUrl);
+        setSlidePlaying(hasCachedSlides || !hasVideoUrl);
         setSlideZoom(1);
         setSlideLectureCompleted(false);
         setShowSlideDrawer(false);
@@ -247,9 +257,14 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                         setVideoMode('slides');
                         setSlidePlaying(true);
                     }
+                    setSlidesReady(true);
+                } else if (!cancelled) {
+                    setSlidesReady(true);
                 }
             })
-            .catch(() => {});
+            .catch(() => {
+                if (!cancelled) setSlidesReady(true);
+            });
         return () => { cancelled = true; };
     }, [activeVideoContent?.id, activeVideoContent?.title]);
 
@@ -1681,8 +1696,8 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                             );
                                         })()}
                                     </div>
-                                ) : videoViewerUrl === 'slides-only' ? (
-                                    <div className="text-slate-300 text-sm font-medium">Loading slides...</div>
+                                ) : !slidesReady || videoViewerUrl === 'slides-only' ? (
+                                    <div className="text-slate-300 text-sm font-medium">Loading lecture...</div>
                                 ) : (
                                     <video
                                         ref={videoElRef}
