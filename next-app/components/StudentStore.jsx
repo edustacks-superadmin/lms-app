@@ -186,6 +186,23 @@ const StudentStore = () => {
                         </div>
                     </div>
 
+                    {/* Year-End Offer & Upgrade Banner (auto-expires Jan 1, 2027) */}
+                    {Date.now() <= new Date('2027-01-01T23:59:59+05:30').getTime() && (
+                        <div className="mt-5 rounded-2xl bg-gradient-to-r from-indigo-600 via-blue-600 to-violet-600 text-white px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 shadow-sm">
+                            <div className="text-xs sm:text-sm font-semibold leading-snug">
+                                <span className="font-black text-amber-300">YEAR-END OFFER:</span> Flat <span className="font-black">20% OFF</span> on Combos &amp; Video Courses (₹1,000+) till Jan 1 • Existing QRC/PYQ/Test Series students get <span className="font-black text-amber-300">25% OFF</span> upgrades with <span className="font-mono bg-white/15 px-1.5 py-0.5 rounded">UPGRADE25</span>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => { try { navigator.clipboard?.writeText('NEWYEAR20'); } catch {} }}
+                                className="self-start sm:self-auto shrink-0 px-3 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black tracking-wide cursor-pointer border-none"
+                                title="Click to copy NEWYEAR20"
+                            >
+                                Code: NEWYEAR20 (Copy)
+                            </button>
+                        </div>
+                    )}
+
                     {/* Category Filter Section with Slider + View All Toggle */}
                     <div className="mt-6 pt-5 border-t border-slate-100">
                         {/* Section Header with Category Count and View All Toggle */}
