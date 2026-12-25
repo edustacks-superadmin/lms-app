@@ -1543,27 +1543,33 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
                                                                     <X size={15} />
                                                                 </button>
                                                             </div>
-                                                            <div className="flex-1 overflow-y-auto p-2.5 space-y-1.5">
+                                                            <div className="flex-1 overflow-y-auto p-2.5 pb-16 space-y-1.5">
                                                                 {activeVideoSlides
                                                                     .filter((s) => slideDrawerFilter === 'all' || slideBookmarks.includes(s.index))
-                                                                    .map((s) => (
-                                                                        <button
-                                                                            key={s.index}
-                                                                            type="button"
-                                                                            onClick={() => {
-                                                                                setSlideLectureCompleted(false);
-                                                                                seekToSlide(s.index);
-                                                                                setShowSlideDrawer(false);
-                                                                            }}
-                                                                            className={`w-full text-left px-3 py-2 rounded-xl border text-xs flex items-start justify-between gap-2 cursor-pointer ${s.index === activeSlideIdx ? 'bg-indigo-600/30 border-indigo-400 text-white' : 'bg-white/5 border-white/10 text-slate-200 hover:bg-white/10'}`}
-                                                                        >
-                                                                            <div className="min-w-0 flex-1">
-                                                                                <div className="font-bold truncate">{s.index + 1}. {s.title}</div>
-                                                                                <div className="text-[10px] text-slate-400 mt-0.5">{fmtClock(s.startTime)}</div>
-                                                                            </div>
-                                                                            {slideBookmarks.includes(s.index) && <Star size={12} className="text-amber-400 shrink-0 mt-0.5" fill="currentColor" />}
-                                                                        </button>
-                                                                    ))}
+                                                                    .map((s) => {
+                                                                        const cleanTitle = String(s.title || '').replace(new RegExp(`^${s.index + 1}[.):-]\\s*`), '');
+                                                                        return (
+                                                                            <button
+                                                                                key={s.index}
+                                                                                type="button"
+                                                                                onClick={() => {
+                                                                                    setSlideLectureCompleted(false);
+                                                                                    seekToSlide(s.index);
+                                                                                    setShowSlideDrawer(false);
+                                                                                }}
+                                                                                className={`w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 cursor-pointer ${s.index === activeSlideIdx ? 'bg-indigo-600/30 border-indigo-400 text-white' : 'bg-white/5 border-white/10 text-slate-200 hover:bg-white/10'}`}
+                                                                            >
+                                                                                <span className="w-6 h-6 rounded-md bg-slate-900/90 text-indigo-300 text-[10px] font-extrabold flex items-center justify-center shrink-0">
+                                                                                    {s.index + 1}
+                                                                                </span>
+                                                                                <div className="min-w-0 flex-1">
+                                                                                    <div className="font-bold truncate">{cleanTitle}</div>
+                                                                                    <div className="text-[10px] text-slate-400 mt-0.5">{fmtClock(s.startTime)}</div>
+                                                                                </div>
+                                                                                {slideBookmarks.includes(s.index) && <Star size={12} className="text-amber-400 shrink-0 mt-0.5" fill="currentColor" />}
+                                                                            </button>
+                                                                        );
+                                                                    })}
                                                             </div>
                                                         </div>
                                                     )}

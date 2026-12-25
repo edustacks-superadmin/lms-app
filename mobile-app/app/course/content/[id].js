@@ -1699,26 +1699,32 @@ export default function ContentPlayer() {
                                                     <Ionicons name="close" size={16} color="#fff" />
                                                 </TouchableOpacity>
                                             </View>
-                                            <ScrollView className="flex-1 p-2" contentContainerStyle={{ gap: 6 }}>
+                                            <ScrollView className="flex-1 p-2" showsVerticalScrollIndicator contentContainerStyle={{ gap: 6, paddingBottom: 56 }}>
                                                 {videoSlides
                                                     .filter((s) => slideDrawerFilter === 'all' || slideBookmarks.includes(s.index))
-                                                    .map((s) => (
-                                                        <TouchableOpacity
-                                                            key={s.index}
-                                                            onPress={() => {
-                                                                setSlideLectureCompleted(false);
-                                                                seekToSlide(s.index);
-                                                                setShowSlideDrawer(false);
-                                                            }}
-                                                            className={`p-2 rounded-lg border flex-row items-center justify-between ${s.index === activeSlideIdx ? 'bg-indigo-600/30 border-indigo-400' : 'bg-slate-800/70 border-slate-700'}`}
-                                                        >
-                                                            <View className="flex-1 pr-1">
-                                                                <Text className="text-white text-[11px] font-bold" numberOfLines={1}>{s.index + 1}. {s.title}</Text>
-                                                                <Text className="text-slate-400 text-[9px]">{fmtSlideClock(s.startTime)}</Text>
-                                                            </View>
-                                                            {slideBookmarks.includes(s.index) && <Ionicons name="star" size={11} color="#fbbf24" />}
-                                                        </TouchableOpacity>
-                                                    ))}
+                                                    .map((s) => {
+                                                        const cleanTitle = String(s.title || '').replace(new RegExp(`^${s.index + 1}[.):-]\\s*`), '');
+                                                        return (
+                                                            <TouchableOpacity
+                                                                key={s.index}
+                                                                onPress={() => {
+                                                                    setSlideLectureCompleted(false);
+                                                                    seekToSlide(s.index);
+                                                                    setShowSlideDrawer(false);
+                                                                }}
+                                                                className={`p-2 rounded-lg border flex-row items-center justify-between ${s.index === activeSlideIdx ? 'bg-indigo-600/30 border-indigo-400' : 'bg-slate-800/70 border-slate-700'}`}
+                                                            >
+                                                                <View className="w-6 h-6 rounded-md bg-slate-900/90 items-center justify-center mr-2">
+                                                                    <Text className="text-indigo-300 text-[10px] font-extrabold">{s.index + 1}</Text>
+                                                                </View>
+                                                                <View className="flex-1 pr-1">
+                                                                    <Text className="text-white text-[11px] font-bold" numberOfLines={1}>{cleanTitle}</Text>
+                                                                    <Text className="text-slate-400 text-[9px]">{fmtSlideClock(s.startTime)}</Text>
+                                                                </View>
+                                                                {slideBookmarks.includes(s.index) && <Ionicons name="star" size={11} color="#fbbf24" />}
+                                                            </TouchableOpacity>
+                                                        );
+                                                    })}
                                             </ScrollView>
                                         </View>
                                     )}
