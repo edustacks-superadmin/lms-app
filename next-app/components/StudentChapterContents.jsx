@@ -1269,7 +1269,7 @@ const StudentChapterContents = ({ courseId, chapterId }) => {
 
                                                     {/* #5 Live Subtitles (CC) from speakerNotes */}
                                                     {showSlideCaptions && curSlide.speakerNotes && (
-                                                        <div className="absolute bottom-16 left-1/2 -translate-x-1/2 z-20 max-w-3xl px-4 py-2 rounded-xl bg-slate-950/85 text-white text-xs md:text-sm font-medium text-center border border-white/15 shadow-lg pointer-events-none line-clamp-2">
+                                                        <div className="absolute bottom-14 left-1/2 -translate-x-1/2 z-20 w-[92%] max-w-6xl max-h-36 overflow-y-auto px-5 py-2.5 rounded-xl bg-slate-950/85 text-white text-xs md:text-sm font-medium text-center leading-relaxed border border-white/15 shadow-lg">
                                                             {curSlide.speakerNotes}
                                                         </div>
                                                     )}
