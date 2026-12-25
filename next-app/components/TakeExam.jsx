@@ -382,27 +382,40 @@ const TakeExam = () => {
         hasCheckedSessionRef.current = true;
 
         (async () => {
+            const draftKey = `exam_session_draft_${id}_${user.id}`;
+            let localDraft = null;
+            try {
+                const raw = localStorage.getItem(draftKey);
+                if (raw) localDraft = JSON.parse(raw);
+            } catch {}
+
+            let serverSession = null;
             try {
                 const res = await fetch(`/api/student/exam/session?examId=${id}`);
-                if (!res.ok) {
-                    sessionReadyRef.current = true;
-                    return;
-                }
-                const data = await res.json();
-                const s = data?.session;
-                if (s) {
-                    const ansCount = s.answers && typeof s.answers === 'object' ? Object.keys(s.answers).length : 0;
-                    const qIdx = Number(s.current_question_index || 0);
-                    const fullDuration = (exam.duration_minutes || 60) * 60;
-                    const hasProgress = ansCount > 0 || qIdx > 0 || (Number(s.time_left || 0) > 0 && Number(s.time_left) < fullDuration - 5);
-                    if (hasProgress) {
-                        setPendingSession(s);
-                        setIsPaused(true);
-                        return;
-                    }
+                if (res.ok) {
+                    const data = await res.json();
+                    serverSession = data?.session || null;
                 }
             } catch (err) {
                 console.error('Error checking exam session:', err);
+            }
+
+            const countAns = (sess) => (sess?.answers && typeof sess.answers === 'object' ? Object.keys(sess.answers).length : 0);
+            let s = serverSession;
+            if (localDraft && (!s || countAns(localDraft) > countAns(s) || (countAns(localDraft) === countAns(s) && (localDraft.savedAt || 0) > new Date(s.last_saved_at || 0).getTime()))) {
+                s = localDraft;
+            }
+
+            if (s) {
+                const ansCount = countAns(s);
+                const qIdx = Number(s.current_question_index || 0);
+                const fullDuration = (exam.duration_minutes || 60) * 60;
+                const hasProgress = ansCount > 0 || qIdx > 0 || (Number(s.time_left || 0) > 0 && Number(s.time_left) < fullDuration - 5);
+                if (hasProgress) {
+                    setPendingSession(s);
+                    setIsPaused(true);
+                    return;
+                }
             }
             sessionReadyRef.current = true;
         })();
@@ -453,6 +466,9 @@ const TakeExam = () => {
         setPendingSession(null);
         setIsPaused(false);
         sessionReadyRef.current = true;
+        if (user?.id) {
+            try { localStorage.removeItem(`exam_session_draft_${id}_${user.id}`); } catch {}
+        }
         try {
             await fetch(`/api/student/exam/session?examId=${id}`, { method: 'DELETE' });
         } catch {}
@@ -738,6 +754,9 @@ const TakeExam = () => {
             }
 
             sessionReadyRef.current = false;
+            if (user?.id) {
+                try { localStorage.removeItem(`exam_session_draft_${id}_${user.id}`); } catch {}
+            }
             fetch(`/api/student/exam/session?examId=${id}`, { method: 'DELETE', keepalive: true }).catch(() => {});
 
             setShowSubmitModal(false);
@@ -784,19 +803,35 @@ const TakeExam = () => {
         };
     }, [answers, questions, markedForReview, currentQuestionIndex, timeLeft, isPaused, isQuizMode]);
 
-    // Debounced save whenever student answers, navigates, or marks a question
+    // Debounced save + instant localStorage backup whenever student answers, navigates, or marks a question
     useEffect(() => {
         if (!sessionReadyRef.current || loading || pendingSession || isMistakeMode || submitting) return;
+        const st = latestSessionStateRef.current;
+        if (user?.id && st?.questionOrder?.length > 0) {
+            try {
+                localStorage.setItem(`exam_session_draft_${id}_${user.id}`, JSON.stringify({
+                    answers: st.answers,
+                    question_order: st.questionOrder,
+                    marked_questions: st.markedQuestions,
+                    current_question_index: st.currentQuestionIndex,
+                    time_left: st.timeLeft,
+                    is_paused: st.isPaused,
+                    is_quiz_mode: st.isQuizMode,
+                    savedAt: Date.now(),
+                    last_saved_at: new Date().toISOString(),
+                }));
+            } catch {}
+        }
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
         saveTimerRef.current = setTimeout(() => {
             saveExamSession(false);
-        }, 2000);
+        }, 800);
         return () => {
             if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
         };
-    }, [answers, markedForReview, currentQuestionIndex, isPaused, chosenMode, loading, pendingSession, isMistakeMode, submitting, saveExamSession]);
+    }, [answers, markedForReview, currentQuestionIndex, isPaused, chosenMode, loading, pendingSession, isMistakeMode, submitting, saveExamSession, id, user?.id]);
 
-    // Periodic 15s save + flush on tab hide / close
+    // Periodic 15s save + flush on tab hide / close / SPA route unmount
     useEffect(() => {
         const interval = setInterval(() => {
             if (!isPaused) saveExamSession(false);
@@ -806,15 +841,18 @@ const TakeExam = () => {
                 saveExamSession(true);
             }
         };
-        const handleBeforeUnload = () => {
+        const handlePageExit = () => {
             saveExamSession(true);
         };
         document.addEventListener('visibilitychange', handleVisibility);
-        window.addEventListener('beforeunload', handleBeforeUnload);
+        window.addEventListener('beforeunload', handlePageExit);
+        window.addEventListener('pagehide', handlePageExit);
         return () => {
             clearInterval(interval);
             document.removeEventListener('visibilitychange', handleVisibility);
-            window.removeEventListener('beforeunload', handleBeforeUnload);
+            window.removeEventListener('beforeunload', handlePageExit);
+            window.removeEventListener('pagehide', handlePageExit);
+            saveExamSession(true);
         };
     }, [isPaused, saveExamSession]);
     const handleCheckAnswer = () => setShowAnswer(true);
