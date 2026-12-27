@@ -2,6 +2,7 @@
 
 import prisma from '@/lib/prisma';
 import { revalidatePath } from 'next/cache';
+import { after } from 'next/server';
 import { sendWhatsAppMessage, getActiveWhatsAppTemplate, renderWhatsAppTemplate, DEFAULT_WHATSAPP_TEMPLATES } from '@/lib/whatsapp';
 import { sendEmail } from '@/lib/emailHelper';
 
@@ -94,7 +95,7 @@ export async function recordCashPayment(data) {
             }
         });
 
-        // 2. Automatically enroll member in courses linked to this product
+        // 2. Automatically enroll member in courses linked to this product (batch query)
         try {
             const linkedCourses = await prisma.courses.findMany({
                 where: {
@@ -105,104 +106,106 @@ export async function recordCashPayment(data) {
                 select: { id: true }
             });
 
-            for (const course of linkedCourses) {
-                const existingEnrollment = await prisma.enrollments.findFirst({
+            if (linkedCourses.length > 0) {
+                const courseIds = linkedCourses.map(c => c.id);
+                const existingEnrollments = await prisma.enrollments.findMany({
                     where: {
                         member_id: mId,
-                        course_id: course.id
-                    }
+                        course_id: { in: courseIds }
+                    },
+                    select: { course_id: true }
                 });
-
-                if (!existingEnrollment) {
-                    await prisma.enrollments.create({
-                        data: {
-                            member_id: mId,
-                            course_id: course.id,
-                            status: 'active',
-                            progress: 0,
-                            enrolled_at: new Date(),
-                            institute_id: instId
-                        }
-                    });
+                const enrolledSet = new Set(existingEnrollments.map(e => e.course_id));
+                const now = new Date();
+                const toCreate = courseIds
+                    .filter(cid => !enrolledSet.has(cid))
+                    .map(cid => ({
+                        member_id: mId,
+                        course_id: cid,
+                        status: 'active',
+                        progress: 0,
+                        enrolled_at: now,
+                        institute_id: instId
+                    }));
+                if (toCreate.length > 0) {
+                    await prisma.enrollments.createMany({ data: toCreate });
                 }
             }
         } catch (enrollErr) {
             console.error('Non-critical error enrolling member in linked courses:', enrollErr);
         }
 
-        // 3. Send WhatsApp & Email Order Confirmation
-        try {
-            const member = await prisma.members.findUnique({
-                where: { id: mId },
-                select: { id: true, phone_number: true, display_name: true, first_name: true, last_name: true, email: true }
-            });
-
-            const studentPhone = member?.phone_number;
-            const memberName = member?.display_name || [member?.first_name, member?.last_name].filter(Boolean).join(' ') || 'Student';
-            const productTitle = productName || `Package #${productId}`;
-            const formattedAmount = parseFloat(amount).toFixed(2);
-            const orderIdStr = `MAHESH${order.id}`;
-
-            if (studentPhone) {
-                const tplConfig = await getActiveWhatsAppTemplate('order_confirmation');
-                const tplText = tplConfig?.template || DEFAULT_WHATSAPP_TEMPLATES.order_confirmation.template;
-
-                if (tplConfig?.enabled !== false) {
-                    const waMessage = renderWhatsAppTemplate(tplText, {
-                        student_name: memberName,
-                        product_name: productTitle,
-                        order_id: orderIdStr,
-                        amount: formattedAmount,
-                        dashboard_url: `${process.env.NEXT_PUBLIC_APP_URL || 'https://maheshiesacademy.edustacks.co.in'}/student/dashboard`
-                    });
-
-                    await sendWhatsAppMessage({
-                        to: studentPhone,
-                        message: waMessage
-                    });
-                }
-            }
-
-            if (member?.email) {
-                try {
-                    await sendEmail({
-                        to: member.email,
-                        instituteId: Number(instId),
-                        templateName: 'Order Confirmation',
-                        variables: {
-                            '{{student_name}}': memberName,
-                            '{{order_id}}': orderIdStr,
-                            '{{order_amount}}': formattedAmount,
-                            '{{course_name}}': productTitle,
-                            '{{purchase_date}}': new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }),
-                        },
-                        subject: `Order Confirmation - ${orderIdStr}`,
-                        html: `<p>Dear ${memberName},</p><p>Thank you for your purchase of: <strong>${productTitle}</strong>.</p><p>Total Paid: ₹${formattedAmount} (Cash Payment)</p><p>Your course access is now active!</p>`
-                    });
-                } catch (emailErr) {
-                    console.error('Email notification error for cash order:', emailErr);
-                }
-            }
-
-            // 4. Send Admin Telegram Order Alert
+        // 3. Send WhatsApp, Email & Telegram notifications in background (non-blocking)
+        after(async () => {
             try {
-                const { notifyTelegramNewOrder } = await import('@/lib/telegram-admin');
-                await notifyTelegramNewOrder({
-                    orderId: order.id,
-                    amount: parseFloat(amount),
-                    productName: productTitle,
-                    userEmail: member?.email || userEmail,
-                    userName: memberName,
-                    userPhone: studentPhone || '',
-                    paymentMethod: 'Cash Admission',
-                    instituteId: Number(instId)
+                const member = await prisma.members.findUnique({
+                    where: { id: mId },
+                    select: { id: true, phone_number: true, display_name: true, first_name: true, last_name: true, email: true }
                 });
-            } catch (tgErr) {
-                console.error('Telegram alert for cash order failed:', tgErr);
+
+                const studentPhone = member?.phone_number;
+                const memberName = member?.display_name || [member?.first_name, member?.last_name].filter(Boolean).join(' ') || 'Student';
+                const productTitle = productName || `Package #${productId}`;
+                const formattedAmount = parseFloat(amount).toFixed(2);
+                const orderIdStr = `MAHESH${order.id}`;
+
+                const tasks = [];
+
+                if (studentPhone) {
+                    tasks.push((async () => {
+                        const tplConfig = await getActiveWhatsAppTemplate('order_confirmation');
+                        const tplText = tplConfig?.template || DEFAULT_WHATSAPP_TEMPLATES.order_confirmation.template;
+                        if (tplConfig?.enabled !== false) {
+                            const waMessage = renderWhatsAppTemplate(tplText, {
+                                student_name: memberName,
+                                product_name: productTitle,
+                                order_id: orderIdStr,
+                                amount: formattedAmount,
+                                dashboard_url: `${process.env.NEXT_PUBLIC_APP_URL || 'https://maheshiesacademy.edustacks.co.in'}/student/dashboard`
+                            });
+                            await sendWhatsAppMessage({ to: studentPhone, message: waMessage });
+                        }
+                    })().catch(err => console.error('WhatsApp notification error for cash order:', err)));
+                }
+
+                if (member?.email) {
+                    tasks.push(
+                        sendEmail({
+                            to: member.email,
+                            instituteId: Number(instId),
+                            templateName: 'Order Confirmation',
+                            variables: {
+                                '{{student_name}}': memberName,
+                                '{{order_id}}': orderIdStr,
+                                '{{order_amount}}': formattedAmount,
+                                '{{course_name}}': productTitle,
+                                '{{purchase_date}}': new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }),
+                            },
+                            subject: `Order Confirmation - ${orderIdStr}`,
+                            html: `<p>Dear ${memberName},</p><p>Thank you for your purchase of: <strong>${productTitle}</strong>.</p><p>Total Paid: ₹${formattedAmount} (Cash Payment)</p><p>Your course access is now active!</p>`
+                        }).catch(emailErr => console.error('Email notification error for cash order:', emailErr))
+                    );
+                }
+
+                tasks.push((async () => {
+                    const { notifyTelegramNewOrder } = await import('@/lib/telegram-admin');
+                    await notifyTelegramNewOrder({
+                        orderId: order.id,
+                        amount: parseFloat(amount),
+                        productName: productTitle,
+                        userEmail: member?.email || userEmail,
+                        userName: memberName,
+                        userPhone: studentPhone || '',
+                        paymentMethod: 'Cash Admission',
+                        instituteId: Number(instId)
+                    });
+                })().catch(tgErr => console.error('Telegram alert for cash order failed:', tgErr)));
+
+                await Promise.allSettled(tasks);
+            } catch (notifErr) {
+                console.error('Notification error for cash order:', notifErr);
             }
-        } catch (notifErr) {
-            console.error('Notification error for cash order:', notifErr);
-        }
+        });
 
         revalidatePath(`/admin/store/product/${productId}`);
         revalidatePath(`/store/product/${productId}`);
