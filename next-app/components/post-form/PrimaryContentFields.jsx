@@ -1,5 +1,78 @@
 import React from 'react';
 
+/**
+ * Normalizes HTML tables for Quill 2.x, which strips <thead> and collapses <th> cells
+ * into a single <td> if left unconverted.
+ */
+export const normalizeHtmlTablesForQuill = (html) => {
+    if (!html || typeof window === 'undefined' || !/<table|<thead|<th/i.test(html)) {
+        return html || '';
+    }
+    try {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(html, 'text/html');
+        const tables = doc.querySelectorAll('table');
+
+        tables.forEach(table => {
+            // 1. Convert TH to TD with <strong> (Quill preserves <strong>, unlike inline style on td)
+            const ths = table.querySelectorAll('th');
+            ths.forEach(th => {
+                const td = doc.createElement('td');
+                const inner = th.innerHTML.trim();
+                td.innerHTML = /^<strong[\s>]/i.test(inner) ? inner : `<strong>${inner}</strong>`;
+                Array.from(th.attributes).forEach(attr => {
+                    td.setAttribute(attr.name, attr.value);
+                });
+                th.parentNode.replaceChild(td, th);
+            });
+
+            // 2. Move THEAD rows into TBODY (at the top) and remove THEAD
+            const theads = table.querySelectorAll('thead');
+            theads.forEach(thead => {
+                let tbody = table.querySelector('tbody');
+                if (!tbody) {
+                    tbody = doc.createElement('tbody');
+                    table.appendChild(tbody);
+                }
+                const firstBodyRow = tbody.firstChild;
+                const rows = Array.from(thead.querySelectorAll('tr'));
+                rows.forEach(tr => {
+                    tbody.insertBefore(tr, firstBodyRow);
+                });
+                thead.remove();
+            });
+
+            // 3. Fix Footer (Consolidated Total) specifically for 3-col tables
+            const rows = table.querySelectorAll('tr');
+            if (rows.length > 0) {
+                const lastRow = rows[rows.length - 1];
+                const cells = lastRow.querySelectorAll('td');
+
+                if (cells.length === 3) {
+                    const firstText = cells[0].textContent.toLowerCase();
+                    const secondText = cells[1].textContent.trim();
+                    const thirdText = cells[2].textContent.trim();
+
+                    if (firstText.includes('total') && secondText && !thirdText) {
+                        cells[2].innerHTML = cells[1].innerHTML;
+                        cells[1].innerHTML = '&nbsp;';
+                        cells[0].style.borderRight = 'none';
+                        cells[1].style.borderLeft = 'none';
+                        cells[0].style.textAlign = 'right';
+                        cells[0].style.fontWeight = 'bold';
+                        cells[2].style.fontWeight = 'bold';
+                    }
+                }
+            }
+        });
+
+        return doc.body.innerHTML;
+    } catch (e) {
+        console.error('Table normalization failed', e);
+        return html;
+    }
+};
+
 const PrimaryContentFields = ({ formData, onChange, onContentChange, showHtml, setShowHtml, isUploading, onFileChange, ReactQuill }) => {
     return (
         <div className="space-y-6">
@@ -105,69 +178,7 @@ const PrimaryContentFields = ({ formData, onChange, onContentChange, showHtml, s
                             onClick={() => {
                                 const willShowVisual = showHtml; // Switching TO Visual
                                 if (willShowVisual) {
-                                    try {
-                                        const parser = new DOMParser();
-                                        const doc = parser.parseFromString(formData.content || '', 'text/html');
-                                        const tables = doc.querySelectorAll('table');
-
-                                        tables.forEach(table => {
-                                            // 1. Convert TH to TD
-                                            const ths = table.querySelectorAll('th');
-                                            ths.forEach(th => {
-                                                const td = doc.createElement('td');
-                                                td.innerHTML = th.innerHTML;
-                                                td.style.fontWeight = 'bold';
-                                                // Copy attributes if needed
-                                                Array.from(th.attributes).forEach(attr => {
-                                                    td.setAttribute(attr.name, attr.value);
-                                                });
-                                                th.parentNode.replaceChild(td, th);
-                                            });
-
-                                            // 2. Unwrap THEAD
-                                            const theads = table.querySelectorAll('thead');
-                                            theads.forEach(thead => {
-                                                const rows = Array.from(thead.querySelectorAll('tr'));
-                                                rows.reverse().forEach(tr => {
-                                                    thead.parentNode.insertBefore(tr, thead.nextSibling); // insert after head (top of body usually)
-                                                });
-                                                thead.remove();
-                                            });
-
-                                            // 3. Fix Footer (Consolidated Total) specifically for 3-col tables
-                                            const rows = table.querySelectorAll('tr');
-                                            if (rows.length > 0) {
-                                                const lastRow = rows[rows.length - 1];
-                                                const cells = lastRow.querySelectorAll('td');
-
-                                                if (cells.length === 3) {
-                                                    const firstText = cells[0].textContent.toLowerCase();
-                                                    const secondText = cells[1].textContent.trim();
-                                                    const thirdText = cells[2].textContent.trim();
-
-                                                    // Detect if it looks like "Total ... [Value] [Empty]" pattern
-                                                    if (firstText.includes('total') && secondText && !thirdText) {
-                                                        // Move Value to Col 3
-                                                        cells[2].innerHTML = cells[1].innerHTML;
-                                                        cells[1].innerHTML = '&nbsp;'; // Keep it existing but empty
-
-                                                        // Simulate Merge
-                                                        cells[0].style.borderRight = 'none';
-                                                        cells[1].style.borderLeft = 'none';
-
-                                                        // Ensure alignment
-                                                        cells[0].style.textAlign = 'right';
-                                                        cells[0].style.fontWeight = 'bold';
-                                                        cells[2].style.fontWeight = 'bold';
-                                                    }
-                                                }
-                                            }
-                                        });
-
-                                        onContentChange(doc.body.innerHTML);
-                                    } catch (e) {
-                                        console.error("Table normalization failed", e);
-                                    }
+                                    onContentChange(normalizeHtmlTablesForQuill(formData.content));
                                 }
                                 setShowHtml(!showHtml);
                             }}

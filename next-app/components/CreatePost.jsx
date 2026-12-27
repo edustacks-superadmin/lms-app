@@ -13,7 +13,7 @@ import { useInstitute } from '../context/InstituteContext';
 
 // Modular Sub-components
 import PostFormHeader from './post-form/PostFormHeader';
-import PrimaryContentFields from './post-form/PrimaryContentFields';
+import PrimaryContentFields, { normalizeHtmlTablesForQuill } from './post-form/PrimaryContentFields';
 import AccessControlSection from './post-form/AccessControlSection';
 import MetaDataSection from './post-form/MetaDataSection';
 import SocialPreview from './post-form/SocialPreview';
@@ -72,7 +72,7 @@ const CreatePost = () => {
                             title: post.title,
                             coverImage: post.cover_image,
                             summary: post.summary || post.description || '',
-                            content: post.content || '',
+                            content: normalizeHtmlTablesForQuill(post.content || ''),
                             productName: post.product_name || '',
                             accessControl: post.access_control || 'Private',
                             allowComments: post.allow_comments,
