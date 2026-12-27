@@ -128,6 +128,9 @@ export async function GET(req) {
 
             const categoryName = categoryMap.get(product.category_id) || '';
             const productUrl = `${baseUrl}/store/product/${product.id}`;
+            const waPhone = (process.env.NEXT_PUBLIC_WHATSAPP_ENQUIRY_NUMBER || '917010056913').replace(/\D/g, '');
+            const waText = `Hi, I would like to enquire about "${product.title}"${product.price != null ? ` (₹${product.price})` : ''}. Link: ${productUrl}`;
+            const whatsappUrl = `https://wa.me/${waPhone}?text=${encodeURIComponent(waText)}`;
 
             // Build Caption
             const parts = [];
@@ -146,6 +149,7 @@ export async function GET(req) {
                 parts.push(`\n<i>${escapeHtml(product.short_description)}</i>`);
             }
             parts.push(`\n👉 <a href="${productUrl}">View &amp; Enrol</a>`);
+            parts.push(`💬 <a href="${whatsappUrl}">Enquire / Chat on WhatsApp</a>`);
 
             const cleanChatId = ch.chat_id.trim().startsWith('@') || ch.chat_id.trim().startsWith('-100')
                 ? ch.chat_id.trim()
@@ -156,7 +160,10 @@ export async function GET(req) {
 
             const inlineKeyboard = {
                 inline_keyboard: [
-                    [{ text: '🚀 View & Enrol', url: productUrl }]
+                    [
+                        { text: '🚀 View & Enrol', url: productUrl },
+                        { text: '💬 Enquire / Chat', url: whatsappUrl }
+                    ]
                 ]
             };
 

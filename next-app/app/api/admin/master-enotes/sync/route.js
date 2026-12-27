@@ -174,9 +174,27 @@ export async function POST(request) {
                     ? tJson.headings.filter((h) => h?.custom === true)
                     : [];
 
-                let syncedHeadings = (masterJson.headings || []).filter(
-                    (h) => !headingFilter || headingFilter.has(h.id)
+                const existingById = new Map(
+                    (Array.isArray(tJson.headings) ? tJson.headings : [])
+                        .filter((h) => h && h.id)
+                        .map((h) => [h.id, h])
                 );
+
+                let syncedHeadings = (masterJson.headings || [])
+                    .filter((h) => !headingFilter || headingFilter.has(h.id))
+                    .map((h) => {
+                        const prev = existingById.get(h.id);
+                        if (!prev) return h;
+                        const merged = { ...h };
+                        // Never wipe target slides/audio if Master doesn't have them yet
+                        if ((!Array.isArray(merged.slides) || merged.slides.length === 0) && Array.isArray(prev.slides) && prev.slides.length > 0) {
+                            merged.slides = prev.slides;
+                        }
+                        if (!merged.audioUrl && prev.audioUrl) {
+                            merged.audioUrl = prev.audioUrl;
+                        }
+                        return merged;
+                    });
 
                 // Append any exam-specific custom headings that aren't in Master
                 const masterIds = new Set(syncedHeadings.map((h) => h.id));

@@ -912,6 +912,12 @@ export default function ENotesViewer({
 
     const handleSyncFromMaster = async () => {
         if (!isAdmin || !eNotesData?.master_key || syncingMaster) return;
+        const ok = window.confirm(
+            `⚠️ Sync from Master eNote (${eNotesData.master_key})?\n\n` +
+            `This will pull the Master eNote from Course #275/#276 and update all linked exam courses.\n\n` +
+            `Only proceed if your latest edits are saved in the Master (#275/#276). Continue?`
+        );
+        if (!ok) return;
         setSyncingMaster(true);
         try {
             const res = await fetch('/api/admin/master-enotes/sync', {
@@ -1793,7 +1799,7 @@ export default function ENotesViewer({
                                 onClick={handleSyncFromMaster}
                                 disabled={syncingMaster}
                                 className={`p-1.5 rounded-md border text-xs font-semibold cursor-pointer transition-colors ${theme.mutedBg} hover:text-emerald-600 disabled:opacity-50`}
-                                title="Sync this Master eNote to all linked exam courses (Admin Only)"
+                                title="Pull from Master (#275/#276) & sync to all linked exam courses (Admin Only)"
                             >
                                 <RefreshCw size={14} className={syncingMaster ? 'animate-spin' : ''} />
                             </button>
@@ -2071,18 +2077,18 @@ export default function ENotesViewer({
                                         <MathText>{renderMarkdownNotes(activeSlide.subtitle)}</MathText>
                                     </div>
                                 )}
-                                <div className={`grid gap-6 items-start ${(activeSlide.imageUrl || activeSlide.visualType) ? 'grid-cols-1 xl:grid-cols-12' : 'grid-cols-1'}`}>
-                                    <div className={`${(activeSlide.imageUrl || activeSlide.visualType) ? 'xl:col-span-6' : ''} min-w-0 space-y-4`}>
+                                <div className={`grid gap-6 items-center my-auto ${(activeSlide.imageUrl || activeSlide.visualType) ? 'grid-cols-1 xl:grid-cols-12' : 'grid-cols-1'}`}>
+                                    <div className={`${(activeSlide.imageUrl || activeSlide.visualType) ? 'xl:col-span-5' : ''} min-w-0 space-y-4`}>
                                         {(activeSlide.points || []).some(p => String(p).trim().startsWith('$$')) && (
-                                            <div className={`bg-blue-200 border-2 border-blue-500 rounded-2xl ${(activeSlide.imageUrl || activeSlide.visualType) ? 'px-4 py-3 text-lg sm:text-xl 2xl:text-2xl' : 'px-6 py-4 text-2xl sm:text-4xl'} text-center font-bold text-slate-950 shadow-sm overflow-x-auto`}>
+                                            <div className={`bg-blue-50 border-2 border-blue-400 rounded-2xl ${(activeSlide.imageUrl || activeSlide.visualType) ? 'px-4 py-3 text-lg sm:text-xl 2xl:text-2xl' : 'px-6 py-4 text-2xl sm:text-4xl'} text-center font-bold text-slate-950 shadow-sm overflow-x-auto`}>
                                                 <MathText>{renderMarkdownNotes((activeSlide.points || []).find(p => String(p).trim().startsWith('$$')))}</MathText>
                                             </div>
                                         )}
-                                        <div className="bg-rose-200 border-2 border-rose-400 rounded-2xl p-6 sm:p-8 space-y-4 sm:space-y-5 shadow-sm">
+                                        <div className="bg-gradient-to-br from-rose-50 via-white to-amber-50/70 border-2 border-rose-300 rounded-2xl p-6 sm:p-7 space-y-4 sm:space-y-5 shadow-sm">
                                             {(activeSlide.points || [])
                                                 .filter(p => !String(p).trim().startsWith('$$'))
                                                 .map((pt, pIdx) => (
-                                                    <div key={pIdx} className="flex items-start gap-3.5 text-xl sm:text-2xl 2xl:text-3xl text-slate-900 leading-snug font-medium">
+                                                    <div key={pIdx} className="flex items-start gap-3.5 text-lg sm:text-xl 2xl:text-2xl text-slate-900 leading-snug font-medium">
                                                         <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-[#991B1B] text-white text-sm sm:text-base font-black flex items-center justify-center shrink-0 mt-0.5 shadow-sm">
                                                             {pIdx + 1}
                                                         </span>
@@ -2094,7 +2100,7 @@ export default function ENotesViewer({
                                         </div>
                                     </div>
                                     {activeSlide.imageUrl ? (
-                                        <figure className="xl:col-span-6 bg-white border border-slate-200 rounded-2xl p-2 shadow-sm text-center">
+                                        <figure className="xl:col-span-7 bg-white border border-slate-200 rounded-2xl p-3 shadow-sm text-center">
                                             <img
                                                 src={activeSlide.imageUrl}
                                                 alt={activeSlide.imageCaption || activeSlide.title || 'Diagram'}
@@ -2107,7 +2113,7 @@ export default function ENotesViewer({
                                             )}
                                         </figure>
                                     ) : activeSlide.visualType ? (
-                                        <div className="xl:col-span-6">
+                                        <div className="xl:col-span-7">
                                             <PresenterSlideVisual visualType={activeSlide.visualType} />
                                         </div>
                                     ) : null}

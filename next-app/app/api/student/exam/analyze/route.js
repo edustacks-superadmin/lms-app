@@ -5,8 +5,12 @@ import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { isNatQuestion, evaluateNatAnswer } from '@/utils/natEvaluator';
 
-const GEMINI_MODEL = 'gemini-2.5-flash';
-const GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash-lite';
+const GEMINI_MODELS = [
+    'gemini-3-flash-preview',
+    'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite-preview',
+    'gemini-2.5-flash',
+];
 const DEFAULT_INSTITUTE_ID = 10;
 
 async function getUserFromRequest(request) {
@@ -147,28 +151,69 @@ function buildSampleQuestions(evaluated, topicStats, isSingleTopic) {
 }
 
 async function generateWithGemini(prompt) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) throw new Error('GEMINI_API_KEY not configured');
-    const genAI = new GoogleGenerativeAI(apiKey);
+    const keys = [...new Set([
+        ...(process.env.GEMINI_API_KEY ? [process.env.GEMINI_API_KEY.trim()] : []),
+        ...(process.env.GEMINI_API_KEYS || '').split(',').map((s) => s.trim()).filter(Boolean),
+    ])];
 
-    for (const modelName of [GEMINI_MODEL, GEMINI_FALLBACK_MODEL]) {
-        try {
-            const model = genAI.getGenerativeModel({
-                model: modelName,
-                generationConfig: {
-                    responseMimeType: 'application/json',
-                    temperature: 0.25,
-                    maxOutputTokens: 1600,
-                },
-            });
-            const result = await model.generateContent(prompt);
-            const raw = result?.response?.text() || '';
-            const cleaned = raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
-            return JSON.parse(cleaned);
-        } catch (err) {
-            console.warn(`[exam-analyze] ${modelName} failed:`, err?.message);
+    for (const apiKey of keys) {
+        const genAI = new GoogleGenerativeAI(apiKey);
+        for (const modelName of GEMINI_MODELS) {
+            try {
+                const model = genAI.getGenerativeModel({
+                    model: modelName,
+                    generationConfig: {
+                        responseMimeType: 'application/json',
+                        temperature: 0.25,
+                        maxOutputTokens: 1600,
+                    },
+                });
+                const result = await model.generateContent(prompt);
+                const raw = result?.response?.text() || '';
+                const cleaned = raw.replace(/^```json\s*/i, '').replace(/```$/i, '').trim();
+                return JSON.parse(cleaned);
+            } catch (err) {
+                const msg = err?.message || '';
+                console.warn(`[exam-analyze] ${modelName} failed:`, msg);
+                if (/429|quota|403|401|API_KEY_INVALID/i.test(msg)) break; // rotate key on quota/auth error
+            }
         }
     }
+
+    // Fallback to FreeAI (OpenAI-compatible) if all Gemini keys/models fail
+    const freeAiKey = (process.env.FREEAI_API_KEY || '').trim();
+    const freeAiBase = (process.env.FREEAI_BASE_URL || 'https://www.freeai.com/api/v1').replace(/\/+$/, '');
+    if (freeAiKey) {
+        for (const model of ['cheaperinference/glyph-cluster', 'auto/chat:free']) {
+            try {
+                const res = await fetch(`${freeAiBase}/chat/completions`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        Authorization: `Bearer ${freeAiKey}`,
+                    },
+                    signal: AbortSignal.timeout(45000),
+                    body: JSON.stringify({
+                        model,
+                        messages: [
+                            { role: 'system', content: 'Return ONLY valid raw JSON with no markdown fences.' },
+                            { role: 'user', content: prompt },
+                        ],
+                        max_tokens: 4096,
+                        temperature: 0.25,
+                    }),
+                });
+                if (!res.ok) continue;
+                const data = await res.json();
+                const raw = data?.choices?.[0]?.message?.content || '';
+                const cleaned = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+                if (cleaned) return JSON.parse(cleaned);
+            } catch (err) {
+                console.warn(`[exam-analyze] FreeAI ${model} failed:`, err?.message);
+            }
+        }
+    }
+
     throw new Error('All AI models failed to generate analysis');
 }
 
