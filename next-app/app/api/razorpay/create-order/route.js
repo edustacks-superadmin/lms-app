@@ -81,6 +81,24 @@ export async function POST(request) {
                     if (!hasApplicableProduct) { isValid = false; errorMsg = 'Coupon not valid for items in cart'; }
                 }
 
+                if (isValid && /^SCHOLAR(40|25|15)$/i.test(couponCode.trim())) {
+                    if (!member?.id) {
+                        isValid = false;
+                        errorMsg = 'Please login to use a Scholarship Test reward coupon';
+                    } else {
+                        const { data: rewardRows } = await supabaseAdmin
+                            .from('scholarship_rewards')
+                            .select('id')
+                            .eq('member_id', member.id)
+                            .eq('coupon_code', couponCode.trim().toUpperCase())
+                            .limit(1);
+                        if (!rewardRows || rewardRows.length === 0) {
+                            isValid = false;
+                            errorMsg = 'This scholarship coupon is reserved for eligible Scholarship Test rankers only';
+                        }
+                    }
+                }
+
                 if (isValid && member?.id) {
                     const userOrdersCount = await prisma.orders.count({
                         where: { member_id: member.id, coupon_code: { equals: couponCode, mode: 'insensitive' }, status: 'completed' }

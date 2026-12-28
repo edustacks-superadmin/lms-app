@@ -49,15 +49,12 @@ async function ensurePublicScholarshipCourse() {
         .maybeSingle();
 
     if (!course?.id) {
-        const slug = `all-tn-gs-scholarship-tests-${Date.now().toString(36).slice(-4)}`;
         const { data: created, error } = await supabaseAdmin
             .from('courses')
             .insert({
                 title,
                 description: 'Free All-Tamil Nadu General Studies & Aptitude Scholarship Mock Tests for Civil, Mechanical & EEE aspirants.',
-                slug,
                 is_public: true,
-                is_active: true,
                 institute_id: 10,
             })
             .select('id')
@@ -362,6 +359,13 @@ export async function dispatchScholarshipResults({ dryRun = false, force = false
                         const member = memberMap.get(att.member_id);
                         const firstName = member?.name ? String(member.name).trim().split(/\s+/)[0] : 'Aspirant';
                         const msg = `🏆 Congrats ${firstName}! In the All-TN GS Scholarship Test, you ranked #${rank}/${totalParticipants} (Score: ${att.score}/${att.total_marks}).\n\n🎁 Your ${tier.label}: Use code ${tier.code} for ${tier.pct}% OFF (valid 48 hrs) at https://maheshiesacademy.edustacks.co.in/store`;
+
+                        await supabaseAdmin.from('scholarship_rewards').upsert({
+                            event_id: ev.id,
+                            member_id: att.member_id,
+                            coupon_code: tier.code,
+                            rank,
+                        }, { onConflict: 'event_id, member_id' });
 
                         const phoneDigits = normalizePhoneDigits(member?.phone);
                         if (phoneDigits.length >= 10) {

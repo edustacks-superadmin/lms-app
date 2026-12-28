@@ -85,6 +85,19 @@ export async function POST(req) {
                 return NextResponse.json({ valid: false, message: 'You have already used this coupon' });
             }
 
+            if (/^SCHOLAR(40|25|15)$/i.test(code.trim())) {
+                const { supabaseAdmin } = await import('@/lib/supabaseAdmin');
+                const { data: rewardRows } = await supabaseAdmin
+                    .from('scholarship_rewards')
+                    .select('id')
+                    .eq('member_id', memberId)
+                    .eq('coupon_code', code.trim().toUpperCase())
+                    .limit(1);
+                if (!rewardRows || rewardRows.length === 0) {
+                    return NextResponse.json({ valid: false, message: 'This scholarship coupon is reserved for eligible Scholarship Test rankers only' });
+                }
+            }
+
             // Renewal / Repurchase Validation
             if (coupon.is_renewal_offer) {
                 // Check if user has bought ANY of the products before (if it's a renewal offer)
