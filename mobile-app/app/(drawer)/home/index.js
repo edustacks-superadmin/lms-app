@@ -11,6 +11,7 @@ import HorizontalScrollSection from '../../../components/HorizontalScrollSection
 import ContentCard from '../../../components/ContentCard';
 import BannerCard from '../../../components/BannerCard';
 import SoftUpdateBanner from '../../../components/SoftUpdateBanner';
+import HomePromoBanner from '../../../components/HomePromoBanner';
 import { ORG_CONFIG, getApiUrl } from '../../../config/organization';
 import { fetchAppConfig, isFeatureEnabled } from '../../../lib/configService';
 import Constants from 'expo-constants';
@@ -1134,6 +1135,7 @@ export default function Dashboard() {
                     <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
                 }
             >
+                <HomePromoBanner />
                 {renderHeader()}
             </ScrollView>
 
