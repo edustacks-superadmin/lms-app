@@ -434,8 +434,28 @@ export default function ENotesReader({
                         </View>
                     </View>
 
-                    {/* Right Controls: Minimalist 🎧 + ⋮ */}
+                    {/* Right Controls: Minimalist 🎯 + 🎧 + ⋮ */}
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <TouchableOpacity
+                            onPress={() => setShowPracticeModal(true)}
+                            activeOpacity={0.85}
+                            style={{
+                                height: 34,
+                                paddingHorizontal: 10,
+                                borderRadius: 10,
+                                backgroundColor: theme.accentSoft,
+                                borderWidth: 1,
+                                borderColor: theme.accent,
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                gap: 4,
+                            }}
+                        >
+                            <Text style={{ fontSize: 12 }}>🎯</Text>
+                            <Text style={{ fontSize: 11.5, fontWeight: '800', color: theme.accent }}>Practice</Text>
+                        </TouchableOpacity>
+
                         {audioTracks.length > 0 && (
                             <TouchableOpacity
                                 onPress={() => {
@@ -691,26 +711,6 @@ export default function ENotesReader({
                 </TouchableOpacity>
 
                 <TouchableOpacity
-                    onPress={() => setShowPracticeModal(true)}
-                    activeOpacity={0.85}
-                    style={{
-                        height: 40,
-                        paddingHorizontal: 11,
-                        borderRadius: 12,
-                        backgroundColor: theme.accentSoft,
-                        borderWidth: 1,
-                        borderColor: theme.accent,
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        gap: 4,
-                    }}
-                >
-                    <Text style={{ fontSize: 13 }}>🎯</Text>
-                    <Text style={{ fontSize: 12, fontWeight: '800', color: theme.accent }}>Practice</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
                     onPress={() => activeHeading && toggleBookmark(activeHeading.topicKey)}
                     style={{
                         width: 40,
@@ -810,7 +810,7 @@ export default function ENotesReader({
                 topicIndex={safeIndex}
                 moduleTitle={content?.title || ''}
                 topicTitle={activeHeading?.tocTitle?.full || activeHeading?.heading || content?.title || ''}
-                topicText={activeHeading?.html || activeHeading?.text || content?.description || ''}
+                topicText={activeHeading?.content || activeHeading?.html || activeHeading?.text || content?.description || ''}
                 freePreview={Boolean(content?.free_preview)}
                 courseId={content?.course_id}
                 theme={theme}

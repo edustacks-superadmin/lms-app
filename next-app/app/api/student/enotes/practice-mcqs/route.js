@@ -163,16 +163,14 @@ export async function POST(req) {
             }
         }
 
-        const bankMcqs = await fetchMatchingBankMcqs(topicTitle, 5);
-        const needMcqs = Math.max(0, 5 - bankMcqs.length);
         const aiResult = await generateWithGemini({
             moduleTitle,
             topicTitle,
             topicText,
-            needMcqs: needMcqs > 0 ? needMcqs : 0,
+            needMcqs: 5,
         });
 
-        const mcqs = [...bankMcqs, ...(aiResult.mcqs || [])].slice(0, 5);
+        const mcqs = (aiResult.mcqs || []).slice(0, 5);
         const flashcards = aiResult.flashcards || [];
 
         if (contentId !== 'adhoc' && (mcqs.length > 0 || flashcards.length > 0)) {
