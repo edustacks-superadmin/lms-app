@@ -86,14 +86,27 @@ async function handleDailyNotification(req) {
 
         // 2. Automated Fallback for Daily MCQ if Admin hasn't queued one for today
         if (!content && targetType === 'daily_mcq') {
-            console.log('[Daily Dispatcher] No MCQ queued for today. Picking random high-yield MCQ from Question Bank...');
-            
-            // Fetch candidates from questions table joined with question_options
-            const { data: candidates, error: qError } = await supabaseAdmin
+            console.log('[Daily Dispatcher] No MCQ queued for today. Picking random General Studies MCQ from Question Bank...');
+
+            // Restrict to General Studies & Aptitude subjects common to all engineering branches
+            const { data: gsSubjects } = await supabaseAdmin
+                .from('subjects')
+                .select('id, name')
+                .or('name.ilike.General Studies%,name.ilike.Aptitude%,name.eq.Quantitative Aptitude,name.eq.Tamil Eligibility Test');
+
+            const gsSubjectIds = (gsSubjects || []).map(s => s.id);
+
+            let qQuery = supabaseAdmin
                 .from('questions')
                 .select('id, question_text, explanation, answer, subject_id, subjects(name), question_options(id, option_label, option_text, is_correct)')
                 .order('id', { ascending: false })
                 .limit(100);
+
+            if (gsSubjectIds.length > 0) {
+                qQuery = qQuery.in('subject_id', gsSubjectIds);
+            }
+
+            const { data: candidates, error: qError } = await qQuery;
 
             const validCandidates = (candidates || []).filter(q => 
                 q.question_options && q.question_options.length >= 2

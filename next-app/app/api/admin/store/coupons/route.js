@@ -19,11 +19,26 @@ export async function GET(req) {
             orderBy: { created_at: 'desc' }
         });
 
-        // Ensure usage_count is present (it is a DB field, but default to 0 if null)
-        const formattedOffers = offers.map(offer => ({
-            ...offer,
-            usage_count: offer.usage_count || 0
-        }));
+        // Compute live completed redemptions from orders so usage_count is always accurate
+        const { data: couponOrders } = await supabaseAdmin
+            .from('orders')
+            .select('coupon_code')
+            .in('status', ['completed', 'COMPLETED', 'success', 'SUCCESS', 'paid', 'PAID'])
+            .not('coupon_code', 'is', null);
+
+        const usageMap = new Map();
+        for (const ord of couponOrders || []) {
+            const code = String(ord.coupon_code || '').trim().toUpperCase();
+            if (code) usageMap.set(code, (usageMap.get(code) || 0) + 1);
+        }
+
+        const formattedOffers = offers.map(offer => {
+            const liveCount = usageMap.get(String(offer.code || '').trim().toUpperCase()) || 0;
+            return {
+                ...offer,
+                usage_count: Math.max(offer.usage_count || 0, liveCount)
+            };
+        });
 
         const serializedOffers = JSON.parse(JSON.stringify(formattedOffers, (key, value) =>
             typeof value === 'bigint' ? value.toString() : value
