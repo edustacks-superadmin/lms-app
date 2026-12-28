@@ -20,7 +20,7 @@ function formatCountdown(ms) {
     const mins = Math.floor((totalSec % 3600) / 60);
     const secs = totalSec % 60;
     const pad = (n) => String(n).padStart(2, '0');
-    if (days > 0) return `${days}d ${pad(hrs)}h ${pad(mins)}m`;
+    if (days > 0) return `${days}d ${pad(hrs)}h ${pad(mins)}m ${pad(secs)}s`;
     return `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
 }
 
@@ -96,6 +96,11 @@ export default function HomePromoBanner() {
         } catch {}
     };
 
+    const handleShopNow = () => {
+        if (offer) recordClick(offer.code);
+        router.push({ pathname: '/(drawer)/home', params: { screen: 'Store' } });
+    };
+
     const handleDismiss = async () => {
         setVisible(false);
         try {
@@ -109,46 +114,93 @@ export default function HomePromoBanner() {
     if (!visible || !offer) return null;
     const isExpired = remainingMs <= 0;
 
-    return (
-        <View className="mx-4 mt-3 mb-1 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5">
-            <View className="flex-row items-center justify-between">
-                <TouchableOpacity
-                    onPress={() => {
-                        recordClick(offer.code);
-                        router.push({ pathname: '/(drawer)/home', params: { screen: 'Store' } });
-                    }}
-                    className="flex-row items-center gap-1.5 flex-1 mr-2"
-                >
-                    <Ionicons name={isExpired ? 'alert-circle-outline' : 'flash'} size={15} color={isExpired ? '#64748b' : '#d97706'} />
-                    <Text className={`text-xs font-extrabold ${isExpired ? 'text-slate-600' : 'text-amber-900'}`} numberOfLines={1}>
-                        {isExpired ? `Offer ${offer.code} Expired` : `${formatDiscount(offer)} • Code: ${offer.code}`}
+    if (isExpired) {
+        return (
+            <View className="mx-4 mt-3 mb-1 rounded-2xl border border-slate-200 bg-slate-100 px-4 py-3 flex-row items-center justify-between">
+                <View className="flex-row items-center gap-2 flex-1 mr-2">
+                    <Ionicons name="alert-circle-outline" size={16} color="#64748b" />
+                    <Text className="text-xs font-bold text-slate-600">
+                        Flash offer <Text className="line-through">{offer.code}</Text> has ended
                     </Text>
-                </TouchableOpacity>
-
+                </View>
                 <View className="flex-row items-center gap-2">
-                    {!isExpired ? (
-                        <View className="bg-white px-2 py-0.5 rounded-md border border-amber-200">
-                            <Text className="text-[11px] font-bold text-amber-900">{formatCountdown(remainingMs)}</Text>
-                        </View>
-                    ) : (
-                        <View className="bg-slate-200 px-2 py-0.5 rounded-full">
-                            <Text className="text-[10px] font-extrabold text-slate-700 uppercase">Expired</Text>
-                        </View>
-                    )}
-
-                    {!isExpired && (
-                        <TouchableOpacity
-                            onPress={handleCopy}
-                            className="bg-amber-600 px-2.5 py-1 rounded-lg"
-                        >
-                            <Text className="text-[11px] font-extrabold text-white">{copied ? 'Copied' : 'Copy'}</Text>
-                        </TouchableOpacity>
-                    )}
-
+                    <View className="bg-slate-200 px-2.5 py-0.5 rounded-full">
+                        <Text className="text-[10px] font-extrabold text-slate-700 uppercase">Offer Expired</Text>
+                    </View>
                     <TouchableOpacity onPress={handleDismiss} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                        <Ionicons name="close" size={16} color="#92400e" />
+                        <Ionicons name="close" size={16} color="#64748b" />
                     </TouchableOpacity>
                 </View>
+            </View>
+        );
+    }
+
+    return (
+        <View
+            className="mx-4 mt-3 mb-1 rounded-2xl bg-slate-900 border border-amber-400/40 p-3.5"
+            style={{
+                shadowColor: '#0f172a',
+                shadowOffset: { width: 0, height: 4 },
+                shadowOpacity: 0.16,
+                shadowRadius: 8,
+                elevation: 4,
+            }}
+        >
+            {/* Top Row: Discount Badge + Countdown + Dismiss */}
+            <View className="flex-row items-center justify-between mb-2.5">
+                <View className="flex-row items-center gap-2">
+                    <View className="bg-amber-400 px-2 py-0.5 rounded-md flex-row items-center gap-1">
+                        <Ionicons name="flash" size={12} color="#0f172a" />
+                        <Text className="text-[11px] font-black text-slate-950 uppercase">
+                            {formatDiscount(offer)}
+                        </Text>
+                    </View>
+                    <Text className="text-xs font-bold text-amber-200">Limited-Time Offer</Text>
+                </View>
+
+                <View className="flex-row items-center gap-2">
+                    <View className="bg-slate-800 border border-slate-700 px-2 py-0.5 rounded-md flex-row items-center gap-1">
+                        <Ionicons name="time-outline" size={11} color="#fbbf24" />
+                        <Text
+                            className="text-[11px] font-extrabold text-amber-300"
+                            style={{ fontVariant: ['tabular-nums'] }}
+                        >
+                            {formatCountdown(remainingMs)}
+                        </Text>
+                    </View>
+                    <TouchableOpacity onPress={handleDismiss} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                        <Ionicons name="close" size={16} color="#94a3b8" />
+                    </TouchableOpacity>
+                </View>
+            </View>
+
+            {/* Bottom Row: Dashed Coupon Ticket + Copy + Shop Now */}
+            <View className="flex-row items-center justify-between gap-2">
+                <TouchableOpacity
+                    onPress={handleCopy}
+                    activeOpacity={0.85}
+                    className="flex-1 flex-row items-center justify-between bg-slate-800/90 border border-dashed border-amber-400/70 rounded-xl px-3 py-2"
+                >
+                    <View>
+                        <Text className="text-[10px] font-semibold text-slate-400 uppercase">Use Code</Text>
+                        <Text className="text-sm font-black text-white tracking-wider">{offer.code}</Text>
+                    </View>
+                    <View className={`px-2.5 py-1 rounded-lg flex-row items-center gap-1 ${copied ? 'bg-emerald-500' : 'bg-amber-400'}`}>
+                        <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={12} color={copied ? '#ffffff' : '#0f172a'} />
+                        <Text className={`text-[11px] font-extrabold ${copied ? 'text-white' : 'text-slate-950'}`}>
+                            {copied ? 'Copied!' : 'Copy'}
+                        </Text>
+                    </View>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                    onPress={handleShopNow}
+                    activeOpacity={0.85}
+                    className="bg-blue-600 px-3.5 py-2.5 rounded-xl flex-row items-center gap-1"
+                >
+                    <Text className="text-xs font-extrabold text-white">Store</Text>
+                    <Ionicons name="arrow-forward" size={13} color="#ffffff" />
+                </TouchableOpacity>
             </View>
         </View>
     );
