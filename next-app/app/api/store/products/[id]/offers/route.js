@@ -20,7 +20,7 @@ export async function GET(req, { params }) {
 
         const { data: offers, error } = await supabaseAdmin
             .from('offers')
-            .select('id, code, discount_type, discount_value, max_discount_amount, min_order_value, start_date, end_date, valid_from, valid_to, applicable_products, show_on_checkout, status, max_uses, usage_count')
+            .select('id, code, name, description, discount_type, discount_value, min_order_value, start_date, end_date, applicable_products, show_on_checkout, status, max_uses, usage_count')
             .eq('institute_id', 10)
             .eq('type', 'coupon')
             .eq('status', 'active')
@@ -34,8 +34,7 @@ export async function GET(req, { params }) {
         const applicable = (offers || []).filter((o) => {
             if (!o.discount_value || Number(o.discount_value) <= 0) return false;
             if (o.max_uses && (o.usage_count || 0) >= o.max_uses) return false;
-            const start = o.start_date || o.valid_from;
-            if (start && new Date(start).getTime() > now) return false;
+            if (o.start_date && new Date(o.start_date).getTime() > now) return false;
             if (Array.isArray(o.applicable_products) && o.applicable_products.length > 0 && productId) {
                 if (!o.applicable_products.map(Number).includes(productId)) return false;
             }
@@ -46,9 +45,8 @@ export async function GET(req, { params }) {
         const evergreenCandidates = [];
 
         for (const o of applicable) {
-            const endRaw = o.end_date || o.valid_to;
-            if (endRaw) {
-                const endMs = new Date(endRaw).getTime();
+            if (o.end_date) {
+                const endMs = new Date(o.end_date).getTime();
                 if (endMs >= sevenDaysAgo) {
                     timedCandidates.push({
                         id: o.id,
