@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { View, Platform, Linking, useWindowDimensions } from 'react-native';
 import { WebView } from 'react-native-webview';
+import { useRouter } from 'expo-router';
 
 /**
  * PostHtmlView
@@ -10,6 +11,21 @@ import { WebView } from 'react-native-webview';
 const PostHtmlView = ({ content, style, onLinkPress, onImagePress }) => {
     const { width: winWidth } = useWindowDimensions();
     const [height, setHeight] = useState(300);
+    const router = useRouter();
+
+    const handleUrl = (url) => {
+        if (!url) return;
+        const prodMatch = String(url).match(/\/store\/product\/(\d+)/i);
+        if (prodMatch) {
+            router.push(`/product/${prodMatch[1]}`);
+            return;
+        }
+        if (onLinkPress) {
+            onLinkPress(url);
+        } else {
+            Linking.openURL(url).catch(() => {});
+        }
+    };
 
     const onMessage = (event) => {
         try {
@@ -22,11 +38,7 @@ const PostHtmlView = ({ content, style, onLinkPress, onImagePress }) => {
                     onImagePress(data.src);
                 }
             } else if (data.type === 'link' && data.url) {
-                if (onLinkPress) {
-                    onLinkPress(data.url);
-                } else {
-                    Linking.openURL(data.url).catch(() => {});
-                }
+                handleUrl(data.url);
             }
         } catch (e) {}
     };
