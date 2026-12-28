@@ -34,6 +34,7 @@ export async function scrapeTnpscChannel() {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
         },
         cache: 'no-store',
+        signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) {
         throw new Error(`Failed to fetch ${CHANNEL_URL}: HTTP ${res.status}`);
@@ -70,7 +71,7 @@ export async function scrapeTnpscChannel() {
 
 async function fetchImageAsBase64(url) {
     try {
-        const res = await fetch(url);
+        const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
         if (!res.ok) return null;
         const buf = Buffer.from(await res.arrayBuffer());
         const mime = res.headers.get('content-type') || 'image/jpeg';
@@ -157,6 +158,7 @@ For each topic group, return clean JSON matching this exact schema:
                         temperature: 0.2,
                     },
                 }),
+                signal: AbortSignal.timeout(15000),
             }
         );
         if (geminiRes.ok) break;
