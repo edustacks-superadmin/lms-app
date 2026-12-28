@@ -90,18 +90,31 @@ async function handleReengagement(req) {
         const { data: tgBots } = await supabaseAdmin.from('telegram_bots').select('slug, bot_token').eq('is_active', true);
         const tgTokenMap = new Map((tgBots || []).map((b) => [b.slug, b.bot_token]));
 
-        let waSent = 0, tgSent = 0, skipped = 0;
-        const sentList = [];
-
+        let waQuota = 0, tgQuota = 0, skipped = 0;
+        const toProcess = [];
         for (const profile of eligible) {
-            if (profile.channel === 'whatsapp' && waSent >= waCap) { skipped++; continue; }
-            if (profile.channel === 'telegram' && tgSent >= tgCap) { skipped++; continue; }
+            if (profile.channel === 'whatsapp') {
+                if (waQuota >= waCap) { skipped++; continue; }
+                waQuota++;
+                toProcess.push(profile);
+            } else if (profile.channel === 'telegram') {
+                if (tgQuota >= tgCap) { skipped++; continue; }
+                tgQuota++;
+                toProcess.push(profile);
+            } else {
+                skipped++;
+            }
+        }
 
+        let waSent = 0, tgSent = 0;
+        const sentList = [];
+        const BATCH_SIZE = 8;
+        const startedAt = Date.now();
+
+        async function processProfile(profile) {
             const text = await buildPersonalizedReengagement(profile);
             if (dryRun) {
-                sentList.push({ chat_id: profile.chat_id, channel: profile.channel, name: profile.name, text });
-                if (profile.channel === 'whatsapp') waSent++; else tgSent++;
-                continue;
+                return { ok: true, dry: true, channel: profile.channel, entry: { chat_id: profile.chat_id, channel: profile.channel, name: profile.name, text } };
             }
 
             let ok = false;
@@ -109,7 +122,6 @@ async function handleReengagement(req) {
                 const target = profile.chat_id.includes('@') ? profile.chat_id : (profile.phone || profile.chat_id);
                 const r = await sendWhatsAppMessage({ to: target, message: text });
                 ok = Boolean(r?.success);
-                if (ok) waSent++;
             } else if (profile.channel === 'telegram') {
                 const numericId = profile.chat_id.replace(/^tg_/, '');
                 const token = (profile.bot_slug && profile.bot_slug !== 'main-student' ? tgTokenMap.get(profile.bot_slug) : null)
@@ -117,20 +129,21 @@ async function handleReengagement(req) {
                 if (token && numericId) {
                     const r = await sendTelegramMessage(token, numericId, text);
                     ok = Boolean(r?.ok);
-                    if (ok) tgSent++;
                 }
             }
 
-            if (ok) {
-                const nowIso = new Date().toISOString();
-                await saveMentorChatTurn({
+            if (!ok) return { ok: false };
+
+            const nowIso = new Date().toISOString();
+            await Promise.all([
+                saveMentorChatTurn({
                     chatId: profile.chat_id,
                     phone: profile.phone,
                     role: 'model',
                     message: text,
                     botSlug: profile.bot_slug || 'main-student',
-                });
-                await supabaseAdmin
+                }),
+                supabaseAdmin
                     .from('bot_user_profiles')
                     .update({
                         reengagement_count: (profile.reengagement_count || 0) + 1,
@@ -138,16 +151,35 @@ async function handleReengagement(req) {
                         last_bot_message_at: nowIso,
                         updated_at: nowIso,
                     })
-                    .eq('chat_id', profile.chat_id);
-                sentList.push({ chat_id: profile.chat_id, channel: profile.channel, name: profile.name });
-            } else {
-                skipped++;
+                    .eq('chat_id', profile.chat_id),
+            ]);
+            return { ok: true, dry: false, channel: profile.channel, entry: { chat_id: profile.chat_id, channel: profile.channel, name: profile.name } };
+        }
+
+        let timedOutEarly = false;
+        for (let i = 0; i < toProcess.length; i += BATCH_SIZE) {
+            if (Date.now() - startedAt > 22000) {
+                skipped += toProcess.length - i;
+                timedOutEarly = true;
+                break;
+            }
+            const batch = toProcess.slice(i, i + BATCH_SIZE);
+            const results = await Promise.allSettled(batch.map(processProfile));
+            for (const res of results) {
+                if (res.status === 'fulfilled' && res.value?.ok) {
+                    if (res.value.channel === 'whatsapp') waSent++; else tgSent++;
+                    sentList.push(res.value.entry);
+                } else {
+                    skipped++;
+                }
             }
         }
 
         return NextResponse.json({
             success: true,
             dryRun,
+            timedOutEarly,
+            durationMs: Date.now() - startedAt,
             eligible: eligible.length,
             waSent,
             tgSent,
