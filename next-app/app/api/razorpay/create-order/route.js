@@ -89,14 +89,18 @@ export async function POST(request) {
                 }
 
                 if (isValid) {
-                    if (coupon.discount_type === 'percent') {
+                    if (coupon.discount_type === 'percent' || coupon.discount_type === 'percentage') {
                         totalDiscountAmount = (totalOriginalAmount * parseFloat(coupon.discount_value)) / 100;
+                        if (coupon.max_discount_amount && totalDiscountAmount > parseFloat(coupon.max_discount_amount)) {
+                            totalDiscountAmount = parseFloat(coupon.max_discount_amount);
+                        }
                     } else {
                         totalDiscountAmount = parseFloat(coupon.discount_value);
                     }
+                    totalDiscountAmount = Math.round(totalDiscountAmount);
                     if (totalDiscountAmount > totalOriginalAmount) totalDiscountAmount = totalOriginalAmount;
 
-                    finalTotalAmount = totalOriginalAmount - totalDiscountAmount;
+                    finalTotalAmount = Math.max(0, totalOriginalAmount - totalDiscountAmount);
                     offerId = coupon.id;
                 } else {
                     return NextResponse.json({ success: false, error: errorMsg }, { status: 400 });
