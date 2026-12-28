@@ -5,11 +5,12 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { 
     Tag, GripVertical, Package, Search, Edit2, Eye, 
     Trash2, Check, X, ChevronRight, FileText, Plus, 
-    Clock, Table, LayoutGrid, ExternalLink, FileDown 
+    Clock, Table, LayoutGrid, ExternalLink, FileDown, IndianRupee 
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
 import { useProducts } from '../context/ProductContext';
 import ProductStats from './ProductStats';
+import BulkPriceModal from './BulkPriceModal';
 
 import {
     DndContext,
@@ -235,6 +236,7 @@ const ProductList = () => {
     const [searchQuery, setSearchQuery] = useState('');
     const [selectedIds, setSelectedIds] = useState([]);
     const [viewMode, setViewMode] = useState('cards'); // 'cards' or 'table'
+    const [isBulkPriceOpen, setIsBulkPriceOpen] = useState(false);
 
     // Load saved view mode preference
     useEffect(() => {
@@ -490,6 +492,16 @@ const ProductList = () => {
 
                         <button
                             type="button"
+                            onClick={() => setIsBulkPriceOpen(true)}
+                            className="flex items-center gap-2 px-4 py-2.5 bg-blue-50 border border-blue-200 text-blue-700 text-sm font-bold rounded-xl hover:bg-blue-100 transition-all shadow-sm"
+                            title="Bulk update prices (rounded up to ...9)"
+                        >
+                            <IndianRupee size={17} />
+                            <span>Bulk Price</span>
+                        </button>
+
+                        <button
+                            type="button"
                             onClick={handleExportExcel}
                             className="flex items-center gap-2 px-4 py-2.5 bg-white border border-slate-200 text-slate-700 text-sm font-bold rounded-xl hover:bg-slate-50 hover:border-slate-300 transition-all shadow-sm"
                             title={selectedIds.length > 0 ? `Export ${selectedIds.length} Selected to Excel` : "Export to Excel (.xlsx)"}
@@ -520,6 +532,15 @@ const ProductList = () => {
                     </div>
 
                     <div className="flex items-center gap-4">
+                        <button
+                            type="button"
+                            onClick={() => setIsBulkPriceOpen(true)}
+                            className="flex items-center gap-2 px-4 py-2 bg-blue-600 hover:bg-blue-500 rounded-xl text-xs font-bold transition-colors shadow-sm"
+                            title="Bulk update prices for selected products"
+                        >
+                            <IndianRupee size={14} /> Bulk Price ({selectedIds.length})
+                        </button>
+
                         <button
                             type="button"
                             onClick={handleExportExcel}
@@ -773,6 +794,17 @@ const ProductList = () => {
                     )}
                 </>
             )}
+
+            <BulkPriceModal
+                isOpen={isBulkPriceOpen}
+                onClose={() => setIsBulkPriceOpen(false)}
+                products={products}
+                preselectedIds={selectedIds}
+                onApplied={async () => {
+                    await fetchProducts();
+                    setSelectedIds([]);
+                }}
+            />
         </div>
     );
 };
