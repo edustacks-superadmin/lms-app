@@ -6,7 +6,7 @@ import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { getApiUrl } from '../config/organization';
 
-const STORAGE_KEY = '@home_promo_banner_state_v1';
+const STORAGE_KEY = '@home_promo_banner_state_v2';
 
 function getTodayKey() {
     return new Date().toISOString().slice(0, 10);
