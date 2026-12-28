@@ -20,6 +20,7 @@ import ENotesTopicSheet from './ENotesTopicSheet';
 import ENotesAppearanceSheet from './ENotesAppearanceSheet';
 import ENotesReportModal from './ENotesReportModal';
 import ENotesPracticeModal from './ENotesPracticeModal';
+import FreePreviewUpgradeCard from '../FreePreviewUpgradeCard';
 import ImageZoomModal from '../ImageZoomModal';
 
 export default function ENotesReader({
@@ -625,6 +626,10 @@ export default function ENotesReader({
                 />
             )}
 
+            {Boolean(content?.free_preview) && safeIndex >= totalHeadings - 1 && (
+                <FreePreviewUpgradeCard courseId={content?.course_id} compact />
+            )}
+
             {/* Thumb-Zone Bottom Action Bar */}
             <View
                 style={{
@@ -806,6 +811,8 @@ export default function ENotesReader({
                 moduleTitle={content?.title || ''}
                 topicTitle={activeHeading?.tocTitle?.full || activeHeading?.heading || content?.title || ''}
                 topicText={activeHeading?.html || activeHeading?.text || content?.description || ''}
+                freePreview={Boolean(content?.free_preview)}
+                courseId={content?.course_id}
                 theme={theme}
             />
 

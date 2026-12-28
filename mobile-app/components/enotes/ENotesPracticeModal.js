@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getApiUrl } from '../../config/organization';
+import FreePreviewUpgradeCard from '../FreePreviewUpgradeCard';
 
 export default function ENotesPracticeModal({
     visible,
@@ -20,6 +21,8 @@ export default function ENotesPracticeModal({
     moduleTitle = '',
     topicTitle = '',
     topicText = '',
+    freePreview = false,
+    courseId = null,
     theme,
 }) {
     const insets = useSafeAreaInsets();
@@ -253,25 +256,30 @@ export default function ENotesPracticeModal({
                             ) : (
                                 <>
                                     {answeredCount === mcqs.length && mcqs.length > 0 && (
-                                        <View
-                                            style={{
-                                                backgroundColor: '#ecfdf5',
-                                                borderWidth: 1,
-                                                borderColor: '#a7f3d0',
-                                                borderRadius: 14,
-                                                padding: 14,
-                                                flexDirection: 'row',
-                                                alignItems: 'center',
-                                                justifyContent: 'space-between',
-                                            }}
-                                        >
-                                            <Text style={{ fontSize: 14, fontWeight: '800', color: '#065f46' }}>
-                                                🎉 Score: {correctCount} / {mcqs.length}
-                                            </Text>
-                                            <TouchableOpacity onPress={() => setAnswers({})}>
-                                                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#059669' }}>Retry Quiz</Text>
-                                            </TouchableOpacity>
-                                        </View>
+                                        <>
+                                            <View
+                                                style={{
+                                                    backgroundColor: '#ecfdf5',
+                                                    borderWidth: 1,
+                                                    borderColor: '#a7f3d0',
+                                                    borderRadius: 14,
+                                                    padding: 14,
+                                                    flexDirection: 'row',
+                                                    alignItems: 'center',
+                                                    justifyContent: 'space-between',
+                                                }}
+                                            >
+                                                <Text style={{ fontSize: 14, fontWeight: '800', color: '#065f46' }}>
+                                                    🎉 Score: {correctCount} / {mcqs.length}
+                                                </Text>
+                                                <TouchableOpacity onPress={() => setAnswers({})}>
+                                                    <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#059669' }}>Retry Quiz</Text>
+                                                </TouchableOpacity>
+                                            </View>
+                                            {freePreview && (
+                                                <FreePreviewUpgradeCard courseId={courseId} onBeforeNavigate={onClose} />
+                                            )}
+                                        </>
                                     )}
 
                                     {mcqs.map((q, qIdx) => {
