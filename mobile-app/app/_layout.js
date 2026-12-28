@@ -84,6 +84,11 @@ export default function RootLayout() {
                         router.push('/(drawer)/daily-practice?dailyTab=ca');
                     } else if (data?.type === 'daily_mcq') {
                         router.push('/(drawer)/daily-practice?dailyTab=mcq');
+                    } else if (data?.type === 'topic_confusion' && data?.topic) {
+                        router.push({
+                            pathname: '/(drawer)/chat',
+                            params: { q: `Explain ${data.topic} clearly with key formulas and an example.` },
+                        });
                     } else if (data?.url) {
                         const normalizedUrl = String(data.url).replace('/(drawer)/home?dailyTab=', '/(drawer)/daily-practice?dailyTab=');
                         router.push(normalizedUrl);

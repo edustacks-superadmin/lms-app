@@ -16,6 +16,7 @@ import { filterBilingualQuestion, filterBilingualOption, filterBilingualExplanat
 import { getApiUrl, ORG_CONFIG } from '../../../config/organization';
 import { orderExamItems } from '../../../lib/examQuestionOrder';
 import { buildGoogleQuestionQuery, buildQuestionWebSlug } from '../../../utils/ebookletHelpers';
+import { trackGoogleTopicTap } from '../../../lib/confusionTracker';
 
 export default function ExamReviewScreen() {
     const { id } = useLocalSearchParams();
@@ -690,6 +691,11 @@ export default function ExamReviewScreen() {
             Alert.alert('Nothing to Search', 'No searchable text found for this question.');
             return;
         }
+        trackGoogleTopicTap({
+            topic: item.subject || item.topic || item.parent_subject,
+            fallbackText: q,
+            questionId: item.id,
+        });
         const url = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
         Linking.openURL(url).catch(() => {
             Alert.alert('Unable to Open Browser', 'Could not open Google Search on this device.');

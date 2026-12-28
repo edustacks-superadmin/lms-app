@@ -8,6 +8,7 @@ import {
     buildGoogleQuestionQuery,
     getCorrectLabelSummary,
 } from '../../utils/ebookletHelpers';
+import { trackGoogleTopicTap } from '../../lib/confusionTracker';
 
 function EBookletQuestionCard({
     question,
@@ -35,6 +36,11 @@ function EBookletQuestionCard({
     const handleGoogleSearch = () => {
         const q = buildGoogleQuestionQuery(question.question_text, question.options);
         if (!q) return;
+        trackGoogleTopicTap({
+            topic: subjectLabel,
+            fallbackText: q,
+            questionId: question.id,
+        });
         const url = `https://www.google.com/search?q=${encodeURIComponent(q)}`;
         Linking.openURL(url).catch(() => {});
     };
