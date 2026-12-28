@@ -52,8 +52,34 @@ const CheckoutPage = () => {
     const [razorpayLoaded, setRazorpayLoaded] = useState(false);
     const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
     const [missingFields, setMissingFields] = useState([]);
+    const [upgradeOption, setUpgradeOption] = useState(null);
 
     const UPI_ID = institute?.upi_id || 'maheshies@okaxis';
+
+    // Fetch Course Upgrade Credit eligibility for single-product checkout
+    useEffect(() => {
+        if (checkoutItems.length === 1 && currentUser?.email) {
+            const pid = checkoutItems[0].product_id || checkoutItems[0].id;
+            fetch(`/api/student/upgrade-options?email=${encodeURIComponent(currentUser.email)}&productId=${pid}`)
+                .then(res => res.json())
+                .then(data => {
+                    if (data?.success && data?.bestUpgrade) {
+                        setUpgradeOption(data.bestUpgrade);
+                    } else {
+                        setUpgradeOption(null);
+                    }
+                })
+                .catch(() => setUpgradeOption(null));
+        } else {
+            setUpgradeOption(null);
+        }
+    }, [checkoutItems, currentUser?.email]);
+
+    const couponDiscountAmt = discountDetails?.valid ? Number(discountDetails.discountAmount || 0) : 0;
+    const upgradeCreditAmt = Number(upgradeOption?.creditAmount || 0);
+    const isUsingUpgradeCredit = upgradeCreditAmt > 0 && upgradeCreditAmt >= couponDiscountAmt;
+    const effectiveDiscountAmt = isUsingUpgradeCredit ? upgradeCreditAmt : couponDiscountAmt;
+    const finalPayableAmount = Math.max(0, subtotal - effectiveDiscountAmt);
 
     // Fetch student wallet balance
     useEffect(() => {
@@ -160,7 +186,8 @@ const CheckoutPage = () => {
                 productIds,
                 userId: currentUser?.id,
                 userEmail: currentUser?.email,
-                couponCode: discountDetails?.valid ? couponCode : null
+                couponCode: (!isUsingUpgradeCredit && discountDetails?.valid) ? couponCode : null,
+                applyUpgradeCredit: isUsingUpgradeCredit
             });
 
             if (!res.success) {
@@ -218,7 +245,7 @@ const CheckoutPage = () => {
     };
 
     const handleWalletPayment = async () => {
-        const finalPrice = discountDetails ? discountDetails.finalPrice : subtotal;
+        const finalPrice = finalPayableAmount;
         if (!walletData || walletData.totalBalance < finalPrice) {
             showToast('Insufficient wallet balance. Please recharge your wallet or choose Online Payment.', 'error');
             return;
@@ -234,7 +261,8 @@ const CheckoutPage = () => {
                     productIds,
                     userId: currentUser?.id,
                     userEmail: currentUser?.email,
-                    couponCode: discountDetails?.code || couponCode
+                    couponCode: (!isUsingUpgradeCredit && discountDetails?.valid) ? (discountDetails?.code || couponCode) : null,
+                    applyUpgradeCredit: isUsingUpgradeCredit
                 })
             });
 
@@ -571,7 +599,13 @@ const CheckoutPage = () => {
                                             <span>Subtotal</span>
                                             <span>₹{subtotal}</span>
                                         </div>
-                                        {discountDetails && (
+                                        {isUsingUpgradeCredit && (
+                                            <div className="flex justify-between text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl text-sm font-bold border border-emerald-200">
+                                                <span>Course Upgrade Credit</span>
+                                                <span>-₹{upgradeCreditAmt}</span>
+                                            </div>
+                                        )}
+                                        {!isUsingUpgradeCredit && discountDetails && (
                                             <div className="flex justify-between text-emerald-600 text-sm font-bold">
                                                 <span>Coupon Discount</span>
                                                 <span>-₹{discountDetails.discountAmount}</span>
@@ -584,7 +618,7 @@ const CheckoutPage = () => {
                                         <div className="pt-4 border-t border-slate-100 flex justify-between items-baseline">
                                             <span className="font-bold text-slate-900">Total Amount</span>
                                             <span className="text-3xl font-black text-blue-600">
-                                                ₹{discountDetails ? discountDetails.finalPrice : subtotal}
+                                                ₹{finalPayableAmount}
                                             </span>
                                         </div>
                                     </div>

@@ -60,7 +60,8 @@ export const initiatePayment = async (product, user, couponCode = null) => {
                 instituteId: product.institute_id || 10,
                 userId: user.id,
                 userEmail: user.email,
-                couponCode: couponCode
+                couponCode: couponCode,
+                applyUpgradeCredit: Boolean(product.applyUpgradeCredit)
             }),
         });
 

@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export async function POST(request) {
     try {
         const body = await request.json();
-        const { productIds, productId, userId, userEmail, couponCode } = body;
+        const { productIds, productId, userId, userEmail, couponCode, applyUpgradeCredit } = body;
 
         const idsToProcess = productIds && Array.isArray(productIds) ? productIds : (productId ? [productId] : []);
 
@@ -69,6 +69,25 @@ export async function POST(request) {
             }
         }
 
+        // 3b. Apply Course Upgrade Credit (server-verified, single-product purchase)
+        let upgradeCreditApplied = 0;
+        if (applyUpgradeCredit !== false && products.length === 1) {
+            try {
+                const { getUpgradeOptionsForMember } = await import('@/lib/server/upgradeCreditService');
+                const { bestUpgrade } = await getUpgradeOptionsForMember({
+                    memberId: member.id,
+                    targetProductId: products[0].id,
+                });
+                if (bestUpgrade?.creditAmount > 0 && bestUpgrade.creditAmount > discount) {
+                    upgradeCreditApplied = bestUpgrade.creditAmount;
+                    discount = upgradeCreditApplied;
+                    offerId = null;
+                }
+            } catch (upgErr) {
+                console.warn('Wallet upgrade credit check failed (non-fatal):', upgErr?.message);
+            }
+        }
+
         const finalTotal = Math.max(0, subtotal - discount);
 
         // 4. Verify Wallet Balance
@@ -116,7 +135,9 @@ export async function POST(request) {
                     offer_id: offerId || null,
                     status: 'completed',
                     payment_method: 'wallet',
-                    payment_notes: `Paid 100% via Mahesh IES Wallet (₹${itemFinal.toFixed(2)})`,
+                    payment_notes: upgradeCreditApplied > 0
+                        ? `Paid via Wallet (₹${itemFinal.toFixed(2)}) + Course Upgrade Credit (₹${upgradeCreditApplied})`
+                        : `Paid 100% via Mahesh IES Wallet (₹${itemFinal.toFixed(2)})`,
                     razorpay_order_id: walletOrderId,
                     razorpay_payment_id: `WLT_PAY_${walletOrderId}`,
                     payment_verified_at: new Date().toISOString(),

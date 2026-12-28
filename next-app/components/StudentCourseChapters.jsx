@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { supabase } from '../supabaseClient';
-import { Book, ChevronRight, FileText, Folder, ArrowLeft, ShieldAlert, MonitorDown } from 'lucide-react';
+import { Book, ChevronRight, FileText, Folder, ArrowLeft, ShieldAlert, MonitorDown, Sparkles, ArrowUpRight } from 'lucide-react';
 import { isDesktopClient, isCourseAccessibleOnClient, DESKTOP_APP_DOWNLOAD_URL, DESKTOP_MAC_DOWNLOAD_URL } from '../lib/platformAccess';
 
 const StudentCourseChapters = ({ courseId }) => {
@@ -12,6 +12,7 @@ const StudentCourseChapters = ({ courseId }) => {
     const [loading, setLoading] = useState(true);
     const [course, setCourse] = useState(null);
     const [accessDenied, setAccessDenied] = useState(false);
+    const [bestUpgrade, setBestUpgrade] = useState(null);
     const isDesktop = isDesktopClient();
 
     useEffect(() => {
@@ -38,14 +39,20 @@ const StudentCourseChapters = ({ courseId }) => {
 
                 if (courseData) setCourse(courseData);
 
-                // Fire-and-forget: track student course open for Smart Sort & Continue Learning
+                // Fire-and-forget: track student course open & check Course Upgrade Credit eligibility
                 (async () => {
                     try {
                         const { data: { user } } = await supabase.auth.getUser();
                         if (!user?.email) return;
-                        const { data: m } = await supabase.from('members').select('id').eq('email', user.email).maybeSingle();
+                        const [{ data: m }, upgRes] = await Promise.all([
+                            supabase.from('members').select('id').eq('email', user.email).maybeSingle(),
+                            fetch(`/api/student/upgrade-options?email=${encodeURIComponent(user.email)}&courseId=${courseId}`).then(r => r.json()).catch(() => null),
+                        ]);
                         if (m?.id) {
                             await supabase.rpc('track_course_open', { p_member_id: m.id, p_course_id: Number(courseId) });
+                        }
+                        if (upgRes?.success && upgRes?.bestUpgrade) {
+                            setBestUpgrade(upgRes.bestUpgrade);
                         }
                     } catch { /* non-blocking */ }
                 })();
@@ -180,6 +187,40 @@ const StudentCourseChapters = ({ courseId }) => {
                     </div>
                 </div>
             </div>
+
+            {/* Course Upgrade Credit Banner */}
+            {bestUpgrade && (
+                <div className="mb-6 rounded-2xl border border-amber-200 bg-gradient-to-r from-amber-50 via-orange-50 to-amber-50 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="flex items-start gap-3.5">
+                        <div className="p-2.5 rounded-xl bg-amber-500 text-white shrink-0 shadow-sm">
+                            <Sparkles size={20} />
+                        </div>
+                        <div>
+                            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold uppercase tracking-wide mb-1.5">
+                                Upgrade Credit Ready: ₹{bestUpgrade.creditAmount} Adjusted
+                            </div>
+                            <h3 className="text-base font-bold text-slate-900 m-0">
+                                Upgrade to {bestUpgrade.product.title}
+                            </h3>
+                            <p className="text-xs text-slate-600 mt-1 mb-0">
+                                Pay only the difference to unlock <span className="font-semibold text-slate-800">{bestUpgrade.newCoursesCount} more {bestUpgrade.newCoursesCount === 1 ? 'course' : 'courses'}</span> ({bestUpgrade.totalCoursesCount} total in combo).
+                            </p>
+                        </div>
+                    </div>
+                    <div className="flex items-center gap-4 shrink-0">
+                        <div className="text-right">
+                            <div className="text-xs text-slate-400 line-through font-medium">₹{bestUpgrade.product.price}</div>
+                            <div className="text-2xl font-black text-amber-700 leading-none">₹{bestUpgrade.upgradePrice}</div>
+                        </div>
+                        <button
+                            onClick={() => router.push(`/student/checkout?productId=${bestUpgrade.product.id}&upgrade=1`)}
+                            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold transition-all cursor-pointer shadow-sm"
+                        >
+                            Upgrade Now <ArrowUpRight size={16} />
+                        </button>
+                    </div>
+                </div>
+            )}
 
             {/* Chapters List */}
             {chapters.length === 0 ? (

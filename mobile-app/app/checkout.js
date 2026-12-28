@@ -49,6 +49,10 @@ export default function Checkout() {
     const [bumpProduct, setBumpProduct] = useState(null);
     const [includeBump, setIncludeBump] = useState(false);
 
+    // Course Upgrade Credit state
+    const [upgradeOption, setUpgradeOption] = useState(null);
+    const [upgradeCredit, setUpgradeCredit] = useState(0);
+
     // Price calculation
     const [subtotal, setSubtotal] = useState(0);
     const [discount, setDiscount] = useState(0);
@@ -72,7 +76,7 @@ export default function Checkout() {
         if (product) {
             calculatePrices();
         }
-    }, [product, appliedCoupon, useWallet, walletBalance, includeBump, bumpProduct]);
+    }, [product, appliedCoupon, useWallet, walletBalance, includeBump, bumpProduct, upgradeOption]);
 
     const fetchData = async () => {
         try {
@@ -126,6 +130,16 @@ export default function Checkout() {
             setProduct(productData);
             setSubtotal(productData.price || 0);
             setTotal(productData.price || 0);
+
+            // Fetch Course Upgrade Credit eligibility if member already bought a smaller pack
+            if (member?.id && productData?.id) {
+                try {
+                    const upgRes = await fetch(getApiUrl(`/api/student/upgrade-options?memberId=${member.id}&productId=${productData.id}`)).then(r => r.json());
+                    if (upgRes?.success && upgRes?.bestUpgrade) {
+                        setUpgradeOption(upgRes.bestUpgrade);
+                    }
+                } catch {}
+            }
 
             // Fetch 1 low-ticket companion add-on (Order Bump) in the same category, excluding owned products
             if (productData.category_id) {
@@ -227,8 +241,14 @@ export default function Checkout() {
             }
         }
 
-        setDiscount(discountAmount);
-        const discountedPrice = Math.max(0, basePrice - discountAmount);
+        const upgCredit = (!includeBump && upgradeOption?.creditAmount > 0 && upgradeOption.creditAmount >= discountAmount)
+            ? Number(upgradeOption.creditAmount)
+            : 0;
+        const effectiveDiscount = upgCredit > 0 ? upgCredit : discountAmount;
+
+        setUpgradeCredit(upgCredit);
+        setDiscount(upgCredit > 0 ? 0 : discountAmount);
+        const discountedPrice = Math.max(0, basePrice - effectiveDiscount);
 
         let wDeduct = 0;
         if (!includeBump && useWallet && walletBalance > 0) {
@@ -529,7 +549,11 @@ export default function Checkout() {
                 }
             } else {
                 // Standard full payment without wallet deduction
-                const result = await initiatePayment({ ...product, finalPrice: total }, user, appliedCoupon?.code);
+                const result = await initiatePayment(
+                    { ...product, finalPrice: total, applyUpgradeCredit: upgradeCredit > 0 },
+                    user,
+                    upgradeCredit > 0 ? null : appliedCoupon?.code
+                );
 
                 if (result.success) {
                     Alert.alert(
@@ -1072,6 +1096,16 @@ export default function Checkout() {
                             <Text className="text-slate-600">Subtotal</Text>
                             <Text className="text-slate-900 font-medium">₹{subtotal}</Text>
                         </View>
+
+                        {upgradeCredit > 0 && (
+                            <View className="flex-row justify-between items-center bg-emerald-50 px-2.5 py-2 rounded-lg border border-emerald-200">
+                                <View className="flex-row items-center">
+                                    <Ionicons name="sparkles" size={14} color="#059669" />
+                                    <Text className="text-emerald-800 font-semibold ml-1.5">Course Upgrade Credit</Text>
+                                </View>
+                                <Text className="text-emerald-700 font-bold">-₹{upgradeCredit.toFixed(2)}</Text>
+                            </View>
+                        )}
 
                         {discount > 0 && (
                             <View className="flex-row justify-between items-center">

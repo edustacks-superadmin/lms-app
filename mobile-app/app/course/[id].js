@@ -11,6 +11,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../context/ThemeContext';
+import { getApiUrl } from '../../config/organization';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming, measure, runOnUI, useDerivedValue, useAnimatedRef } from 'react-native-reanimated';
 
 // Helper component for Accordion Section
@@ -328,6 +329,7 @@ export default function CoursePlayer() {
     const [activeChapterId, setActiveChapterId] = useState(null);
     const [activeTab, setActiveTab] = useState('learn');
     const [examSearch, setExamSearch] = useState('');
+    const [bestUpgrade, setBestUpgrade] = useState(null);
     const [examFilter, setExamFilter] = useState('all'); // 'all' | 'available' | 'completed'
 
     // Exams & Study Progress data
@@ -412,6 +414,16 @@ export default function CoursePlayer() {
                     p_member_id: memberId,
                     p_course_id: Number(id)
                 }).then(() => {}, () => {});
+            }
+
+            if (memberId) {
+                fetch(getApiUrl(`/api/student/upgrade-options?memberId=${memberId}&courseId=${id}`))
+                    .then(r => r.json())
+                    .then(d => {
+                        if (d?.success && d?.bestUpgrade) setBestUpgrade(d.bestUpgrade);
+                        else setBestUpgrade(null);
+                    })
+                    .catch(() => {});
             }
 
             const { data: chaptersData, error: chaptersError } = chaptersRes;
@@ -1215,6 +1227,38 @@ export default function CoursePlayer() {
                                     )}
                                 </TouchableOpacity>
                             </View>
+                        )}
+
+                        {/* Course Upgrade Credit Banner */}
+                        {bestUpgrade && (
+                            <TouchableOpacity
+                                activeOpacity={0.88}
+                                onPress={() => router.push(`/checkout?productId=${bestUpgrade.product.id}&upgrade=1`)}
+                                className="mx-4 mt-3 mb-3 p-3.5 rounded-2xl border border-amber-300 bg-amber-50 flex-row items-center justify-between"
+                            >
+                                <View className="flex-1 pr-3">
+                                    <View className="flex-row items-center mb-1">
+                                        <View className="bg-emerald-100 px-2 py-0.5 rounded-full mr-2">
+                                            <Text className="text-[10px] font-extrabold text-emerald-800">
+                                                ₹{bestUpgrade.creditAmount} ALREADY ADJUSTED
+                                            </Text>
+                                        </View>
+                                    </View>
+                                    <Text className="text-sm font-bold text-slate-900" numberOfLines={2}>
+                                        Upgrade to {bestUpgrade.product.title}
+                                    </Text>
+                                    <Text className="text-[11px] text-slate-600 mt-0.5">
+                                        Unlock {bestUpgrade.newCoursesCount} more {bestUpgrade.newCoursesCount === 1 ? 'course' : 'courses'} by paying only the difference
+                                    </Text>
+                                </View>
+                                <View className="items-end">
+                                    <Text className="text-[11px] text-slate-400 line-through">₹{bestUpgrade.product.price}</Text>
+                                    <Text className="text-lg font-black text-amber-800">₹{bestUpgrade.upgradePrice}</Text>
+                                    <View className="bg-slate-900 px-2.5 py-1 rounded-lg mt-1">
+                                        <Text className="text-[10px] font-bold text-white">Upgrade →</Text>
+                                    </View>
+                                </View>
+                            </TouchableOpacity>
                         )}
 
                         <View className="bg-white border-t border-slate-200">

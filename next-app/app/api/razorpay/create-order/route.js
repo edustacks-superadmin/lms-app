@@ -5,7 +5,7 @@ export const runtime = 'nodejs';
 export async function POST(request) {
     try {
         const body = await request.json();
-        const { productId, productIds, userId, userEmail, userName, userPhone, couponCode } = body;
+        const { productId, productIds, userId, userEmail, userName, userPhone, couponCode, applyUpgradeCredit } = body;
 
         // Normalize to array of product IDs
         const idsToProcess = productIds && Array.isArray(productIds) ? productIds : (productId ? [productId] : []);
@@ -55,6 +55,8 @@ export async function POST(request) {
         let finalTotalAmount = totalOriginalAmount;
         let totalDiscountAmount = 0;
         let offerId = null;
+        let appliedCouponCode = couponCode || null;
+        let upgradeCreditApplied = 0;
 
         // 2. Apply Coupon if present
         if (couponCode) {
@@ -128,6 +130,26 @@ export async function POST(request) {
             }
         }
 
+        // 2b. Apply Course Upgrade Credit (server-verified, single-product purchase)
+        if (applyUpgradeCredit !== false && products.length === 1 && member?.id) {
+            try {
+                const { getUpgradeOptionsForMember } = await import('@/lib/server/upgradeCreditService');
+                const { bestUpgrade } = await getUpgradeOptionsForMember({
+                    memberId: member.id,
+                    targetProductId: products[0].id,
+                });
+                if (bestUpgrade?.creditAmount > 0 && bestUpgrade.creditAmount > totalDiscountAmount) {
+                    upgradeCreditApplied = bestUpgrade.creditAmount;
+                    totalDiscountAmount = upgradeCreditApplied;
+                    finalTotalAmount = Math.max(0, totalOriginalAmount - totalDiscountAmount);
+                    offerId = null;
+                    appliedCouponCode = null;
+                }
+            } catch (upgErr) {
+                console.warn('Upgrade credit check failed (non-fatal):', upgErr?.message);
+            }
+        }
+
         // Razorpay Setup
         const instituteSettings = await prisma.institute_settings.findUnique({
             where: { id: 10 },
@@ -152,9 +174,15 @@ export async function POST(request) {
 
         const razorpayOrder = await razorpay.orders.create(options);
 
-        const guestNotes = (!member && (userName || userPhone))
-            ? JSON.stringify({ guest_name: userName || '', guest_phone: userPhone || '' })
-            : null;
+        const notesObj = {};
+        if (!member && (userName || userPhone)) {
+            notesObj.guest_name = userName || '';
+            notesObj.guest_phone = userPhone || '';
+        }
+        if (upgradeCreditApplied > 0) {
+            notesObj.upgrade_credit = upgradeCreditApplied;
+        }
+        const guestNotes = Object.keys(notesObj).length > 0 ? JSON.stringify(notesObj) : null;
 
         // Create Database Orders (one per product)
         // We'll calculate proportional discount if multiple items
@@ -174,7 +202,7 @@ export async function POST(request) {
                     amount: itemFinalAmount,
                     original_price: productPrice,
                     discount_amount: itemDiscount,
-                    coupon_code: couponCode || null,
+                    coupon_code: appliedCouponCode || null,
                     offer_id: offerId || null,
                     status: 'pending',
                     payment_method: 'razorpay',
