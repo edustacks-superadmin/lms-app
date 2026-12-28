@@ -3,7 +3,7 @@ import { View, Text, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Clipboard from 'expo-clipboard';
-import { useRouter } from 'expo-router';
+import { useRouter, useNavigation } from 'expo-router';
 import { getApiUrl } from '../config/organization';
 
 const STORAGE_KEY = '@home_promo_banner_state_v2';
@@ -31,8 +31,9 @@ function formatDiscount(offer) {
         : `₹${offer.discount_value} OFF`;
 }
 
-export default function HomePromoBanner() {
+export default function HomePromoBanner({ onOpenStore }) {
     const router = useRouter();
+    const navigation = useNavigation();
     const [offer, setOffer] = useState(null);
     const [visible, setVisible] = useState(false);
     const [remainingMs, setRemainingMs] = useState(0);
@@ -98,7 +99,15 @@ export default function HomePromoBanner() {
 
     const handleShopNow = () => {
         if (offer) recordClick(offer.code);
-        router.push({ pathname: '/(drawer)/home', params: { screen: 'Store' } });
+        if (onOpenStore) {
+            onOpenStore();
+            return;
+        }
+        try {
+            navigation.navigate('Store');
+        } catch {
+            router.push({ pathname: '/(drawer)/home', params: { screen: 'Store' } });
+        }
     };
 
     const handleDismiss = async () => {

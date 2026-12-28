@@ -1135,7 +1135,7 @@ export default function Dashboard() {
                     <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
                 }
             >
-                <HomePromoBanner />
+                <HomePromoBanner onOpenStore={() => navigation.navigate('Store')} />
                 {renderHeader()}
             </ScrollView>
 
