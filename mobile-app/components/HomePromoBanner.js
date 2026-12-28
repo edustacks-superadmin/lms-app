@@ -148,30 +148,28 @@ export default function HomePromoBanner() {
         >
             {/* Top Row: Discount Badge + Countdown + Dismiss */}
             <View className="flex-row items-center justify-between mb-2.5">
-                <View className="flex-row items-center gap-2">
-                    <View className="bg-amber-400 px-2 py-0.5 rounded-md flex-row items-center gap-1">
+                <View className="flex-row items-center gap-2 flex-1 mr-2">
+                    <View className="bg-amber-400 px-2 py-0.5 rounded-md flex-row items-center gap-1 shrink-0">
                         <Ionicons name="flash" size={12} color="#0f172a" />
                         <Text className="text-[11px] font-black text-slate-950 uppercase">
                             {formatDiscount(offer)}
                         </Text>
                     </View>
-                    <Text className="text-xs font-bold text-amber-200">Limited-Time Offer</Text>
-                </View>
-
-                <View className="flex-row items-center gap-2">
-                    <View className="bg-slate-800 border border-slate-700 px-2 py-0.5 rounded-md flex-row items-center gap-1">
+                    <View className="bg-slate-800 border border-slate-700 px-2 py-0.5 rounded-md flex-row items-center gap-1 shrink-0">
                         <Ionicons name="time-outline" size={11} color="#fbbf24" />
                         <Text
                             className="text-[11px] font-extrabold text-amber-300"
                             style={{ fontVariant: ['tabular-nums'] }}
+                            numberOfLines={1}
                         >
-                            {formatCountdown(remainingMs)}
+                            Ends in {formatCountdown(remainingMs)}
                         </Text>
                     </View>
-                    <TouchableOpacity onPress={handleDismiss} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
-                        <Ionicons name="close" size={16} color="#94a3b8" />
-                    </TouchableOpacity>
                 </View>
+
+                <TouchableOpacity onPress={handleDismiss} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                    <Ionicons name="close" size={17} color="#94a3b8" />
+                </TouchableOpacity>
             </View>
 
             {/* Bottom Row: Dashed Coupon Ticket + Copy + Shop Now */}
@@ -181,11 +179,17 @@ export default function HomePromoBanner() {
                     activeOpacity={0.85}
                     className="flex-1 flex-row items-center justify-between bg-slate-800/90 border border-dashed border-amber-400/70 rounded-xl px-3 py-2"
                 >
-                    <View>
+                    <View className="flex-1 mr-2">
                         <Text className="text-[10px] font-semibold text-slate-400 uppercase">Use Code</Text>
-                        <Text className="text-sm font-black text-white tracking-wider">{offer.code}</Text>
+                        <Text
+                            className="text-[13.5px] font-black text-white"
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                        >
+                            {offer.code}
+                        </Text>
                     </View>
-                    <View className={`px-2.5 py-1 rounded-lg flex-row items-center gap-1 ${copied ? 'bg-emerald-500' : 'bg-amber-400'}`}>
+                    <View className={`px-2.5 py-1 rounded-lg flex-row items-center gap-1 shrink-0 ${copied ? 'bg-emerald-500' : 'bg-amber-400'}`}>
                         <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={12} color={copied ? '#ffffff' : '#0f172a'} />
                         <Text className={`text-[11px] font-extrabold ${copied ? 'text-white' : 'text-slate-950'}`}>
                             {copied ? 'Copied!' : 'Copy'}
@@ -196,7 +200,7 @@ export default function HomePromoBanner() {
                 <TouchableOpacity
                     onPress={handleShopNow}
                     activeOpacity={0.85}
-                    className="bg-blue-600 px-3.5 py-2.5 rounded-xl flex-row items-center gap-1"
+                    className="bg-blue-600 px-3.5 py-2.5 rounded-xl flex-row items-center gap-1 shrink-0"
                 >
                     <Text className="text-xs font-extrabold text-white">Store</Text>
                     <Ionicons name="arrow-forward" size={13} color="#ffffff" />
