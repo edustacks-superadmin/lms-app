@@ -818,7 +818,7 @@ const FolderQuestions = () => {
                                                     `}>
                                                         {option.option_label}
                                                     </div>
-                                                    <div className={`flex-1 min-w-0 break-words overflow-hidden ${option.is_correct ? 'text-emerald-800 font-medium' : 'text-slate-600'}`}>
+                                                    <div className={`flex-1 min-w-0 break-words overflow-hidden [&_img]:!max-h-48 [&_img]:!w-auto [&_img]:!max-w-full [&_img]:object-contain ${option.is_correct ? 'text-emerald-800 font-medium' : 'text-slate-600'}`}>
                                                         <MathText>{option.option_text}</MathText>
                                                     </div>
                                                     {option.is_correct && <CheckCircle size={15} className="text-emerald-600 shrink-0" />}
