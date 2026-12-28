@@ -354,6 +354,7 @@ export default function ENotesReader({
             if (type === 'toggleBookmark') toggleBookmark(payload);
             else if (type === 'toggleComplete') toggleCompleted(payload);
             else if (type === 'openImage') setZoomImage(payload);
+            else if (type === 'visibleTopic' && typeof payload === 'number') setActiveIndex(payload);
         },
         [toggleBookmark, toggleCompleted]
     );

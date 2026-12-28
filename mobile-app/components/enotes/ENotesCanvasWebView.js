@@ -709,6 +709,7 @@ export default function ENotesCanvasWebView({
       }
     });
     var scrollTimer = null;
+    var lastVisibleIdx = -1;
     window.addEventListener('scroll', function() {
       if (scrollTimer) return;
       scrollTimer = setTimeout(function() {
@@ -716,6 +717,23 @@ export default function ENotesCanvasWebView({
         var docH = document.documentElement.scrollHeight - window.innerHeight;
         var pct = docH > 0 ? Math.min(100, Math.max(0, Math.round((window.scrollY / docH) * 100))) : 100;
         postAction('scrollProgress', pct);
+        var sections = document.querySelectorAll('section[id^="enotes-topic-"]');
+        if (sections.length > 1) {
+          var currentIdx = 0;
+          for (var i = 0; i < sections.length; i++) {
+            var rect = sections[i].getBoundingClientRect();
+            if (rect.top <= 140) {
+              var parsed = parseInt(sections[i].id.replace('enotes-topic-', ''), 10);
+              if (!isNaN(parsed)) currentIdx = parsed;
+            } else {
+              break;
+            }
+          }
+          if (currentIdx !== lastVisibleIdx) {
+            lastVisibleIdx = currentIdx;
+            postAction('visibleTopic', currentIdx);
+          }
+        }
       }, 150);
     }, { passive: true });
     ['contextmenu', 'copy', 'cut', 'selectstart'].forEach(function(evt) {
