@@ -17,6 +17,7 @@ import { KATEX_CSS, KATEX_JS, KATEX_AUTO_RENDER_JS } from '../../../utils/katexB
 import ENotesReader from '../../../components/enotes/ENotesReader';
 import ENotesReportModal from '../../../components/enotes/ENotesReportModal';
 import EBookletReader from '../../../components/ebooklet/EBookletReader';
+import WhatsAppOtpModal from '../../../components/WhatsAppOtpModal';
 import { getApiUrl } from '../../../config/organization';
 import * as ScreenCapture from 'expo-screen-capture';
 import * as ScreenOrientation from 'expo-screen-orientation';
@@ -44,6 +45,9 @@ export default function ContentPlayer() {
     const [attempts, setAttempts] = useState([]);
     const [examDetails, setExamDetails] = useState(null);
     const [selectedMode, setSelectedMode] = useState('exam'); // 'exam' or 'quiz'
+    const [showOtpModal, setShowOtpModal] = useState(false);
+    const [otpInitialPhone, setOtpInitialPhone] = useState('');
+    const [checkingOtp, setCheckingOtp] = useState(false);
 
     // Feedback State
     const [feedbackForm, setFeedbackForm] = useState(null);
@@ -2150,25 +2154,67 @@ export default function ContentPlayer() {
                                 );
                             }
 
+                            const proceedToExam = () => {
+                                const isQuiz = examDetails?.allowModeToggle
+                                    ? (selectedMode === 'quiz')
+                                    : Boolean(examDetails?.enableInstantFeedback);
+                                router.replace({
+                                    pathname: `/exam/${content.exam_id}/take`,
+                                    params: {
+                                        courseId: content.course_id,
+                                        quizMode: isQuiz
+                                    }
+                                });
+                            };
+
+                            const handleStartExamPress = async () => {
+                                if (!memberId || !content?.exam_id) {
+                                    proceedToExam();
+                                    return;
+                                }
+                                setCheckingOtp(true);
+                                try {
+                                    const res = await fetch(getApiUrl(`/api/student/whatsapp-otp?memberId=${memberId}&examId=${content.exam_id}`));
+                                    const gate = await res.json();
+                                    if (gate?.requiresWhatsappOtp && !gate?.whatsappVerified) {
+                                        setOtpInitialPhone(gate.phone || '');
+                                        setShowOtpModal(true);
+                                        return;
+                                    }
+                                } catch {}
+                                finally {
+                                    setCheckingOtp(false);
+                                }
+                                proceedToExam();
+                            };
+
                             return (
-                                <TouchableOpacity
-                                    onPress={() => {
-                                        const isQuiz = examDetails?.allowModeToggle
-                                            ? (selectedMode === 'quiz')
-                                            : Boolean(examDetails?.enableInstantFeedback);
-                                        router.replace({
-                                            pathname: `/exam/${content.exam_id}/take`,
-                                            params: {
-                                                courseId: content.course_id,
-                                                quizMode: isQuiz
-                                            }
-                                        });
-                                    }}
-                                    className="bg-blue-600 w-full py-4 rounded-xl items-center shadow-lg shadow-blue-900/50 mb-8 active:opacity-90"
-                                >
-                                    <Text className="text-white font-bold text-lg">Start Exam Now</Text>
-                                    <Text className="text-blue-200 text-xs mt-1">Best of luck!</Text>
-                                </TouchableOpacity>
+                                <>
+                                    <TouchableOpacity
+                                        disabled={checkingOtp}
+                                        onPress={handleStartExamPress}
+                                        className="bg-blue-600 w-full py-4 rounded-xl items-center shadow-lg shadow-blue-900/50 mb-8 active:opacity-90"
+                                    >
+                                        {checkingOtp ? (
+                                            <ActivityIndicator color="#ffffff" />
+                                        ) : (
+                                            <>
+                                                <Text className="text-white font-bold text-lg">Start Exam Now</Text>
+                                                <Text className="text-blue-200 text-xs mt-1">Best of luck!</Text>
+                                            </>
+                                        )}
+                                    </TouchableOpacity>
+                                    <WhatsAppOtpModal
+                                        visible={showOtpModal}
+                                        onClose={() => setShowOtpModal(false)}
+                                        memberId={memberId}
+                                        initialPhone={otpInitialPhone}
+                                        onVerified={() => {
+                                            setShowOtpModal(false);
+                                            proceedToExam();
+                                        }}
+                                    />
+                                </>
                             );
                         })()}
 
