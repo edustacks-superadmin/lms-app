@@ -13,65 +13,49 @@ function stripHtml(html = '') {
         .trim();
 }
 
-function getGeminiKey() {
-    const list = (process.env.GEMINI_API_KEYS || '')
-        .split(',')
+function getGeminiKeys() {
+    const raw = [
+        ...(process.env.GEMINI_API_KEYS || '').split(','),
+        process.env.GEMINI_API_KEY || '',
+    ]
         .map((s) => s.trim())
         .filter((s) => s && !s.endsWith('2ZXA'));
-    if (list.length > 0) return list[Math.floor(Math.random() * list.length)];
-    const single = (process.env.GEMINI_API_KEY || '').trim();
-    return single && !single.endsWith('2ZXA') ? single : null;
+    return [...new Set(raw)];
 }
 
-async function fetchMatchingBankMcqs(topicTitle, limit = 5) {
-    try {
-        const words = String(topicTitle || '')
-            .replace(/[^a-zA-Z0-9\s]/g, ' ')
-            .split(/\s+/)
-            .filter((w) => w.length >= 4)
-            .slice(0, 3);
-        if (words.length === 0) return [];
-
-        const keyword = words[0];
-        const { data: qs } = await supabaseAdmin
-            .from('questions')
-            .select('id, question_text, explanation, question_options(id, option_label, option_text, is_correct)')
-            .ilike('question_text', `%${keyword}%`)
-            .limit(15);
-
-        const mapped = [];
-        for (const q of qs || []) {
-            const opts = (q.question_options || []).sort((a, b) =>
-                String(a.option_label || '').localeCompare(String(b.option_label || ''))
-            );
-            if (opts.length < 4) continue;
-            const cleanOpts = opts.slice(0, 4).map((o) => stripHtml(o.option_text));
-            const correctIdx = opts.slice(0, 4).findIndex((o) => o.is_correct);
-            if (correctIdx < 0 || cleanOpts.some((t) => !t)) continue;
-
-            const qText = stripHtml(q.question_text);
-            if (qText.length < 15 || qText.length > 350) continue;
-
-            mapped.push({
-                id: `pyq_${q.id}`,
-                question: qText,
-                options: cleanOpts,
-                correctIndex: correctIdx,
-                explanation: stripHtml(q.explanation || 'Refer to the topic notes for the concept derivation.').slice(0, 280),
-                source: 'pyq',
-            });
-            if (mapped.length >= limit) break;
-        }
-        return mapped;
-    } catch {
-        return [];
-    }
+function parseJsonResponse(raw = '') {
+    const cleaned = String(raw)
+        .replace(/^```json\s*/i, '')
+        .replace(/^```\s*/i, '')
+        .replace(/```\s*$/i, '')
+        .trim();
+    return JSON.parse(cleaned);
 }
 
-async function generateWithGemini({ moduleTitle, topicTitle, topicText, needMcqs }) {
-    const key = getGeminiKey();
-    if (!key) return { flashcards: [], mcqs: [] };
+function normalizeAiPayload(parsed, needMcqs) {
+    const flashcards = Array.isArray(parsed?.flashcards)
+        ? parsed.flashcards
+            .filter((c) => c?.front && c?.back)
+            .slice(0, 6)
+            .map((c) => ({ front: String(c.front).trim(), back: String(c.back).trim() }))
+        : [];
+    const mcqs = Array.isArray(parsed?.mcqs)
+        ? parsed.mcqs
+            .slice(0, needMcqs)
+            .map((m, i) => ({
+                id: `ai_${Date.now()}_${i}`,
+                question: String(m.question || '').trim(),
+                options: Array.isArray(m.options) ? m.options.slice(0, 4).map(String) : [],
+                correctIndex: Number.isInteger(m.correctIndex) ? Math.max(0, Math.min(3, m.correctIndex)) : 0,
+                explanation: String(m.explanation || '').trim(),
+                source: 'ai',
+            }))
+            .filter((m) => m.question && m.options.length === 4)
+        : [];
+    return { flashcards, mcqs };
+}
 
+async function generateWithAi({ moduleTitle, topicTitle, topicText, needMcqs = 5 }) {
     const snippet = stripHtml(topicText).slice(0, 3200);
     const prompt = `You are an expert Engineering exam mentor (GATE / TNPSC AE / SSC JE).
 Based strictly on the E-Notes section below, return ONLY valid JSON:
@@ -99,39 +83,66 @@ Topic: ${topicTitle || 'Current Topic'}
 Notes Content:
 ${snippet || topicTitle}`;
 
-    try {
-        const res = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${key}`,
-            {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                signal: AbortSignal.timeout(18000),
-                body: JSON.stringify({
-                    contents: [{ parts: [{ text: prompt }] }],
-                    generationConfig: { temperature: 0.25, maxOutputTokens: 1600, responseMimeType: 'application/json' },
-                }),
-            }
-        );
-        if (!res.ok) return { flashcards: [], mcqs: [] };
-        const data = await res.json();
-        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-        const parsed = raw ? JSON.parse(raw) : {};
-        return {
-            flashcards: Array.isArray(parsed.flashcards) ? parsed.flashcards.slice(0, 6) : [],
-            mcqs: Array.isArray(parsed.mcqs)
-                ? parsed.mcqs.slice(0, needMcqs).map((m, i) => ({
-                    id: `ai_${Date.now()}_${i}`,
-                    question: String(m.question || '').trim(),
-                    options: Array.isArray(m.options) ? m.options.slice(0, 4).map(String) : [],
-                    correctIndex: Number.isInteger(m.correctIndex) ? m.correctIndex : 0,
-                    explanation: String(m.explanation || '').trim(),
-                    source: 'ai',
-                })).filter((m) => m.question && m.options.length === 4)
-                : [],
-        };
-    } catch {
-        return { flashcards: [], mcqs: [] };
+    const keys = getGeminiKeys().slice(0, 4);
+    for (const key of keys) {
+        for (const model of ['gemini-2.5-flash', 'gemini-flash-latest']) {
+            try {
+                const res = await fetch(
+                    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`,
+                    {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        signal: AbortSignal.timeout(12000),
+                        body: JSON.stringify({
+                            contents: [{ parts: [{ text: prompt }] }],
+                            generationConfig: { temperature: 0.25, maxOutputTokens: 1800, responseMimeType: 'application/json' },
+                        }),
+                    }
+                );
+                if (!res.ok) continue;
+                const data = await res.json();
+                const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+                if (!raw) continue;
+                const normalized = normalizeAiPayload(parseJsonResponse(raw), needMcqs);
+                if (normalized.mcqs.length > 0 || normalized.flashcards.length > 0) {
+                    return normalized;
+                }
+            } catch {}
+        }
     }
+
+    const freeKey = (process.env.FREEAI_API_KEY || '').trim();
+    const freeBase = (process.env.FREEAI_BASE_URL || 'https://www.freeai.com/api/v1').replace(/\/+$/, '');
+    if (freeKey) {
+        try {
+            const res = await fetch(`${freeBase}/chat/completions`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${freeKey}` },
+                signal: AbortSignal.timeout(16000),
+                body: JSON.stringify({
+                    model: 'cheaperinference/beam-contributor',
+                    messages: [
+                        { role: 'system', content: 'Return ONLY valid JSON.' },
+                        { role: 'user', content: prompt },
+                    ],
+                    temperature: 0.25,
+                    max_tokens: 1800,
+                }),
+            });
+            if (res.ok) {
+                const j = await res.json();
+                const raw = j?.choices?.[0]?.message?.content;
+                if (raw) {
+                    const normalized = normalizeAiPayload(parseJsonResponse(raw), needMcqs);
+                    if (normalized.mcqs.length > 0 || normalized.flashcards.length > 0) {
+                        return normalized;
+                    }
+                }
+            }
+        } catch {}
+    }
+
+    return { flashcards: [], mcqs: [] };
 }
 
 export async function POST(req) {
@@ -163,7 +174,7 @@ export async function POST(req) {
             }
         }
 
-        const aiResult = await generateWithGemini({
+        const aiResult = await generateWithAi({
             moduleTitle,
             topicTitle,
             topicText,
