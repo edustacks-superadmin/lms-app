@@ -14,6 +14,7 @@ import { handleExams } from './handlers/exams';
 import { handleSwitchMenu, sendWelcome } from './handlers/menu';
 import { notifyTelegramNewOrder } from './orderNotifier';
 import { publishTnpscDraft, regenerateTnpscDraft } from '@/lib/tnpsc/monitor';
+import { runDailySalesGrowthAgent, executeSalesCampaign } from '@/lib/salesGrowthAgent';
 
 export { notifyTelegramNewOrder };
 
@@ -80,6 +81,25 @@ export async function processTelegramUpdate(update) {
                     .eq('id', draftId);
                 await answerCallback(cq.id, 'Skipped');
                 await sendMessage(chatId, `⏭ Skipped TNPSC Draft #${draftId}.`);
+            } else if (data.startsWith('sales_send_')) {
+                const campaignId = parseInt(data.replace('sales_send_', ''), 10);
+                await answerCallback(cq.id, 'Sending campaign...');
+                const res = await executeSalesCampaign(campaignId);
+                if (res.alreadySent) {
+                    await sendMessage(chatId, `ℹ️ Campaign #${campaignId} (<b>${res.title}</b>) was already sent (${res.sentCount} delivered).`);
+                } else if (res.alreadySkipped) {
+                    await sendMessage(chatId, `⏭ Campaign #${campaignId} was already skipped.`);
+                } else {
+                    await sendMessage(chatId, `✅ <b>Sales Campaign #${campaignId} Sent!</b>\n\n🎯 <b>${res.title}</b>\n📤 Delivered: <b>${res.sentCount}</b>\n⚠️ Failed: <b>${res.failedCount}</b>`);
+                }
+            } else if (data.startsWith('sales_skip_')) {
+                const campaignId = parseInt(data.replace('sales_skip_', ''), 10);
+                await supabaseAdmin
+                    .from('sales_growth_campaigns')
+                    .update({ status: 'skipped' })
+                    .eq('id', campaignId);
+                await answerCallback(cq.id, 'Skipped');
+                await sendMessage(chatId, `⏭ Skipped Sales Campaign #${campaignId}.`);
             }
 
             return;
@@ -114,6 +134,9 @@ export async function processTelegramUpdate(update) {
             await sendWelcome(chatId, activeInstId);
         } else if (text === "📊 Today's Revenue" || text === '/revenue' || text.toLowerCase() === 'revenue' || text.toLowerCase() === "today's revenue" || text.toLowerCase() === 'todays revenue') {
             await handleRevenue(chatId, activeInstId);
+        } else if (text === '/sales_digest' || text.toLowerCase() === 'sales digest') {
+            await sendMessage(chatId, '📊 Generating today\'s Sales & Growth brief...');
+            await runDailySalesGrowthAgent({ force: true, targetChatId: chatId });
         } else if (text === '👥 Recent Students' || text === '/students') {
             await handleRecentStudents(chatId, activeInstId);
         } else if (text === '📚 Batches' || text === '/batches') {
