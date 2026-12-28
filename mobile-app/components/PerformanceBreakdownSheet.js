@@ -36,19 +36,41 @@ export default function PerformanceBreakdownSheet({
 }) {
     const router = useRouter();
     const [upgradeProduct, setUpgradeProduct] = useState(null);
+    const [isAlreadyEnrolled, setIsAlreadyEnrolled] = useState(false);
 
     useEffect(() => {
         if (!visible || !courseId) return;
         let cancelled = false;
         (async () => {
             try {
-                const { data: course } = await supabase
-                    .from('courses')
-                    .select('allowed_products')
-                    .eq('id', courseId)
-                    .maybeSingle();
+                const [{ data: course }, { data: sessionData }] = await Promise.all([
+                    supabase.from('courses').select('allowed_products, is_public').eq('id', courseId).maybeSingle(),
+                    supabase.auth.getSession(),
+                ]);
+
+                const user = sessionData?.session?.user;
+                let enrolled = false;
+                if (user?.email) {
+                    const { data: member } = await supabase
+                        .from('members')
+                        .select('id')
+                        .ilike('email', user.email)
+                        .maybeSingle();
+                    if (member?.id) {
+                        const { data: enr } = await supabase
+                            .from('enrollments')
+                            .select('id')
+                            .eq('member_id', member.id)
+                            .eq('course_id', courseId)
+                            .in('status', ['active', 'completed'])
+                            .limit(1);
+                        if (enr && enr.length > 0) enrolled = true;
+                    }
+                }
+                if (!cancelled) setIsAlreadyEnrolled(enrolled);
+
                 const pids = Array.isArray(course?.allowed_products) ? course.allowed_products : [];
-                if (pids.length > 0) {
+                if (!enrolled && pids.length > 0) {
                     const { data: prod } = await supabase
                         .from('products')
                         .select('id, title, price')
@@ -225,8 +247,8 @@ export default function PerformanceBreakdownSheet({
                         })}
                     </View>
 
-                    {/* Weak-Area Upgrade Hook (#1) */}
-                    {(weakSubjects.length > 0 || Number(accuracyPct) < 75) && (
+                    {/* Weak-Area Upgrade Hook (#1) — hidden for already-enrolled students */}
+                    {!isAlreadyEnrolled && (weakSubjects.length > 0 || Number(accuracyPct) < 75) && (
                         <View
                             style={{
                                 marginTop: 14,

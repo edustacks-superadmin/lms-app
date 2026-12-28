@@ -1010,7 +1010,11 @@ export default function Checkout() {
                                     Add {bumpProduct.title}
                                 </Text>
                                 <Text className="text-[11px] text-slate-500 mt-0.5">
-                                    {includeBump ? 'Added to your order!' : 'Tap to bundle & save time on revision'}
+                                    {includeBump
+                                        ? (useWallet && walletBalance > 0
+                                            ? 'Added! Wallet credit applies to single-item checkout only.'
+                                            : 'Added to your order!')
+                                        : 'Tap to bundle & save time on revision'}
                                 </Text>
                             </View>
                         </View>

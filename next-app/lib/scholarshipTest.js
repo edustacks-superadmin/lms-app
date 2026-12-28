@@ -39,6 +39,59 @@ function normalizePhoneDigits(raw) {
     return d;
 }
 
+async function ensurePublicScholarshipCourse() {
+    const title = 'All-TN Free GS Scholarship Tests';
+    let { data: course } = await supabaseAdmin
+        .from('courses')
+        .select('id')
+        .eq('title', title)
+        .eq('institute_id', 10)
+        .maybeSingle();
+
+    if (!course?.id) {
+        const slug = `all-tn-gs-scholarship-tests-${Date.now().toString(36).slice(-4)}`;
+        const { data: created, error } = await supabaseAdmin
+            .from('courses')
+            .insert({
+                title,
+                description: 'Free All-Tamil Nadu General Studies & Aptitude Scholarship Mock Tests for Civil, Mechanical & EEE aspirants.',
+                slug,
+                is_public: true,
+                is_active: true,
+                institute_id: 10,
+            })
+            .select('id')
+            .single();
+        if (error) throw error;
+        course = created;
+    }
+
+    let { data: chapter } = await supabaseAdmin
+        .from('chapters')
+        .select('id')
+        .eq('course_id', course.id)
+        .order('order', { ascending: true })
+        .limit(1)
+        .maybeSingle();
+
+    if (!chapter?.id) {
+        const { data: createdCh, error: chErr } = await supabaseAdmin
+            .from('chapters')
+            .insert({
+                name: 'Scholarship Mock Tests',
+                course_id: course.id,
+                order: 1,
+                institute_id: 10,
+            })
+            .select('id')
+            .single();
+        if (chErr) throw chErr;
+        chapter = createdCh;
+    }
+
+    return { courseId: course.id, chapterId: chapter.id };
+}
+
 async function upsertScholarshipCoupons(expiryIso) {
     const tiers = [
         { code: 'SCHOLAR40', discount_value: '40', name: 'All-TN Scholarship Top 10% (40% OFF)' },
@@ -146,6 +199,7 @@ export async function createWeekendGsScholarshipExam({ sundayDate = null, dryRun
         };
     }
 
+    const { courseId, chapterId } = await ensurePublicScholarshipCourse();
     const slug = `all-tn-gs-scholarship-${eventDate}-${Date.now().toString(36).slice(-4)}`;
     const { data: exam, error: examErr } = await supabaseAdmin
         .from('exams')
@@ -153,6 +207,7 @@ export async function createWeekendGsScholarshipExam({ sundayDate = null, dryRun
             title,
             description: 'Free All-Tamil Nadu General Studies + Aptitude Scholarship Test for Civil, Mechanical & EEE aspirants. Top rankers win up to 40% scholarship!',
             slug,
+            course_id: courseId,
             start_date: startDate,
             end_date: endDate,
             duration_minutes: 45,
@@ -192,6 +247,18 @@ export async function createWeekendGsScholarshipExam({ sundayDate = null, dryRun
 
     const { error: eqErr } = await supabaseAdmin.from('exam_questions').insert(eqRows);
     if (eqErr) throw eqErr;
+
+    await supabaseAdmin.from('chapter_contents').insert({
+        title,
+        type: 'exam',
+        chapter_id: chapterId,
+        exam_id: exam.id,
+        duration: 45,
+        is_locked: false,
+        free_preview: true,
+        order: 0,
+        institute_id: 10,
+    });
 
     const { data: eventRow, error: evErr } = await supabaseAdmin
         .from('scholarship_events')
