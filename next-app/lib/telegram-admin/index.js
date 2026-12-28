@@ -15,6 +15,7 @@ import { handleSwitchMenu, sendWelcome } from './handlers/menu';
 import { notifyTelegramNewOrder } from './orderNotifier';
 import { publishTnpscDraft, regenerateTnpscDraft } from '@/lib/tnpsc/monitor';
 import { runDailySalesGrowthAgent, executeSalesCampaign } from '@/lib/salesGrowthAgent';
+import { createWeekendGsScholarshipExam } from '@/lib/scholarshipTest';
 
 export { notifyTelegramNewOrder };
 
@@ -137,6 +138,14 @@ export async function processTelegramUpdate(update) {
         } else if (text === '/sales_digest' || text.toLowerCase() === 'sales digest') {
             await sendMessage(chatId, '📊 Generating today\'s Sales & Growth brief...');
             await runDailySalesGrowthAgent({ force: true, targetChatId: chatId });
+        } else if (text === '/scholarship_create') {
+            await sendMessage(chatId, '🏆 Creating upcoming Sunday All-TN GS Scholarship Test (50 Qs)...');
+            const res = await createWeekendGsScholarshipExam();
+            if (res.alreadyExists) {
+                await sendMessage(chatId, `ℹ️ Scholarship Test already exists for <b>${res.event.event_date}</b> (Exam ID: <code>${res.event.exam_id}</code>).`);
+            } else {
+                await sendMessage(chatId, `✅ <b>All-TN GS Scholarship Test Created!</b>\n\n📝 <b>${res.title}</b>\n🆔 Exam ID: <code>${res.examId}</code>\n❓ Questions: <b>${res.questionCount}</b> (GS + Aptitude)\n📅 Window: Sunday 10:00 AM – 8:00 PM IST\n🎁 48h Coupons Activated: <code>SCHOLAR40</code>, <code>SCHOLAR25</code>, <code>SCHOLAR15</code>`);
+            }
         } else if (text === '👥 Recent Students' || text === '/students') {
             await handleRecentStudents(chatId, activeInstId);
         } else if (text === '📚 Batches' || text === '/batches') {
