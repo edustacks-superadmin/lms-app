@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ORG_CONFIG, getApiUrl } from '../config/organization';
-import { initiatePayment } from '../lib/payment';
+import { initiatePayment, initiateCartPayment } from '../lib/payment';
 import { getMemberWallet, debitStudentWallet, fulfillStudentEnrollment } from '../lib/walletPayment';
 import { createRazorpayStandardOrder } from '../lib/razorpayLink';
 import RazorpayCheckout from 'react-native-razorpay';
@@ -45,6 +45,10 @@ export default function Checkout() {
     const [validatingCoupon, setValidatingCoupon] = useState(false);
     const [availableCoupons, setAvailableCoupons] = useState([]);
 
+    // Order Bump state
+    const [bumpProduct, setBumpProduct] = useState(null);
+    const [includeBump, setIncludeBump] = useState(false);
+
     // Price calculation
     const [subtotal, setSubtotal] = useState(0);
     const [discount, setDiscount] = useState(0);
@@ -68,7 +72,7 @@ export default function Checkout() {
         if (product) {
             calculatePrices();
         }
-    }, [product, appliedCoupon, useWallet, walletBalance]);
+    }, [product, appliedCoupon, useWallet, walletBalance, includeBump, bumpProduct]);
 
     const fetchData = async () => {
         try {
@@ -123,6 +127,25 @@ export default function Checkout() {
             setSubtotal(productData.price || 0);
             setTotal(productData.price || 0);
 
+            // Fetch 1 low-ticket companion add-on (Order Bump) in the same category
+            if (productData.category_id) {
+                try {
+                    const { data: bump } = await supabase
+                        .from('products')
+                        .select('id, title, price, strikethrough_price, image')
+                        .eq('institute_id', ORG_CONFIG.id)
+                        .eq('category_id', productData.category_id)
+                        .eq('is_active', true)
+                        .neq('id', productData.id)
+                        .gt('price', 0)
+                        .lte('price', 499)
+                        .order('price', { ascending: true })
+                        .limit(1)
+                        .maybeSingle();
+                    if (bump) setBumpProduct(bump);
+                } catch {}
+            }
+
             // Fetch active available coupons for this institute
             try {
                 const { data: offersData } = await supabase
@@ -166,7 +189,8 @@ export default function Checkout() {
     const calculatePrices = () => {
         if (!product) return;
 
-        const basePrice = product.price || 0;
+        const bumpPrice = (includeBump && bumpProduct) ? (Number(bumpProduct.price) || 0) : 0;
+        const basePrice = (Number(product.price) || 0) + bumpPrice;
         setSubtotal(basePrice);
 
         let discountAmount = 0;
@@ -187,7 +211,7 @@ export default function Checkout() {
         const discountedPrice = Math.max(0, basePrice - discountAmount);
 
         let wDeduct = 0;
-        if (useWallet && walletBalance > 0) {
+        if (!includeBump && useWallet && walletBalance > 0) {
             wDeduct = Math.min(walletBalance, discountedPrice);
         }
         setWalletDeduction(wDeduct);
@@ -449,6 +473,20 @@ export default function Checkout() {
                     `Split payment complete!\n• ₹${walletDeduction.toFixed(2)} from Wallet\n• ₹${total.toFixed(2)} via UPI / Card\n\nYou now have full access to ${product.title}!`,
                     [{ text: 'Go to My Courses', onPress: () => navigateToMyCourses() }]
                 );
+            } else if (includeBump && bumpProduct) {
+                const result = await initiateCartPayment(
+                    { items: [product, bumpProduct], total },
+                    user,
+                    appliedCoupon?.code || null
+                );
+
+                if (result.success) {
+                    Alert.alert(
+                        'Payment Successful! 🎉',
+                        `You have unlocked ${product.title} + ${bumpProduct.title}.`,
+                        [{ text: 'Go to My Courses', onPress: () => navigateToMyCourses() }]
+                    );
+                }
             } else {
                 // Standard full payment without wallet deduction
                 const result = await initiatePayment({ ...product, finalPrice: total }, user, appliedCoupon?.code);
@@ -944,6 +982,39 @@ export default function Checkout() {
                             <Text className="text-[11px] font-bold text-white">Refer & Earn</Text>
                         </TouchableOpacity>
                     </View>
+                )}
+
+                {/* 1-Click Order Bump Add-On */}
+                {bumpProduct && (
+                    <TouchableOpacity
+                        activeOpacity={0.85}
+                        onPress={() => setIncludeBump(prev => !prev)}
+                        className={`mx-4 mb-3 p-3.5 rounded-2xl border-2 ${
+                            includeBump ? 'bg-amber-50 border-amber-500' : 'bg-white border-dashed border-amber-400'
+                        }`}
+                    >
+                        <View className="flex-row items-start">
+                            <View className={`w-5 h-5 rounded-md mr-3 mt-0.5 items-center justify-center border ${
+                                includeBump ? 'bg-amber-500 border-amber-500' : 'bg-white border-slate-300'
+                            }`}>
+                                {includeBump && <Ionicons name="checkmark" size={14} color="#ffffff" />}
+                            </View>
+                            <View className="flex-1">
+                                <View className="flex-row items-center justify-between gap-2">
+                                    <Text className="text-[11px] font-extrabold text-amber-800 uppercase">
+                                        ⚡ One-Time Add-On
+                                    </Text>
+                                    <Text className="text-sm font-black text-amber-700">+₹{bumpProduct.price}</Text>
+                                </View>
+                                <Text className="text-xs font-bold text-slate-900 mt-0.5" numberOfLines={2}>
+                                    Add {bumpProduct.title}
+                                </Text>
+                                <Text className="text-[11px] text-slate-500 mt-0.5">
+                                    {includeBump ? 'Added to your order!' : 'Tap to bundle & save time on revision'}
+                                </Text>
+                            </View>
+                        </View>
+                    </TouchableOpacity>
                 )}
 
                 {/* Price Breakdown */}

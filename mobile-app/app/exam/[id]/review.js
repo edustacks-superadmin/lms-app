@@ -1564,6 +1564,26 @@ export default function ExamReviewScreen() {
                 totalMarks={attempt?.total_marks || 0}
                 activeFilter={activeFilter}
                 onSelectFilter={setActiveFilter}
+                courseId={exam?.course_id}
+                weakSubjects={(() => {
+                    const map = {};
+                    questions.forEach((q) => {
+                        const subj = q.subject || q.parent_subject || 'General';
+                        const ua = userAnswers[q.id];
+                        const attempted = ua?.selected_option_index !== null && ua?.selected_option_index !== undefined;
+                        if (!map[subj]) map[subj] = { total: 0, correct: 0 };
+                        map[subj].total++;
+                        if (attempted && ua?.is_correct) map[subj].correct++;
+                    });
+                    return Object.entries(map)
+                        .map(([name, s]) => ({
+                            name: name.length > 26 ? `${name.slice(0, 24)}…` : name,
+                            accuracy: s.total > 0 ? Math.round((s.correct / s.total) * 100) : 0,
+                        }))
+                        .filter((s) => s.accuracy < 70)
+                        .sort((a, b) => a.accuracy - b.accuracy)
+                        .slice(0, 2);
+                })()}
             />
 
             <ExamAiAnalysisSheet
