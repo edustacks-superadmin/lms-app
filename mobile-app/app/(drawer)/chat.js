@@ -554,7 +554,7 @@ export default function AIChat() {
         const isCopied = copiedId === item.id;
 
         return (
-            <View className={`px-4 mb-3 ${isUser ? 'items-end' : 'items-start'}`}>
+            <View className={`${isUser ? 'px-4 items-end' : 'px-2.5 items-stretch'} mb-3`}>
                 <View
                     style={
                         isUser
@@ -563,7 +563,7 @@ export default function AIChat() {
                               ? (isDark ? { backgroundColor: '#450a0a', borderColor: '#7f1d1d', borderWidth: 1 } : undefined)
                               : { backgroundColor: colors.card, borderColor: colors.border, borderWidth: 1 }
                     }
-                    className={`max-w-[85%] rounded-2xl p-3.5 ${
+                    className={`${isUser ? 'max-w-[82%] p-3.5' : 'w-full p-3'} rounded-2xl ${
                         isUser
                             ? 'bg-blue-600'
                             : item.isError
@@ -600,7 +600,7 @@ export default function AIChat() {
                 </View>
 
                 {!isUser && Array.isArray(item.recommendations) && item.recommendations.length > 0 && (
-                    <View className="w-[85%] mt-2">
+                    <View className="w-full mt-2">
                         {item.recommendations.map((rec) => {
                             const imgUrl = getProductImageUrl(rec.image);
                             const effPrice = getEffectivePrice(rec);
