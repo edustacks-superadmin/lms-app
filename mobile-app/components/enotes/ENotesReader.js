@@ -19,6 +19,7 @@ import ENotesCanvasWebView from './ENotesCanvasWebView';
 import ENotesTopicSheet from './ENotesTopicSheet';
 import ENotesAppearanceSheet from './ENotesAppearanceSheet';
 import ENotesReportModal from './ENotesReportModal';
+import ENotesPracticeModal from './ENotesPracticeModal';
 import ImageZoomModal from '../ImageZoomModal';
 
 export default function ENotesReader({
@@ -48,6 +49,7 @@ export default function ENotesReader({
     const [showTopicSheet, setShowTopicSheet] = useState(false);
     const [showAppearanceSheet, setShowAppearanceSheet] = useState(false);
     const [showReportModal, setShowReportModal] = useState(false);
+    const [showPracticeModal, setShowPracticeModal] = useState(false);
     const [showMoreMenu, setShowMoreMenu] = useState(false);
     const [zoomImage, setZoomImage] = useState(null);
 
@@ -684,6 +686,26 @@ export default function ENotesReader({
                 </TouchableOpacity>
 
                 <TouchableOpacity
+                    onPress={() => setShowPracticeModal(true)}
+                    activeOpacity={0.85}
+                    style={{
+                        height: 40,
+                        paddingHorizontal: 11,
+                        borderRadius: 12,
+                        backgroundColor: theme.accentSoft,
+                        borderWidth: 1,
+                        borderColor: theme.accent,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 4,
+                    }}
+                >
+                    <Text style={{ fontSize: 13 }}>🎯</Text>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: theme.accent }}>Practice</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
                     onPress={() => activeHeading && toggleBookmark(activeHeading.topicKey)}
                     style={{
                         width: 40,
@@ -774,6 +796,17 @@ export default function ENotesReader({
                 headingIndex={safeIndex}
                 headingTitle={activeHeading?.heading || ''}
                 subHeadings={activeHeading?.subHeadings || []}
+            />
+
+            <ENotesPracticeModal
+                visible={showPracticeModal}
+                onClose={() => setShowPracticeModal(false)}
+                contentId={contentId}
+                topicIndex={safeIndex}
+                moduleTitle={content?.title || ''}
+                topicTitle={activeHeading?.tocTitle?.full || activeHeading?.heading || content?.title || ''}
+                topicText={activeHeading?.html || activeHeading?.text || content?.description || ''}
+                theme={theme}
             />
 
             {/* Minimalist More Menu Sheet (Aa, Mark Done, Report Issue) */}
