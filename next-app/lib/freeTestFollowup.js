@@ -51,8 +51,7 @@ export async function runFreeTestFollowup({ dryRun = false, force = false, limit
         .from('exam_attempts')
         .select(`
             id, exam_id, member_id, score, total_marks, submitted_at,
-            exams(id, title, course_id, courses(id, title)),
-            members(id, name, phone, email, institute_id)
+            exams(id, title, course_id, courses(id, title))
         `)
         .eq('status', 'completed')
         .lte('submitted_at', minAgeIso)
@@ -77,15 +76,20 @@ export async function runFreeTestFollowup({ dryRun = false, force = false, limit
     const attemptIds = uniqueAttempts.map((a) => a.id);
     const memberIds = uniqueAttempts.map((a) => a.member_id);
 
-    const [logsRes, paidRes, recentLogsRes] = await Promise.all([
+    const [logsRes, paidRes, recentLogsRes, membersRes] = await Promise.all([
         supabaseAdmin.from('exam_followup_logs').select('attempt_id').in('attempt_id', attemptIds),
         supabaseAdmin.from('orders').select('member_id').in('member_id', memberIds).in('status', VALID_ORDER_STATUSES),
         supabaseAdmin.from('exam_followup_logs').select('member_id').in('member_id', memberIds).gte('created_at', oneDayAgoIso),
+        supabaseAdmin.from('members').select('id, name, phone, email, institute_id').in('id', memberIds),
     ]);
 
     const loggedAttemptSet = new Set((logsRes.data || []).map((r) => r.attempt_id));
     const paidMemberSet = new Set((paidRes.data || []).map((r) => r.member_id));
     const recentlyMessagedSet = new Set((recentLogsRes.data || []).map((r) => r.member_id));
+    const memberMap = new Map((membersRes.data || []).map((m) => [m.id, m]));
+    for (const a of uniqueAttempts) {
+        a.members = memberMap.get(a.member_id) || null;
+    }
 
     // Fetch matching bot profiles by phone to respect opt-out and 24h bot cooldown
     const phones = uniqueAttempts
