@@ -339,36 +339,53 @@ export default function ExamReviewScreen() {
 
             setAttempt(attemptData);
 
-            // 4. Fetch Answers, Questions, Options, and Bookmarks ALL IN PARALLEL!
-            const [answersRes, questionsRes, optionsRes, bookmarkRes] = await Promise.all([
+            // 4. Fetch Answers, Questions, Options, and Bookmarks in parallel (chunked by 150 IDs to prevent Supabase 1,000-row truncation on question_options after 250 questions)
+            const CHUNK_SIZE = 150;
+            const idChunks = [];
+            for (let i = 0; i < questionIds.length; i += CHUNK_SIZE) {
+                idChunks.push(questionIds.slice(i, i + CHUNK_SIZE));
+            }
+
+            const [answersRes, chunkResults] = await Promise.all([
                 supabase
                     .from('exam_answers')
                     .select('question_id, selected_option_index, is_correct')
                     .eq('attempt_id', attemptData.id)
-                    .order('id', { ascending: true }),
-                supabase
-                    .from('questions')
-                    .select('id, question_text, question_type, explanation, subject_id')
-                    .in('id', questionIds),
-                supabase
-                    .from('question_options')
-                    .select('id, question_id, option_text, option_label, is_correct')
-                    .in('question_id', questionIds),
-                memberData ? supabase
-                    .from('bookmarks')
-                    .select('question_id')
-                    .eq('member_id', memberData.id)
-                    .in('question_id', questionIds) : Promise.resolve({ data: [] })
+                    .order('id', { ascending: true })
+                    .range(0, Math.max(999, questionIds.length)),
+                Promise.all(idChunks.map(async (chunkIds) => {
+                    const [questionsRes, optionsRes, bookmarkRes] = await Promise.all([
+                        supabase
+                            .from('questions')
+                            .select('id, question_text, question_type, explanation, subject_id')
+                            .in('id', chunkIds),
+                        supabase
+                            .from('question_options')
+                            .select('id, question_id, option_text, option_label, is_correct')
+                            .in('question_id', chunkIds)
+                            .range(0, 999),
+                        memberData ? supabase
+                            .from('bookmarks')
+                            .select('question_id')
+                            .eq('member_id', memberData.id)
+                            .in('question_id', chunkIds) : Promise.resolve({ data: [] })
+                    ]);
+                    if (questionsRes.error) throw questionsRes.error;
+                    if (optionsRes.error) throw optionsRes.error;
+                    return {
+                        questions: questionsRes.data || [],
+                        options: optionsRes.data || [],
+                        bookmarks: bookmarkRes?.data || []
+                    };
+                }))
             ]);
 
             if (answersRes.error) throw answersRes.error;
-            if (questionsRes.error) throw questionsRes.error;
-            if (optionsRes.error) throw optionsRes.error;
 
             const answerData = answersRes.data || [];
-            const questionsData = questionsRes.data || [];
-            const optionsData = optionsRes.data || [];
-            const bookmarkData = bookmarkRes?.data || [];
+            const questionsData = chunkResults.flatMap(r => r.questions);
+            const optionsData = chunkResults.flatMap(r => r.options);
+            const bookmarkData = chunkResults.flatMap(r => r.bookmarks);
 
             if (bookmarkData && bookmarkData.length > 0) {
                 setBookmarks(new Set(bookmarkData.map(b => b.question_id)));

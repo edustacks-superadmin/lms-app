@@ -173,19 +173,29 @@ export default function BookmarksScreen() {
             bookmarkData.forEach(b => bookmarkMap.set(b.question_id, b.created_at));
             const questionIds = bookmarkData.map(b => b.question_id);
 
-            const { data: questionsData, error: qError } = await supabase
-                .from('questions')
-                .select('id, question_text, explanation, subject_id')
-                .in('id', questionIds);
-
-            if (qError) throw qError;
-
-            const { data: optionsData, error: optError } = await supabase
-                .from('question_options')
-                .select('id, question_id, option_text, is_correct, option_label')
-                .in('question_id', questionIds);
-
-            if (optError) throw optError;
+            const CHUNK_SIZE = 150;
+            const idChunks = [];
+            for (let i = 0; i < questionIds.length; i += CHUNK_SIZE) {
+                idChunks.push(questionIds.slice(i, i + CHUNK_SIZE));
+            }
+            const chunkResults = await Promise.all(idChunks.map(async (chunkIds) => {
+                const [qRes, optRes] = await Promise.all([
+                    supabase
+                        .from('questions')
+                        .select('id, question_text, explanation, subject_id')
+                        .in('id', chunkIds),
+                    supabase
+                        .from('question_options')
+                        .select('id, question_id, option_text, is_correct, option_label')
+                        .in('question_id', chunkIds)
+                        .range(0, 999)
+                ]);
+                if (qRes.error) throw qRes.error;
+                if (optRes.error) throw optRes.error;
+                return { questions: qRes.data || [], options: optRes.data || [] };
+            }));
+            const questionsData = chunkResults.flatMap(r => r.questions);
+            const optionsData = chunkResults.flatMap(r => r.options);
 
             const optionsMap = {};
             (optionsData || []).forEach(opt => {

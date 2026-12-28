@@ -42,21 +42,32 @@ export const getUserPerformanceData = async (userId) => {
         // Step 4: Get unique question IDs
         const questionIds = [...new Set(examQuestions.map(eq => eq.question_id))];
 
-        // Step 5: Fetch questions
-        const { data: questions, error: qError } = await supabase
-            .from('questions')
-            .select('id, subject_id')
-            .in('id', questionIds);
+        // Step 5 & 6: Fetch questions and options in 150-ID chunks (avoids Supabase 1,000-row cap)
+        const CHUNK_SIZE = 150;
+        const idChunks = [];
+        for (let i = 0; i < questionIds.length; i += CHUNK_SIZE) {
+            idChunks.push(questionIds.slice(i, i + CHUNK_SIZE));
+        }
 
-        if (qError) throw qError;
+        const chunkResults = await Promise.all(idChunks.map(async (chunkIds) => {
+            const [qRes, optRes] = await Promise.all([
+                supabase
+                    .from('questions')
+                    .select('id, subject_id')
+                    .in('id', chunkIds),
+                supabase
+                    .from('question_options')
+                    .select('question_id, option_label, is_correct')
+                    .in('question_id', chunkIds)
+                    .range(0, 999)
+            ]);
+            if (qRes.error) throw qRes.error;
+            if (optRes.error) throw optRes.error;
+            return { questions: qRes.data || [], options: optRes.data || [] };
+        }));
 
-        // Step 6: Fetch question options to get correct answers
-        const { data: options, error: optError } = await supabase
-            .from('question_options')
-            .select('question_id, option_label, is_correct')
-            .in('question_id', questionIds);
-
-        if (optError) throw optError;
+        const questions = chunkResults.flatMap(r => r.questions);
+        const options = chunkResults.flatMap(r => r.options);
 
         // Create map of correct answers (both label and index format)
         const correctAnswerMap = {};
