@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useRef, useMemo } from 'react';
-import { View, Text, FlatList, TouchableOpacity, ActivityIndicator, Image, Alert, RefreshControl, Animated } from 'react-native';
+import { View, Text, TextInput, FlatList, TouchableOpacity, ActivityIndicator, Image, Alert, RefreshControl, Animated } from 'react-native';
 import { useRouter, useNavigation } from 'expo-router';
 import { useFocusEffect } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
@@ -56,6 +56,13 @@ export default function CartScreen() {
     const [refreshing, setRefreshing] = useState(false);
     const [processing, setProcessing] = useState(false);
 
+    // ─── Coupon States ──────────────────────────────────────────────────────
+    const [couponCode, setCouponCode] = useState('');
+    const [appliedCoupon, setAppliedCoupon] = useState(null);
+    const [couponError, setCouponError] = useState('');
+    const [validatingCoupon, setValidatingCoupon] = useState(false);
+    const [availableCoupons, setAvailableCoupons] = useState([]);
+
     // ─── Undo State & Animation ─────────────────────────────────────────────
     const [undoItem, setUndoItem] = useState(null);
     const undoTimerRef = useRef(null);
@@ -97,6 +104,127 @@ export default function CartScreen() {
             if (undoTimerRef.current) clearTimeout(undoTimerRef.current);
         };
     }, []);
+
+    // Fetch available coupons matching items currently in cart
+    useEffect(() => {
+        let cancelled = false;
+        const fetchCouponsForCart = async () => {
+            const productIds = (cart.items || []).map(i => Number(i.product_id || i.id)).filter(Boolean);
+            if (productIds.length === 0) {
+                setAvailableCoupons([]);
+                setAppliedCoupon(null);
+                return;
+            }
+            try {
+                const { data: offersData } = await supabase
+                    .from('offers')
+                    .select('*')
+                    .eq('institute_id', ORG_CONFIG.id)
+                    .eq('type', 'coupon')
+                    .eq('status', 'active')
+                    .eq('show_on_checkout', true);
+
+                if (cancelled) return;
+                const now = new Date();
+                const valid = (offersData || []).filter(o => {
+                    const endDate = o.end_date || o.valid_to;
+                    if (endDate && new Date(endDate) < now) return false;
+                    const startDate = o.start_date || o.valid_from;
+                    if (startDate && new Date(startDate) > now) return false;
+                    if (o.max_uses && (o.usage_count || 0) >= o.max_uses) return false;
+                    if (Array.isArray(o.applicable_products) && o.applicable_products.length > 0) {
+                        const applicableSet = o.applicable_products.map(Number);
+                        if (!productIds.some(pid => applicableSet.includes(pid))) return false;
+                    }
+                    return Number(o.discount_value) > 0;
+                });
+                setAvailableCoupons(valid);
+
+                // Clear applied coupon if cart items or total no longer satisfy it
+                if (appliedCoupon) {
+                    const minAmt = appliedCoupon.min_order_value ? parseFloat(appliedCoupon.min_order_value) : (appliedCoupon.min_purchase_amount || 0);
+                    const hasMatchingProduct = !Array.isArray(appliedCoupon.applicable_products)
+                        || appliedCoupon.applicable_products.length === 0
+                        || productIds.some(pid => appliedCoupon.applicable_products.map(Number).includes(pid));
+                    if (!hasMatchingProduct || (Number(cart.total) || 0) < minAmt) {
+                        setAppliedCoupon(null);
+                        setCouponCode('');
+                    }
+                }
+            } catch (err) {
+                console.error('Error fetching cart coupons:', err);
+            }
+        };
+        fetchCouponsForCart();
+        return () => { cancelled = true; };
+    }, [cart.items, cart.total]);
+
+    const validateCoupon = async (customCode = null) => {
+        const code = (typeof customCode === 'string' ? customCode : couponCode).trim().toUpperCase();
+        if (!code) {
+            setCouponError('Please enter a coupon code');
+            return;
+        }
+        setValidatingCoupon(true);
+        setCouponError('');
+        try {
+            const { data: offer, error } = await supabase
+                .from('offers')
+                .select('*')
+                .eq('code', code)
+                .eq('type', 'coupon')
+                .eq('status', 'active')
+                .maybeSingle();
+
+            if (error || !offer) {
+                setCouponError('Invalid or inactive coupon code');
+                return;
+            }
+            const now = new Date();
+            const startDate = offer.start_date || offer.valid_from;
+            const endDate = offer.end_date || offer.valid_to;
+            if (startDate && now < new Date(startDate)) {
+                setCouponError('Coupon is not yet active');
+                return;
+            }
+            if (endDate && now > new Date(endDate)) {
+                setCouponError('Coupon has expired');
+                return;
+            }
+            if (offer.max_uses && (offer.usage_count || 0) >= offer.max_uses) {
+                setCouponError('Coupon usage limit reached');
+                return;
+            }
+            const subtotal = Number(cart.total) || 0;
+            const minAmount = offer.min_order_value ? parseFloat(offer.min_order_value) : (offer.min_purchase_amount || 0);
+            if (subtotal < minAmount) {
+                setCouponError(`Minimum purchase of ₹${minAmount} required`);
+                return;
+            }
+            const productIds = (cart.items || []).map(i => Number(i.product_id || i.id)).filter(Boolean);
+            if (Array.isArray(offer.applicable_products) && offer.applicable_products.length > 0) {
+                const applicableSet = offer.applicable_products.map(Number);
+                if (!productIds.some(pid => applicableSet.includes(pid))) {
+                    setCouponError('This coupon is not valid for the items in your cart');
+                    return;
+                }
+            }
+            setAppliedCoupon(offer);
+            setCouponCode(offer.code);
+            setCouponError('');
+        } catch (err) {
+            console.error('Cart coupon validation error:', err);
+            setCouponError('Failed to validate coupon');
+        } finally {
+            setValidatingCoupon(false);
+        }
+    };
+
+    const removeCoupon = () => {
+        setAppliedCoupon(null);
+        setCouponCode('');
+        setCouponError('');
+    };
 
     const onRefresh = () => {
         setRefreshing(true);
@@ -160,7 +288,8 @@ export default function CartScreen() {
                 return;
             }
 
-            const result = await initiateCartPayment(cart, user);
+            const cartPayload = { ...cart, total: finalTotal };
+            const result = await initiateCartPayment(cartPayload, user, appliedCoupon ? appliedCoupon.code : null);
             if (result.success) {
                 // Clear cart locally and notify
                 await cartService.clearCart();
@@ -193,16 +322,32 @@ export default function CartScreen() {
         return `${ORG_CONFIG.supabase.url}/storage/v1/object/public/${cleanPath}`;
     };
 
-    // ─── Actual Savings Calculations ─────────────────────────────────────────
-    const { originalTotal, totalSavings, savingsPercent } = useMemo(() => {
+    // ─── Actual Savings & Coupon Calculations ────────────────────────────────
+    const { originalTotal, couponDiscount, finalTotal, totalSavings, savingsPercent } = useMemo(() => {
+        const subtotal = Number(cart.total) || 0;
         const orig = (cart.items || []).reduce((sum, item) => {
             const originalPrice = Number(item.strikethrough_price) || Number(item.price) || 0;
             return sum + originalPrice;
         }, 0);
-        const savings = Math.max(0, orig - (cart.total || 0));
+
+        let cDiscount = 0;
+        if (appliedCoupon && subtotal > 0) {
+            if (appliedCoupon.discount_type === 'percentage' || appliedCoupon.discount_type === 'percent') {
+                cDiscount = (subtotal * Number(appliedCoupon.discount_value || 0)) / 100;
+                if (appliedCoupon.max_discount_amount && cDiscount > Number(appliedCoupon.max_discount_amount)) {
+                    cDiscount = Number(appliedCoupon.max_discount_amount);
+                }
+            } else {
+                cDiscount = Number(appliedCoupon.discount_value || 0);
+            }
+            cDiscount = Math.min(subtotal, Math.round(cDiscount));
+        }
+
+        const payable = Math.max(0, subtotal - cDiscount);
+        const savings = Math.max(0, orig - payable);
         const percent = orig > 0 ? Math.round((savings / orig) * 100) : 0;
-        return { originalTotal: orig, totalSavings: savings, savingsPercent: percent };
-    }, [cart.items, cart.total]);
+        return { originalTotal: orig, couponDiscount: cDiscount, finalTotal: payable, totalSavings: savings, savingsPercent: percent };
+    }, [cart.items, cart.total, appliedCoupon]);
 
     const renderItem = ({ item }) => {
         const imageUrl = getImageUrl(item.image);
@@ -337,6 +482,81 @@ export default function CartScreen() {
                     }
                     ListFooterComponent={cart.count > 0 ? (
                         <View className="px-4 pt-2 pb-24">
+                            {/* Coupon Card */}
+                            <View className="bg-white p-4 rounded-2xl border border-slate-200/80 shadow-xs mb-3">
+                                <View className="flex-row items-center mb-2.5">
+                                    <Ionicons name="pricetag-outline" size={16} color="#2563EB" style={{ marginRight: 6 }} />
+                                    <Text className="text-sm font-bold text-slate-900">Apply Coupon</Text>
+                                </View>
+
+                                {!appliedCoupon && availableCoupons.length > 0 && (
+                                    <View className="flex-row flex-wrap gap-2 mb-3">
+                                        {availableCoupons.map((c) => {
+                                            const badge = (c.discount_type === 'percentage' || c.discount_type === 'percent')
+                                                ? `${c.discount_value}% OFF`
+                                                : `₹${c.discount_value} OFF`;
+                                            return (
+                                                <TouchableOpacity
+                                                    key={c.id}
+                                                    onPress={() => {
+                                                        setCouponCode(c.code);
+                                                        validateCoupon(c.code);
+                                                    }}
+                                                    activeOpacity={0.8}
+                                                    className="bg-blue-50 border border-dashed border-blue-400 rounded-xl px-3 py-1.5 flex-row items-center"
+                                                >
+                                                    <Text className="text-xs font-extrabold text-blue-700 mr-1.5">{c.code}</Text>
+                                                    <Text className="text-[11px] font-bold text-emerald-700 bg-emerald-100 px-1.5 py-0.5 rounded">{badge}</Text>
+                                                </TouchableOpacity>
+                                            );
+                                        })}
+                                    </View>
+                                )}
+
+                                {appliedCoupon ? (
+                                    <View className="bg-emerald-50 border border-emerald-200 rounded-xl px-3.5 py-2.5 flex-row items-center justify-between">
+                                        <View className="flex-row items-center flex-1 mr-2">
+                                            <Ionicons name="checkmark-circle" size={18} color="#059669" style={{ marginRight: 8 }} />
+                                            <View>
+                                                <Text className="text-xs font-extrabold text-emerald-800">{appliedCoupon.code} applied</Text>
+                                                <Text className="text-[11px] text-emerald-700 font-semibold">Saved ₹{couponDiscount} on this cart</Text>
+                                            </View>
+                                        </View>
+                                        <TouchableOpacity onPress={removeCoupon} className="px-2.5 py-1 bg-white rounded-lg border border-emerald-200">
+                                            <Text className="text-xs font-bold text-red-600">Remove</Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                ) : (
+                                    <View className="flex-row items-center gap-2">
+                                        <TextInput
+                                            value={couponCode}
+                                            onChangeText={(t) => {
+                                                setCouponCode(t);
+                                                if (couponError) setCouponError('');
+                                            }}
+                                            placeholder="Enter coupon code"
+                                            autoCapitalize="characters"
+                                            className="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm font-semibold text-slate-900"
+                                        />
+                                        <TouchableOpacity
+                                            onPress={() => validateCoupon()}
+                                            disabled={validatingCoupon}
+                                            className="bg-blue-600 px-4 py-2.5 rounded-xl items-center justify-center"
+                                        >
+                                            {validatingCoupon ? (
+                                                <ActivityIndicator size="small" color="#ffffff" />
+                                            ) : (
+                                                <Text className="text-white font-bold text-sm">Apply</Text>
+                                            )}
+                                        </TouchableOpacity>
+                                    </View>
+                                )}
+
+                                {couponError ? (
+                                    <Text className="text-xs text-red-600 font-semibold mt-2">{couponError}</Text>
+                                ) : null}
+                            </View>
+
                             {/* Order Summary Card with Actual Savings Breakdown */}
                             <View className="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
                                 <Text className="text-base font-bold text-slate-900 mb-3">Order Summary</Text>
@@ -346,6 +566,13 @@ export default function CartScreen() {
                                     <Text className="text-sm text-slate-500 font-medium">Total MRP</Text>
                                     <Text className="text-sm font-semibold text-slate-700">₹{originalTotal}</Text>
                                 </View>
+
+                                {couponDiscount > 0 && (
+                                    <View className="flex-row justify-between mb-2">
+                                        <Text className="text-sm text-slate-500 font-medium">Coupon ({appliedCoupon?.code})</Text>
+                                        <Text className="text-sm font-bold text-emerald-600">-₹{couponDiscount}</Text>
+                                    </View>
+                                )}
 
                                 {/* Actual Savings instead of vague "Included" */}
                                 <View className="flex-row justify-between mb-2">
@@ -373,7 +600,7 @@ export default function CartScreen() {
 
                                 <View className="flex-row justify-between items-baseline mb-1">
                                     <Text className="text-base font-bold text-slate-900">Total Amount</Text>
-                                    <Text className="text-2xl font-black text-blue-600">₹{cart.total}</Text>
+                                    <Text className="text-2xl font-black text-blue-600">₹{finalTotal}</Text>
                                 </View>
 
                                 {/* Proceed to Payment */}
@@ -391,7 +618,7 @@ export default function CartScreen() {
                                         <Ionicons name="lock-closed" size={16} color="#ffffff" style={{ marginRight: 8 }} />
                                     )}
                                     <Text className="text-white font-bold text-base">
-                                        {processing ? 'Processing...' : `Proceed to Payment · ₹${cart.total}`}
+                                        {processing ? 'Processing...' : `Proceed to Payment · ₹${finalTotal}`}
                                     </Text>
                                 </TouchableOpacity>
 
