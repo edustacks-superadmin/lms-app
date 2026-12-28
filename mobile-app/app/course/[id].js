@@ -347,7 +347,21 @@ export default function CoursePlayer() {
     );
 
     const fetchCourseDetails = async () => {
+        const cacheKey = `@course_detail_cache_v1_${id}`;
         try {
+            // Hydrate cached course + chapters immediately for instant render
+            try {
+                const rawCache = await AsyncStorage.getItem(cacheKey);
+                if (rawCache) {
+                    const parsed = JSON.parse(rawCache);
+                    if (parsed?.course && Array.isArray(parsed?.chapters)) {
+                        setCourse(parsed.course);
+                        setChapters(parsed.chapters);
+                        setLoading(false);
+                    }
+                }
+            } catch {}
+
             // 1. Fetch Course, Chapters, Session, and Cached Member ID in parallel
             const [courseRes, chaptersRes, sessionRes, cachedMid] = await Promise.all([
                 supabase.from('courses').select('*').eq('id', id).single(),
@@ -431,6 +445,7 @@ export default function CoursePlayer() {
                         .select('id, exam_id, score, total_marks, started_at, submitted_at')
                         .eq('member_id', memberId)
                         .order('started_at', { ascending: false })
+                        .limit(120)
                     : Promise.resolve({ data: [] }),
                 memberId
                     ? supabase
@@ -466,6 +481,10 @@ export default function CoursePlayer() {
                     contents: contentsData.filter(c => c.chapter_id === chapter.id)
                 }));
                 setChapters(chaptersWithContents);
+                AsyncStorage.setItem(cacheKey, JSON.stringify({
+                    course: courseData,
+                    chapters: chaptersWithContents,
+                })).catch(() => {});
 
                 const attemptsByExam = {};
                 (attemptsRes?.data || []).forEach(att => {

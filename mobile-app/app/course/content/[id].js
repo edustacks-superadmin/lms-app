@@ -209,18 +209,14 @@ export default function ContentPlayer() {
                 return;
             }
 
-            // For exam content: fetch exam metadata, question stats, and enrollment/attempts in parallel
+            // For exam content: fetch exam metadata, enrollment, and attempts in parallel (avoid sequential round-trips)
             const courseId = data.chapters?.course_id || data.course_id;
-            const [examMetaRes, qStatsRes, enrollmentRes] = await Promise.all([
+            const [examMetaRes, enrollmentRes, attemptsRes] = await Promise.all([
                 supabase
                     .from('exams')
-                    .select('duration_minutes, max_attempts, allow_mode_toggle, enable_instant_feedback, negative_marking_enabled, negative_marks_per_question, show_answers, passing_marks, show_pass_or_fail')
+                    .select('duration_minutes, max_attempts, allow_mode_toggle, enable_instant_feedback, negative_marking_enabled, negative_marks_per_question, show_answers, passing_marks, show_pass_or_fail, total_marks, number_of_questions')
                     .eq('id', data.exam_id)
                     .single(),
-                supabase
-                    .from('exam_questions')
-                    .select('marks')
-                    .eq('exam_id', data.exam_id),
                 (currentMemberId && courseId)
                     ? supabase
                         .from('enrollments')
@@ -228,29 +224,42 @@ export default function ContentPlayer() {
                         .eq('member_id', currentMemberId)
                         .eq('course_id', courseId)
                         .maybeSingle()
-                    : Promise.resolve({ data: null })
+                    : Promise.resolve({ data: null }),
+                currentMemberId
+                    ? supabase
+                        .from('exam_attempts')
+                        .select('id, exam_id, member_id, score, total_marks, status, started_at, submitted_at, answers')
+                        .eq('exam_id', data.exam_id)
+                        .eq('member_id', currentMemberId)
+                        .not('submitted_at', 'is', null)
+                        .order('submitted_at', { ascending: false })
+                        .limit(20)
+                    : Promise.resolve({ data: [] })
             ]);
 
             const examMeta = examMetaRes?.data;
-            const qStats = qStatsRes?.data;
             const enrollmentDate = enrollmentRes?.data?.enrolled_at || null;
+            const attemptsData = (attemptsRes?.data || []).filter(
+                a => !enrollmentDate || (a.started_at && a.started_at >= enrollmentDate)
+            );
+
+            let questionCount = Number(examMeta?.number_of_questions) || 0;
+            let totalMarks = Number(examMeta?.total_marks) || 0;
+            if (!questionCount || !totalMarks) {
+                const { data: qStats } = await supabase
+                    .from('exam_questions')
+                    .select('marks')
+                    .eq('exam_id', data.exam_id);
+                if (qStats?.length) {
+                    questionCount = questionCount || qStats.length;
+                    totalMarks = totalMarks || qStats.reduce((sum, item) => sum + (item.marks || 1), 0);
+                }
+            }
 
             let attemptCount = 0;
             if (currentMemberId) {
-                let attemptsQuery = supabase
-                    .from('exam_attempts')
-                    .select('*')
-                    .eq('exam_id', data.exam_id)
-                    .eq('member_id', currentMemberId)
-                    .not('submitted_at', 'is', null);
-
-                if (enrollmentDate) {
-                    attemptsQuery = attemptsQuery.gte('started_at', enrollmentDate);
-                }
-
-                const { data: attemptsData } = await attemptsQuery.order('submitted_at', { ascending: false });
-                let enrichedAttempts = attemptsData || [];
-                if (attemptsData && attemptsData.length > 0) {
+                let enrichedAttempts = attemptsData;
+                if (attemptsData.length > 0) {
                     try {
                         const attemptIds = attemptsData.map(a => a.id);
                         const { data: answersData } = await supabase
@@ -289,11 +298,8 @@ export default function ContentPlayer() {
                     }
                 }
                 setAttempts(enrichedAttempts);
-                attemptCount = attemptsData?.length || 0;
+                attemptCount = attemptsData.length;
             }
-
-            const questionCount = qStats?.length || 0;
-            const totalMarks = qStats?.reduce((sum, item) => sum + (item.marks || 1), 0) || 0;
 
             setExamDetails({
                 duration: examMeta?.duration_minutes || 0,
