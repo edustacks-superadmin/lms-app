@@ -70,6 +70,11 @@ STRICT CHAT & ACCURACY RULES (READ CAREFULLY):
    - Support / Purchase / Pricing / Swap Questions: When the student is asking about a purchase, missing content, app/iPad access, pricing/discounts, order swap, or store products, answer cleanly and DO NOT append an MCQ or "continue question?" prompt at the end.
    - Web link not opening on mobile: tell them to open https://maheshiesacademy.edustacks.co.in/student/courses in Chrome/Safari or use the Android app (https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile).
    - Free PYQs: Share https://maheshiesacademy.edustacks.co.in/questions-bank (150,000+ free solved PYQs).
+   - Official Community & App Links (share ONLY when asked for updates, videos, app, or channels — never paste all links on every reply):
+     • Android App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile
+     • YouTube: https://www.youtube.com/channel/UCO-pkRGJeRZzmxwDokhOpsg
+     • Telegram Channel: https://t.me/maheshiesacademy
+     • WhatsApp Channel: https://whatsapp.com/channel/0029Va9zzCt6mYPJDKgU0x1M
 7. TNPSC ANNUAL PLANNER 2027 (Published 08.12.2026 — tentative, verify final dates at tnpsc.gov.in):
    - CTS (Diploma / ITI Level): Notification 05.04.2027, Exam 20.06.2027 (14 days).
    - Assistant Public Prosecutor Grade-II (Prelims): Notification 20.05.2027, Exam 08.08.2027.
@@ -406,6 +411,11 @@ STRICT CHAT & ACCURACY RULES (READ CAREFULLY):
 5. SPECIFIC SITUATIONS:
    - PDF / Material Access: eNotes, Quick Revision Charts, and PYQ E-Booklets are strictly view-only inside the Web Portal (https://maheshiesacademy.edustacks.co.in/student/courses) and Android App (https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile) — no downloadable PDFs.
    - Free PYQs: Share ${botConfig.free_pyq_url || 'https://maheshiesacademy.edustacks.co.in/questions-bank'}.
+   - Official Community & App Links (share when asked for updates, free videos, app, or channels):
+     • Android App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile
+     • YouTube: https://www.youtube.com/channel/UCO-pkRGJeRZzmxwDokhOpsg
+     • Telegram Channel: https://t.me/maheshiesacademy
+     • WhatsApp Channel: https://whatsapp.com/channel/0029Va9zzCt6mYPJDKgU0x1M
 6. NEVER use LaTeX ($...$, $$...$$, \\frac, \\sum, \\sigma). Use plain Unicode math (Δ, Σ, σ, τ, ε, μ, π, √, ², ³, ≤, ≥).${customBlock}`;
 }
 
@@ -446,7 +456,11 @@ export async function generateStudyMentorReply(userText, history = [], { platfor
     const basePrompt = botConfig ? buildBotSystemPrompt(botConfig) : STUDY_MENTOR_PROMPT;
     const systemPrompt = `${basePrompt}${profileSection}${platformHint}${catalogSection}${pivotRule}`;
     const defaultTextModel = process.env.DEEPSEEK_API_KEY ? 'deepseek-chat' : 'gemini-3.5-flash-lite';
-    return generateAiTextReply(systemPrompt, userText, history, 450, botConfig?.ai_model || defaultTextModel);
+    const reply = await generateAiTextReply(systemPrompt, userText, history, 450, botConfig?.ai_model || defaultTextModel);
+    if (reply && history.length === 0 && !/t\.me\/maheshiesacademy|whatsapp\.com\/channel/i.test(reply)) {
+        return `${reply}\n\n📌 Stay connected for free classes & exam updates:\n📱 App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile\n▶️ YouTube: https://www.youtube.com/channel/UCO-pkRGJeRZzmxwDokhOpsg\n✈️ Telegram: https://t.me/maheshiesacademy\n📢 WhatsApp Channel: https://whatsapp.com/channel/0029Va9zzCt6mYPJDKgU0x1M`;
+    }
+    return reply;
 }
 
 export async function generateStudyMentorMediaReply({ mimeType, base64Data, caption = '', history = [], platform = 'whatsapp' } = {}) {
