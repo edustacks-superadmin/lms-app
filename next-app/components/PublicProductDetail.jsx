@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { useProducts } from '../context/ProductContext';
 import { useAuth } from '../context/AuthContext';
+import ProductOfferBanner from './ProductOfferBanner';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 
@@ -406,12 +407,14 @@ const PublicProductDetail = ({ productId }) => {
                             <div className="p-6 md:p-8">
                                 <h1 className="text-xl font-bold text-slate-900 mb-2 leading-tight hidden lg:block">{product.title}</h1>
 
-                                <div className="mt-6 flex items-baseline gap-3 mb-6">
+                                <div className="mt-6 flex items-baseline gap-3 mb-4">
                                     <span className="text-4xl font-bold text-slate-900">₹{product.price}</span>
                                     {product.strikethrough_price && (
                                         <span className="text-lg text-slate-400 line-through">₹{product.strikethrough_price}</span>
                                     )}
                                 </div>
+
+                                <ProductOfferBanner productId={product.id} />
 
                                 <button
                                     onClick={handleBuyNow}

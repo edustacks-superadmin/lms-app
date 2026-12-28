@@ -11,6 +11,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import PostHtmlView from '../../components/PostHtmlView';
+import ProductOfferBanner from '../../components/ProductOfferBanner';
 
 const hasComplexHtml = (html) => {
     if (!html) return false;
@@ -424,6 +425,8 @@ export default function ProductDetails() {
                                 </View>
                             )}
                         </View>
+
+                        <ProductOfferBanner productId={product.id} />
 
                         <View className="mb-8">
                             <Text className="text-lg font-bold text-slate-800 mb-2">About this Course</Text>
