@@ -127,38 +127,58 @@ export default function Checkout() {
             setSubtotal(productData.price || 0);
             setTotal(productData.price || 0);
 
-            // Fetch 1 low-ticket companion add-on (Order Bump) in the same category
+            // Fetch 1 low-ticket companion add-on (Order Bump) in the same category, excluding owned products
             if (productData.category_id) {
                 try {
-                    const { data: bump } = await supabase
-                        .from('products')
-                        .select('id, title, price, strikethrough_price, image')
-                        .eq('institute_id', ORG_CONFIG.id)
-                        .eq('category_id', productData.category_id)
-                        .eq('is_active', true)
-                        .neq('id', productData.id)
-                        .gt('price', 0)
-                        .lte('price', 499)
-                        .order('price', { ascending: true })
-                        .limit(1)
-                        .maybeSingle();
+                    const [{ data: bumpList }, { data: ownedOrders }] = await Promise.all([
+                        supabase
+                            .from('products')
+                            .select('id, title, price, strikethrough_price, image')
+                            .eq('institute_id', ORG_CONFIG.id)
+                            .eq('category_id', productData.category_id)
+                            .eq('is_active', true)
+                            .neq('id', productData.id)
+                            .gt('price', 0)
+                            .lte('price', 499)
+                            .order('price', { ascending: true })
+                            .limit(6),
+                        member?.id
+                            ? supabase
+                                .from('orders')
+                                .select('product_id')
+                                .eq('member_id', member.id)
+                                .in('status', ['completed', 'COMPLETED', 'success', 'SUCCESS', 'paid', 'PAID'])
+                            : Promise.resolve({ data: [] }),
+                    ]);
+                    const ownedSet = new Set((ownedOrders || []).map(o => Number(o.product_id)).filter(Boolean));
+                    const bump = (bumpList || []).find(b => !ownedSet.has(Number(b.id))) || null;
                     if (bump) setBumpProduct(bump);
                 } catch {}
             }
 
-            // Fetch active available coupons for this institute
+            // Fetch active available coupons + any earned Scholarship Test rewards for this member
             try {
-                const { data: offersData } = await supabase
-                    .from('offers')
-                    .select('*')
-                    .eq('institute_id', ORG_CONFIG.id)
-                    .eq('type', 'coupon')
-                    .eq('status', 'active')
-                    .eq('show_on_checkout', true);
+                const [{ data: offersData }, { data: rewardRows }] = await Promise.all([
+                    supabase
+                        .from('offers')
+                        .select('*')
+                        .eq('institute_id', ORG_CONFIG.id)
+                        .eq('type', 'coupon')
+                        .eq('status', 'active'),
+                    member?.id
+                        ? supabase
+                            .from('scholarship_rewards')
+                            .select('coupon_code')
+                            .eq('member_id', member.id)
+                        : Promise.resolve({ data: [] }),
+                ]);
 
+                const earnedCodes = new Set((rewardRows || []).map(r => String(r.coupon_code || '').toUpperCase()));
                 if (offersData && offersData.length > 0) {
                     const currentPid = parseInt(productId);
                     const validCoupons = offersData.filter(o => {
+                        const isEarnedScholarship = earnedCodes.has(String(o.code || '').toUpperCase());
+                        if (!o.show_on_checkout && !isEarnedScholarship) return false;
                         const endDate = o.end_date || o.valid_to;
                         if (endDate && new Date(endDate) < new Date()) return false;
                         const startDate = o.start_date || o.valid_from;
@@ -273,6 +293,26 @@ export default function Checkout() {
                 const currentPid = parseInt(productId);
                 if (!offer.applicable_products.includes(currentPid)) {
                     setCouponError('This coupon is not valid for this product');
+                    setValidatingCoupon(false);
+                    return;
+                }
+            }
+
+            // Check if coupon is a restricted Scholarship Test reward
+            if (/^SCHOLAR(40|25|15)$/i.test(code)) {
+                if (!memberData?.id) {
+                    setCouponError('Please login to use a Scholarship Test reward coupon');
+                    setValidatingCoupon(false);
+                    return;
+                }
+                const { data: rewardRows } = await supabase
+                    .from('scholarship_rewards')
+                    .select('id')
+                    .eq('member_id', memberData.id)
+                    .eq('coupon_code', code.toUpperCase())
+                    .limit(1);
+                if (!rewardRows || rewardRows.length === 0) {
+                    setCouponError('This scholarship coupon is reserved for eligible Scholarship Test rankers only');
                     setValidatingCoupon(false);
                     return;
                 }

@@ -116,17 +116,32 @@ export default function CartScreen() {
                 return;
             }
             try {
-                const { data: offersData } = await supabase
-                    .from('offers')
-                    .select('*')
-                    .eq('institute_id', ORG_CONFIG.id)
-                    .eq('type', 'coupon')
-                    .eq('status', 'active')
-                    .eq('show_on_checkout', true);
+                const { data: sessionData } = await supabase.auth.getSession();
+                const user = sessionData?.session?.user;
+                let memberId = null;
+                if (user?.email) {
+                    const { data: mem } = await supabase.from('members').select('id').ilike('email', user.email).maybeSingle();
+                    if (mem?.id) memberId = mem.id;
+                }
+
+                const [{ data: offersData }, { data: rewardRows }] = await Promise.all([
+                    supabase
+                        .from('offers')
+                        .select('*')
+                        .eq('institute_id', ORG_CONFIG.id)
+                        .eq('type', 'coupon')
+                        .eq('status', 'active'),
+                    memberId
+                        ? supabase.from('scholarship_rewards').select('coupon_code').eq('member_id', memberId)
+                        : Promise.resolve({ data: [] }),
+                ]);
 
                 if (cancelled) return;
+                const earnedCodes = new Set((rewardRows || []).map(r => String(r.coupon_code || '').toUpperCase()));
                 const now = new Date();
                 const valid = (offersData || []).filter(o => {
+                    const isEarnedScholarship = earnedCodes.has(String(o.code || '').toUpperCase());
+                    if (!o.show_on_checkout && !isEarnedScholarship) return false;
                     const endDate = o.end_date || o.valid_to;
                     if (endDate && new Date(endDate) < now) return false;
                     const startDate = o.start_date || o.valid_from;
@@ -206,6 +221,29 @@ export default function CartScreen() {
                 const applicableSet = offer.applicable_products.map(Number);
                 if (!productIds.some(pid => applicableSet.includes(pid))) {
                     setCouponError('This coupon is not valid for the items in your cart');
+                    return;
+                }
+            }
+            if (/^SCHOLAR(40|25|15)$/i.test(code)) {
+                const { data: sessionData } = await supabase.auth.getSession();
+                const user = sessionData?.session?.user;
+                let memberId = null;
+                if (user?.email) {
+                    const { data: mem } = await supabase.from('members').select('id').ilike('email', user.email).maybeSingle();
+                    if (mem?.id) memberId = mem.id;
+                }
+                if (!memberId) {
+                    setCouponError('Please login to use a Scholarship Test reward coupon');
+                    return;
+                }
+                const { data: rewardRows } = await supabase
+                    .from('scholarship_rewards')
+                    .select('id')
+                    .eq('member_id', memberId)
+                    .eq('coupon_code', code)
+                    .limit(1);
+                if (!rewardRows || rewardRows.length === 0) {
+                    setCouponError('This scholarship coupon is reserved for eligible Scholarship Test rankers only');
                     return;
                 }
             }
