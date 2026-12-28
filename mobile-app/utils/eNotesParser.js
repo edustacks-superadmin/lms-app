@@ -16,10 +16,12 @@ export function renderMarkdownNotes(text) {
     if (!text) return '';
     const raw = String(text);
 
-    // If it's already pure HTML and has no markdown block indicators, return as is
+    // If it's already pure HTML and has no markdown block indicators, convert any stray **bold** and return
     const hasMarkdown = /(^#{1,6}\s|^\s*[-*+]\s|^\s*\d+\.\s|\|.*?\||```)/m.test(raw);
     if (!hasMarkdown && /<[a-z][\s\S]*>/i.test(raw)) {
-        return raw;
+        return raw
+            .replace(/\*\*\*([^*]+)\*\*\*/g, '<strong><em>$1</em></strong>')
+            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
     }
 
     // Protect inline <svg>...</svg> first so LaTeX math tokenization never touches SVG text/comments
