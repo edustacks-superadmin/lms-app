@@ -1,5 +1,6 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { supabaseAdmin } from '@/lib/supabase';
+import { getBotUserProfile, formatProfileContext, syncBotUserProfileTurn } from '@/lib/botUserProfiles';
 
 export const SOM_VISUAL_CHARTS = [
     {
@@ -221,6 +222,7 @@ export async function saveMentorChatTurn({ chatId, phone = null, role, message, 
             wa_message_id: waMessageId || null,
             bot_slug: botSlug || 'main-student',
         });
+        syncBotUserProfileTurn({ chatId, phone, role, message, botSlug }).catch(() => {});
     } catch (err) {
         console.warn('[AI Study Mentor] Failed to save chat turn:', err?.message);
     }
@@ -407,12 +409,16 @@ STRICT CHAT & ACCURACY RULES (READ CAREFULLY):
 6. NEVER use LaTeX ($...$, $$...$$, \\frac, \\sum, \\sigma). Use plain Unicode math (Δ, Σ, σ, τ, ε, μ, π, √, ², ³, ≤, ≥).${customBlock}`;
 }
 
-export async function generateStudyMentorReply(userText, history = [], { platform = 'whatsapp', botConfig = null } = {}) {
-    const catalog = await getCompactStoreCatalog({
-        keywords: botConfig?.store_keywords || [],
-        utmSource: botConfig?.slug ? `tg_${botConfig.slug}` : (platform === 'whatsapp' ? 'wa_main-student' : 'tg_main-student'),
-        couponCode: botConfig?.coupon_code || null,
-    });
+export async function generateStudyMentorReply(userText, history = [], { platform = 'whatsapp', botConfig = null, chatId = null } = {}) {
+    const [catalog, userProfile] = await Promise.all([
+        getCompactStoreCatalog({
+            keywords: botConfig?.store_keywords || [],
+            utmSource: botConfig?.slug ? `tg_${botConfig.slug}` : (platform === 'whatsapp' ? 'wa_main-student' : 'tg_main-student'),
+            couponCode: botConfig?.coupon_code || null,
+        }),
+        chatId ? getBotUserProfile(chatId) : Promise.resolve(null),
+    ]);
+    const profileSection = formatProfileContext(userProfile);
     const recentMcqs = countRecentMcqs(history);
     const recentPromo = hasRecentStorePromo(history);
     const pivotRule = recentMcqs >= 2 && !recentPromo
@@ -438,7 +444,7 @@ export async function generateStudyMentorReply(userText, history = [], { platfor
         ? `\n\nMAHESH IES ACADEMY STORE CATALOG (use exact ID, price & link when recommending):\n${catalog}`
         : '';
     const basePrompt = botConfig ? buildBotSystemPrompt(botConfig) : STUDY_MENTOR_PROMPT;
-    const systemPrompt = `${basePrompt}${platformHint}${catalogSection}${pivotRule}`;
+    const systemPrompt = `${basePrompt}${profileSection}${platformHint}${catalogSection}${pivotRule}`;
     const defaultTextModel = process.env.DEEPSEEK_API_KEY ? 'deepseek-chat' : 'gemini-3.5-flash-lite';
     return generateAiTextReply(systemPrompt, userText, history, 450, botConfig?.ai_model || defaultTextModel);
 }

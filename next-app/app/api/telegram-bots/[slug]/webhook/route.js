@@ -406,6 +406,7 @@ export async function POST(req, context) {
         const rawReply = await generateStudyMentorReply(userPromptText, history, {
             platform: 'telegram',
             botConfig,
+            chatId: dbChatId,
         });
         const cleanReply = sanitizePlainMath(rawReply || '').trim()
             || `Could you clarify your ${botConfig.subject_stream} question? You can also tap /quiz for a quick MCQ.`;

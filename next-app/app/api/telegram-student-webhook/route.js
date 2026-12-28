@@ -432,7 +432,7 @@ export async function POST(req) {
 
         await callTelegram(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
 
-        const rawReply = await generateStudyMentorReply(userPromptText, history, { platform: 'telegram' });
+        const rawReply = await generateStudyMentorReply(userPromptText, history, { platform: 'telegram', chatId: dbChatId });
         if (!rawReply) {
             await callTelegram(token, 'sendMessage', {
                 chat_id: chatId,

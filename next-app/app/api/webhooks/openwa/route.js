@@ -479,7 +479,7 @@ export async function POST(req) {
         }
 
         // 24/7 AI Mentor & Course Counselor reply (call AI first, send WA reply immediately, then persist logs)
-        const rawAiReply = await generateStudyMentorReply(text, history, { platform: 'whatsapp' });
+        const rawAiReply = await generateStudyMentorReply(text, history, { platform: 'whatsapp', chatId: rawChatId });
         const aiReply = rawAiReply
             ? sanitizePlainMath(rawAiReply)
             : 'Vanakkam! Sorry for the brief delay — please share your exam/topic or question again, or call/WhatsApp 7658951142 for immediate help.';
