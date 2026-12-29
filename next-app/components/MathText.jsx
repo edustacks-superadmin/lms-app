@@ -102,7 +102,17 @@ const MathText = ({ children, formatQuestion = false, highlightQuery = "" }) => 
         if (!isClient) {
             return <div dangerouslySetInnerHTML={{ __html: text }} className={cls} />;
         }
-        return <div dangerouslySetInnerHTML={{ __html: content }} className={cls} />;
+        return (
+            <div
+                dangerouslySetInnerHTML={{ __html: content }}
+                className={cls}
+                onErrorCapture={(e) => {
+                    if (e?.target?.tagName === 'IMG') {
+                        e.target.style.display = 'none';
+                    }
+                }}
+            />
+        );
     }
 
     return <PlainMathContent text={text} highlightQuery={highlightQuery} />;
