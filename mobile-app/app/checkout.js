@@ -69,8 +69,12 @@ export default function Checkout() {
     const [qrLoading, setQrLoading] = useState(false);
 
     useEffect(() => {
+        setUpgradeOption(null);
+        setUpgradeCredit(0);
+        setAppliedCoupon(null);
+        setCouponCode('');
         fetchData();
-    }, []);
+    }, [productId]);
 
     useEffect(() => {
         if (product) {
@@ -587,13 +591,16 @@ export default function Checkout() {
                     product_id: product?.id,
                     amount: total,
                     original_price: product?.price || total,
-                    discount_amount: discount + walletDeduction,
-                    coupon_code: appliedCoupon?.code || null,
+                    discount_amount: upgradeCredit + discount + walletDeduction,
+                    coupon_code: upgradeCredit > 0 ? null : (appliedCoupon?.code || null),
                     status: 'pending',
                     payment_method: walletDeduction > 0 ? 'wallet_split' : 'razorpay_parent_link',
-                    payment_notes: walletDeduction > 0
-                        ? `Split payment: ₹${walletDeduction.toFixed(2)} from Wallet + ₹${total.toFixed(2)} pending parent link`
-                        : 'Pending parent payment link',
+                    payment_notes: [
+                        walletDeduction > 0
+                            ? `Split payment: ₹${walletDeduction.toFixed(2)} from Wallet + ₹${total.toFixed(2)} pending parent link`
+                            : 'Pending parent payment link',
+                        upgradeCredit > 0 ? `Course Upgrade Credit: ₹${upgradeCredit}` : null,
+                    ].filter(Boolean).join(' | '),
                     institute_id: 10
                 })
                 .select()

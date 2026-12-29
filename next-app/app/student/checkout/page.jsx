@@ -297,8 +297,10 @@ const CheckoutPage = () => {
 
             // We'll call the manual order creation for each item
             // Ideally we'd have a bulk createOrder API, but let's work with what we have.
-            const finalPrice = discountDetails ? discountDetails.finalPrice : subtotal;
+            const finalPrice = finalPayableAmount;
             const itemPrice = finalPrice / checkoutItems.length;
+            const itemOrigPrice = subtotal / checkoutItems.length;
+            const itemDiscount = effectiveDiscountAmt / checkoutItems.length;
 
             const promises = checkoutItems.map(item =>
                 createOrder({
@@ -307,10 +309,12 @@ const CheckoutPage = () => {
                     user_email: currentUser?.email,
                     product_id: item.product_id || item.id,
                     amount: itemPrice,
+                    original_price: itemOrigPrice,
+                    discount_amount: itemDiscount,
                     status: 'pending',
                     payment_method: 'upi',
-                    payment_notes: `UTR: ${utr}${couponCode ? ` (Coupon: ${couponCode})` : ''}`,
-                    coupon_code: couponCode || null,
+                    payment_notes: `UTR: ${utr}${isUsingUpgradeCredit ? ` (Course Upgrade Credit: ₹${upgradeCreditAmt})` : (couponCode ? ` (Coupon: ${couponCode})` : '')}`,
+                    coupon_code: isUsingUpgradeCredit ? null : (couponCode || null),
                     institute_id: institute?.id
                 })
             );

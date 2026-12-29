@@ -63,15 +63,24 @@ export async function getUpgradeOptionsForMember({
     const ownedPaidByProduct = new Map();
     for (const o of orders) {
         const pid = Number(o.product_id);
-        const paid = Number(o.amount ?? o.total_amount ?? 0);
-        if (!pid) continue;
+        const amt = Number(o.amount || 0);
+        const tot = Number(o.total_amount || 0);
+        const paid = amt > 0 ? amt : tot;
+        if (!pid || paid <= 0) continue;
         if (!ownedPaidByProduct.has(pid) || paid > ownedPaidByProduct.get(pid)) {
-            ownedPaidByProduct.set(pid, Math.max(0, paid));
+            ownedPaidByProduct.set(pid, paid);
         }
     }
 
     if (ownedPaidByProduct.size === 0) {
         return { memberId: resolvedMemberId, bestUpgrade: null, upgrades: [] };
+    }
+
+    const ownedCategoryIds = new Set();
+    for (const p of products) {
+        if (ownedPaidByProduct.has(Number(p.id)) && p.category_id) {
+            ownedCategoryIds.add(Number(p.category_id));
+        }
     }
 
     const courseSetByProduct = new Map();
@@ -156,14 +165,22 @@ export async function getUpgradeOptionsForMember({
             totalCoursesCount: targetCourses.size,
             newCoursesCount,
             qualifyingOwned,
+            _sameCategory: target.category_id ? ownedCategoryIds.has(Number(target.category_id)) : false,
         });
     }
 
-    upgrades.sort((a, b) => a.upgradePrice - b.upgradePrice);
+    // Prioritize: (1) same category as owned product, (2) highest creditAmount, (3) lowest upgradePrice
+    upgrades.sort((a, b) => {
+        if (a._sameCategory !== b._sameCategory) return a._sameCategory ? -1 : 1;
+        if (a.creditAmount !== b.creditAmount) return b.creditAmount - a.creditAmount;
+        return a.upgradePrice - b.upgradePrice;
+    });
+
+    const cleanedUpgrades = upgrades.map(({ _sameCategory, ...rest }) => rest);
 
     return {
         memberId: resolvedMemberId,
-        bestUpgrade: upgrades[0] || null,
-        upgrades,
+        bestUpgrade: cleanedUpgrades[0] || null,
+        upgrades: cleanedUpgrades,
     };
 }
