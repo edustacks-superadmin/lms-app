@@ -374,12 +374,22 @@ const PostDetail = () => {
                                 onImagePress={(src) => setZoomImage({ src })}
                                 onLinkPress={(url) => {
                                     if (url && url.includes('/store')) {
+                                        const storeParams = {};
+                                        const queryPart = url.split('?')[1]?.split('#')[0] || '';
+                                        if (queryPart) {
+                                            for (const pair of queryPart.split('&')) {
+                                                const [k, v] = pair.split('=');
+                                                if (k && v !== undefined) {
+                                                    storeParams[decodeURIComponent(k)] = decodeURIComponent(v.replace(/\+/g, ' '));
+                                                }
+                                            }
+                                        }
                                         try {
-                                            navigation.navigate('home', { screen: 'Store' });
+                                            navigation.navigate('home', { screen: 'Store', params: storeParams });
                                         } catch (_) {
                                             router.push({
                                                 pathname: '/(drawer)/home',
-                                                params: { screen: 'Store' }
+                                                params: { screen: 'Store', ...storeParams }
                                             });
                                         }
                                     } else if (url) {

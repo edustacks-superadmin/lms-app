@@ -144,8 +144,20 @@ export default function Store() {
         if (!boardParam && !searchParam && !formatParam && !catParam) return;
 
         if (boardParam) {
-            const matchedBoard = BOARD_DEFS.find(b => b.key.toLowerCase() === String(boardParam).trim().toLowerCase());
-            if (matchedBoard) setSelectedBoard(matchedBoard.key);
+            const boardNormalized = String(boardParam).trim().toLowerCase();
+            const matchingTag = Array.isArray(storeTags)
+                ? storeTags.find(t => String(t.name || '').trim().toLowerCase() === boardNormalized)
+                : null;
+            if (matchingTag) {
+                setSelectedTagId(matchingTag.id);
+                setSelectedBoard('all');
+            } else {
+                const matchedBoard = BOARD_DEFS.find(b => b.key.toLowerCase() === boardNormalized);
+                if (matchedBoard) {
+                    setSelectedBoard(matchedBoard.key);
+                    setSelectedTagId('all');
+                }
+            }
         }
         if (formatParam) {
             setSelectedFormat(String(formatParam).trim().toLowerCase());
@@ -159,7 +171,7 @@ export default function Store() {
         if (searchParam !== undefined) {
             setSearchQuery(String(searchParam));
         }
-    }, [localParams?.board, localParams?.search, localParams?.format, localParams?.category, route?.params?.board, route?.params?.search, route?.params?.format, route?.params?.category, categories]);
+    }, [localParams?.board, localParams?.search, localParams?.format, localParams?.category, route?.params?.board, route?.params?.search, route?.params?.format, route?.params?.category, categories, storeTags]);
 
     // ─── Phase 2: Deep Filter Modal ─────────────────────────────────────────
     const [showFilterModal, setShowFilterModal] = useState(false);
@@ -934,7 +946,10 @@ export default function Store() {
                     contentContainerStyle={{ paddingRight: 16 }}
                 >
                     <TouchableOpacity
-                        onPress={() => setSelectedTagId('all')}
+                        onPress={() => {
+                            setSelectedTagId('all');
+                            setSelectedBoard('all');
+                        }}
                         style={{
                             flexDirection: 'row',
                             alignItems: 'center',
@@ -942,19 +957,19 @@ export default function Store() {
                             paddingVertical: 6.5,
                             borderRadius: 20,
                             marginRight: 7,
-                            backgroundColor: selectedTagId === 'all' ? '#2563eb' : '#f8fafc',
+                            backgroundColor: (selectedTagId === 'all' && selectedBoard === 'all') ? '#2563eb' : '#f8fafc',
                             borderWidth: 1.5,
-                            borderColor: selectedTagId === 'all' ? '#2563eb' : '#e2e8f0',
+                            borderColor: (selectedTagId === 'all' && selectedBoard === 'all') ? '#2563eb' : '#e2e8f0',
                         }}
                     >
                         <Text style={{
                             fontSize: 11.5,
-                            fontWeight: selectedTagId === 'all' ? '800' : '600',
-                            color: selectedTagId === 'all' ? '#ffffff' : '#475569',
+                            fontWeight: (selectedTagId === 'all' && selectedBoard === 'all') ? '800' : '600',
+                            color: (selectedTagId === 'all' && selectedBoard === 'all') ? '#ffffff' : '#475569',
                         }}>All</Text>
                         <View style={{
                             marginLeft: 5,
-                            backgroundColor: selectedTagId === 'all' ? 'rgba(255,255,255,0.25)' : '#e2e8f0',
+                            backgroundColor: (selectedTagId === 'all' && selectedBoard === 'all') ? 'rgba(255,255,255,0.25)' : '#e2e8f0',
                             paddingHorizontal: 5,
                             paddingVertical: 1,
                             borderRadius: 8,
@@ -962,7 +977,7 @@ export default function Store() {
                             <Text style={{
                                 fontSize: 9.5,
                                 fontWeight: '800',
-                                color: selectedTagId === 'all' ? '#ffffff' : '#64748b'
+                                color: (selectedTagId === 'all' && selectedBoard === 'all') ? '#ffffff' : '#64748b'
                             }}>
                                 {products.length}
                             </Text>
@@ -975,7 +990,10 @@ export default function Store() {
                             return (
                                 <TouchableOpacity
                                     key={tag.id}
-                                    onPress={() => setSelectedTagId(isActive ? 'all' : tag.id)}
+                                    onPress={() => {
+                                        setSelectedBoard('all');
+                                        setSelectedTagId(isActive ? 'all' : tag.id);
+                                    }}
                                     style={{
                                         flexDirection: 'row',
                                         alignItems: 'center',
