@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useMemo, useState, useEffect } from 'react';
-import { X, IndianRupee, Check, Sparkles, Search } from 'lucide-react';
+import { X, IndianRupee, Check, Sparkles, Search, AlertTriangle } from 'lucide-react';
+import { supabase } from '@/supabaseClient';
 
 function roundUpTo9(val) {
     const n = Math.max(9, Math.ceil(Number(val) || 0));
@@ -15,20 +16,25 @@ const PRESETS = [
     { id: 'enotes', label: 'ENotes / Notes', test: (t) => /\be-?notes?\b|\bnotes\b/i.test(t) },
     { id: 'pyqs', label: 'PYQs E-Booklet', test: (t) => /pyq|booklet/i.test(t) },
     { id: 'echart', label: 'Revision E-Chart', test: (t) => /e-?chart|revision\s*chart/i.test(t) },
+    { id: 'videos', label: 'Videos / Recorded', test: (t) => /video|recorded/i.test(t) },
+    { id: 'qb', label: 'QB Series', test: (t) => /\bqb\b|question\s*bank/i.test(t) },
     { id: 'combo', label: 'Complete Combo', test: (t) => /combo|bundle/i.test(t) },
-    { id: 'degree', label: 'Degree Standard', test: (t) => /degree|\bae\b|gate|assistant\s*engineer|ese/i.test(t) },
-    { id: 'diploma', label: 'Diploma / ITI', test: (t) => /diploma|\biti\b|\bjdo\b|draughtsman|driller|surveyor/i.test(t) },
+    { id: 'degree', label: 'Degree Standard', test: (t) => /degree|\bae\b|\baee\b|gate|assistant\s*(executive\s*)?engineer|ese|lecturer/i.test(t) },
+    { id: 'diploma', label: 'Diploma / ITI', test: (t) => /diploma|\biti\b|\bjdo\b|draughtsman|draftsman|driller|surveyor/i.test(t) },
 ];
 
 export default function BulkPriceModal({ isOpen, onClose, products = [], categories: propCategories = [], preselectedIds = [], onApplied }) {
     const [categories, setCategories] = useState(propCategories);
     const [presetId, setPresetId] = useState(preselectedIds.length > 0 ? 'selected' : 'all');
     const [categoryId, setCategoryId] = useState('all');
+    const [priceRange, setPriceRange] = useState('all'); // 'all' | 'under500' | '500to1499' | '1500plus'
     const [keyword, setKeyword] = useState('');
     const [mode, setMode] = useState('percent'); // 'percent' | 'flat' | 'fixed'
     const [valueInput, setValueInput] = useState('10');
     const [mrpMode, setMrpMode] = useState('keep'); // 'keep' | 'scale' | 'double'
     const [excludedIds, setExcludedIds] = useState(new Set());
+    const [customPrices, setCustomPrices] = useState({}); // { [id]: string }
+    const [confirmLargeDrop, setConfirmLargeDrop] = useState(false);
     const [saving, setSaving] = useState(false);
     const [errorMsg, setErrorMsg] = useState('');
 
@@ -36,6 +42,8 @@ export default function BulkPriceModal({ isOpen, onClose, products = [], categor
         if (isOpen) {
             setPresetId(preselectedIds.length > 0 ? 'selected' : 'all');
             setExcludedIds(new Set());
+            setCustomPrices({});
+            setConfirmLargeDrop(false);
             setErrorMsg('');
             if (propCategories.length > 0) {
                 setCategories(propCategories);
@@ -48,6 +56,11 @@ export default function BulkPriceModal({ isOpen, onClose, products = [], categor
         }
     }, [isOpen, preselectedIds.length, propCategories]);
 
+    // Reset large-drop confirmation when inputs change
+    useEffect(() => {
+        setConfirmLargeDrop(false);
+    }, [presetId, categoryId, priceRange, keyword, mode, valueInput, mrpMode, excludedIds, customPrices]);
+
     const matchedProducts = useMemo(() => {
         const preSet = new Set(preselectedIds);
         const kw = keyword.trim().toLowerCase();
@@ -57,10 +70,14 @@ export default function BulkPriceModal({ isOpen, onClose, products = [], categor
             if (presetId === 'selected' && !preSet.has(p.id)) return false;
             if (presetId !== 'selected' && activePreset && !activePreset.test(p.title || '')) return false;
             if (categoryId !== 'all' && String(p.category_id) !== String(categoryId)) return false;
+            const curP = Number(p.price) || 0;
+            if (priceRange === 'under500' && curP >= 500) return false;
+            if (priceRange === '500to1499' && (curP < 500 || curP >= 1500)) return false;
+            if (priceRange === '1500plus' && curP < 1500) return false;
             if (kw && !(p.title || '').toLowerCase().includes(kw)) return false;
             return true;
         });
-    }, [products, preselectedIds, presetId, categoryId, keyword]);
+    }, [products, preselectedIds, presetId, categoryId, priceRange, keyword]);
 
     const previewRows = useMemo(() => {
         const numVal = parseFloat(valueInput);
@@ -70,36 +87,60 @@ export default function BulkPriceModal({ isOpen, onClose, products = [], categor
             const curPrice = Number(p.price) || 0;
             const curMrp = Number(p.strikethrough_price) || 0;
 
-            let rawNewPrice = curPrice;
-            if (hasValidVal) {
-                if (mode === 'percent') rawNewPrice = curPrice * (1 + numVal / 100);
-                else if (mode === 'flat') rawNewPrice = curPrice + numVal;
-                else if (mode === 'fixed') rawNewPrice = numVal;
+            let newPrice;
+            const overrideStr = customPrices[p.id];
+            if (overrideStr !== undefined && overrideStr !== '') {
+                const parsedOverride = parseFloat(overrideStr);
+                newPrice = Number.isFinite(parsedOverride) && parsedOverride >= 1
+                    ? roundUpTo9(Math.max(9, parsedOverride))
+                    : curPrice;
+            } else {
+                let rawNewPrice = curPrice;
+                if (hasValidVal) {
+                    if (mode === 'percent') rawNewPrice = curPrice * (1 + numVal / 100);
+                    else if (mode === 'flat') rawNewPrice = curPrice + numVal;
+                    else if (mode === 'fixed') rawNewPrice = numVal;
+                }
+                newPrice = roundUpTo9(Math.max(9, rawNewPrice));
             }
-            const newPrice = roundUpTo9(Math.max(9, rawNewPrice));
 
             let newMrp = curMrp || null;
+            let mrpAutoBumped = false;
             if (mrpMode === 'scale' && curMrp > 0 && curPrice > 0) {
                 const ratio = newPrice / curPrice;
                 newMrp = roundUpTo9(curMrp * ratio);
             } else if (mrpMode === 'double') {
                 newMrp = roundUpTo9(newPrice * 2);
+            } else if (curMrp > 0 && newPrice > curMrp) {
+                newMrp = roundUpTo9(newPrice * 1.5);
+                mrpAutoBumped = true;
             }
+
+            const delta = newPrice - curPrice;
+            const mrpChanged = (newMrp || null) !== (curMrp || null);
+            const hasChange = delta !== 0 || mrpChanged;
+            const isLargeDrop = curPrice > 0 && (delta / curPrice <= -0.3 || newPrice < 99);
 
             return {
                 id: p.id,
                 title: p.title,
                 curPrice,
                 newPrice,
-                delta: newPrice - curPrice,
+                delta,
                 curMrp,
                 newMrp,
+                mrpAutoBumped,
+                hasChange,
+                isLargeDrop,
                 checked: !excludedIds.has(p.id),
             };
         });
-    }, [matchedProducts, mode, valueInput, mrpMode, excludedIds]);
+    }, [matchedProducts, mode, valueInput, mrpMode, excludedIds, customPrices]);
 
     const selectedRows = previewRows.filter((r) => r.checked);
+    const selectedChangedRows = selectedRows.filter((r) => r.hasChange);
+    const hasLargeDropWarning = selectedChangedRows.some((r) => r.isLargeDrop);
+    const allChecked = previewRows.length > 0 && selectedRows.length === previewRows.length;
 
     const toggleRow = (id) => {
         setExcludedIds((prev) => {
@@ -110,32 +151,62 @@ export default function BulkPriceModal({ isOpen, onClose, products = [], categor
         });
     };
 
+    const toggleAllRows = () => {
+        if (allChecked) {
+            setExcludedIds(new Set(previewRows.map((r) => r.id)));
+        } else {
+            setExcludedIds(new Set());
+        }
+    };
+
     const handleApply = async () => {
-        if (selectedRows.length === 0) {
-            setErrorMsg('Select at least 1 product to update.');
+        if (selectedChangedRows.length === 0) {
+            setErrorMsg('No selected products have a price change to apply.');
             return;
         }
+        if (hasLargeDropWarning && !confirmLargeDrop) {
+            setConfirmLargeDrop(true);
+            return;
+        }
+
         setSaving(true);
         setErrorMsg('');
         try {
+            const { data: { session } } = await supabase.auth.getSession();
+            const token = session?.access_token;
+            if (!token) {
+                throw new Error('Your admin session expired. Please refresh and sign in again.');
+            }
+
             const payload = {
                 roundTo9: true,
-                updates: selectedRows.map((r) => ({
+                updates: selectedChangedRows.map((r) => ({
                     id: r.id,
                     price: r.newPrice,
-                    ...(mrpMode !== 'keep' && r.newMrp ? { strikethrough_price: r.newMrp } : {}),
+                    ...(r.newMrp && (mrpMode !== 'keep' || r.mrpAutoBumped) ? { strikethrough_price: r.newMrp } : {}),
                 })),
             };
             const res = await fetch('/api/admin/store/products/bulk-price', {
                 method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
+                headers: {
+                    'Content-Type': 'application/json',
+                    'Authorization': `Bearer ${token}`,
+                },
                 body: JSON.stringify(payload),
             });
             const data = await res.json();
             if (!res.ok || !data.success) {
                 throw new Error(data.error || 'Failed to update prices');
             }
-            if (onApplied) await onApplied(data.updatedCount);
+            if (Array.isArray(data.previousSnapshots) && data.previousSnapshots.length > 0) {
+                try {
+                    localStorage.setItem('lms_last_bulk_price_undo', JSON.stringify({
+                        timestamp: Date.now(),
+                        snapshots: data.previousSnapshots,
+                    }));
+                } catch {}
+            }
+            if (onApplied) await onApplied(data.updatedCount, data.previousSnapshots);
             onClose();
         } catch (err) {
             setErrorMsg(err.message || 'Update failed');
@@ -148,7 +219,7 @@ export default function BulkPriceModal({ isOpen, onClose, products = [], categor
 
     return (
         <div className="fixed inset-0 z-[200] bg-slate-900/55 backdrop-blur-sm flex items-center justify-center p-4">
-            <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
                 {/* Header */}
                 <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
                     <div className="flex items-center gap-3">
@@ -158,7 +229,7 @@ export default function BulkPriceModal({ isOpen, onClose, products = [], categor
                         <div>
                             <h2 className="text-lg font-extrabold text-slate-900">Bulk Price Updater</h2>
                             <p className="text-xs text-slate-500 font-medium">
-                                Filter by product type, adjust by % / ₹ / fixed price — always rounded up to nearest <span className="font-bold text-blue-600">...9</span>
+                                Filter by product type, price band, or keyword — auto rounded up to nearest <span className="font-bold text-blue-600">...9</span>
                             </p>
                         </div>
                     </div>
@@ -203,8 +274,8 @@ export default function BulkPriceModal({ isOpen, onClose, products = [], categor
                         </div>
                     </div>
 
-                    {/* Category + Keyword */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {/* Category + Price Range + Keyword */}
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <select
                             value={categoryId}
                             onChange={(e) => setCategoryId(e.target.value)}
@@ -215,13 +286,25 @@ export default function BulkPriceModal({ isOpen, onClose, products = [], categor
                                 <option key={c.id} value={c.id}>{c.name}</option>
                             ))}
                         </select>
+
+                        <select
+                            value={priceRange}
+                            onChange={(e) => setPriceRange(e.target.value)}
+                            className="px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 bg-slate-50"
+                        >
+                            <option value="all">All Price Ranges</option>
+                            <option value="under500">Under ₹500</option>
+                            <option value="500to1499">₹500 – ₹1,499</option>
+                            <option value="1500plus">₹1,500 &amp; Above</option>
+                        </select>
+
                         <div className="relative">
                             <Search size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                             <input
                                 type="text"
                                 value={keyword}
                                 onChange={(e) => setKeyword(e.target.value)}
-                                placeholder="Extra keyword filter (e.g. Degree, Code 398, TGPSC)..."
+                                placeholder="Keyword (e.g. Code 398, TGPSC)..."
                                 className="w-full pl-9 pr-3.5 py-2 rounded-xl border border-slate-200 text-sm font-medium text-slate-800 bg-slate-50"
                             />
                         </div>
@@ -254,7 +337,7 @@ export default function BulkPriceModal({ isOpen, onClose, products = [], categor
                                 onChange={(e) => setMrpMode(e.target.value)}
                                 className="px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 bg-slate-50"
                             >
-                                <option value="keep">MRP: Keep Unchanged</option>
+                                <option value="keep">MRP: Keep (Auto-bump if &lt; Price)</option>
                                 <option value="scale">MRP: Scale &amp; Round to ...9</option>
                                 <option value="double">MRP: 2× New Price (...9)</option>
                             </select>
@@ -272,8 +355,16 @@ export default function BulkPriceModal({ isOpen, onClose, products = [], categor
                         <table className="w-full text-left border-collapse">
                             <thead>
                                 <tr className="text-[11px] font-bold uppercase text-slate-400 border-b border-slate-200">
-                                    <th className="py-2 pr-3 w-8"></th>
-                                    <th className="py-2 pr-3">Product ({selectedRows.length}/{previewRows.length})</th>
+                                    <th className="py-2 pr-3 w-8">
+                                        <input
+                                            type="checkbox"
+                                            checked={allChecked}
+                                            onChange={toggleAllRows}
+                                            title="Select / Deselect All"
+                                            className="w-4 h-4 rounded accent-blue-600 cursor-pointer"
+                                        />
+                                    </th>
+                                    <th className="py-2 pr-3">Product ({selectedChangedRows.length} changed / {previewRows.length} matched)</th>
                                     <th className="py-2 pr-3 text-right">Current</th>
                                     <th className="py-2 pr-3 text-right">New (...9)</th>
                                     <th className="py-2 text-right">Change</th>
@@ -290,9 +381,23 @@ export default function BulkPriceModal({ isOpen, onClose, products = [], categor
                                                 className="w-4 h-4 rounded accent-blue-600 cursor-pointer"
                                             />
                                         </td>
-                                        <td className="py-2.5 pr-3 font-semibold text-slate-800">{row.title}</td>
+                                        <td className="py-2.5 pr-3 font-semibold text-slate-800">
+                                            <div>{row.title}</div>
+                                            {row.mrpAutoBumped && (
+                                                <div className="text-[10px] text-amber-600 font-semibold">
+                                                    MRP auto-bumped ₹{row.curMrp} → ₹{row.newMrp}
+                                                </div>
+                                            )}
+                                        </td>
                                         <td className="py-2.5 pr-3 text-right text-slate-500 font-medium">₹{row.curPrice}</td>
-                                        <td className="py-2.5 pr-3 text-right font-extrabold text-blue-700">₹{row.newPrice}</td>
+                                        <td className="py-2.5 pr-3 text-right">
+                                            <input
+                                                type="number"
+                                                value={customPrices[row.id] !== undefined ? customPrices[row.id] : row.newPrice}
+                                                onChange={(e) => setCustomPrices((prev) => ({ ...prev, [row.id]: e.target.value }))}
+                                                className="w-24 text-right px-2 py-1 rounded-lg border border-slate-200 font-extrabold text-blue-700 bg-slate-50 focus:bg-white focus:border-blue-500 outline-none"
+                                            />
+                                        </td>
                                         <td className="py-2.5 text-right font-bold">
                                             <span className={row.delta > 0 ? 'text-emerald-600' : row.delta < 0 ? 'text-amber-600' : 'text-slate-400'}>
                                                 {row.delta > 0 ? `+₹${row.delta}` : row.delta < 0 ? `-₹${Math.abs(row.delta)}` : 'No change'}
@@ -305,11 +410,21 @@ export default function BulkPriceModal({ isOpen, onClose, products = [], categor
                     )}
                 </div>
 
+                {/* Large Drop Warning Banner */}
+                {confirmLargeDrop && (
+                    <div className="px-6 py-3 bg-amber-50 border-t border-amber-200 flex items-center gap-2.5 text-xs font-bold text-amber-900">
+                        <AlertTriangle size={16} className="text-amber-600 shrink-0" />
+                        <span>
+                            Warning: One or more selected products drop by 30%+ or below ₹99. Click &ldquo;Confirm Large Price Drop&rdquo; to proceed.
+                        </span>
+                    </div>
+                )}
+
                 {/* Footer */}
                 <div className="px-6 py-4 border-t border-slate-100 bg-white flex flex-wrap items-center justify-between gap-3">
                     <div className="flex items-center gap-2 text-xs text-slate-500 font-semibold">
                         <Sparkles size={15} className="text-blue-600" />
-                        <span>All new prices automatically round up to end in 9 (e.g. ₹574 → ₹579)</span>
+                        <span>Unchanged rows are skipped; edit any row&apos;s New price inline if needed.</span>
                     </div>
                     {errorMsg && <span className="text-xs font-bold text-red-600">{errorMsg}</span>}
                     <div className="flex items-center gap-2.5">
@@ -322,12 +437,20 @@ export default function BulkPriceModal({ isOpen, onClose, products = [], categor
                         </button>
                         <button
                             type="button"
-                            disabled={saving || selectedRows.length === 0}
+                            disabled={saving || selectedChangedRows.length === 0}
                             onClick={handleApply}
-                            className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-bold hover:bg-blue-700 disabled:opacity-50 shadow-sm"
+                            className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-sm font-bold disabled:opacity-50 shadow-sm ${
+                                confirmLargeDrop ? 'bg-amber-600 hover:bg-amber-700' : 'bg-blue-600 hover:bg-blue-700'
+                            }`}
                         >
                             <Check size={16} />
-                            <span>{saving ? 'Updating...' : `Apply to ${selectedRows.length} Products`}</span>
+                            <span>
+                                {saving
+                                    ? 'Updating...'
+                                    : confirmLargeDrop
+                                        ? `Confirm Large Price Drop (${selectedChangedRows.length})`
+                                        : `Apply to ${selectedChangedRows.length} Changed`}
+                            </span>
                         </button>
                     </div>
                 </div>

@@ -5,8 +5,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { 
     Tag, GripVertical, Package, Search, Edit2, Eye, 
     Trash2, Check, X, ChevronRight, FileText, Plus, 
-    Clock, Table, LayoutGrid, ExternalLink, FileDown, IndianRupee 
+    Clock, Table, LayoutGrid, ExternalLink, FileDown, IndianRupee, RotateCcw 
 } from 'lucide-react';
+import { supabase } from '@/supabaseClient';
 import * as XLSX from 'xlsx';
 import { useProducts } from '../context/ProductContext';
 import ProductStats from './ProductStats';
@@ -237,6 +238,17 @@ const ProductList = () => {
     const [selectedIds, setSelectedIds] = useState([]);
     const [viewMode, setViewMode] = useState('cards'); // 'cards' or 'table'
     const [isBulkPriceOpen, setIsBulkPriceOpen] = useState(false);
+    const [hasBulkPriceUndo, setHasBulkPriceUndo] = useState(false);
+
+    useEffect(() => {
+        try {
+            const raw = localStorage.getItem('lms_last_bulk_price_undo');
+            const parsed = raw ? JSON.parse(raw) : null;
+            setHasBulkPriceUndo(Boolean(parsed?.snapshots?.length));
+        } catch {
+            setHasBulkPriceUndo(false);
+        }
+    }, []);
 
     // Load saved view mode preference
     useEffect(() => {
@@ -499,6 +511,43 @@ const ProductList = () => {
                             <IndianRupee size={17} />
                             <span>Bulk Price</span>
                         </button>
+
+                        {hasBulkPriceUndo && (
+                            <button
+                                type="button"
+                                onClick={async () => {
+                                    try {
+                                        const raw = localStorage.getItem('lms_last_bulk_price_undo');
+                                        const parsed = raw ? JSON.parse(raw) : null;
+                                        const snapshots = parsed?.snapshots || [];
+                                        if (!snapshots.length) return;
+                                        if (!window.confirm(`Undo last bulk price update and restore ${snapshots.length} products to their previous prices?`)) return;
+                                        const { data: { session } } = await supabase.auth.getSession();
+                                        const res = await fetch('/api/admin/store/products/bulk-price', {
+                                            method: 'POST',
+                                            headers: {
+                                                'Content-Type': 'application/json',
+                                                ...(session?.access_token ? { 'Authorization': `Bearer ${session.access_token}` } : {}),
+                                            },
+                                            body: JSON.stringify({ roundTo9: false, updates: snapshots }),
+                                        });
+                                        const data = await res.json();
+                                        if (!res.ok || !data.success) throw new Error(data.error || 'Undo failed');
+                                        localStorage.removeItem('lms_last_bulk_price_undo');
+                                        setHasBulkPriceUndo(false);
+                                        await fetchProducts();
+                                        alert(`Restored ${data.updatedCount} products to previous prices.`);
+                                    } catch (err) {
+                                        alert(err.message || 'Could not undo last bulk price update');
+                                    }
+                                }}
+                                className="flex items-center gap-1.5 px-3.5 py-2.5 bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold rounded-xl hover:bg-amber-100 transition-all shadow-sm"
+                                title="Undo the most recent bulk price update"
+                            >
+                                <RotateCcw size={15} />
+                                <span>Undo Price</span>
+                            </button>
+                        )}
 
                         <button
                             type="button"
@@ -800,7 +849,10 @@ const ProductList = () => {
                 onClose={() => setIsBulkPriceOpen(false)}
                 products={products}
                 preselectedIds={selectedIds}
-                onApplied={async () => {
+                onApplied={async (_count, snapshots) => {
+                    if (Array.isArray(snapshots) && snapshots.length > 0) {
+                        setHasBulkPriceUndo(true);
+                    }
                     await fetchProducts();
                     setSelectedIds([]);
                 }}
