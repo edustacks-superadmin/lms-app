@@ -15,15 +15,38 @@ const PostHtmlView = ({ content, style, onLinkPress, onImagePress }) => {
 
     const handleUrl = (url) => {
         if (!url) return;
-        const prodMatch = String(url).match(/\/store\/product\/(\d+)/i);
+        const u = String(url).trim();
+        const checkoutMatch = u.match(/\/(?:student\/)?checkout\?[^#]*productId=(\d+)/i);
+        if (checkoutMatch) {
+            router.push(`/checkout?productId=${checkoutMatch[1]}`);
+            return;
+        }
+        const prodMatch = u.match(/\/(?:student\/)?store\/product\/(\d+)/i);
         if (prodMatch) {
             router.push(`/product/${prodMatch[1]}`);
             return;
         }
+        if (/maheshiesacademy\.edustacks\.co\.in\/(?:student\/)?store\/?$/i.test(u)) {
+            router.push('/store');
+            return;
+        }
+        if (/maheshiesacademy\.edustacks\.co\.in\/questions-bank\/?$/i.test(u)) {
+            router.push('/questions-bank');
+            return;
+        }
+        if (/maheshiesacademy\.edustacks\.co\.in\/student\/exams\/?$/i.test(u)) {
+            router.push('/(drawer)/home/exams');
+            return;
+        }
+        const postMatch = u.match(/maheshiesacademy\.edustacks\.co\.in\/posts\/([^/?#]+)/i);
+        if (postMatch) {
+            router.push(`/posts/${postMatch[1]}`);
+            return;
+        }
         if (onLinkPress) {
-            onLinkPress(url);
+            onLinkPress(u);
         } else {
-            Linking.openURL(url).catch(() => {});
+            Linking.openURL(u).catch(() => {});
         }
     };
 
