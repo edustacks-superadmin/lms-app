@@ -1,8 +1,14 @@
-const { app, BrowserWindow, Menu, shell, dialog, nativeTheme } = require('electron');
+const { app, BrowserWindow, Menu, shell, dialog, nativeTheme, Notification, ipcMain } = require('electron');
 const { autoUpdater } = require('electron-updater');
+const fs = require('fs');
 const path = require('path');
 
 const APP_URL = process.env.LMS_APP_URL || 'https://maheshiesacademy.edustacks.co.in';
+const POST_POLL_INTERVAL_MS = 5 * 60 * 1000;
+
+if (process.platform === 'win32') {
+  app.setAppUserModelId('in.co.edustacks.maheshiesacademy.desktop');
+}
 
 const INTERNAL_HOST_PATTERNS = [
   'maheshiesacademy.edustacks.co.in',
@@ -26,6 +32,88 @@ function isInternalUrl(rawUrl) {
 }
 
 let mainWindow = null;
+let postPollTimer = null;
+
+function getNotificationStatePath() {
+  return path.join(app.getPath('userData'), 'notification-state.json');
+}
+
+function readNotificationState() {
+  try {
+    const raw = fs.readFileSync(getNotificationStatePath(), 'utf8');
+    return JSON.parse(raw);
+  } catch {
+    return {};
+  }
+}
+
+function writeNotificationState(state) {
+  try {
+    fs.writeFileSync(getNotificationStatePath(), JSON.stringify(state, null, 2));
+  } catch {
+    // Ignore disk write errors
+  }
+}
+
+function showDesktopToast({ title, body, url }) {
+  if (!Notification.isSupported()) return;
+  const iconPath = path.join(__dirname, 'build', 'icon.png');
+  const notification = new Notification({
+    title: title || 'Mahesh IES Academy',
+    body: body || '',
+    icon: fs.existsSync(iconPath) ? iconPath : undefined,
+    silent: false,
+  });
+
+  notification.on('click', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.show();
+    mainWindow.focus();
+
+    if (url) {
+      const targetUrl = url.startsWith('/') ? `${APP_URL}${url}` : url;
+      if (isInternalUrl(targetUrl)) {
+        mainWindow.loadURL(targetUrl);
+      }
+    }
+  });
+
+  notification.show();
+}
+
+async function checkLatestPostNotification(forceShow = false) {
+  try {
+    const res = await fetch(`${APP_URL}/api/public/latest-post`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return;
+    const data = await res.json();
+    const post = data?.post;
+    if (!post?.id) return;
+
+    const state = readNotificationState();
+    const prevId = Number(state.lastNotifiedPostId || 0);
+    const currentId = Number(post.id);
+
+    const isFreshFirstRun = !prevId && post.created_at && (Date.now() - new Date(post.created_at).getTime() < 12 * 60 * 60 * 1000);
+    const shouldNotify = forceShow || (prevId > 0 && currentId > prevId) || isFreshFirstRun;
+
+    if (currentId > prevId) {
+      writeNotificationState({ ...state, lastNotifiedPostId: currentId });
+    }
+
+    if (shouldNotify) {
+      showDesktopToast({
+        title: '📰 New Post — Mahesh IES Academy',
+        body: post.title,
+        url: `/posts/${post.slug || post.id}`,
+      });
+    }
+  } catch {
+    // Fail silently when offline
+  }
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -114,6 +202,11 @@ function buildAppMenu() {
           },
         },
         { type: 'separator' },
+        {
+          label: 'Check for New Posts',
+          click: () => checkLatestPostNotification(true),
+        },
+        { type: 'separator' },
         { role: 'reload' },
         { role: 'forceReload' },
         { type: 'separator' },
@@ -146,6 +239,15 @@ if (!gotLock) {
     buildAppMenu();
     createWindow();
     setupAutoUpdater();
+
+    ipcMain.on('desktop-notify', (_event, payload) => {
+      if (payload && (payload.title || payload.body)) {
+        showDesktopToast(payload);
+      }
+    });
+
+    setTimeout(() => checkLatestPostNotification(false), 6000);
+    postPollTimer = setInterval(() => checkLatestPostNotification(false), POST_POLL_INTERVAL_MS);
 
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) {
@@ -192,6 +294,10 @@ if (!gotLock) {
   }
 
   app.on('window-all-closed', () => {
+    if (postPollTimer) {
+      clearInterval(postPollTimer);
+      postPollTimer = null;
+    }
     if (process.platform !== 'darwin') {
       app.quit();
     }
