@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { View, Text, FlatList, TextInput, TouchableOpacity, TouchableWithoutFeedback, ActivityIndicator, ScrollView, RefreshControl, Image, Modal, Animated, Dimensions } from 'react-native';
-import { useRouter, useNavigation } from 'expo-router';
+import { useRouter, useNavigation, useLocalSearchParams } from 'expo-router';
 import { useFocusEffect, useRoute } from '@react-navigation/native';
 import { supabase } from '../../../lib/supabase';
 import { ORG_CONFIG } from '../../../config/organization';
@@ -78,6 +78,7 @@ export default function Store() {
     const router = useRouter();
     const navigation = useNavigation();
     const route = useRoute();
+    const localParams = useLocalSearchParams();
     const insets = useSafeAreaInsets();
 
     const [products, setProducts] = useState([]);
@@ -133,6 +134,32 @@ export default function Store() {
         setSelectedCategory('all');
         setSearchQuery('');
     }, [route?.params?.filterFormat, storeTags]);
+
+    // Sync deep-link / URL query params (?board=GATE&search=Civil&format=pyqs&category=...)
+    useEffect(() => {
+        const boardParam = localParams?.board || route?.params?.board;
+        const searchParam = localParams?.search || route?.params?.search;
+        const formatParam = localParams?.format || route?.params?.format;
+        const catParam = localParams?.category || route?.params?.category;
+        if (!boardParam && !searchParam && !formatParam && !catParam) return;
+
+        if (boardParam) {
+            const matchedBoard = BOARD_DEFS.find(b => b.key.toLowerCase() === String(boardParam).trim().toLowerCase());
+            if (matchedBoard) setSelectedBoard(matchedBoard.key);
+        }
+        if (formatParam) {
+            setSelectedFormat(String(formatParam).trim().toLowerCase());
+        }
+        if (catParam && Array.isArray(categories) && categories.length > 0) {
+            const matchedCat = categories.find(
+                c => String(c.id) === String(catParam) || String(c.name || '').toLowerCase().includes(String(catParam).trim().toLowerCase())
+            );
+            if (matchedCat) setSelectedCategory(matchedCat.id);
+        }
+        if (searchParam !== undefined) {
+            setSearchQuery(String(searchParam));
+        }
+    }, [localParams?.board, localParams?.search, localParams?.format, localParams?.category, route?.params?.board, route?.params?.search, route?.params?.format, route?.params?.category, categories]);
 
     // ─── Phase 2: Deep Filter Modal ─────────────────────────────────────────
     const [showFilterModal, setShowFilterModal] = useState(false);

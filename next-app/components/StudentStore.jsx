@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useMemo, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useProducts } from '../context/ProductContext';
 import { useProductCategories } from '../context/ProductCategoryContext';
 import { useCart } from '../context/CartContext';
@@ -26,6 +26,7 @@ import {
 
 const StudentStore = () => {
     const router = useRouter();
+    const searchParams = useSearchParams();
     const { products, fetchProducts, loading: productsLoading } = useProducts();
     const { categories, fetchCategories, loading: categoriesLoading } = useProductCategories();
     const { addToCart, isInCart } = useCart();
@@ -47,6 +48,32 @@ const StudentStore = () => {
         fetchProducts();
         fetchCategories();
     }, []);
+
+    // Apply URL filter params (?board=GATE&category=...&search=...&format=...)
+    useEffect(() => {
+        if (!searchParams) return;
+        const qSearch = searchParams.get('search') || '';
+        const qBoard = searchParams.get('board') || '';
+        const qCat = searchParams.get('category') || '';
+        const qFormat = searchParams.get('format') || '';
+
+        if (qCat && Array.isArray(categories) && categories.length > 0) {
+            const matched = categories.find(
+                c => String(c.id) === qCat || String(c.name || '').toLowerCase().includes(qCat.toLowerCase())
+            );
+            if (matched) setSelectedCategory(matched.id);
+        } else if (qBoard && Array.isArray(categories) && categories.length > 0) {
+            const matched = categories.find(c => String(c.name || '').toLowerCase().includes(qBoard.toLowerCase()));
+            if (matched) setSelectedCategory(matched.id);
+        }
+
+        const combinedSearch = [qSearch, qFormat].filter(Boolean).join(' ').trim();
+        if (combinedSearch) {
+            setSearchQuery(combinedSearch);
+        } else if (qBoard && !categories.some(c => String(c.name || '').toLowerCase().includes(qBoard.toLowerCase()))) {
+            setSearchQuery(qBoard);
+        }
+    }, [searchParams, categories]);
 
     const checkScroll = () => {
         if (scrollContainerRef.current) {

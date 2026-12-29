@@ -26,8 +26,9 @@ const PostHtmlView = ({ content, style, onLinkPress, onImagePress }) => {
             router.push(`/product/${prodMatch[1]}`);
             return;
         }
-        if (/maheshiesacademy\.edustacks\.co\.in\/(?:student\/)?store\/?$/i.test(u)) {
-            router.push('/store');
+        const storeMatch = u.match(/maheshiesacademy\.edustacks\.co\.in\/(?:student\/)?store(\?[^#]*)?$/i);
+        if (storeMatch) {
+            router.push(`/store${storeMatch[1] || ''}`);
             return;
         }
         if (/maheshiesacademy\.edustacks\.co\.in\/questions-bank\/?$/i.test(u)) {
