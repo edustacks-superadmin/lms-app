@@ -1,6 +1,7 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getBotUserProfile, formatProfileContext, syncBotUserProfileTurn } from '@/lib/botUserProfiles';
+import { notifyAdminAiIssue } from '@/lib/server/aiAdminAlert';
 
 export const SOM_VISUAL_CHARTS = [
     {
@@ -294,6 +295,7 @@ export async function checkBotRateLimit({ chatId, isMedia = false, text = '', ho
 
 export async function generateAiTextReply(systemPrompt, userText, history = [], maxTokens = 450, preferredModel = 'gemini-3.5-flash-lite') {
     const useDeepSeekFirst = preferredModel === 'deepseek-chat';
+    const providerFailures = [];
 
     const tryGemini = async () => {
         const keyPool = [...new Set([
@@ -325,6 +327,7 @@ export async function generateAiTextReply(systemPrompt, userText, history = [], 
                 if (reply) return reply;
             } catch (err) {
                 console.warn('[AI Study Mentor] gemini-3.5-flash-lite failed:', err?.message);
+                providerFailures.push({ provider: 'Gemini (gemini-3.5-flash-lite)', error: err?.message || 'Failed' });
             }
         }
         return null;
@@ -360,17 +363,46 @@ export async function generateAiTextReply(systemPrompt, userText, history = [], 
                 const data = await res.json();
                 const reply = data?.choices?.[0]?.message?.content?.trim();
                 if (reply) return reply;
+            } else {
+                const errText = await res.text().catch(() => '');
+                providerFailures.push({ provider: 'DeepSeek (deepseek-chat)', error: `DeepSeek error (${res.status}): ${errText}` });
             }
         } catch (err) {
             console.warn('[AI Study Mentor] DeepSeek failed:', err?.message);
+            providerFailures.push({ provider: 'DeepSeek (deepseek-chat)', error: err?.message || 'Failed' });
         }
         return null;
     };
 
+    let reply = null;
+    let fallbackUsed = null;
     if (useDeepSeekFirst) {
-        return (await tryDeepSeek()) || (await tryGemini());
+        reply = await tryDeepSeek();
+        if (reply) fallbackUsed = 'deepseek-chat';
+        else {
+            reply = await tryGemini();
+            if (reply) fallbackUsed = 'gemini-3.5-flash-lite';
+        }
+    } else {
+        reply = await tryGemini();
+        if (reply) fallbackUsed = 'gemini-3.5-flash-lite';
+        else {
+            reply = await tryDeepSeek();
+            if (reply) fallbackUsed = 'deepseek-chat';
+        }
     }
-    return (await tryGemini()) || (await tryDeepSeek());
+
+    if (providerFailures.length > 0) {
+        notifyAdminAiIssue({
+            source: 'WhatsApp / Telegram Study Mentor',
+            failures: providerFailures,
+            fallbackUsed: reply ? fallbackUsed : null,
+            allFailed: !reply,
+            questionSnippet: userText,
+        }).catch(() => {});
+    }
+
+    return reply;
 }
 
 export function buildBotSystemPrompt(botConfig) {
@@ -483,6 +515,7 @@ export async function generateStudyMentorMediaReply({ mimeType, base64Data, capt
         { text: caption || (isAudio ? 'Please listen to this voice note and help me.' : 'Please solve or explain this image.') },
     ];
 
+    const mediaFailures = [];
     for (const geminiKey of keyPool.slice(-4).reverse()) {
         try {
             const genAI = new GoogleGenerativeAI(geminiKey);
@@ -510,7 +543,16 @@ export async function generateStudyMentorMediaReply({ mimeType, base64Data, capt
             return { transcript: '', reply: raw.replace(/^REPLY:\s*/i, '').trim() };
         } catch (err) {
             console.warn('[AI Study Mentor] Media reply failed:', err?.message);
+            mediaFailures.push({ provider: 'Gemini Media (gemini-3.5-flash-lite)', error: err?.message || 'Failed' });
         }
+    }
+    if (mediaFailures.length > 0) {
+        notifyAdminAiIssue({
+            source: `Study Mentor Media (${platform})`,
+            failures: mediaFailures,
+            allFailed: true,
+            questionSnippet: caption || `[${mimeType}]`,
+        }).catch(() => {});
     }
     return null;
 }

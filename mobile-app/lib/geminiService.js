@@ -292,6 +292,17 @@ export const sendMessage = async (userMessage, conversationHistory = [], catalog
         return await sendViaDeepSeek(userMessage, conversationHistory, systemPrompt);
     } catch (dsError) {
         console.error('DeepSeek fallback failed:', dsError);
+        fetch(getApiUrl('/api/ai/alert-admin'), {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                source: 'Mobile Ask AI (Client Fallback)',
+                failures: [{ provider: 'DeepSeek/Gemini (Mobile)', error: dsError?.message || 'All client providers failed' }],
+                allFailed: true,
+                questionSnippet: String(userMessage || '').slice(0, 120),
+                instituteId: ORG_CONFIG.id,
+            }),
+        }).catch(() => {});
         throw new Error('AI service is temporarily busy. Please try again in a moment.');
     }
 };

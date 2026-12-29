@@ -4,6 +4,7 @@ import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { generateStudyMentorMediaReply, checkBotRateLimit, saveMentorChatTurn } from '@/lib/aiStudyMentor';
+import { notifyAdminAiIssue } from '@/lib/server/aiAdminAlert';
 
 const GEMINI_MODEL = 'gemini-2.5-flash';
 const GEMINI_FALLBACK_MODEL = 'gemini-2.5-flash-lite';
@@ -552,9 +553,15 @@ export async function POST(request) {
 
         let rawResponse = null;
         let modelUsed = GEMINI_MODEL;
+        const providerFailures = [];
 
-        const geminiKey = process.env.GEMINI_API_KEY;
-        if (geminiKey) {
+        const geminiKeys = [...new Set([
+            ...(process.env.GEMINI_API_KEYS || '').split(',').map((k) => k.trim()).filter(Boolean),
+            ...(process.env.GEMINI_API_KEY ? [process.env.GEMINI_API_KEY.trim()] : []),
+        ])];
+
+        for (const geminiKey of geminiKeys) {
+            if (rawResponse) break;
             const genAI = new GoogleGenerativeAI(geminiKey);
             for (const candidateModel of [GEMINI_MODEL, GEMINI_FALLBACK_MODEL]) {
                 try {
@@ -577,13 +584,39 @@ export async function POST(request) {
                     }
                 } catch (geminiErr) {
                     console.warn(`Backend ${candidateModel} failed:`, geminiErr?.message);
+                    providerFailures.push({ provider: `Gemini (${candidateModel})`, error: geminiErr?.message || 'Failed' });
                 }
             }
         }
 
         if (!rawResponse) {
-            rawResponse = await callDeepSeek(userMessage, conversationHistory, systemPrompt);
-            modelUsed = DEEPSEEK_MODEL;
+            try {
+                rawResponse = await callDeepSeek(userMessage, conversationHistory, systemPrompt);
+                modelUsed = DEEPSEEK_MODEL;
+            } catch (dsErr) {
+                providerFailures.push({ provider: `DeepSeek (${DEEPSEEK_MODEL})`, error: dsErr?.message || 'Failed' });
+                notifyAdminAiIssue({
+                    source: 'Ask AI (Mobile/Web)',
+                    failures: providerFailures,
+                    allFailed: true,
+                    studentLabel: user?.email || user?.id || '',
+                    questionSnippet: userMessage,
+                    instituteId,
+                }).catch(() => {});
+                throw dsErr;
+            }
+        }
+
+        if (providerFailures.length > 0 && rawResponse) {
+            notifyAdminAiIssue({
+                source: 'Ask AI (Mobile/Web)',
+                failures: providerFailures,
+                fallbackUsed: modelUsed,
+                allFailed: false,
+                studentLabel: user?.email || user?.id || '',
+                questionSnippet: userMessage,
+                instituteId,
+            }).catch(() => {});
         }
 
         const { cleanText, recommendations } = parseRecommendations(rawResponse);
