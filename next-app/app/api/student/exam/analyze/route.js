@@ -4,6 +4,7 @@ import { createServerClient } from '@supabase/ssr';
 import { createClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { isNatQuestion, evaluateNatAnswer } from '@/utils/natEvaluator';
+import { logAgentRun } from '@/lib/server/agentTelemetry';
 
 const GEMINI_MODELS = [
     'gemini-3-flash-preview',
@@ -577,6 +578,13 @@ Return STRICT JSON matching this exact schema (no markdown, no LaTeX, use plain 
 
         await admin.from('exam_attempts').update({ ai_analysis: analysis }).eq('id', attempt.id);
 
+        await logAgentRun({
+            agentId: 'exam-diagnostic',
+            status: 'ok',
+            provider: 'gemini',
+            meta: { attemptId: attempt.id },
+        });
+
         return NextResponse.json({
             success: true,
             cached: false,
@@ -585,6 +593,12 @@ Return STRICT JSON matching this exact schema (no markdown, no LaTeX, use plain 
         });
     } catch (error) {
         console.error('[exam-analyze] Error:', error);
+        await logAgentRun({
+            agentId: 'exam-diagnostic',
+            status: 'error',
+            provider: 'gemini',
+            errorMessage: error?.message || 'Failed to analyze exam',
+        });
         return NextResponse.json(
             { success: false, error: error?.message || 'Failed to analyze exam' },
             { status: 500 }

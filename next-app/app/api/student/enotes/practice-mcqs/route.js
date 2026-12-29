@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { logAgentRun } from '@/lib/server/agentTelemetry';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -195,6 +196,13 @@ export async function POST(req) {
                 }, { onConflict: 'cache_key' });
         }
 
+        await logAgentRun({
+            agentId: 'enotes-practice-mcqs',
+            status: 'ok',
+            provider: 'gemini',
+            meta: { contentId, topicTitle },
+        });
+
         return NextResponse.json({
             success: true,
             cached: false,
@@ -203,6 +211,12 @@ export async function POST(req) {
         });
     } catch (error) {
         console.error('[ENotes Practice MCQs] Error:', error);
+        await logAgentRun({
+            agentId: 'enotes-practice-mcqs',
+            status: 'error',
+            provider: 'gemini',
+            errorMessage: error?.message || 'Failed to generate practice MCQs',
+        });
         return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }
 }
