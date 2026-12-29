@@ -145,10 +145,20 @@ export default function Checkout() {
                 } catch {}
             }
 
-            // Fetch 1 low-ticket companion add-on (Order Bump) in the same category, excluding owned products
+            // Fetch 1 low-ticket companion add-on (Order Bump) matching branch or GS/Paper-I, excluding owned & conflicting branches
             if (productData.category_id) {
                 try {
-                    const [{ data: bumpList }, { data: ownedOrders }] = await Promise.all([
+                    const detectBranch = (t) => {
+                        const s = String(t || '').toLowerCase();
+                        if (/\bmechanical\b|\bmech\b|399/.test(s)) return 'mech';
+                        if (/\belectrical\b|\beee\b|400/.test(s)) return 'eee';
+                        if (/\belectronics\b|\bece\b/.test(s)) return 'ece';
+                        if (/\bcivil\b|398|443|387|388/.test(s)) return 'civil';
+                        return 'general';
+                    };
+                    const mainBranch = detectBranch(productData.title);
+
+                    const [{ data: bumpList }, { data: ownedOrders }, { data: mainCourses }] = await Promise.all([
                         supabase
                             .from('products')
                             .select('id, title, price, strikethrough_price, image')
@@ -159,7 +169,7 @@ export default function Checkout() {
                             .gt('price', 0)
                             .lte('price', 499)
                             .order('price', { ascending: true })
-                            .limit(6),
+                            .limit(20),
                         member?.id
                             ? supabase
                                 .from('orders')
@@ -167,9 +177,28 @@ export default function Checkout() {
                                 .eq('member_id', member.id)
                                 .in('status', ['completed', 'COMPLETED', 'success', 'SUCCESS', 'paid', 'PAID'])
                             : Promise.resolve({ data: [] }),
+                        supabase
+                            .from('courses')
+                            .select('id, allowed_products')
+                            .contains('allowed_products', [productData.id]),
                     ]);
                     const ownedSet = new Set((ownedOrders || []).map(o => Number(o.product_id)).filter(Boolean));
-                    const bump = (bumpList || []).find(b => !ownedSet.has(Number(b.id))) || null;
+                    // Exclude products whose courses are already 100% included in the main product (e.g. inside a Complete Combo)
+                    const mainIncludedPids = new Set();
+                    for (const c of (mainCourses || [])) {
+                        if (Array.isArray(c.allowed_products)) {
+                            // If a sub-product shares a course with the combo and is cheaper, it may already be bundled
+                            c.allowed_products.forEach(pid => mainIncludedPids.add(Number(pid)));
+                        }
+                    }
+
+                    const bump = (bumpList || []).find(b => {
+                        if (ownedSet.has(Number(b.id))) return false;
+                        const bBranch = detectBranch(b.title);
+                        if (mainBranch !== 'general' && bBranch !== 'general' && bBranch !== mainBranch) return false;
+                        if (/combo/i.test(productData.title) && mainIncludedPids.has(Number(b.id))) return false;
+                        return true;
+                    }) || null;
                     if (bump) setBumpProduct(bump);
                 } catch {}
             }
