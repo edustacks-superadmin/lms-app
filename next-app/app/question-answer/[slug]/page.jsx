@@ -20,6 +20,8 @@ import {
     getPublicQuestionById,
 } from '../../../lib/questionSeo';
 import { QuestionShareButton, InteractiveMcqOptions } from '../../../components/QuestionAnswerClientActions';
+import { getSeoMatchedProducts } from '../../../lib/server/seoMatchedProducts';
+import SeoLeadAndOfferWidget from '../../../components/SeoLeadAndOfferWidget';
 
 export const revalidate = 86400; // ISR: cache at edge for 24 hours
 
@@ -188,6 +190,14 @@ export default async function QuestionAnswerPage({ params }) {
         '@type': 'BreadcrumbList',
         itemListElement: breadcrumbItems,
     };
+
+    const matchedProducts = await getSeoMatchedProducts({
+        subjectName: question.subject?.name || question.parentSubject?.name || '',
+        folderName: primaryFolder?.name || '',
+        questionText: cleanQuestionText,
+        instituteId,
+        limit: 3,
+    });
 
     return (
         <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -362,28 +372,14 @@ export default async function QuestionAnswerPage({ params }) {
                             </div>
                         </section>
 
-                        {/* Mobile-friendly CTA Banner */}
-                        <div className="bg-gradient-to-r from-blue-600 to-indigo-700 rounded-xl p-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
-                            <div>
-                                <div className="flex items-center gap-1.5 text-blue-100 text-xs font-semibold uppercase tracking-wider">
-                                    <Sparkles className="w-3.5 h-3.5" />
-                                    <span>{instituteName}</span>
-                                </div>
-                                <h3 className="text-lg font-bold mt-1">
-                                    Prepare with Full PYQ Test Series & Video Solutions
-                                </h3>
-                                <p className="text-xs sm:text-sm text-blue-100 mt-1">
-                                    Attempt topic-wise tests, track your rank, and access detailed e-notes.
-                                </p>
-                            </div>
-                            <Link
-                                href="/store"
-                                className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-lg bg-white text-blue-700 font-bold text-sm hover:bg-blue-50 transition-colors shrink-0"
-                            >
-                                <span>Explore Courses</span>
-                                <ArrowRight className="w-4 h-4" />
-                            </Link>
-                        </div>
+                        {/* Subject-Matched Products + WhatsApp OTP Verified Lead Magnet */}
+                        <SeoLeadAndOfferWidget
+                            subjectName={question.subject?.name || question.parentSubject?.name || ''}
+                            questionId={question.id}
+                            matchedProducts={matchedProducts}
+                            instituteId={instituteId}
+                            showStickyBar={true}
+                        />
                     </main>
 
                     {/* Right Sidebar: Courses, Test Series & Related Questions */}

@@ -4,6 +4,8 @@ import { getDefaultInstituteServer } from '../../lib/server/institute';
 import { buildEntitySlug, getPublicSubjectsDirectory } from '../../lib/questionSeo';
 import { compareSubjectNames } from '../../lib/subjectHierarchy';
 import QuestionsBankDirectoryClient from '../../components/QuestionsBankDirectoryClient';
+import { getSeoMatchedProducts } from '../../lib/server/seoMatchedProducts';
+import SeoLeadAndOfferWidget from '../../components/SeoLeadAndOfferWidget';
 
 export const revalidate = 86400;
 
@@ -19,7 +21,10 @@ export async function generateMetadata() {
 export default async function QuestionsBankDirectoryPage() {
     const institute = await getDefaultInstituteServer();
     const instituteId = institute?.id || 10;
-    const subjects = await getPublicSubjectsDirectory(instituteId);
+    const [subjects, matchedProducts] = await Promise.all([
+        getPublicSubjectsDirectory(instituteId),
+        getSeoMatchedProducts({ subjectName: 'TNPSC AE Civil & General Studies', instituteId, limit: 3 }),
+    ]);
 
     const directCountById = new Map();
     const rawChildrenByParent = new Map();
@@ -86,6 +91,13 @@ export default async function QuestionsBankDirectoryPage() {
                 </header>
 
                 <QuestionsBankDirectoryClient items={directoryItems} />
+
+                <SeoLeadAndOfferWidget
+                    subjectName="TNPSC / GATE / SSC JE"
+                    matchedProducts={matchedProducts}
+                    instituteId={instituteId}
+                    showStickyBar={true}
+                />
             </div>
         </div>
     );

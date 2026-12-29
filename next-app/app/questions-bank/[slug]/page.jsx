@@ -3,6 +3,8 @@ import Link from 'next/link';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { ChevronRight, ArrowRight, Lock } from 'lucide-react';
 import { getDefaultInstituteServer, getSiteBaseUrl } from '../../../lib/server/institute';
+import { getSeoMatchedProducts } from '../../../lib/server/seoMatchedProducts';
+import SeoLeadAndOfferWidget from '../../../components/SeoLeadAndOfferWidget';
 import {
     extractIdFromSlug,
     buildEntitySlug,
@@ -99,6 +101,13 @@ export default async function SubjectQuestionsPage({ params }) {
         '@type': 'BreadcrumbList',
         itemListElement: breadcrumbItems,
     };
+
+    const matchedProducts = await getSeoMatchedProducts({
+        subjectName: subject.name || parentSubject?.name || '',
+        questionText: cleanSyllabus,
+        instituteId,
+        limit: 3,
+    });
 
     const collectionJsonLd = {
         '@context': 'https://schema.org',
@@ -205,29 +214,13 @@ export default async function SubjectQuestionsPage({ params }) {
                     )}
                 </div>
 
-                {total > LATEST_LIMIT && (
-                    <div className="bg-gradient-to-r from-slate-900 to-blue-900 rounded-xl p-6 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
-                        <div className="space-y-1">
-                            <div className="inline-flex items-center gap-1.5 text-amber-300 text-xs font-bold uppercase tracking-wider">
-                                <Lock className="w-3.5 h-3.5" />
-                                <span>Full Question Bank</span>
-                            </div>
-                            <h2 className="text-lg font-bold">
-                                Unlock all {total} {subject.name} MCQs & Test Series
-                            </h2>
-                            <p className="text-xs sm:text-sm text-slate-300">
-                                Practice the complete topic-wise question bank with timed mock tests on {instituteName}.
-                            </p>
-                        </div>
-                        <Link
-                            href="/store"
-                            className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-600 text-white font-bold text-sm transition-colors shrink-0"
-                        >
-                            <span>Explore Courses</span>
-                            <ArrowRight className="w-4 h-4" />
-                        </Link>
-                    </div>
-                )}
+                <SeoLeadAndOfferWidget
+                    subjectName={subject.name}
+                    matchedProducts={matchedProducts}
+                    instituteId={instituteId}
+                    totalQuestions={total}
+                    showStickyBar={true}
+                />
             </div>
         </div>
     );
