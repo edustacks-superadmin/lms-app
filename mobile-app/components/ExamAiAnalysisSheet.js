@@ -6,13 +6,17 @@ import {
     TouchableOpacity,
     ScrollView,
     ActivityIndicator,
-    SafeAreaView,
+    Platform,
+    StatusBar,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../lib/supabase';
 import { getApiUrl } from '../config/organization';
 
 export default function ExamAiAnalysisSheet({ visible, onClose, attemptId, examId, examTitle }) {
+    const insets = useSafeAreaInsets();
+    const topInset = Platform.OS === 'android' ? Math.max(insets.top, StatusBar.currentHeight || 24) : 0;
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState('');
     const [analysis, setAnalysis] = useState(null);
@@ -61,9 +65,12 @@ export default function ExamAiAnalysisSheet({ visible, onClose, attemptId, examI
 
     return (
         <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-            <SafeAreaView className="flex-1 bg-slate-50">
+            <View className="flex-1 bg-slate-50" style={{ paddingBottom: insets.bottom }}>
                 {/* Header */}
-                <View className="bg-indigo-600 px-4 py-3.5 flex-row items-center justify-between">
+                <View
+                    className="bg-indigo-600 px-4 pb-3.5 flex-row items-center justify-between"
+                    style={{ paddingTop: topInset + 14 }}
+                >
                     <View className="flex-row items-center gap-2.5 flex-1 pr-2">
                         <View className="bg-white/20 p-2 rounded-xl">
                             <Ionicons name="sparkles" size={18} color="#fff" />
@@ -241,7 +248,7 @@ export default function ExamAiAnalysisSheet({ visible, onClose, attemptId, examI
                         </>
                     )}
                 </ScrollView>
-            </SafeAreaView>
+            </View>
         </Modal>
     );
 }
