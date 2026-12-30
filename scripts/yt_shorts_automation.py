@@ -69,6 +69,7 @@ def load_config():
         "supabase_key": supabase_key,
         "tg_bot_token": get("TELEGRAM_ADMIN_BOT_TOKEN") or get("TELEGRAM_BOT_TOKEN"),
         "tg_chat_id": get("TELEGRAM_ADMIN_CHAT_ID"),
+        "gemini_api_key": (get("GEMINI_API_KEYS") or get("GEMINI_API_KEY") or "").split(",")[0].strip(),
     }
 
 
@@ -160,7 +161,7 @@ def create_base_canvas(badge_text: str):
     return img, draw
 
 
-def render_pyq_slides(pyq: dict, out_dir: Path):
+def render_pyq_slides(pyq: dict, out_dir: Path, hook_text: str = "90% Aspirants Fail This Trap!"):
     f_q = get_font(38, bold=True)
     f_opt = get_font(33, bold=False)
     f_opt_b = get_font(33, bold=True)
@@ -169,7 +170,8 @@ def render_pyq_slides(pyq: dict, out_dir: Path):
     f_exp = get_font(30, bold=False)
 
     slides = []
-    for stage in ("question", "timer", "answer"):
+    stages = ["question", "t5", "t4", "t3", "t2", "t1", "answer"]
+    for stage in stages:
         img, draw = create_base_canvas(f"DAILY CIVIL PYQ CHALLENGE  •  Q#{pyq['id']}")
 
         # Question box
@@ -193,11 +195,17 @@ def render_pyq_slides(pyq: dict, out_dir: Path):
             opt_y += 138
 
         if stage == "question":
-            draw.rounded_rectangle([64, 1360, 1016, 1500], radius=20, fill=(30, 41, 59))
-            draw.text((130, 1405), "Can you solve this in 5 seconds?", font=f_timer, fill=(250, 204, 21))
-        elif stage == "timer":
-            draw.rounded_rectangle([64, 1360, 1016, 1500], radius=20, fill=(120, 53, 15), outline=(245, 158, 11), width=3)
-            draw.text((115, 1405), "TIME'S TICKING! Comment A / B / C / D", font=f_timer, fill=(254, 243, 199))
+            draw.rounded_rectangle([64, 1360, 1016, 1500], radius=20, fill=(30, 41, 59), outline=(250, 204, 21), width=2)
+            draw.text((100, 1405), hook_text[:34], font=f_timer, fill=(250, 204, 21))
+        elif stage.startswith("t"):
+            sec = int(stage[1:])
+            draw.rounded_rectangle([64, 1360, 1016, 1520], radius=20, fill=(120, 53, 15), outline=(245, 158, 11), width=3)
+            draw.text((115, 1385), f"TIME LEFT: {sec}s  •  Comment A/B/C/D!", font=f_timer, fill=(254, 243, 199))
+            # Animated progress bar
+            bar_w = int((sec / 5.0) * 860)
+            draw.rounded_rectangle([110, 1465, 970, 1495], radius=12, fill=(69, 26, 3))
+            if bar_w > 12:
+                draw.rounded_rectangle([110, 1465, 110 + bar_w, 1495], radius=12, fill=(251, 191, 36))
         else:
             draw.rounded_rectangle([64, 1345, 1016, 1690], radius=22, fill=(15, 45, 38), outline=(16, 185, 129), width=2)
             draw.text((92, 1370), f"Answer: {pyq['answer_label']}) {pyq['answer_text'][:45]}", font=f_ans_hdr, fill=(110, 231, 183))
@@ -234,6 +242,76 @@ def render_post_slides(post: dict, out_dir: Path):
         img.save(p)
         slides.append(p)
     return slides
+
+
+def generate_tanglish_script(gemini_key: str, mode: str, payload: dict) -> str:
+    if gemini_key:
+        try:
+            if mode == "pyq":
+                prompt = (
+                    "Write an energetic 20-second YouTube Shorts spoken script in natural Tanglish (Tamil + English mix written in simple Roman/English letters so TTS pronounces it clearly). "
+                    "Structure: 1) Strong 1.5s hook ('90% students indha question-la mistake pannuvanga!'), 2) Read the question concisely, "
+                    "3) Say '5 seconds time, comment la A B C or D podunga!', 4) Reveal the correct answer + 1-line exam shortcut, "
+                    "5) CTA ('Full test series link description la irukku, subscribe pannunga!'). Output ONLY the spoken script text, no stage directions.\n\n"
+                    f"Question: {payload['question']}\nCorrect Answer: {payload['answer_label']}) {payload['answer_text']}\n"
+                    f"Explanation: {payload.get('explanation', '')[:200]}"
+                )
+            else:
+                prompt = (
+                    "Write an energetic 20-second YouTube Shorts spoken script in natural Tanglish (Tamil + English mix in Roman/English letters). "
+                    "Structure: 1) Urgent exam alert hook, 2) Key facts, 3) CTA ('Full details & course link description la irukku!'). Output ONLY the spoken script text.\n\n"
+                    f"Title: {payload['title']}\nPoint 1: {payload['point1']}\nPoint 2: {payload['point2']}"
+                )
+            r = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key={gemini_key}",
+                json={"contents": [{"parts": [{"text": prompt}]}]},
+                timeout=45,
+            )
+            if r.ok:
+                txt = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                if len(txt) > 30:
+                    return txt
+        except Exception as e:
+            print(f"[Tanglish script fallback]: {e}")
+
+    if mode == "pyq":
+        return (
+            f"90 percent aspirants indha Civil question-la trap aaguranga! {payload['question']} "
+            f"5 seconds time, comment la unga answer podunga! "
+            f"Correct answer Option {payload['answer_label']}, {payload['answer_text']}. "
+            f"More PYQs-ku description link check pannunga!"
+        )
+    return (
+        f"Important Exam Alert! {payload['title']}. {payload['point1']} "
+        f"Full details description link la irukku, check pannunga!"
+    )
+
+
+def synthesize_gemini_tts(gemini_key: str, text: str, out_audio: Path) -> bool:
+    if not gemini_key:
+        return False
+    try:
+        r = requests.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key={gemini_key}",
+            json={
+                "contents": [{"parts": [{"text": f"Speak energetically like a friendly Tamil engineering mentor in Tanglish:\n{text}"}]}],
+                "generationConfig": {
+                    "responseModalities": ["AUDIO"],
+                    "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Kore"}}},
+                },
+            },
+            timeout=45,
+        )
+        if not r.ok:
+            print(f"[Gemini TTS HTTP {r.status_code}]: {r.text[:200]}")
+            return False
+        import base64
+        part = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
+        out_audio.write_bytes(base64.b64decode(part["data"]))
+        return True
+    except Exception as e:
+        print(f"[Gemini TTS fallback]: {e}")
+        return False
 
 
 async def synthesize_tts(text: str, out_mp3: Path):
@@ -425,48 +503,48 @@ def main():
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
+        audio_wav = tmp_dir / "voice.wav"
         audio_mp3 = tmp_dir / "voice.mp3"
         out_mp4 = tmp_dir / "short.mp4"
 
         if mode == "pyq":
             slides = render_pyq_slides(pyq, tmp_dir)
-            exp_speech = pyq["explanation"][:140] if pyq.get("explanation") else "Master this concept for your upcoming engineering exam."
-            narration = (
-                f"Daily Civil Engineering Question! {pyq['question']} "
-                f"Take five seconds and comment your answer! "
-                f"The correct answer is Option {pyq['answer_label']}, {pyq['answer_text']}. "
-                f"{exp_speech} "
-                f"Download the Mahesh IES Academy app using the link in the description!"
-            )
-            asyncio.run(synthesize_tts(narration, audio_mp3))
-            total_dur = get_audio_duration(audio_mp3)
-            durations = [max(4.0, total_dur * 0.38), max(4.0, total_dur * 0.22), max(5.0, total_dur * 0.40)]
-            build_video(slides, durations, audio_mp3, out_mp4)
+            narration = generate_tanglish_script(cfg["gemini_api_key"], "pyq", pyq)
+            if synthesize_gemini_tts(cfg["gemini_api_key"], narration, audio_wav):
+                audio_file = audio_wav
+            else:
+                asyncio.run(synthesize_tts(narration, audio_mp3))
+                audio_file = audio_mp3
+            total_dur = get_audio_duration(audio_file)
+            q_dur = max(4.0, total_dur * 0.35)
+            ans_dur = max(5.0, total_dur - q_dur - 5.0)
+            durations = [q_dur, 1.0, 1.0, 1.0, 1.0, 1.0, ans_dur]
+            build_video(slides, durations, audio_file, out_mp4)
 
             key = f"q:{pyq['id']}"
-            title = f"Can You Solve This Civil PYQ? (#{pyq['id']}) | GATE & SSC-JE #Shorts"
+            title = f"90% Aspirants Fail This Civil PYQ! (#{pyq['id']}) | Tanglish #Shorts"
             desc = (
-                f"🔥 Daily Civil Engineering PYQ Challenge — Mahesh IES Academy\n\n"
+                f"🔥 Daily Civil Engineering PYQ Challenge (Tanglish) — Mahesh IES Academy\n\n"
                 f"Q: {pyq['question']}\n"
                 f"✅ Answer: {pyq['answer_label']}) {pyq['answer_text']}\n\n"
                 f"📚 Practice 4,400+ Solved PYQs & Mock Tests:\n"
                 f"👉 https://maheshiesacademy.edustacks.co.in/store\n"
                 f"📱 App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile\n"
                 f"✈️ Telegram: https://t.me/maheshiesacademy\n\n"
-                f"#Shorts #CivilEngineering #GATE2027 #SSCJE #TNPSCAE #MaheshIESAcademy"
+                f"#Shorts #CivilEngineering #TNPSCAE #GATE2027 #SSCJE #Tanglish #MaheshIESAcademy"
             )
-            tags = ["Shorts", "Civil Engineering", "GATE 2027", "SSC JE", "TNPSC AE", "APPSC AEE", "Mahesh IES Academy"]
+            tags = ["Shorts", "Civil Engineering", "TNPSC AE", "GATE 2027", "SSC JE", "Tanglish", "Mahesh IES Academy"]
         else:
             slides = render_post_slides(post, tmp_dir)
-            narration = (
-                f"Important Exam Alert from Mahesh IES Academy! {post['title']}. "
-                f"{post['point1']} {post['point2']} "
-                f"Check the full details and preparation courses in the description link!"
-            )
-            asyncio.run(synthesize_tts(narration, audio_mp3))
-            total_dur = get_audio_duration(audio_mp3)
+            narration = generate_tanglish_script(cfg["gemini_api_key"], "post", post)
+            if synthesize_gemini_tts(cfg["gemini_api_key"], narration, audio_wav):
+                audio_file = audio_wav
+            else:
+                asyncio.run(synthesize_tts(narration, audio_mp3))
+                audio_file = audio_mp3
+            total_dur = get_audio_duration(audio_file)
             durations = [total_dur / 3.0, total_dur / 3.0, total_dur / 3.0]
-            build_video(slides, durations, audio_mp3, out_mp4)
+            build_video(slides, durations, audio_file, out_mp4)
 
             key = f"post:{post['id']}"
             title = f"{post['title'][:78]} #Shorts"
