@@ -17,7 +17,7 @@ const TG_CHANNEL_TARGETS = [
         name: 'Mahesh IES Academy Chennai',
         header: '🔥 <b>Daily 5 Civil &amp; GS PYQs — Mahesh IES Academy</b>',
         folderIds: [3817, 3819, 685, 3902, 3814, 64, 3885, 3884],
-        storeUrl: 'https://maheshiesacademy.edustacks.co.in/store?board=TNPSC',
+        storeUrl: 'https://maheshiesacademy.edustacks.co.in/store?search=TNPSC',
         ctaLabel: 'Explore All TNPSC Civil &amp; GS Courses',
     },
     {
@@ -33,7 +33,7 @@ const TG_CHANNEL_TARGETS = [
         name: 'GATE 2027',
         header: '🔥 <b>Daily 5 GATE Civil PYQs — Mahesh IES Academy</b>',
         folderIds: [3912, 3910, 3911, 3908, 3909, 3906, 3907, 1287, 1304],
-        storeUrl: 'https://maheshiesacademy.edustacks.co.in/store?board=GATE',
+        storeUrl: 'https://maheshiesacademy.edustacks.co.in/store?search=GATE',
         ctaLabel: 'Explore All GATE Test Series, E-Notes &amp; Charts',
     },
     {
@@ -41,7 +41,7 @@ const TG_CHANNEL_TARGETS = [
         name: 'SSC-JE',
         header: '🔥 <b>Daily 5 SSC-JE &amp; AE Civil PYQs — Mahesh IES Academy</b>',
         folderIds: [3817, 3819, 3902, 64, 685, 1045, 1521],
-        storeUrl: 'https://maheshiesacademy.edustacks.co.in/store?board=SSC',
+        storeUrl: 'https://maheshiesacademy.edustacks.co.in/store?search=SSC',
         ctaLabel: 'Explore SSC-JE &amp; Civil Engineering Courses',
     },
 ];
