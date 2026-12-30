@@ -1,0 +1,495 @@
+"""
+Automated YouTube Shorts Generator & Uploader for Mahesh IES Academy.
+
+Generates 1080x1920 (9:16) vertical Shorts from:
+  1. Daily Civil / GATE / SSC-JE / TNPSC PYQs in Supabase (`questions` + `question_options`)
+  2. Latest published Exam Alert posts in Supabase (`posts`)
+
+Uses Edge-TTS (`en-IN-PrabhatNeural`) + Pillow + ffmpeg, uploads via YouTube Data API v3,
+and notifies Admin Telegram with the live Shorts link.
+
+Usage:
+  python scripts/yt_shorts_automation.py --mode pyq --privacy public
+  python scripts/yt_shorts_automation.py --mode post --privacy public
+  python scripts/yt_shorts_automation.py --mode pyq --dry-run
+"""
+
+import argparse
+import asyncio
+import html
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import textwrap
+from pathlib import Path
+
+import edge_tts
+import requests
+from dotenv import dotenv_values
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaFileUpload
+from PIL import Image, ImageDraw, ImageFont
+from supabase import create_client
+
+ROOT_DIR = Path(__file__).resolve().parent.parent
+ENV_LOCAL = ROOT_DIR / "next-app" / ".env.local"
+TOKEN_PATH = ROOT_DIR / "youtube_token.json"
+SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+
+WIDTH, HEIGHT = 1080, 1920
+VOICE = "en-IN-PrabhatNeural"
+
+IMAGE_DEPENDENT_RX = re.compile(
+    r"\b(shown below|given below|in the figure|given figure|diagram|following figure|circuit shown|above figure|figure shows)\b",
+    re.IGNORECASE,
+)
+PLACEHOLDER_OPT_RX = re.compile(
+    r"^(சரியான விடை|தவறான விடை|correct answer|wrong answer|option\s*[a-d])$",
+    re.IGNORECASE,
+)
+
+
+def load_config():
+    env = dotenv_values(ENV_LOCAL) if ENV_LOCAL.exists() else {}
+    def get(k, default=""):
+        return os.environ.get(k) or env.get(k) or default
+
+    supabase_url = get("NEXT_PUBLIC_SUPABASE_URL") or get("SUPABASE_URL")
+    supabase_key = get("SUPABASE_SERVICE_ROLE_KEY")
+    if not supabase_url or not supabase_key:
+        raise RuntimeError("Missing NEXT_PUBLIC_SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY")
+
+    return {
+        "supabase_url": supabase_url,
+        "supabase_key": supabase_key,
+        "tg_bot_token": get("TELEGRAM_ADMIN_BOT_TOKEN") or get("TELEGRAM_BOT_TOKEN"),
+        "tg_chat_id": get("TELEGRAM_ADMIN_CHAT_ID"),
+    }
+
+
+def clean_text(raw: str = "") -> str:
+    txt = html.unescape(str(raw or ""))
+    txt = re.sub(r"<[^>]+>", " ", txt)
+    txt = re.sub(r"\$\$?([^$]+)\$\$?", r"\1", txt)
+    replacements = {
+        r"\times": "×",
+        r"\div": "÷",
+        r"\pm": "±",
+        r"\leq": "≤",
+        r"\geq": "≥",
+        r"\neq": "≠",
+        r"\approx": "≈",
+        r"\circ": "°",
+        r"\degree": "°",
+        r"\pi": "π",
+        r"\sigma": "σ",
+        r"\tau": "τ",
+        r"\alpha": "α",
+        r"\beta": "β",
+        r"\gamma": "γ",
+        r"\theta": "θ",
+        r"\lambda": "λ",
+        r"\mu": "μ",
+        r"\rho": "ρ",
+        r"\Omega": "Ω",
+        r"\sqrt": "√",
+    }
+    for k, v in replacements.items():
+        txt = txt.replace(k, v)
+    txt = re.sub(r"\\(?:frac|dfrac|tfrac)\{([^}]+)\}\{([^}]+)\}", r"\1/\2", txt)
+    txt = re.sub(r"\\(?:text|mathrm|mathbf|textbf)\{([^}]+)\}", r"\1", txt)
+    txt = re.sub(r"\\[a-zA-Z]+", "", txt)
+    txt = re.sub(r"[{}]", "", txt)
+    txt = re.sub(r"\s+", " ", txt).strip()
+    return txt
+
+
+def get_font(size: int, bold: bool = False):
+    candidates = [
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "C:/Windows/Fonts/segoeuib.ttf" if bold else "C:/Windows/Fonts/segoeui.ttf",
+        "C:/Windows/Fonts/arialbd.ttf" if bold else "C:/Windows/Fonts/arial.ttf",
+    ]
+    for path in candidates:
+        if os.path.exists(path):
+            return ImageFont.truetype(path, size)
+    return ImageFont.load_default()
+
+
+def draw_wrapped(draw, text, x, y, max_chars, font, fill, line_gap=14):
+    lines = textwrap.wrap(text, width=max_chars)
+    cur_y = y
+    for line in lines:
+        draw.text((x, cur_y), line, font=font, fill=fill)
+        bbox = draw.textbbox((x, cur_y), line, font=font)
+        cur_y += (bbox[3] - bbox[1]) + line_gap
+    return cur_y
+
+
+def create_base_canvas(badge_text: str):
+    img = Image.new("RGB", (WIDTH, HEIGHT), (12, 18, 34))
+    draw = ImageDraw.Draw(img)
+
+    # Top accent bar
+    draw.rectangle([0, 0, WIDTH, 16], fill=(37, 99, 235))
+
+    # Brand header
+    f_brand = get_font(38, bold=True)
+    f_sub = get_font(24, bold=False)
+    draw.text((64, 60), "MAHESH IES ACADEMY", font=f_brand, fill=(255, 255, 255))
+    draw.text((64, 112), "GATE • ESE • SSC-JE • TNPSC AE/JDO • APPSC", font=f_sub, fill=(148, 163, 184))
+
+    # Topic badge
+    f_badge = get_font(28, bold=True)
+    draw.rounded_rectangle([64, 175, 1016, 240], radius=16, fill=(30, 58, 138), outline=(59, 130, 246), width=2)
+    draw.text((90, 192), badge_text, font=f_badge, fill=(191, 219, 254))
+
+    # Footer CTA
+    draw.rounded_rectangle([64, 1730, 1016, 1845], radius=22, fill=(16, 185, 129))
+    f_cta = get_font(32, bold=True)
+    f_cta_sub = get_font(23, bold=False)
+    draw.text((95, 1748), "Practice 4,400+ Solved PYQs & Mock Tests", font=f_cta, fill=(6, 40, 28))
+    draw.text((95, 1795), "Link in Description  •  maheshiesacademy.edustacks.co.in", font=f_cta_sub, fill=(6, 55, 38))
+
+    return img, draw
+
+
+def render_pyq_slides(pyq: dict, out_dir: Path):
+    f_q = get_font(38, bold=True)
+    f_opt = get_font(33, bold=False)
+    f_opt_b = get_font(33, bold=True)
+    f_timer = get_font(44, bold=True)
+    f_ans_hdr = get_font(34, bold=True)
+    f_exp = get_font(30, bold=False)
+
+    slides = []
+    for stage in ("question", "timer", "answer"):
+        img, draw = create_base_canvas(f"DAILY CIVIL PYQ CHALLENGE  •  Q#{pyq['id']}")
+
+        # Question box
+        draw.rounded_rectangle([64, 275, 1016, 730], radius=24, fill=(22, 33, 58), outline=(51, 65, 85), width=2)
+        draw_wrapped(draw, pyq["question"], 96, 310, max_chars=36, font=f_q, fill=(248, 250, 252), line_gap=14)
+
+        # Options
+        opt_y = 770
+        for idx, opt in enumerate(pyq["options"][:4]):
+            is_correct = (idx == pyq["correct_idx"])
+            if stage == "answer" and is_correct:
+                bg, border, txt_color, font_use = (6, 78, 59), (16, 185, 129), (236, 253, 245), f_opt_b
+            else:
+                bg, border, txt_color, font_use = (22, 33, 58), (51, 65, 85), (226, 232, 240), f_opt
+
+            draw.rounded_rectangle([64, opt_y, 1016, opt_y + 118], radius=18, fill=bg, outline=border, width=3 if (stage == "answer" and is_correct) else 2)
+            label = opt["label"]
+            text = opt["text"]
+            prefix = "✓ " if (stage == "answer" and is_correct) else ""
+            draw_wrapped(draw, f"{prefix}{label}) {text}", 92, opt_y + 24, max_chars=40, font=font_use, fill=txt_color, line_gap=8)
+            opt_y += 138
+
+        if stage == "question":
+            draw.rounded_rectangle([64, 1360, 1016, 1500], radius=20, fill=(30, 41, 59))
+            draw.text((130, 1405), "Can you solve this in 5 seconds?", font=f_timer, fill=(250, 204, 21))
+        elif stage == "timer":
+            draw.rounded_rectangle([64, 1360, 1016, 1500], radius=20, fill=(120, 53, 15), outline=(245, 158, 11), width=3)
+            draw.text((115, 1405), "TIME'S TICKING! Comment A / B / C / D", font=f_timer, fill=(254, 243, 199))
+        else:
+            draw.rounded_rectangle([64, 1345, 1016, 1690], radius=22, fill=(15, 45, 38), outline=(16, 185, 129), width=2)
+            draw.text((92, 1370), f"Answer: {pyq['answer_label']}) {pyq['answer_text'][:45]}", font=f_ans_hdr, fill=(110, 231, 183))
+            if pyq.get("explanation"):
+                draw_wrapped(draw, pyq["explanation"][:240], 92, 1435, max_chars=44, font=f_exp, fill=(226, 232, 240), line_gap=10)
+
+        p = out_dir / f"slide_{stage}.png"
+        img.save(p)
+        slides.append(p)
+    return slides
+
+
+def render_post_slides(post: dict, out_dir: Path):
+    f_title = get_font(44, bold=True)
+    f_body = get_font(34, bold=False)
+    f_cta = get_font(38, bold=True)
+
+    slides = []
+    chunks = [
+        ("URGENT EXAM ALERT", post["title"], post["point1"]),
+        ("KEY HIGHLIGHTS", post["title"], post["point2"]),
+        ("NEXT STEP & PREP", post["title"], post["point3"]),
+    ]
+    for i, (badge, title, body) in enumerate(chunks):
+        img, draw = create_base_canvas(badge)
+        draw.rounded_rectangle([64, 280, 1016, 700], radius=24, fill=(30, 58, 138), outline=(96, 165, 250), width=2)
+        draw_wrapped(draw, title, 96, 320, max_chars=28, font=f_title, fill=(255, 255, 255), line_gap=16)
+
+        draw.rounded_rectangle([64, 740, 1016, 1520], radius=24, fill=(22, 33, 58), outline=(51, 65, 85), width=2)
+        draw_wrapped(draw, body, 96, 790, max_chars=36, font=f_body, fill=(226, 232, 240), line_gap=18)
+
+        draw.text((96, 1580), "Save this Short & Subscribe for Instant Alerts!", font=f_cta, fill=(250, 204, 21))
+        p = out_dir / f"slide_post_{i}.png"
+        img.save(p)
+        slides.append(p)
+    return slides
+
+
+async def synthesize_tts(text: str, out_mp3: Path):
+    communicate = edge_tts.Communicate(text, VOICE, rate="+8%")
+    await communicate.save(str(out_mp3))
+
+
+def get_audio_duration(audio_path: Path) -> float:
+    out = subprocess.check_output(
+        [
+            "ffprobe", "-v", "error", "-show_entries", "format=duration",
+            "-of", "default=noprint_wrappers=1:nokey=1", str(audio_path),
+        ],
+        text=True,
+    ).strip()
+    return float(out)
+
+
+def build_video(slides: list[Path], durations: list[float], audio_path: Path, out_mp4: Path):
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
+        for slide, dur in zip(slides, durations):
+            f.write(f"file '{slide.as_posix()}'\n")
+            f.write(f"duration {dur:.2f}\n")
+        f.write(f"file '{slides[-1].as_posix()}'\n")
+        concat_file = Path(f.name)
+
+    try:
+        subprocess.run(
+            [
+                "ffmpeg", "-y",
+                "-f", "concat", "-safe", "0", "-i", str(concat_file),
+                "-i", str(audio_path),
+                "-c:v", "libx264", "-r", "30", "-pix_fmt", "yuv420p",
+                "-c:a", "aac", "-b:a", "128k",
+                "-shortest", str(out_mp4),
+            ],
+            check=True,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+        )
+    finally:
+        concat_file.unlink(missing_ok=True)
+
+
+def get_youtube_service():
+    if not TOKEN_PATH.exists():
+        raise FileNotFoundError(f"YouTube token file not found at {TOKEN_PATH}")
+    creds = Credentials.from_authorized_user_file(str(TOKEN_PATH), SCOPES)
+    if not creds.valid:
+        if creds.expired and creds.refresh_token:
+            creds.refresh(Request())
+            TOKEN_PATH.write_text(creds.to_json(), encoding="utf-8")
+        else:
+            raise RuntimeError("YouTube OAuth token invalid and cannot refresh.")
+    return build("youtube", "v3", credentials=creds)
+
+
+def upload_short(youtube, video_path: Path, title: str, description: str, tags: list[str], privacy: str):
+    body = {
+        "snippet": {
+            "title": title[:100],
+            "description": description[:4900],
+            "tags": tags[:15],
+            "categoryId": "27",
+        },
+        "status": {
+            "privacyStatus": privacy,
+            "selfDeclaredMadeForKids": False,
+        },
+    }
+    media = MediaFileUpload(str(video_path), mimetype="video/mp4", chunksize=-1, resumable=True)
+    req = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
+    resp = None
+    while resp is None:
+        _, resp = req.next_chunk()
+    return resp["id"]
+
+
+def fetch_already_uploaded(sb) -> set[str]:
+    res = sb.table("institute_settings").select("admin_dashboard_config").eq("institute_id", 10).maybe_single().execute()
+    cfg = ((res.data or {}).get("admin_dashboard_config") or {}).get("yt_shorts_config") or {}
+    return set(str(x) for x in cfg.get("uploaded_keys", []))
+
+
+def record_uploaded(sb, key: str, video_id: str):
+    res = sb.table("institute_settings").select("admin_dashboard_config").eq("institute_id", 10).maybe_single().execute()
+    dash = (res.data or {}).get("admin_dashboard_config") or {}
+    yt_cfg = dash.get("yt_shorts_config") or {}
+    keys = [str(x) for x in yt_cfg.get("uploaded_keys", [])]
+    if key not in keys:
+        keys.append(key)
+    yt_cfg["uploaded_keys"] = keys[-200:]
+    yt_cfg["last_video_id"] = video_id
+    dash["yt_shorts_config"] = yt_cfg
+    sb.table("institute_settings").update({"admin_dashboard_config": dash}).eq("institute_id", 10).execute()
+
+
+def pick_pyq(sb, uploaded: set[str]):
+    items = sb.table("question_folder_items").select("question_id").in_("folder_id", [3817, 3819, 3902, 3912, 3910, 64]).limit(400).execute()
+    q_ids = [r["question_id"] for r in (items.data or []) if f"q:{r['question_id']}" not in uploaded]
+    if not q_ids:
+        return None
+    qs = sb.table("questions").select("id, question_text, explanation").in_("id", q_ids[:80]).execute()
+    for q in qs.data or []:
+        raw = q.get("question_text") or ""
+        if "<img" in raw.lower():
+            continue
+        txt = clean_text(raw)
+        if len(txt) < 25 or len(txt) > 210 or IMAGE_DEPENDENT_RX.search(txt):
+            continue
+        opts_res = sb.table("question_options").select("option_label, option_text, is_correct").eq("question_id", q["id"]).order("option_order").execute()
+        opts = opts_res.data or []
+        if len(opts) < 4:
+            continue
+        cleaned_opts = [{"label": o["option_label"], "text": clean_text(o["option_text"]), "is_correct": o["is_correct"]} for o in opts[:4]]
+        if any(not o["text"] or len(o["text"]) > 70 or PLACEHOLDER_OPT_RX.match(o["text"]) for o in cleaned_opts):
+            continue
+        correct_idx = next((i for i, o in enumerate(cleaned_opts) if o["is_correct"]), -1)
+        if correct_idx < 0:
+            continue
+        return {
+            "id": q["id"],
+            "question": txt,
+            "options": cleaned_opts,
+            "correct_idx": correct_idx,
+            "answer_label": cleaned_opts[correct_idx]["label"],
+            "answer_text": cleaned_opts[correct_idx]["text"],
+            "explanation": clean_text(q.get("explanation") or ""),
+        }
+    return None
+
+
+def pick_post(sb, uploaded: set[str]):
+    res = sb.table("posts").select("id, title, slug, content").eq("status", "published").order("created_at", desc=True).limit(15).execute()
+    for p in res.data or []:
+        if f"post:{p['id']}" in uploaded:
+            continue
+        body = clean_text(p.get("content") or "")
+        if len(body) < 60:
+            continue
+        sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", body) if len(s.strip()) > 20]
+        return {
+            "id": p["id"],
+            "title": clean_text(p["title"])[:90],
+            "slug": p.get("slug") or str(p["id"]),
+            "point1": (sentences[0] if len(sentences) > 0 else body[:180])[:220],
+            "point2": (sentences[1] if len(sentences) > 1 else body[180:380])[:220],
+            "point3": "Check full details, eligibility, and preparation courses on Mahesh IES Academy.",
+        }
+    return None
+
+
+def notify_telegram(cfg: dict, msg: str):
+    if not cfg["tg_bot_token"] or not cfg["tg_chat_id"]:
+        return
+    try:
+        requests.post(
+            f"https://api.telegram.org/bot{cfg['tg_bot_token']}/sendMessage",
+            json={"chat_id": cfg["tg_chat_id"], "text": msg, "parse_mode": "HTML"},
+            timeout=15,
+        )
+    except Exception as e:
+        print(f"[Telegram Notify Warn]: {e}")
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mode", choices=["pyq", "post", "auto"], default="auto")
+    parser.add_argument("--privacy", choices=["public", "unlisted", "private"], default="public")
+    parser.add_argument("--dry-run", action="store_true")
+    args = parser.parse_args()
+
+    cfg = load_config()
+    sb = create_client(cfg["supabase_url"], cfg["supabase_key"])
+    uploaded = fetch_already_uploaded(sb)
+
+    mode = args.mode
+    post = pick_post(sb, uploaded) if mode in ("post", "auto") else None
+    pyq = None
+    if mode == "pyq" or (mode == "auto" and not post):
+        pyq = pick_pyq(sb, uploaded)
+        mode = "pyq"
+    elif post:
+        mode = "post"
+
+    if not pyq and not post:
+        print("No new PYQ or Post found to turn into a Short.")
+        return
+
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp_dir = Path(tmp)
+        audio_mp3 = tmp_dir / "voice.mp3"
+        out_mp4 = tmp_dir / "short.mp4"
+
+        if mode == "pyq":
+            slides = render_pyq_slides(pyq, tmp_dir)
+            exp_speech = pyq["explanation"][:140] if pyq.get("explanation") else "Master this concept for your upcoming engineering exam."
+            narration = (
+                f"Daily Civil Engineering Question! {pyq['question']} "
+                f"Take five seconds and comment your answer! "
+                f"The correct answer is Option {pyq['answer_label']}, {pyq['answer_text']}. "
+                f"{exp_speech} "
+                f"Download the Mahesh IES Academy app using the link in the description!"
+            )
+            asyncio.run(synthesize_tts(narration, audio_mp3))
+            total_dur = get_audio_duration(audio_mp3)
+            durations = [max(4.0, total_dur * 0.38), max(4.0, total_dur * 0.22), max(5.0, total_dur * 0.40)]
+            build_video(slides, durations, audio_mp3, out_mp4)
+
+            key = f"q:{pyq['id']}"
+            title = f"Can You Solve This Civil PYQ? (#{pyq['id']}) | GATE & SSC-JE #Shorts"
+            desc = (
+                f"🔥 Daily Civil Engineering PYQ Challenge — Mahesh IES Academy\n\n"
+                f"Q: {pyq['question']}\n"
+                f"✅ Answer: {pyq['answer_label']}) {pyq['answer_text']}\n\n"
+                f"📚 Practice 4,400+ Solved PYQs & Mock Tests:\n"
+                f"👉 https://maheshiesacademy.edustacks.co.in/store\n"
+                f"📱 App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile\n"
+                f"✈️ Telegram: https://t.me/maheshiesacademy\n\n"
+                f"#Shorts #CivilEngineering #GATE2027 #SSCJE #TNPSCAE #MaheshIESAcademy"
+            )
+            tags = ["Shorts", "Civil Engineering", "GATE 2027", "SSC JE", "TNPSC AE", "APPSC AEE", "Mahesh IES Academy"]
+        else:
+            slides = render_post_slides(post, tmp_dir)
+            narration = (
+                f"Important Exam Alert from Mahesh IES Academy! {post['title']}. "
+                f"{post['point1']} {post['point2']} "
+                f"Check the full details and preparation courses in the description link!"
+            )
+            asyncio.run(synthesize_tts(narration, audio_mp3))
+            total_dur = get_audio_duration(audio_mp3)
+            durations = [total_dur / 3.0, total_dur / 3.0, total_dur / 3.0]
+            build_video(slides, durations, audio_mp3, out_mp4)
+
+            key = f"post:{post['id']}"
+            title = f"{post['title'][:78]} #Shorts"
+            desc = (
+                f"📢 {post['title']}\n\n"
+                f"👉 Read Full Update: https://maheshiesacademy.edustacks.co.in/posts/{post['slug']}\n"
+                f"🛒 Courses & Test Series: https://maheshiesacademy.edustacks.co.in/store\n"
+                f"📱 App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile\n\n"
+                f"#Shorts #ExamAlert #TNPSC #GATE2027 #RRB #MaheshIESAcademy"
+            )
+            tags = ["Shorts", "Exam Alert", "TNPSC", "GATE 2027", "SSC JE", "Mahesh IES Academy"]
+
+        if args.dry_run:
+            print(f"[DRY RUN] Rendered {mode} Short ({out_mp4.stat().st_size} bytes): {title}")
+            return
+
+        youtube = get_youtube_service()
+        video_id = upload_short(youtube, out_mp4, title, desc, tags, args.privacy)
+        record_uploaded(sb, key, video_id)
+        yt_url = f"https://youtube.com/shorts/{video_id}"
+        print(f"Uploaded YouTube Short: {yt_url}")
+        notify_telegram(cfg, f"🎬 <b>Auto YouTube Short Published!</b>\n\n📌 <b>{html.escape(title)}</b>\n🔗 {yt_url}")
+
+
+if __name__ == "__main__":
+    main()
