@@ -163,12 +163,12 @@ def create_base_canvas(badge_text: str):
     draw.rounded_rectangle([56, 266, 875, 320], radius=16, fill=(37, 99, 235), outline=(96, 165, 250), width=2)
     draw.text((78, 280), badge_text, font=f_badge, fill=(255, 255, 255))
 
-    # Vibrant CTA banner cleanly above YouTube bottom overlay (y <= 1455)
-    draw.rounded_rectangle([56, 1365, 875, 1455], radius=20, fill=(16, 185, 129), outline=(110, 231, 183), width=2)
+    # Crisp White CTA banner with Gold border cleanly separated from Answer box (y <= 1455)
+    draw.rounded_rectangle([56, 1370, 875, 1458], radius=20, fill=(255, 255, 255), outline=(250, 204, 21), width=3)
     f_cta = get_font(27, bold=True)
     f_cta_sub = get_font(20, bold=True)
-    draw.text((80, 1379), "4,400+ Solved PYQs & Mock Tests", font=f_cta, fill=(4, 38, 26))
-    draw.text((80, 1417), "Link in Description  •  Subscribe Now!", font=f_cta_sub, fill=(6, 62, 42))
+    draw.text((80, 1384), "4,400+ Solved PYQs & Mock Tests", font=f_cta, fill=(15, 23, 42))
+    draw.text((80, 1422), "Link in Description  •  Subscribe Now!", font=f_cta_sub, fill=(37, 99, 235))
 
     return img, draw
 
@@ -204,8 +204,8 @@ def render_pyq_slides(pyq: dict, out_dir: Path, hook_text: str = "90% ASPIRANTS 
         for idx, opt in enumerate(pyq["options"][:4]):
             is_correct = (idx == pyq["correct_idx"])
             if stage == "answer" and is_correct:
-                bg, border, txt_color = (16, 185, 129), (167, 243, 208), (4, 38, 26)
-                badge_bg, badge_fg = (255, 255, 255), (6, 95, 70)
+                bg, border, txt_color = (5, 150, 105), (167, 243, 208), (255, 255, 255)
+                badge_bg, badge_fg = (255, 255, 255), (5, 122, 85)
             else:
                 bg, border, txt_color = (30, 41, 82), (71, 85, 135), (248, 250, 252)
                 badge_bg, badge_fg = (56, 189, 248), (12, 24, 52)
@@ -216,8 +216,7 @@ def render_pyq_slides(pyq: dict, out_dir: Path, hook_text: str = "90% ASPIRANTS 
             draw.text((90, opt_y + 28), label, font=f_badge_lbl, fill=badge_fg)
 
             text = opt["text"]
-            prefix = "✓ " if (stage == "answer" and is_correct) else ""
-            draw_wrapped(draw, f"{prefix}{text}", 146, opt_y + 24, max_chars=32, font=f_opt, fill=txt_color, line_gap=6)
+            draw_wrapped(draw, text, 146, opt_y + 24, max_chars=32, font=f_opt, fill=txt_color, line_gap=6)
             opt_y += 108
 
         # Status / Timer / Answer card cleanly above CTA (y <= 1350)
@@ -234,11 +233,11 @@ def render_pyq_slides(pyq: dict, out_dir: Path, hook_text: str = "90% ASPIRANTS 
             if bar_w > 10:
                 draw.rounded_rectangle([84, card_top + 74, 84 + bar_w, card_top + 100], radius=10, fill=(250, 204, 21))
         else:
-            draw.rounded_rectangle([56, card_top, 875, 1350], radius=18, fill=(6, 78, 59), outline=(52, 211, 153), width=3)
+            draw.rounded_rectangle([56, card_top, 875, 1340], radius=18, fill=(6, 78, 59), outline=(52, 211, 153), width=3)
             ans_lbl = str(pyq["answer_label"]).upper()
-            draw.text((80, card_top + 16), f"✓ Correct: {ans_lbl}) {pyq['answer_text'][:34]}", font=f_ans_hdr, fill=(167, 243, 208))
+            draw.text((80, card_top + 16), f"CORRECT: {ans_lbl}) {pyq['answer_text'][:34]}", font=f_ans_hdr, fill=(167, 243, 208))
             if pyq.get("explanation"):
-                draw_wrapped(draw, pyq["explanation"][:140], 80, card_top + 62, max_chars=42, font=f_exp, fill=(236, 253, 245), line_gap=8)
+                draw_wrapped(draw, pyq["explanation"][:135], 80, card_top + 60, max_chars=42, font=f_exp, fill=(255, 255, 255), line_gap=8)
 
         p = out_dir / f"slide_{stage}.png"
         img.save(p)
