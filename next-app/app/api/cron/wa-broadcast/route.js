@@ -21,15 +21,40 @@ const FOOTER_LINKS =
     `• Telegram: https://t.me/maheshiesacademy\n` +
     `• WhatsApp Channel: https://whatsapp.com/channel/0029Va9zzCt6mYPJDKgU0x1M`;
 
+const CIVIL_PYQ_FOLDER_IDS = [3902, 3814, 637, 903, 64];
+const CIVIL_SUBJECT_IDS = [14, 5, 28, 35, 309, 312, 370, 412, 120, 158];
+
 async function buildPyqMessage(usedQuestionIds) {
-    const { data: pool } = await supabaseAdmin
-        .from('questions')
-        .select('id, question_text')
-        .order('id', { ascending: false })
-        .limit(80);
+    // Prefer Civil Engineering PYQ folders first
+    const { data: folderItems } = await supabaseAdmin
+        .from('question_folder_items')
+        .select('question_id')
+        .in('folder_id', CIVIL_PYQ_FOLDER_IDS)
+        .limit(300);
+
+    const folderQIds = Array.from(new Set((folderItems || []).map(f => f.question_id).filter(Boolean)));
+    let pool = [];
+
+    if (folderQIds.length > 0) {
+        const { data: civilQs } = await supabaseAdmin
+            .from('questions')
+            .select('id, question_text')
+            .in('id', folderQIds.slice(0, 120));
+        pool = civilQs || [];
+    }
+
+    if (pool.length < 15) {
+        const { data: subjQs } = await supabaseAdmin
+            .from('questions')
+            .select('id, question_text')
+            .in('subject_id', CIVIL_SUBJECT_IDS)
+            .order('id', { ascending: false })
+            .limit(80);
+        pool = [...pool, ...(subjQs || [])];
+    }
 
     const picked = [];
-    for (const q of pool || []) {
+    for (const q of pool) {
         if (usedQuestionIds.has(q.id)) continue;
         const txt = latexToUnicode(q.question_text);
         if (txt.length < 20 || txt.length > 260) continue;
@@ -59,7 +84,7 @@ async function buildPyqMessage(usedQuestionIds) {
 
     return {
         questionIds: picked.map(q => q.id),
-        text: `🔥 *Daily 5 PYQs Challenge — Mahesh IES Academy*\n\n${qBlock}\n\n✅ *Answers:* ${ansBlock}${FOOTER_LINKS}`,
+        text: `🔥 *Daily 5 Civil Engineering PYQs — Mahesh IES Academy*\n\n${qBlock}\n\n✅ *Answers:* ${ansBlock}${FOOTER_LINKS}`,
     };
 }
 
