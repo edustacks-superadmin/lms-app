@@ -272,7 +272,7 @@ def render_post_slides(post: dict, out_dir: Path):
     return slides
 
 
-def generate_hook_and_shortcut(gemini_key: str, pyq: dict) -> tuple[str, str]:
+def generate_hook_and_shortcut(gemini_keys, pyq: dict) -> tuple[str, str]:
     """Ask Gemini only for a short dynamic hook banner and a 1-line Tanglish shortcut (never altering question/options/answer)."""
     fallback_hooks = [
         "90% ASPIRANTS FAIL THIS TRAP!",
@@ -284,30 +284,35 @@ def generate_hook_and_shortcut(gemini_key: str, pyq: dict) -> tuple[str, str]:
     default_hook = fallback_hooks[pyq["id"] % len(fallback_hooks)]
     default_shortcut = "Indha standard concept exam-la romba mukkiyam, nalla note pannikonga."
 
-    if not gemini_key:
+    keys = [gemini_keys] if isinstance(gemini_keys, str) else list(gemini_keys or [])
+    if not keys:
         return default_hook, default_shortcut
 
-    try:
-        prompt = (
-            "Return TWO short lines separated by '|||' for a Civil Engineering YouTube Short:\n"
-            "Line 1: A punchy 4-5 word ALL-CAPS hook banner (e.g. 'MOST REPEATED SSC-JE PYQ!' or 'ONLY 10% SOLVE THIS!').\n"
-            "Line 2: A 1-sentence Tanglish (Tamil + English in simple Roman letters) exam-hall shortcut explaining why the answer is right.\n"
-            "Output ONLY Line 1 ||| Line 2.\n\n"
-            f"Question: {pyq['question']}\nCorrect Answer: {pyq['answer_label']}) {pyq['answer_text']}\n"
-            f"Explanation: {pyq.get('explanation', '')[:200]}"
-        )
-        r = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={gemini_key}",
-            json={"contents": [{"parts": [{"text": prompt}]}]},
-            timeout=25,
-        )
-        if r.ok:
-            txt = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-            if "|||" in txt:
-                h, s = [x.strip() for x in txt.split("|||", 1)]
-                return (h[:36] or default_hook), (s[:180] or default_shortcut)
-    except Exception as e:
-        print(f"[Hook/Shortcut fallback]: {e}")
+    prompt = (
+        "Return TWO short lines separated by '|||' for a Civil Engineering YouTube Short:\n"
+        "Line 1: A punchy 4-5 word ALL-CAPS hook banner (e.g. 'MOST REPEATED SSC-JE PYQ!' or 'ONLY 10% SOLVE THIS!').\n"
+        "Line 2: A 1-sentence Tanglish (Tamil + English in simple Roman letters) exam-hall shortcut explaining why the answer is right.\n"
+        "Output ONLY Line 1 ||| Line 2.\n\n"
+        f"Question: {pyq['question']}\nCorrect Answer: {pyq['answer_label']}) {pyq['answer_text']}\n"
+        f"Explanation: {pyq.get('explanation', '')[:200]}"
+    )
+
+    for key in keys:
+        try:
+            r = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={key}",
+                json={"contents": [{"parts": [{"text": prompt}]}]},
+                timeout=25,
+            )
+            if r.status_code == 429:
+                continue
+            if r.ok:
+                txt = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                if "|||" in txt:
+                    h, s = [x.strip() for x in txt.split("|||", 1)]
+                    return (h[:36] or default_hook), (s[:180] or default_shortcut)
+        except Exception as e:
+            print(f"[Hook/Shortcut fallback]: {e}")
 
     return default_hook, default_shortcut
 
@@ -611,7 +616,7 @@ def main():
         out_mp4 = tmp_dir / "short.mp4"
 
         if mode == "pyq":
-            hook_banner, shortcut_line = generate_hook_and_shortcut(cfg["gemini_api_key"], pyq)
+            hook_banner, shortcut_line = generate_hook_and_shortcut(cfg["gemini_api_keys"], pyq)
             slides = render_pyq_slides(pyq, tmp_dir, hook_text=hook_banner)
             q_speech, a_speech = build_exact_tanglish_parts(pyq, shortcut_line)
 
