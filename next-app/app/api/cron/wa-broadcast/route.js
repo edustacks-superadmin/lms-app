@@ -137,11 +137,12 @@ export async function GET(req) {
             messageText = pyq.text;
         }
 
-        const results = [];
-        for (const target of WA_TARGETS) {
-            const res = await sendWhatsAppMessage({ to: target.id, message: messageText });
-            results.push({ id: target.id, name: target.name, success: Boolean(res?.success), error: res?.error || null });
-        }
+        const results = await Promise.all(
+            WA_TARGETS.map(async (target) => {
+                const res = await sendWhatsAppMessage({ to: target.id, message: messageText });
+                return { id: target.id, name: target.name, success: Boolean(res?.success), error: res?.error || null };
+            })
+        );
 
         const sentCount = results.filter(r => r.success).length;
 

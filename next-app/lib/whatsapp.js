@@ -269,7 +269,7 @@ export async function sendWhatsAppMessage({ to, message, sessionId }) {
                 chatId: chatId,
                 text: message,
             }),
-            signal: AbortSignal.timeout(15000),
+            signal: AbortSignal.timeout(45000),
         });
 
         let data = await res.json();
