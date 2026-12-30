@@ -52,8 +52,11 @@ function isQuestionValidForTelegramPoll(q) {
     const rawHtml = String(q.question_text || '');
     const cleanQ = cleanText(rawHtml);
 
-    // 1. Skip if question contains visual images (Telegram Poll cannot render images)
-    if (/<img\b/i.test(rawHtml)) return false;
+    // 1. Skip if question contains visual images or references a figure/diagram (Telegram Poll cannot render images)
+    if (/<img\b/i.test(rawHtml) || q.image_url || q.diagram_url) return false;
+    const referencesVisual =
+        /\b(shown\s+in\s+(the\s+)?(fig|figure|diagram|circuit|graph|sketch|table|above|below)|given\s+(fig|figure|diagram|circuit)|following\s+(fig|figure|diagram|circuit)|refer\s+(to\s+)?(the\s+)?(fig|figure|diagram)|as\s+shown\s+(above|below)|in\s+the\s+(above|below)\s+(fig|figure|diagram|circuit)|figure\s+shows)\b/i.test(cleanQ);
+    if (referencesVisual) return false;
 
     // 1b. Skip if question or any option contains LaTeX / math equations (Telegram Poll cannot render LaTeX)
     if (hasLatexEquation(rawHtml)) return false;
@@ -101,40 +104,65 @@ function isQuestionValidForTelegramPoll(q) {
     return opts.some(o => o.is_correct === true);
 }
 
-// Fetch a high-quality MCQ for a specific channel and topic
+// Resolve a set of root subject IDs into all descendant subject IDs for the institute
+async function getDescendantSubjectIds(rootIds, instituteId = 10) {
+    const { data: allSubs } = await supabaseAdmin
+        .from('subjects')
+        .select('id, parent_id')
+        .eq('institute_id', instituteId);
+
+    const result = new Set(rootIds);
+    let added = true;
+    while (added) {
+        added = false;
+        for (const s of allSubs || []) {
+            if (s.parent_id && result.has(s.parent_id) && !result.has(s.id)) {
+                result.add(s.id);
+                added = true;
+            }
+        }
+    }
+    return Array.from(result);
+}
+
+// Fetch a high-quality MCQ for a specific channel and topic (strictly scoped — never cross-subject)
 async function fetchQuizQuestion(channelType, topic, sentIds = [], instituteId = 10) {
     let question = null;
 
     if (topic === 'civil') {
         if (channelType === 'appsc') {
-            // Sourced from APPSC Civil (Course 239 or APPSC Civil folders)
+            // Sourced strictly from APPSC Civil subject tree
+            const civilSubjectIds = await getDescendantSubjectIds(
+                [14, 433, 446, 459, 472, 484, 498, 511, 526, 539, 552, 601, 692],
+                instituteId
+            );
             const { data: candidates } = await supabaseAdmin
                 .from('questions')
                 .select('id, question_text, explanation, subject_id, question_options(id, option_label, option_text, is_correct, option_order)')
                 .eq('institute_id', instituteId)
-                .in('subject_id', [14, 24, 307, 518, 550])
+                .in('subject_id', civilSubjectIds)
                 .order('id', { ascending: false })
-                .limit(60);
+                .limit(250);
 
-            const filtered = (candidates || []).filter(q => 
+            const filtered = (candidates || []).filter(q =>
                 !sentIds.includes(q.id) &&
                 isQuestionValidForTelegramPoll(q)
             );
             if (filtered.length > 0) {
-                question = filtered[Math.floor(Math.random() * Math.min(filtered.length, 5))];
+                question = filtered[Math.floor(Math.random() * Math.min(filtered.length, 15))];
             }
         } else {
-            // Sourced from TNPSC Civil (Folder 3818 - Code 509 1000 Qns, or civil subjects)
+            // Sourced from TNPSC Civil (Folder 3818 - Code 509 1000 Qns, then TNPSC Civil subject tree)
             const { data: folderItems } = await supabaseAdmin
                 .from('question_folder_items')
                 .select('question_id')
                 .eq('folder_id', 3818)
                 .order('position', { ascending: true })
-                .limit(200);
+                .limit(500);
 
             const qIds = (folderItems || []).map(f => f.question_id).filter(id => !sentIds.includes(id));
             if (qIds.length > 0) {
-                const targetIds = qIds.slice(0, 30);
+                const targetIds = qIds.slice(0, 60);
                 const { data: qDataList } = await supabaseAdmin
                     .from('questions')
                     .select('id, question_text, explanation, subject_id, question_options(id, option_label, option_text, is_correct, option_order)')
@@ -145,24 +173,46 @@ async function fetchQuizQuestion(channelType, topic, sentIds = [], instituteId =
                     question = validList[Math.floor(Math.random() * validList.length)];
                 }
             }
+
+            if (!question) {
+                const tnpscCivilIds = await getDescendantSubjectIds([620, 670, 645, 634, 658, 762, 14], instituteId);
+                const { data: candidates } = await supabaseAdmin
+                    .from('questions')
+                    .select('id, question_text, explanation, subject_id, question_options(id, option_label, option_text, is_correct, option_order)')
+                    .eq('institute_id', instituteId)
+                    .in('subject_id', tnpscCivilIds)
+                    .order('id', { ascending: false })
+                    .limit(200);
+
+                const filtered = (candidates || []).filter(q =>
+                    !sentIds.includes(q.id) &&
+                    isQuestionValidForTelegramPoll(q)
+                );
+                if (filtered.length > 0) {
+                    question = filtered[Math.floor(Math.random() * Math.min(filtered.length, 15))];
+                }
+            }
         }
     } else if (topic === 'aptitude') {
         // Aptitude & Mental Ability
-        const aptSubjectIds = channelType === 'appsc' ? [566, 18, 7] : [586, 7, 18];
+        const aptSubjectIds = await getDescendantSubjectIds(
+            channelType === 'appsc' ? [566, 18, 7] : [586, 7, 18],
+            instituteId
+        );
         const { data: candidates } = await supabaseAdmin
             .from('questions')
             .select('id, question_text, explanation, subject_id, question_options(id, option_label, option_text, is_correct, option_order)')
             .eq('institute_id', instituteId)
             .in('subject_id', aptSubjectIds)
             .order('id', { ascending: false })
-            .limit(60);
+            .limit(200);
 
-        const filtered = (candidates || []).filter(q => 
+        const filtered = (candidates || []).filter(q =>
             !sentIds.includes(q.id) &&
             isQuestionValidForTelegramPoll(q)
         );
         if (filtered.length > 0) {
-            question = filtered[Math.floor(Math.random() * Math.min(filtered.length, 5))];
+            question = filtered[Math.floor(Math.random() * Math.min(filtered.length, 15))];
         }
     } else {
         // General Studies (GS)
@@ -171,11 +221,11 @@ async function fetchQuizQuestion(channelType, topic, sentIds = [], instituteId =
             .from('question_folder_items')
             .select('question_id')
             .eq('folder_id', folderId)
-            .limit(150);
+            .limit(300);
 
         const qIds = (folderItems || []).map(f => f.question_id).filter(id => !sentIds.includes(id));
         if (qIds.length > 0) {
-            const targetIds = qIds.slice(0, 30);
+            const targetIds = qIds.slice(0, 60);
             const { data: qDataList } = await supabaseAdmin
                 .from('questions')
                 .select('id, question_text, explanation, subject_id, question_options(id, option_label, option_text, is_correct, option_order)')
@@ -186,23 +236,27 @@ async function fetchQuizQuestion(channelType, topic, sentIds = [], instituteId =
                 question = validList[Math.floor(Math.random() * validList.length)];
             }
         }
-    }
 
-    // Generic Fallback if specific pool didn't yield an unsent question
-    if (!question) {
-        const { data: fallbackCandidates } = await supabaseAdmin
-            .from('questions')
-            .select('id, question_text, explanation, subject_id, question_options(id, option_label, option_text, is_correct, option_order)')
-            .eq('institute_id', instituteId)
-            .order('id', { ascending: false })
-            .limit(100);
+        if (!question) {
+            const gsSubjectIds = await getDescendantSubjectIds(
+                channelType === 'appsc' ? [564] : [577],
+                instituteId
+            );
+            const { data: candidates } = await supabaseAdmin
+                .from('questions')
+                .select('id, question_text, explanation, subject_id, question_options(id, option_label, option_text, is_correct, option_order)')
+                .eq('institute_id', instituteId)
+                .in('subject_id', gsSubjectIds)
+                .order('id', { ascending: false })
+                .limit(200);
 
-        const validFallback = (fallbackCandidates || []).filter(q => 
-            !sentIds.includes(q.id) &&
-            isQuestionValidForTelegramPoll(q)
-        );
-        if (validFallback.length > 0) {
-            question = validFallback[Math.floor(Math.random() * Math.min(validFallback.length, 5))];
+            const filtered = (candidates || []).filter(q =>
+                !sentIds.includes(q.id) &&
+                isQuestionValidForTelegramPoll(q)
+            );
+            if (filtered.length > 0) {
+                question = filtered[Math.floor(Math.random() * Math.min(filtered.length, 15))];
+            }
         }
     }
 
