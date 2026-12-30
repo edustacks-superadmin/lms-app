@@ -1,0 +1,73 @@
+name: Build & Deploy next-app to Oracle VM
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - 'next-app/**'
+      - '.github/workflows/deploy-oracle-vm.yml'
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: next-app/package-lock.json
+
+      - name: Install next-app dependencies
+        working-directory: next-app
+        run: npm ci
+
+      - name: Build next-app
+        working-directory: next-app
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run build
+
+      - name: Package .next build output
+        run: tar -czf /tmp/next-build.tar.gz -C next-app .next
+
+      - name: Deploy to Oracle VM
+        env:
+          ORACLE_VM_SSH_KEY: ${{ secrets.ORACLE_VM_SSH_KEY }}
+          ORACLE_VM_HOST: 129.203.46.196
+          ORACLE_VM_USER: ubuntu
+        run: |
+          mkdir -p ~/.ssh
+          echo "$ORACLE_VM_SSH_KEY" > ~/.ssh/oracle_vm.key
+          chmod 600 ~/.ssh/oracle_vm.key
+          ssh-keyscan -H "$ORACLE_VM_HOST" >> ~/.ssh/known_hosts
+
+          scp -i ~/.ssh/oracle_vm.key /tmp/next-build.tar.gz "$ORACLE_VM_USER@$ORACLE_VM_HOST:/tmp/next-build.tar.gz"
+
+          ssh -i ~/.ssh/oracle_vm.key "$ORACLE_VM_USER@$ORACLE_VM_HOST" bash -s << 'EOF'
+            set -euo pipefail
+            cd /home/ubuntu/lms-app
+            git pull origin main
+
+            cd /home/ubuntu/lms-app/next-app
+            rm -rf .next_new .next_old
+            mkdir -p .next_new
+            tar -xzf /tmp/next-build.tar.gz -C .next_new --strip-components=1
+            if [ -d .next ]; then
+              mv .next .next_old
+            fi
+            mv .next_new .next
+            rm -rf .next_old /tmp/next-build.tar.gz
+
+            pm2 restart lms-next
+            pm2 status
+          EOF
