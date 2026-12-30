@@ -51,7 +51,11 @@ jobs:
             exit 1
           fi
           mkdir -p ~/.ssh
-          printf '%s\n' "$ORACLE_VM_SSH_KEY" | tr -d '\r' > ~/.ssh/oracle_vm.key
+          if echo "$ORACLE_VM_SSH_KEY" | grep -q "BEGIN"; then
+            printf '%s\n' "$ORACLE_VM_SSH_KEY" | tr -d '\r' > ~/.ssh/oracle_vm.key
+          else
+            printf '%s' "$ORACLE_VM_SSH_KEY" | tr -d '[:space:]' | base64 -d > ~/.ssh/oracle_vm.key
+          fi
           chmod 600 ~/.ssh/oracle_vm.key
           ssh-keyscan -H "$ORACLE_VM_HOST" >> ~/.ssh/known_hosts
 
