@@ -42,7 +42,7 @@ TOKEN_PATH = ROOT_DIR / "youtube_token.json"
 SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
 
 WIDTH, HEIGHT = 1080, 1920
-VOICE = "en-IN-PrabhatNeural"
+VOICE = "ta-IN-PallaviNeural"
 
 IMAGE_DEPENDENT_RX = re.compile(
     r"\b(shown below|given below|in the figure|given figure|diagram|following figure|circuit shown|above figure|figure shows)\b",
