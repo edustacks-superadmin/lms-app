@@ -70,6 +70,7 @@ def load_config():
         "tg_bot_token": get("TELEGRAM_ADMIN_BOT_TOKEN") or get("TELEGRAM_BOT_TOKEN"),
         "tg_chat_id": get("TELEGRAM_ADMIN_CHAT_ID"),
         "gemini_api_key": (get("GEMINI_API_KEYS") or get("GEMINI_API_KEY") or "").split(",")[0].strip(),
+        "gemini_api_keys": [k.strip() for k in (get("GEMINI_API_KEYS") or get("GEMINI_API_KEY") or "").split(",") if k.strip()],
     }
 
 
@@ -358,31 +359,36 @@ def concat_audio_with_pause(part1: Path, pause_sec: float, part2: Path, out_audi
     )
 
 
-def synthesize_gemini_tts(gemini_key: str, text: str, out_audio: Path) -> bool:
-    if not gemini_key:
-        return False
-    try:
-        r = requests.post(
-            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key={gemini_key}",
-            json={
-                "contents": [{"parts": [{"text": text}]}],
-                "generationConfig": {
-                    "responseModalities": ["AUDIO"],
-                    "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Kore"}}},
+def synthesize_gemini_tts(gemini_keys, text: str, out_audio: Path) -> bool:
+    keys = [gemini_keys] if isinstance(gemini_keys, str) else list(gemini_keys or [])
+    for key in keys:
+        if not key:
+            continue
+        try:
+            r = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key={key}",
+                json={
+                    "contents": [{"parts": [{"text": text}]}],
+                    "generationConfig": {
+                        "responseModalities": ["AUDIO"],
+                        "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Kore"}}},
+                    },
                 },
-            },
-            timeout=45,
-        )
-        if not r.ok:
-            print(f"[Gemini TTS HTTP {r.status_code}]: {r.text[:200]}")
-            return False
-        import base64
-        part = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
-        out_audio.write_bytes(base64.b64decode(part["data"]))
-        return True
-    except Exception as e:
-        print(f"[Gemini TTS fallback]: {e}")
-        return False
+                timeout=45,
+            )
+            if r.status_code == 429:
+                print("[Gemini TTS HTTP 429]: Trying next API key...")
+                continue
+            if not r.ok:
+                print(f"[Gemini TTS HTTP {r.status_code}]: {r.text[:200]}")
+                continue
+            import base64
+            part = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
+            out_audio.write_bytes(base64.b64decode(part["data"]))
+            return True
+        except Exception as e:
+            print(f"[Gemini TTS fallback]: {e}")
+    return False
 
 
 async def synthesize_tts(text: str, out_mp3: Path):
@@ -611,13 +617,13 @@ def main():
 
             p1_wav, p1_mp3 = tmp_dir / "p1.wav", tmp_dir / "p1.mp3"
             p2_wav, p2_mp3 = tmp_dir / "p2.wav", tmp_dir / "p2.mp3"
-            if synthesize_gemini_tts(cfg["gemini_api_key"], q_speech, p1_wav):
+            if synthesize_gemini_tts(cfg["gemini_api_keys"], q_speech, p1_wav):
                 p1_file = p1_wav
             else:
                 asyncio.run(synthesize_tts(q_speech, p1_mp3))
                 p1_file = p1_mp3
 
-            if synthesize_gemini_tts(cfg["gemini_api_key"], a_speech, p2_wav):
+            if synthesize_gemini_tts(cfg["gemini_api_keys"], a_speech, p2_wav):
                 p2_file = p2_wav
             else:
                 asyncio.run(synthesize_tts(a_speech, p2_mp3))
@@ -630,7 +636,10 @@ def main():
             build_video(slides, durations, audio_wav, out_mp4)
 
             key = f"q:{pyq['id']}"
-            title = f"90% Aspirants Fail This Civil PYQ! (#{pyq['id']}) | Tanglish #Shorts"
+            q_short = pyq["question"].rstrip("?.: ")
+            if len(q_short) > 58:
+                q_short = q_short[:55].rsplit(" ", 1)[0] + "..."
+            title = f"{q_short} | Civil PYQ #{pyq['id']} #Shorts"
             desc = (
                 f"🔥 Daily Civil Engineering PYQ Challenge (Tanglish) — Mahesh IES Academy\n\n"
                 f"Q: {pyq['question']}\n"
@@ -648,7 +657,7 @@ def main():
                 f"Important Exam Alert! {post['title']}. {post['point1']} "
                 f"Full details description link la irukku, check pannunga!"
             )
-            if synthesize_gemini_tts(cfg["gemini_api_key"], narration, audio_wav):
+            if synthesize_gemini_tts(cfg["gemini_api_keys"], narration, audio_wav):
                 audio_file = audio_wav
             else:
                 asyncio.run(synthesize_tts(narration, audio_mp3))
