@@ -58,6 +58,7 @@ async function buildPyqMessageForTarget(target, usedQuestionIds) {
         .in('id', candidateIds.slice(0, 120));
 
 const IMAGE_DEPENDENT_RX = /\b(shown below|given below|in the figure|given figure|diagram|following figure|circuit shown|above figure)\b/i;
+const PLACEHOLDER_OPT_RX = /^(சரியான விடை|தவறான விடை|correct answer|wrong answer|option\s*[a-d])$/i;
 
     const picked = [];
     for (const q of pool || []) {
@@ -73,8 +74,11 @@ const IMAGE_DEPENDENT_RX = /\b(shown below|given below|in the figure|given figur
             .eq('question_id', q.id)
             .order('option_order', { ascending: true });
 
+        const optTexts = (opts || []).map(o => latexToUnicode(o.option_text));
+        const hasPlaceholderOpt = optTexts.some(t => !t || PLACEHOLDER_OPT_RX.test(t));
+        const allDistinct = new Set(optTexts.map(t => t.toLowerCase())).size === optTexts.length;
         const correct = (opts || []).find(o => o.is_correct);
-        if (opts && opts.length >= 2 && correct) {
+        if (opts && opts.length >= 2 && correct && !hasPlaceholderOpt && allDistinct) {
             usedQuestionIds.add(q.id);
             picked.push({
                 id: q.id,

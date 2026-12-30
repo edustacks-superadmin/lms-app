@@ -8,6 +8,8 @@ import { latexToUnicode, escapeTelegramHtml } from '@/lib/server/telegramFormat'
 export const maxDuration = 60;
 
 const IMAGE_DEPENDENT_RX = /\b(shown below|given below|in the figure|given figure|diagram|following figure|circuit shown|above figure)\b/i;
+const PLACEHOLDER_OPT_RX = /^(சரியான விடை|தவறான விடை|correct answer|wrong answer|option\s*[a-d])$/i;
+const PLACEHOLDER_Q_RX = /விடை தெரியவில்லை என்பதைக் குறிக்கும்|பின்வரும் வினாக்களுக்கு \(A\), \(B\), \(C\), \(D\) மற்றும் \(E\)|^கீழ்க்கண்டவற்றுள் சரியான விடையைத் தேர்ந்தெடுக்கவும்[.।]?$/i;
 
 const TG_CHANNEL_TARGETS = [
     {
@@ -22,7 +24,7 @@ const TG_CHANNEL_TARGETS = [
         chatId: '@tnpsc_group4exam',
         name: 'TNPSC Group 4',
         header: '🔥 <b>Daily 5 TNPSC Group 4 &amp; GS PYQs — Mahesh IES Academy</b>',
-        folderIds: [3880, 3881, 3934, 3935, 3936, 3885, 3884],
+        folderIds: [3885, 3884, 3883, 3882, 3876, 3879],
         storeUrl: 'https://maheshiesacademy.edustacks.co.in/store/product/84',
         ctaLabel: '4,400+ Solved TNPSC Group IV &amp; GS PYQs E-Booklet',
     },
@@ -71,7 +73,7 @@ async function buildPyqPostForChannel(target, usedIds) {
         if (/<img\b/i.test(q.question_text || '')) continue;
         const txt = cleanText(q.question_text);
         if (txt.length < 20 || txt.length > 260) continue;
-        if (IMAGE_DEPENDENT_RX.test(txt)) continue;
+        if (IMAGE_DEPENDENT_RX.test(txt) || PLACEHOLDER_Q_RX.test(txt)) continue;
 
         const { data: opts } = await supabaseAdmin
             .from('question_options')
@@ -79,8 +81,11 @@ async function buildPyqPostForChannel(target, usedIds) {
             .eq('question_id', q.id)
             .order('option_order', { ascending: true });
 
+        const optTexts = (opts || []).map(o => cleanText(o.option_text));
+        const hasPlaceholderOpt = optTexts.some(t => !t || PLACEHOLDER_OPT_RX.test(t));
+        const allDistinct = new Set(optTexts.map(t => t.toLowerCase())).size === optTexts.length;
         const correct = (opts || []).find(o => o.is_correct);
-        if (opts && opts.length >= 2 && correct) {
+        if (opts && opts.length >= 2 && correct && !hasPlaceholderOpt && allDistinct) {
             usedIds.add(q.id);
             picked.push({
                 id: q.id,
