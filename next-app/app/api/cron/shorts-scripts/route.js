@@ -46,7 +46,7 @@ export async function GET(req) {
         }
 
         const genAI = new GoogleGenerativeAI(apiKey);
-        const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+        const model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash-lite' });
 
         const prompt = `Create a crisp 45-second YouTube Shorts / Instagram Reels script for Indian competitive exam aspirants (GATE / SSC JE / RRB / TNPSC) based on this high-trap question:
 
@@ -74,7 +74,7 @@ Keep it practical and ready to record.`;
             agentId: 'yt-shorts-script-agent',
             status: 'ok',
             provider: 'gemini',
-            model: 'gemini-2.5-flash',
+            model: 'gemini-3.5-flash-lite',
             latencyMs: Date.now() - start,
             meta: { questionId: q.id, sentToAdmin: chatIds.length },
         });
@@ -85,7 +85,7 @@ Keep it practical and ready to record.`;
             agentId: 'yt-shorts-script-agent',
             status: 'error',
             provider: 'gemini',
-            model: 'gemini-2.5-flash',
+            model: 'gemini-3.5-flash-lite',
             latencyMs: Date.now() - start,
             errorMessage: err?.message || 'Shorts script generation failed',
         });

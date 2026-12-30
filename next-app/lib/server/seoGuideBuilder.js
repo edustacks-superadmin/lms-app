@@ -26,7 +26,7 @@ export async function runSeoGuideBuilder({ agentId, branchLabel, topics, storeFi
         const picked = topics.find(t => !usedTopics.has(t.key)) || topics[0];
 
         const genAI = new GoogleGenerativeAI(apiKey);
-        const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+        const model = genAI.getGenerativeModel({ model: 'gemini-3.5-flash-lite' });
 
         const prompt = `Write a structured, high-converting SEO guide article in clean HTML (<h2>, <h3>, <p>, <ul>, <li>, <table>) for Indian competitive engineering aspirants (${branchLabel}) on:
 Topic: ${picked.title}
@@ -73,7 +73,7 @@ Keep it accurate, practical, and ~500-700 words.`;
             agentId,
             status: 'ok',
             provider: 'gemini',
-            model: 'gemini-2.5-flash',
+            model: 'gemini-3.5-flash-lite',
             latencyMs: Date.now() - start,
             meta: { topicKey: picked.key, postId: post.id },
         });
@@ -84,7 +84,7 @@ Keep it accurate, practical, and ~500-700 words.`;
             agentId,
             status: 'error',
             provider: 'gemini',
-            model: 'gemini-2.5-flash',
+            model: 'gemini-3.5-flash-lite',
             latencyMs: Date.now() - start,
             errorMessage: err?.message || 'SEO guide builder failed',
         });

@@ -14,7 +14,7 @@ export async function GET(req) {
         agentId: 'portal-watcher-upsc-ese',
         label: 'UPSC ESE & GATE Portal Watcher',
         sources: [
-            { name: 'GATE 2027 (IITM)', url: 'https://gate2027.iitm.ac.in/notifications.html' },
+            { name: 'GATE 2027 (IITM)', url: 'https://gate2027.iitm.ac.in/notifications' },
             { name: 'GATE 2027 Home', url: 'https://gate2027.iitm.ac.in/' },
             { name: 'UPSC Whats New', url: 'https://upsc.gov.in/' },
         ],
