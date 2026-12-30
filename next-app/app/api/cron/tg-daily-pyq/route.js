@@ -87,7 +87,23 @@ export async function GET(req) {
             `📺 YouTube: https://www.youtube.com/channel/UCO-pkRGJeRZzmxwDokhOpsg`;
 
         const channelTarget = process.env.TELEGRAM_CHANNEL_ID || '@maheshiesacademy';
-        const channelRes = await sendMessage(channelTarget, postText, { parse_mode: 'HTML' });
+        const broadcastToken = process.env.TELEGRAM_BROADCAST_BOT_TOKEN;
+        let channelRes = { ok: false };
+        if (broadcastToken) {
+            const tgRes = await fetch(`https://api.telegram.org/bot${broadcastToken}/sendMessage`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    chat_id: channelTarget,
+                    text: postText,
+                    parse_mode: 'HTML',
+                    disable_web_page_preview: true,
+                }),
+            });
+            channelRes = await tgRes.json();
+        } else {
+            channelRes = await sendMessage(channelTarget, postText, { parse_mode: 'HTML' });
+        }
 
         let deliveredTo = channelTarget;
         if (!channelRes?.ok) {
