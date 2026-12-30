@@ -332,13 +332,16 @@ def build_exact_tanglish_parts(pyq: dict, shortcut: str) -> tuple[str, str]:
 
 
 def concat_audio_with_pause(part1: Path, pause_sec: float, part2: Path, out_audio: Path):
-    """Concatenate part1 + silence(pause_sec) + part2 into a single WAV/MP3 for exact video sync."""
+    """Concatenate part1 + 5s countdown tick SFX + answer-reveal chime + part2 for exact sync."""
     ffmpeg = _get_ffmpeg_bin()
+    # 5 crisp 90ms countdown ticks (at 0s, 1s, 2s, 3s, 4s) + bright 2-note reveal ding at start of part2
     filter_complex = (
         f"[0:a]aresample=24000,aformat=channel_layouts=mono[a0];"
-        f"anullsrc=r=24000:cl=mono:d={pause_sec:.2f}[sil];"
-        f"[1:a]aresample=24000,aformat=channel_layouts=mono[a1];"
-        f"[a0][sil][a1]concat=n=3:v=0:a=1[out]"
+        f"aevalsrc='0.22*sin(2*PI*880*t)*exp(-28*mod(t,1))*lt(mod(t,1),0.09)':s=24000:c=mono:d={pause_sec:.2f}[ticks];"
+        f"aevalsrc='0.28*(sin(2*PI*523.25*t)+0.8*sin(2*PI*659.25*t)+0.6*sin(2*PI*783.99*t))*exp(-7*t)':s=24000:c=mono:d=0.45[ding];"
+        f"[1:a]aresample=24000,aformat=channel_layouts=mono[a1_raw];"
+        f"[ding][a1_raw]concat=n=2:v=0:a=1[a1];"
+        f"[a0][ticks][a1]concat=n=3:v=0:a=1[out]"
     )
     subprocess.run(
         [
@@ -623,7 +626,7 @@ def main():
             d1 = get_audio_duration(p1_file)
             d2 = get_audio_duration(p2_file)
             concat_audio_with_pause(p1_file, 5.0, p2_file, audio_wav)
-            durations = [d1, 1.0, 1.0, 1.0, 1.0, 1.0, d2]
+            durations = [d1, 1.0, 1.0, 1.0, 1.0, 1.0, d2 + 0.45]
             build_video(slides, durations, audio_wav, out_mp4)
 
             key = f"q:{pyq['id']}"
