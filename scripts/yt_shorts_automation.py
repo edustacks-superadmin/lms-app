@@ -134,52 +134,61 @@ def draw_wrapped(draw, text, x, y, max_chars, font, fill, line_gap=14):
 
 
 def create_base_canvas(badge_text: str):
-    img = Image.new("RGB", (WIDTH, HEIGHT), (12, 18, 34))
+    img = Image.new("RGB", (WIDTH, HEIGHT), (11, 17, 32))
     draw = ImageDraw.Draw(img)
 
     # Top accent bar
-    draw.rectangle([0, 0, WIDTH, 16], fill=(37, 99, 235))
+    draw.rectangle([0, 0, WIDTH, 14], fill=(37, 99, 235))
 
-    # Brand header
-    f_brand = get_font(38, bold=True)
-    f_sub = get_font(24, bold=False)
-    draw.text((64, 60), "MAHESH IES ACADEMY", font=f_brand, fill=(255, 255, 255))
-    draw.text((64, 112), "GATE • ESE • SSC-JE • TNPSC AE/JDO • APPSC", font=f_sub, fill=(148, 163, 184))
+    # Brand header shifted below YouTube Shorts top back/search icons (y >= 175)
+    f_brand = get_font(36, bold=True)
+    f_sub = get_font(22, bold=False)
+    draw.text((56, 178), "MAHESH IES ACADEMY", font=f_brand, fill=(255, 255, 255))
+    draw.text((56, 224), "GATE • ESE • SSC-JE • TNPSC AE/JDO • APPSC", font=f_sub, fill=(148, 163, 184))
 
-    # Topic badge
-    f_badge = get_font(28, bold=True)
-    draw.rounded_rectangle([64, 175, 1016, 240], radius=16, fill=(30, 58, 138), outline=(59, 130, 246), width=2)
-    draw.text((90, 192), badge_text, font=f_badge, fill=(191, 219, 254))
+    # Topic badge (left of x=875 safe zone)
+    f_badge = get_font(25, bold=True)
+    draw.rounded_rectangle([56, 268, 875, 324], radius=14, fill=(30, 58, 138), outline=(59, 130, 246), width=2)
+    draw.text((78, 282), badge_text, font=f_badge, fill=(191, 219, 254))
 
-    # Footer CTA
-    draw.rounded_rectangle([64, 1730, 1016, 1845], radius=22, fill=(16, 185, 129))
-    f_cta = get_font(32, bold=True)
-    f_cta_sub = get_font(23, bold=False)
-    draw.text((95, 1748), "Practice 4,400+ Solved PYQs & Mock Tests", font=f_cta, fill=(6, 40, 28))
-    draw.text((95, 1795), "Link in Description  •  maheshiesacademy.edustacks.co.in", font=f_cta_sub, fill=(6, 55, 38))
+    # Compact CTA placed above YouTube Shorts bottom handle/title overlay (y <= 1455)
+    draw.rounded_rectangle([56, 1365, 875, 1455], radius=18, fill=(16, 185, 129))
+    f_cta = get_font(27, bold=True)
+    f_cta_sub = get_font(20, bold=False)
+    draw.text((80, 1380), "4,400+ Solved PYQs & Mock Tests", font=f_cta, fill=(6, 40, 28))
+    draw.text((80, 1418), "Link in Description  •  Mahesh IES Academy App", font=f_cta_sub, fill=(6, 55, 38))
 
     return img, draw
 
 
 def render_pyq_slides(pyq: dict, out_dir: Path, hook_text: str = "90% Aspirants Fail This Trap!"):
-    f_q = get_font(38, bold=True)
-    f_opt = get_font(33, bold=False)
-    f_opt_b = get_font(33, bold=True)
-    f_timer = get_font(44, bold=True)
-    f_ans_hdr = get_font(34, bold=True)
-    f_exp = get_font(30, bold=False)
+    f_hook = get_font(30, bold=True)
+    f_q = get_font(35, bold=True)
+    f_opt = get_font(30, bold=False)
+    f_opt_b = get_font(30, bold=True)
+    f_timer = get_font(32, bold=True)
+    f_ans_hdr = get_font(30, bold=True)
+    f_exp = get_font(25, bold=False)
 
     slides = []
     stages = ["question", "t5", "t4", "t3", "t2", "t1", "answer"]
     for stage in stages:
-        img, draw = create_base_canvas(f"DAILY CIVIL PYQ CHALLENGE  •  Q#{pyq['id']}")
+        img, draw = create_base_canvas(f"DAILY CIVIL PYQ  •  Q#{pyq['id']}")
 
-        # Question box
-        draw.rounded_rectangle([64, 275, 1016, 730], radius=24, fill=(22, 33, 58), outline=(51, 65, 85), width=2)
-        draw_wrapped(draw, pyq["question"], 96, 310, max_chars=36, font=f_q, fill=(248, 250, 252), line_gap=14)
+        # Hook banner right above question
+        draw.rounded_rectangle([56, 342, 875, 398], radius=14, fill=(45, 35, 12), outline=(250, 204, 21), width=2)
+        draw.text((78, 354), hook_text[:38], font=f_hook, fill=(250, 204, 21))
 
-        # Options
-        opt_y = 770
+        # Auto-sized question box (x: 56..875)
+        q_lines = textwrap.wrap(pyq["question"], width=34)
+        q_box_h = max(140, len(q_lines) * 46 + 44)
+        q_top = 416
+        q_bottom = min(q_top + q_box_h, 710)
+        draw.rounded_rectangle([56, q_top, 875, q_bottom], radius=20, fill=(22, 33, 58), outline=(51, 65, 85), width=2)
+        draw_wrapped(draw, pyq["question"], 82, q_top + 22, max_chars=34, font=f_q, fill=(248, 250, 252), line_gap=10)
+
+        # Options (x: 56..875, uppercase A) B) C) D))
+        opt_y = q_bottom + 20
         for idx, opt in enumerate(pyq["options"][:4]):
             is_correct = (idx == pyq["correct_idx"])
             if stage == "answer" and is_correct:
@@ -187,30 +196,32 @@ def render_pyq_slides(pyq: dict, out_dir: Path, hook_text: str = "90% Aspirants 
             else:
                 bg, border, txt_color, font_use = (22, 33, 58), (51, 65, 85), (226, 232, 240), f_opt
 
-            draw.rounded_rectangle([64, opt_y, 1016, opt_y + 118], radius=18, fill=bg, outline=border, width=3 if (stage == "answer" and is_correct) else 2)
-            label = opt["label"]
+            draw.rounded_rectangle([56, opt_y, 875, opt_y + 92], radius=16, fill=bg, outline=border, width=3 if (stage == "answer" and is_correct) else 2)
+            label = str(opt["label"]).upper()
             text = opt["text"]
             prefix = "✓ " if (stage == "answer" and is_correct) else ""
-            draw_wrapped(draw, f"{prefix}{label}) {text}", 92, opt_y + 24, max_chars=40, font=font_use, fill=txt_color, line_gap=8)
-            opt_y += 138
+            draw_wrapped(draw, f"{prefix}{label}) {text}", 80, opt_y + 18, max_chars=36, font=font_use, fill=txt_color, line_gap=6)
+            opt_y += 108
 
+        # Status / Timer / Answer card cleanly above CTA (y <= 1350)
+        card_top = max(opt_y + 8, 1145)
         if stage == "question":
-            draw.rounded_rectangle([64, 1360, 1016, 1500], radius=20, fill=(30, 41, 59), outline=(250, 204, 21), width=2)
-            draw.text((100, 1405), hook_text[:34], font=f_timer, fill=(250, 204, 21))
+            draw.rounded_rectangle([56, card_top, 875, card_top + 95], radius=18, fill=(30, 41, 59), outline=(96, 165, 250), width=2)
+            draw.text((82, card_top + 28), "Solve in 5 seconds & comment!", font=f_timer, fill=(191, 219, 254))
         elif stage.startswith("t"):
             sec = int(stage[1:])
-            draw.rounded_rectangle([64, 1360, 1016, 1520], radius=20, fill=(120, 53, 15), outline=(245, 158, 11), width=3)
-            draw.text((115, 1385), f"TIME LEFT: {sec}s  •  Comment A/B/C/D!", font=f_timer, fill=(254, 243, 199))
-            # Animated progress bar
-            bar_w = int((sec / 5.0) * 860)
-            draw.rounded_rectangle([110, 1465, 970, 1495], radius=12, fill=(69, 26, 3))
-            if bar_w > 12:
-                draw.rounded_rectangle([110, 1465, 110 + bar_w, 1495], radius=12, fill=(251, 191, 36))
+            draw.rounded_rectangle([56, card_top, 875, card_top + 125], radius=18, fill=(120, 53, 15), outline=(245, 158, 11), width=3)
+            draw.text((82, card_top + 18), f"TIME LEFT: {sec}s  •  Comment A/B/C/D!", font=f_timer, fill=(254, 243, 199))
+            bar_w = int((sec / 5.0) * 740)
+            draw.rounded_rectangle([82, card_top + 74, 822, card_top + 100], radius=10, fill=(69, 26, 3))
+            if bar_w > 10:
+                draw.rounded_rectangle([82, card_top + 74, 82 + bar_w, card_top + 100], radius=10, fill=(251, 191, 36))
         else:
-            draw.rounded_rectangle([64, 1345, 1016, 1690], radius=22, fill=(15, 45, 38), outline=(16, 185, 129), width=2)
-            draw.text((92, 1370), f"Answer: {pyq['answer_label']}) {pyq['answer_text'][:45]}", font=f_ans_hdr, fill=(110, 231, 183))
+            draw.rounded_rectangle([56, card_top, 875, 1350], radius=18, fill=(15, 45, 38), outline=(16, 185, 129), width=2)
+            ans_lbl = str(pyq["answer_label"]).upper()
+            draw.text((80, card_top + 16), f"Answer: {ans_lbl}) {pyq['answer_text'][:36]}", font=f_ans_hdr, fill=(110, 231, 183))
             if pyq.get("explanation"):
-                draw_wrapped(draw, pyq["explanation"][:240], 92, 1435, max_chars=44, font=f_exp, fill=(226, 232, 240), line_gap=10)
+                draw_wrapped(draw, pyq["explanation"][:140], 80, card_top + 62, max_chars=42, font=f_exp, fill=(226, 232, 240), line_gap=8)
 
         p = out_dir / f"slide_{stage}.png"
         img.save(p)
@@ -219,9 +230,9 @@ def render_pyq_slides(pyq: dict, out_dir: Path, hook_text: str = "90% Aspirants 
 
 
 def render_post_slides(post: dict, out_dir: Path):
-    f_title = get_font(44, bold=True)
-    f_body = get_font(34, bold=False)
-    f_cta = get_font(38, bold=True)
+    f_title = get_font(38, bold=True)
+    f_body = get_font(30, bold=False)
+    f_cta = get_font(30, bold=True)
 
     slides = []
     chunks = [
@@ -231,13 +242,13 @@ def render_post_slides(post: dict, out_dir: Path):
     ]
     for i, (badge, title, body) in enumerate(chunks):
         img, draw = create_base_canvas(badge)
-        draw.rounded_rectangle([64, 280, 1016, 700], radius=24, fill=(30, 58, 138), outline=(96, 165, 250), width=2)
-        draw_wrapped(draw, title, 96, 320, max_chars=28, font=f_title, fill=(255, 255, 255), line_gap=16)
+        draw.rounded_rectangle([56, 345, 875, 670], radius=20, fill=(30, 58, 138), outline=(96, 165, 250), width=2)
+        draw_wrapped(draw, title, 82, 375, max_chars=26, font=f_title, fill=(255, 255, 255), line_gap=12)
 
-        draw.rounded_rectangle([64, 740, 1016, 1520], radius=24, fill=(22, 33, 58), outline=(51, 65, 85), width=2)
-        draw_wrapped(draw, body, 96, 790, max_chars=36, font=f_body, fill=(226, 232, 240), line_gap=18)
+        draw.rounded_rectangle([56, 695, 875, 1265], radius=20, fill=(22, 33, 58), outline=(51, 65, 85), width=2)
+        draw_wrapped(draw, body, 82, 730, max_chars=34, font=f_body, fill=(226, 232, 240), line_gap=14)
 
-        draw.text((96, 1580), "Save this Short & Subscribe for Instant Alerts!", font=f_cta, fill=(250, 204, 21))
+        draw.text((76, 1295), "Save & Subscribe for Instant Alerts!", font=f_cta, fill=(250, 204, 21))
         p = out_dir / f"slide_post_{i}.png"
         img.save(p)
         slides.append(p)
