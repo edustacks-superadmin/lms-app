@@ -145,7 +145,7 @@ export async function getActiveWhatsAppTemplate(templateKey) {
 export function normalizeWhatsAppNumber(rawPhone) {
     if (!rawPhone) return null;
     const rawStr = rawPhone.toString().trim();
-    if (rawStr.endsWith('@lid') || rawStr.endsWith('@c.us') || rawStr.endsWith('@g.us')) {
+    if (rawStr.endsWith('@lid') || rawStr.endsWith('@c.us') || rawStr.endsWith('@g.us') || rawStr.endsWith('@newsletter')) {
         return rawStr;
     }
     const clean = rawStr.replace(/[^0-9]/g, '');
