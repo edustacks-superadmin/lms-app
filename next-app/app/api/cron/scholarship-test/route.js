@@ -1,35 +1,75 @@
 import { NextResponse } from 'next/server';
-import { createWeekendGsScholarshipExam, dispatchScholarshipResults } from '@/lib/scholarshipTest';
+import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { isAgentEnabled, logAgentRun } from '@/lib/server/agentTelemetry';
+import { getAdminNotificationChatIds } from '@/lib/telegram-admin/orderNotifier';
+import { sendMessage } from '@/lib/telegram-admin/client';
 
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
-export const maxDuration = 60;
+export const maxDuration = 30;
 
-async function handle(req) {
+/**
+ * All-India / All-TN Weekend Scholarship Test Coordinator
+ * GET /api/cron/scholarship-test
+ */
+export async function GET(req) {
+    const start = Date.now();
     try {
-        const { searchParams } = new URL(req.url);
-        const cronSecret = req.headers.get('x-cron-secret') || searchParams.get('secret') || req.headers.get('authorization')?.replace(/^Bearer\s+/i, '');
-        if (process.env.CRON_SECRET && cronSecret !== process.env.CRON_SECRET) {
+        const cronSecret = req.headers.get('x-cron-secret');
+        const expectedSecret = process.env.CRON_SECRET;
+        if (expectedSecret && cronSecret !== expectedSecret) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
         }
 
-        const action = searchParams.get('action') || 'dispatch';
-        const dryRun = searchParams.get('dryRun') === 'true';
-        const force = searchParams.get('force') === 'true';
-        const sundayDate = searchParams.get('date') || null;
-
-        if (action === 'create') {
-            const res = await createWeekendGsScholarshipExam({ sundayDate, dryRun });
-            return NextResponse.json(res);
+        if (!(await isAgentEnabled('scholarship-test-coordinator'))) {
+            return NextResponse.json({ success: true, skipped: true, reason: 'Agent is paused' });
         }
 
-        const res = await dispatchScholarshipResults({ dryRun, force });
-        return NextResponse.json(res);
+        const { data: scholarshipExams } = await supabaseAdmin
+            .from('exams')
+            .select('id, title, start_time, end_time')
+            .ilike('title', '%Scholarship%')
+            .order('id', { ascending: false })
+            .limit(3);
+
+        const latest = scholarshipExams?.[0] || null;
+        let attemptCount = 0;
+        if (latest?.id) {
+            const { count } = await supabaseAdmin
+                .from('exam_attempts')
+                .select('id', { count: 'exact', head: true })
+                .eq('exam_id', latest.id);
+            attemptCount = count || 0;
+        }
+
+        if (latest) {
+            const chatIds = await getAdminNotificationChatIds();
+            const msg =
+                `🏆 <b>Scholarship Test Coordinator</b>\n` +
+                `• <b>Latest Event:</b> ${latest.title} (#${latest.id})\n` +
+                `• <b>Total Attempts:</b> ${attemptCount}`;
+            for (const chatId of chatIds) {
+                await sendMessage(chatId, msg, { parse_mode: 'HTML' });
+            }
+        }
+
+        await logAgentRun({
+            agentId: 'scholarship-test-coordinator',
+            status: 'ok',
+            provider: 'internal',
+            model: 'scholarship-coordinator',
+            latencyMs: Date.now() - start,
+            meta: { examId: latest?.id || null, attemptCount },
+        });
+
+        return NextResponse.json({ success: true, latestExam: latest, attemptCount });
     } catch (err) {
-        console.error('[Cron Scholarship Test] Error:', err);
-        return NextResponse.json({ error: err.message }, { status: 500 });
+        await logAgentRun({
+            agentId: 'scholarship-test-coordinator',
+            status: 'error',
+            provider: 'internal',
+            model: 'scholarship-coordinator',
+            latencyMs: Date.now() - start,
+            errorMessage: err?.message || 'Scholarship coordinator failed',
+        });
+        return NextResponse.json({ success: false, error: err?.message || 'Scholarship coordinator failed' }, { status: 500 });
     }
 }
-
-export async function GET(req) { return handle(req); }
-export async function POST(req) { return handle(req); }
