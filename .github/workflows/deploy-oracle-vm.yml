@@ -46,8 +46,12 @@ jobs:
           ORACLE_VM_HOST: 129.203.46.196
           ORACLE_VM_USER: ubuntu
         run: |
+          if [ -z "$ORACLE_VM_SSH_KEY" ]; then
+            echo "ERROR: ORACLE_VM_SSH_KEY secret is empty!"
+            exit 1
+          fi
           mkdir -p ~/.ssh
-          echo "$ORACLE_VM_SSH_KEY" > ~/.ssh/oracle_vm.key
+          printf '%s\n' "$ORACLE_VM_SSH_KEY" | tr -d '\r' > ~/.ssh/oracle_vm.key
           chmod 600 ~/.ssh/oracle_vm.key
           ssh-keyscan -H "$ORACLE_VM_HOST" >> ~/.ssh/known_hosts
 
