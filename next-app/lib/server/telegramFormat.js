@@ -40,8 +40,11 @@ export function latexToUnicode(input = '') {
     // Unwrap \text{...}, \mathrm{...}, \mathbf{...}
     s = s.replace(/\\(?:text|mathrm|mathbf|boldsymbol)\{([^}]*)\}/g, '$1');
 
-    // Simple fractions \frac{a}{b} -> a/b
-    s = s.replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, '$1/$2');
+    // Simple fractions \frac{a}{b} -> a/b (allow spaces between \frac, {a}, {b})
+    s = s.replace(/\\frac\s*\{([^}]*)\}\s*\{([^}]*)\}/g, '$1/$2');
+
+    // Remove stray backslash-space sequences like "\ "
+    s = s.replace(/\\\s+/g, ' ');
 
     // Square roots \sqrt{x} -> √(x)
     s = s.replace(/\\sqrt\{([^}]*)\}/g, '√($1)');

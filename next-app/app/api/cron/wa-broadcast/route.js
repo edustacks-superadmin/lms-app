@@ -57,11 +57,15 @@ async function buildPyqMessageForTarget(target, usedQuestionIds) {
         .select('id, question_text')
         .in('id', candidateIds.slice(0, 120));
 
+const IMAGE_DEPENDENT_RX = /\b(shown below|given below|in the figure|given figure|diagram|following figure|circuit shown|above figure)\b/i;
+
     const picked = [];
     for (const q of pool || []) {
         if (usedQuestionIds.has(q.id)) continue;
+        if (/<img\b/i.test(q.question_text || '')) continue;
         const txt = latexToUnicode(q.question_text);
         if (txt.length < 20 || txt.length > 260) continue;
+        if (IMAGE_DEPENDENT_RX.test(txt)) continue;
 
         const { data: opts } = await supabaseAdmin
             .from('question_options')
