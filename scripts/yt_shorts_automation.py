@@ -263,9 +263,9 @@ def generate_tanglish_script(gemini_key: str, mode: str, payload: dict) -> str:
                     f"Title: {payload['title']}\nPoint 1: {payload['point1']}\nPoint 2: {payload['point2']}"
                 )
             r = requests.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key={gemini_key}",
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={gemini_key}",
                 json={"contents": [{"parts": [{"text": prompt}]}]},
-                timeout=45,
+                timeout=30,
             )
             if r.ok:
                 txt = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
@@ -294,7 +294,7 @@ def synthesize_gemini_tts(gemini_key: str, text: str, out_audio: Path) -> bool:
         r = requests.post(
             f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key={gemini_key}",
             json={
-                "contents": [{"parts": [{"text": f"Speak energetically like a friendly Tamil engineering mentor in Tanglish:\n{text}"}]}],
+                "contents": [{"parts": [{"text": text}]}],
                 "generationConfig": {
                     "responseModalities": ["AUDIO"],
                     "speechConfig": {"voiceConfig": {"prebuiltVoiceConfig": {"voiceName": "Kore"}}},
