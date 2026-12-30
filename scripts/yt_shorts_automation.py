@@ -319,15 +319,40 @@ async def synthesize_tts(text: str, out_mp3: Path):
     await communicate.save(str(out_mp3))
 
 
+def _get_ffmpeg_bin() -> str:
+    import shutil
+    found = shutil.which("ffmpeg")
+    if found:
+        return found
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return "ffmpeg"
+
+
 def get_audio_duration(audio_path: Path) -> float:
-    out = subprocess.check_output(
-        [
-            "ffprobe", "-v", "error", "-show_entries", "format=duration",
-            "-of", "default=noprint_wrappers=1:nokey=1", str(audio_path),
-        ],
-        text=True,
-    ).strip()
-    return float(out)
+    if audio_path.suffix.lower() == ".wav":
+        import wave
+        with wave.open(str(audio_path), "rb") as w:
+            return w.getnframes() / float(w.getframerate())
+    import shutil
+    ffprobe = shutil.which("ffprobe")
+    if ffprobe:
+        out = subprocess.check_output(
+            [
+                ffprobe, "-v", "error", "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1", str(audio_path),
+            ],
+            text=True,
+        ).strip()
+        return float(out)
+    # Fallback via ffmpeg stderr duration
+    res = subprocess.run([_get_ffmpeg_bin(), "-i", str(audio_path)], stderr=subprocess.PIPE, stdout=subprocess.DEVNULL, text=True)
+    m = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", res.stderr or "")
+    if m:
+        return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
+    return 18.0
 
 
 def build_video(slides: list[Path], durations: list[float], audio_path: Path, out_mp4: Path):
@@ -341,7 +366,7 @@ def build_video(slides: list[Path], durations: list[float], audio_path: Path, ou
     try:
         subprocess.run(
             [
-                "ffmpeg", "-y",
+                _get_ffmpeg_bin(), "-y",
                 "-f", "concat", "-safe", "0", "-i", str(concat_file),
                 "-i", str(audio_path),
                 "-c:v", "libx264", "-r", "30", "-pix_fmt", "yuv420p",
