@@ -255,24 +255,18 @@ def render_post_slides(post: dict, out_dir: Path):
     return slides
 
 
-def generate_tanglish_script(gemini_key: str, mode: str, payload: dict) -> str:
+def generate_tanglish_parts(gemini_key: str, pyq: dict) -> tuple[str, str]:
+    """Return (question_part_speech, answer_part_speech) so slide transitions match audio 100%."""
     if gemini_key:
         try:
-            if mode == "pyq":
-                prompt = (
-                    "Write an energetic 20-second YouTube Shorts spoken script in natural Tanglish (Tamil + English mix written in simple Roman/English letters so TTS pronounces it clearly). "
-                    "Structure: 1) Strong 1.5s hook ('90% students indha question-la mistake pannuvanga!'), 2) Read the question concisely, "
-                    "3) Say '5 seconds time, comment la A B C or D podunga!', 4) Reveal the correct answer + 1-line exam shortcut, "
-                    "5) CTA ('Full test series link description la irukku, subscribe pannunga!'). Output ONLY the spoken script text, no stage directions.\n\n"
-                    f"Question: {payload['question']}\nCorrect Answer: {payload['answer_label']}) {payload['answer_text']}\n"
-                    f"Explanation: {payload.get('explanation', '')[:200]}"
-                )
-            else:
-                prompt = (
-                    "Write an energetic 20-second YouTube Shorts spoken script in natural Tanglish (Tamil + English mix in Roman/English letters). "
-                    "Structure: 1) Urgent exam alert hook, 2) Key facts, 3) CTA ('Full details & course link description la irukku!'). Output ONLY the spoken script text.\n\n"
-                    f"Title: {payload['title']}\nPoint 1: {payload['point1']}\nPoint 2: {payload['point2']}"
-                )
+            prompt = (
+                "Write a punchy YouTube Shorts voiceover in natural Tanglish (Tamil + English mix in Roman/English letters) split into EXACTLY TWO parts separated by '|||'.\n"
+                "Part 1 (Question, ~6-8 seconds): Strong hook ('90 percent students indha Civil question-la mistake pannuvanga!'), read the question clearly, and say '5 seconds time, comment la unga answer podunga!'.\n"
+                "Part 2 (Answer, ~7-9 seconds): Start with 'Correct answer Option ...' followed by a 1-line exam-hall shortcut, and end with 'Full test series link description la irukku, subscribe pannunga!'.\n"
+                "Output ONLY Part 1 ||| Part 2. No labels, no stage directions.\n\n"
+                f"Question: {pyq['question']}\nCorrect Answer: {pyq['answer_label']}) {pyq['answer_text']}\n"
+                f"Explanation: {pyq.get('explanation', '')[:200]}"
+            )
             r = requests.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={gemini_key}",
                 json={"contents": [{"parts": [{"text": prompt}]}]},
@@ -280,21 +274,45 @@ def generate_tanglish_script(gemini_key: str, mode: str, payload: dict) -> str:
             )
             if r.ok:
                 txt = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-                if len(txt) > 30:
-                    return txt
+                if "|||" in txt:
+                    p1, p2 = [x.strip() for x in txt.split("|||", 1)]
+                    if len(p1) > 15 and len(p2) > 15:
+                        return p1, p2
         except Exception as e:
             print(f"[Tanglish script fallback]: {e}")
 
-    if mode == "pyq":
-        return (
-            f"90 percent aspirants indha Civil question-la trap aaguranga! {payload['question']} "
-            f"5 seconds time, comment la unga answer podunga! "
-            f"Correct answer Option {payload['answer_label']}, {payload['answer_text']}. "
-            f"More PYQs-ku description link check pannunga!"
-        )
-    return (
-        f"Important Exam Alert! {payload['title']}. {payload['point1']} "
-        f"Full details description link la irukku, check pannunga!"
+    p1 = (
+        f"90 percent aspirants indha Civil question-la trap aaguranga! {pyq['question']} "
+        f"5 seconds time, comment la unga answer podunga!"
+    )
+    p2 = (
+        f"Correct answer Option {pyq['answer_label']}, {pyq['answer_text']}. "
+        f"More solved PYQs-ku description link check pannunga, subscribe pannunga!"
+    )
+    return p1, p2
+
+
+def concat_audio_with_pause(part1: Path, pause_sec: float, part2: Path, out_audio: Path):
+    """Concatenate part1 + silence(pause_sec) + part2 into a single WAV/MP3 for exact video sync."""
+    ffmpeg = _get_ffmpeg_bin()
+    filter_complex = (
+        f"[0:a]aresample=24000,aformat=channel_layouts=mono[a0];"
+        f"anullsrc=r=24000:cl=mono:d={pause_sec:.2f}[sil];"
+        f"[1:a]aresample=24000,aformat=channel_layouts=mono[a1];"
+        f"[a0][sil][a1]concat=n=3:v=0:a=1[out]"
+    )
+    subprocess.run(
+        [
+            ffmpeg, "-y",
+            "-i", str(part1),
+            "-i", str(part2),
+            "-filter_complex", filter_complex,
+            "-map", "[out]",
+            str(out_audio),
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
     )
 
 
@@ -545,17 +563,27 @@ def main():
 
         if mode == "pyq":
             slides = render_pyq_slides(pyq, tmp_dir)
-            narration = generate_tanglish_script(cfg["gemini_api_key"], "pyq", pyq)
-            if synthesize_gemini_tts(cfg["gemini_api_key"], narration, audio_wav):
-                audio_file = audio_wav
+            q_speech, a_speech = generate_tanglish_parts(cfg["gemini_api_key"], pyq)
+
+            p1_wav, p1_mp3 = tmp_dir / "p1.wav", tmp_dir / "p1.mp3"
+            p2_wav, p2_mp3 = tmp_dir / "p2.wav", tmp_dir / "p2.mp3"
+            if synthesize_gemini_tts(cfg["gemini_api_key"], q_speech, p1_wav):
+                p1_file = p1_wav
             else:
-                asyncio.run(synthesize_tts(narration, audio_mp3))
-                audio_file = audio_mp3
-            total_dur = get_audio_duration(audio_file)
-            q_dur = max(4.0, total_dur * 0.35)
-            ans_dur = max(5.0, total_dur - q_dur - 5.0)
-            durations = [q_dur, 1.0, 1.0, 1.0, 1.0, 1.0, ans_dur]
-            build_video(slides, durations, audio_file, out_mp4)
+                asyncio.run(synthesize_tts(q_speech, p1_mp3))
+                p1_file = p1_mp3
+
+            if synthesize_gemini_tts(cfg["gemini_api_key"], a_speech, p2_wav):
+                p2_file = p2_wav
+            else:
+                asyncio.run(synthesize_tts(a_speech, p2_mp3))
+                p2_file = p2_mp3
+
+            d1 = get_audio_duration(p1_file)
+            d2 = get_audio_duration(p2_file)
+            concat_audio_with_pause(p1_file, 5.0, p2_file, audio_wav)
+            durations = [d1, 1.0, 1.0, 1.0, 1.0, 1.0, d2]
+            build_video(slides, durations, audio_wav, out_mp4)
 
             key = f"q:{pyq['id']}"
             title = f"90% Aspirants Fail This Civil PYQ! (#{pyq['id']}) | Tanglish #Shorts"
@@ -572,7 +600,10 @@ def main():
             tags = ["Shorts", "Civil Engineering", "TNPSC AE", "GATE 2027", "SSC JE", "Tanglish", "Mahesh IES Academy"]
         else:
             slides = render_post_slides(post, tmp_dir)
-            narration = generate_tanglish_script(cfg["gemini_api_key"], "post", post)
+            narration = (
+                f"Important Exam Alert! {post['title']}. {post['point1']} "
+                f"Full details description link la irukku, check pannunga!"
+            )
             if synthesize_gemini_tts(cfg["gemini_api_key"], narration, audio_wav):
                 audio_file = audio_wav
             else:
