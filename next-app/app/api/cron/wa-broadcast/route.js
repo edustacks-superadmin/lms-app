@@ -9,9 +9,30 @@ import { sendMessage } from '@/lib/telegram-admin/client';
 export const maxDuration = 60;
 
 const WA_TARGETS = [
-    { id: '120363319041451345@g.us', name: 'TNPSC AE 2026' },
-    { id: '120363323250085997@g.us', name: 'TNPSC JDO 2026' },
-    { id: '120363183930160697@newsletter', name: 'Mahesh IES Academy Chennai (Channel)' },
+    {
+        id: '120363319041451345@g.us',
+        name: 'TNPSC AE 2026',
+        header: '🔥 *Daily 5 TNPSC AE Civil PYQs — Mahesh IES Academy*',
+        folderIds: [3817, 3819, 685, 1045, 1521, 1289, 1194],
+    },
+    {
+        id: '120363323250085997@g.us',
+        name: 'TNPSC JDO 2026',
+        header: '🔥 *Daily 5 TNPSC JDO Civil PYQs — Mahesh IES Academy*',
+        folderIds: [3902, 598, 600, 614, 615, 616, 617, 618, 619, 620, 623, 624, 625, 626, 627],
+    },
+    {
+        id: '120363304699939867@g.us',
+        name: 'TNPSC Surveyor & Draftsman 2027',
+        header: '🔥 *Daily 5 Surveyor & Draughtsman PYQs — Mahesh IES Academy*',
+        folderIds: [3814, 3903, 637, 650, 652, 902, 903],
+    },
+    {
+        id: '120363183930160697@newsletter',
+        name: 'Mahesh IES Academy Chennai (Channel)',
+        header: '🔥 *Daily 5 Civil Engineering PYQs — Mahesh IES Academy*',
+        folderIds: [64, 3817, 3902, 3814],
+    },
 ];
 
 const FOOTER_LINKS =
@@ -21,40 +42,23 @@ const FOOTER_LINKS =
     `• Telegram: https://t.me/maheshiesacademy\n` +
     `• WhatsApp Channel: https://whatsapp.com/channel/0029Va9zzCt6mYPJDKgU0x1M`;
 
-const CIVIL_PYQ_FOLDER_IDS = [3902, 3814, 637, 903, 64];
-const CIVIL_SUBJECT_IDS = [14, 5, 28, 35, 309, 312, 370, 412, 120, 158];
-
-async function buildPyqMessage(usedQuestionIds) {
-    // Prefer Civil Engineering PYQ folders first
+async function buildPyqMessageForTarget(target, usedQuestionIds) {
     const { data: folderItems } = await supabaseAdmin
         .from('question_folder_items')
         .select('question_id')
-        .in('folder_id', CIVIL_PYQ_FOLDER_IDS)
-        .limit(300);
+        .in('folder_id', target.folderIds)
+        .limit(400);
 
-    const folderQIds = Array.from(new Set((folderItems || []).map(f => f.question_id).filter(Boolean)));
-    let pool = [];
+    const candidateIds = Array.from(new Set((folderItems || []).map(f => f.question_id).filter(id => id && !usedQuestionIds.has(id))));
+    if (candidateIds.length === 0) return null;
 
-    if (folderQIds.length > 0) {
-        const { data: civilQs } = await supabaseAdmin
-            .from('questions')
-            .select('id, question_text')
-            .in('id', folderQIds.slice(0, 120));
-        pool = civilQs || [];
-    }
-
-    if (pool.length < 15) {
-        const { data: subjQs } = await supabaseAdmin
-            .from('questions')
-            .select('id, question_text')
-            .in('subject_id', CIVIL_SUBJECT_IDS)
-            .order('id', { ascending: false })
-            .limit(80);
-        pool = [...pool, ...(subjQs || [])];
-    }
+    const { data: pool } = await supabaseAdmin
+        .from('questions')
+        .select('id, question_text')
+        .in('id', candidateIds.slice(0, 120));
 
     const picked = [];
-    for (const q of pool) {
+    for (const q of pool || []) {
         if (usedQuestionIds.has(q.id)) continue;
         const txt = latexToUnicode(q.question_text);
         if (txt.length < 20 || txt.length > 260) continue;
@@ -67,6 +71,7 @@ async function buildPyqMessage(usedQuestionIds) {
 
         const correct = (opts || []).find(o => o.is_correct);
         if (opts && opts.length >= 2 && correct) {
+            usedQuestionIds.add(q.id);
             picked.push({
                 id: q.id,
                 text: txt,
@@ -84,7 +89,7 @@ async function buildPyqMessage(usedQuestionIds) {
 
     return {
         questionIds: picked.map(q => q.id),
-        text: `🔥 *Daily 5 Civil Engineering PYQs — Mahesh IES Academy*\n\n${qBlock}\n\n✅ *Answers:* ${ansBlock}${FOOTER_LINKS}`,
+        text: `${target.header}\n\n${qBlock}\n\n✅ *Answers:* ${ansBlock}${FOOTER_LINKS}`,
     };
 }
 
@@ -114,7 +119,7 @@ export async function GET(req) {
             .eq('agent_id', 'wa-channel-broadcaster')
             .eq('status', 'ok')
             .order('created_at', { ascending: false })
-            .limit(15);
+            .limit(20);
 
         const sentPostIds = new Set();
         const usedQuestionIds = new Set();
@@ -125,10 +130,9 @@ export async function GET(req) {
             }
         }
 
-        let contentType = 'pyq';
+        let contentType = 'daily_pyq';
         let postId = null;
-        let questionIds = [];
-        let messageText = '';
+        let sharedAlertText = '';
 
         if (forceMode !== 'pyq') {
             const { data: latestPost } = await supabaseAdmin
@@ -145,27 +149,44 @@ export async function GET(req) {
                 contentType = 'exam_alert';
                 postId = latestPost.id;
                 const postUrl = `https://maheshiesacademy.edustacks.co.in/posts/${latestPost.slug || latestPost.id}`;
-                messageText =
+                sharedAlertText =
                     `📢 *${latestPost.title}*\n\n` +
                     `${latestPost.summary || 'Latest exam alert & preparation guide from Mahesh IES Academy.'}\n\n` +
                     `👉 Read Full Details: ${postUrl}${FOOTER_LINKS}`;
             }
         }
 
-        if (!messageText) {
-            const pyq = await buildPyqMessage(usedQuestionIds);
-            if (!pyq) {
-                return NextResponse.json({ success: true, message: 'No new post or PYQs to broadcast' });
+        const allQuestionIds = [];
+        const payloads = [];
+
+        if (sharedAlertText) {
+            for (const target of WA_TARGETS) {
+                payloads.push({ target, message: sharedAlertText, qIds: [] });
             }
-            contentType = 'daily_pyq';
-            questionIds = pyq.questionIds;
-            messageText = pyq.text;
+        } else {
+            for (const target of WA_TARGETS) {
+                const pyq = await buildPyqMessageForTarget(target, usedQuestionIds);
+                if (pyq) {
+                    allQuestionIds.push(...pyq.questionIds);
+                    payloads.push({ target, message: pyq.text, qIds: pyq.questionIds });
+                }
+            }
+        }
+
+        if (payloads.length === 0) {
+            return NextResponse.json({ success: true, message: 'No new post or PYQs to broadcast' });
         }
 
         const results = await Promise.all(
-            WA_TARGETS.map(async (target) => {
-                const res = await sendWhatsAppMessage({ to: target.id, message: messageText });
-                return { id: target.id, name: target.name, success: Boolean(res?.success), error: res?.error || null };
+            payloads.map(async ({ target, message, qIds }) => {
+                const res = await sendWhatsAppMessage({ to: target.id, message });
+                return {
+                    id: target.id,
+                    name: target.name,
+                    questionIds: qIds,
+                    success: Boolean(res?.success),
+                    error: res?.error || null,
+                };
             })
         );
 
@@ -174,8 +195,8 @@ export async function GET(req) {
         const chatIds = await getAdminNotificationChatIds();
         const summaryMsg =
             `💬 <b>WhatsApp Auto-Broadcast (${contentType})</b>\n` +
-            `Delivered to <b>${sentCount}/${WA_TARGETS.length}</b> targets:\n` +
-            results.map(r => `• ${r.success ? '✅' : '❌'} ${r.name}${r.error ? ` (${r.error})` : ''}`).join('\n');
+            `Delivered to <b>${sentCount}/${payloads.length}</b> targets:\n` +
+            results.map(r => `• ${r.success ? '✅' : '❌'} ${r.name}${r.questionIds.length ? ` (${r.questionIds.length} Qs)` : ''}${r.error ? ` (${r.error})` : ''}`).join('\n');
         for (const chatId of chatIds) {
             await sendMessage(chatId, summaryMsg, { parse_mode: 'HTML' });
         }
@@ -187,7 +208,7 @@ export async function GET(req) {
             model: contentType,
             latencyMs: Date.now() - start,
             errorMessage: sentCount === 0 ? 'Failed to deliver to all WhatsApp targets' : '',
-            meta: { contentType, postId, questionIds, sentCount, results },
+            meta: { contentType, postId, questionIds: allQuestionIds, sentCount, results },
         });
 
         return NextResponse.json({ success: sentCount > 0, contentType, sentCount, results });
