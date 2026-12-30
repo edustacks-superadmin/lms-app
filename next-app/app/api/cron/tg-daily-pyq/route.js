@@ -3,16 +3,12 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { isAgentEnabled, logAgentRun } from '@/lib/server/agentTelemetry';
 import { getAdminNotificationChatIds } from '@/lib/telegram-admin/orderNotifier';
 import { sendMessage } from '@/lib/telegram-admin/client';
+import { latexToUnicode, escapeTelegramHtml } from '@/lib/server/telegramFormat';
 
 export const maxDuration = 30;
 
 function cleanText(str = '') {
-    return String(str)
-        .replace(/<[^>]+>/g, ' ')
-        .replace(/&nbsp;/g, ' ')
-        .replace(/&amp;/g, '&')
-        .replace(/\s+/g, ' ')
-        .trim();
+    return escapeTelegramHtml(latexToUnicode(str));
 }
 
 /**

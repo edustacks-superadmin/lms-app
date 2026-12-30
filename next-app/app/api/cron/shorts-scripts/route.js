@@ -4,11 +4,12 @@ import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { isAgentEnabled, logAgentRun } from '@/lib/server/agentTelemetry';
 import { getAdminNotificationChatIds } from '@/lib/telegram-admin/orderNotifier';
 import { sendMessage } from '@/lib/telegram-admin/client';
+import { latexToUnicode, markdownToTelegramHtml } from '@/lib/server/telegramFormat';
 
 export const maxDuration = 30;
 
 function cleanText(str = '') {
-    return String(str).replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+    return latexToUnicode(str);
 }
 
 /**
@@ -64,8 +65,9 @@ Keep it practical and ready to record.`;
         const result = await model.generateContent(prompt);
         const scriptText = result.response.text();
 
+        const formattedScript = markdownToTelegramHtml(scriptText);
         const chatIds = await getAdminNotificationChatIds();
-        const tgMsg = `🎬 <b>YouTube Shorts Script Ready (Q#${q.id})</b>\n\n${scriptText.slice(0, 3500)}`;
+        const tgMsg = `🎬 <b>YouTube Shorts Script Ready (Q#${q.id})</b>\n\n${formattedScript.slice(0, 3500)}`;
         for (const chatId of chatIds) {
             await sendMessage(chatId, tgMsg, { parse_mode: 'HTML' });
         }
