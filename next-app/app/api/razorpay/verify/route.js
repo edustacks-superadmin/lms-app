@@ -134,28 +134,67 @@ export async function POST(request) {
                         const firstName = nameParts[0] || guestName;
                         const lastName = nameParts.slice(1).join(' ') || '';
 
-                        const { data: newMember, error: memberErr } = await supabaseAdmin
+                        // Supabase auth trigger may auto-create the members row right after createUser()
+                        let { data: triggeredMember } = await supabaseAdmin
                             .from('members')
-                            .insert({
-                                email: cleanEmail,
-                                display_name: guestName,
-                                first_name: firstName,
-                                last_name: lastName,
-                                phone_number: guestPhone || null,
-                                username: `${cleanEmail.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '')}_${Math.floor(1000 + Math.random() * 9000)}`,
-                                role: 'student',
-                                status: 'active',
-                                is_active: true,
-                                institute_id: updatedOrders[0]?.institute_id || 10,
-                                auth_user_id: authUserId
-                            })
                             .select('*')
-                            .single();
+                            .ilike('email', cleanEmail)
+                            .maybeSingle();
 
-                        if (!memberErr && newMember) {
-                            member = newMember;
+                        if (triggeredMember) {
+                            const { data: updatedMember } = await supabaseAdmin
+                                .from('members')
+                                .update({
+                                    display_name: guestName,
+                                    first_name: firstName,
+                                    last_name: lastName,
+                                    phone_number: guestPhone || triggeredMember.phone_number || null,
+                                    auth_user_id: triggeredMember.auth_user_id || authUserId,
+                                    status: 'active',
+                                    is_active: true
+                                })
+                                .eq('id', triggeredMember.id)
+                                .select('*')
+                                .single();
+                            member = updatedMember || triggeredMember;
                             isNewAccount = true;
+                        } else {
+                            const { data: newMember, error: memberErr } = await supabaseAdmin
+                                .from('members')
+                                .insert({
+                                    email: cleanEmail,
+                                    display_name: guestName,
+                                    first_name: firstName,
+                                    last_name: lastName,
+                                    phone_number: guestPhone || null,
+                                    username: `${cleanEmail.split('@')[0].replace(/[^a-zA-Z0-9_]/g, '')}_${Math.floor(1000 + Math.random() * 9000)}`,
+                                    role: 'student',
+                                    status: 'active',
+                                    is_active: true,
+                                    institute_id: updatedOrders[0]?.institute_id || 10,
+                                    auth_user_id: authUserId
+                                })
+                                .select('*')
+                                .single();
 
+                            if (!memberErr && newMember) {
+                                member = newMember;
+                                isNewAccount = true;
+                            } else if (memberErr) {
+                                console.error('Guest member creation failed, retrying lookup:', memberErr);
+                                const { data: fallbackMember } = await supabaseAdmin
+                                    .from('members')
+                                    .select('*')
+                                    .ilike('email', cleanEmail)
+                                    .maybeSingle();
+                                if (fallbackMember) {
+                                    member = fallbackMember;
+                                    isNewAccount = true;
+                                }
+                            }
+                        }
+
+                        if (member) {
                             await supabaseAdmin
                                 .from('orders')
                                 .update({ member_id: member.id, user_id: member.id })
@@ -167,8 +206,6 @@ export async function POST(request) {
                                 email: cleanEmail
                             });
                             autoLoginToken = linkData?.properties?.hashed_token || null;
-                        } else if (memberErr) {
-                            console.error('Guest member creation failed:', memberErr);
                         }
                     } catch (guestErr) {
                         console.error('Guest account auto-provisioning failed:', guestErr);
