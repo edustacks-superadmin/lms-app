@@ -39,7 +39,49 @@ from supabase import create_client
 ROOT_DIR = Path(__file__).resolve().parent.parent
 ENV_LOCAL = ROOT_DIR / "next-app" / ".env.local"
 TOKEN_PATH = ROOT_DIR / "youtube_token.json"
-SCOPES = ["https://www.googleapis.com/auth/youtube.upload"]
+SCOPES = [
+    "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/youtube.force-ssl",
+]
+
+EXAM_PROFILES = [
+    {
+        "key": "tnpsc_ae",
+        "badge": "DAILY TNPSC AE PYQ",
+        "subject_label": "Civil",
+        "folder_ids": [3817, 3819, 3902, 64],
+        "store_url": "https://maheshiesacademy.edustacks.co.in/store?search=TNPSC",
+        "tg_channel": "@maheshiesacademy",
+        "tags": ["Shorts", "Civil Engineering", "TNPSC AE", "Tanglish", "Mahesh IES Academy"],
+    },
+    {
+        "key": "gate_civil",
+        "badge": "DAILY GATE CIVIL PYQ",
+        "subject_label": "GATE Civil",
+        "folder_ids": [3912, 3910, 3911, 3908],
+        "store_url": "https://maheshiesacademy.edustacks.co.in/store?search=GATE",
+        "tg_channel": "@gateexam2026",
+        "tags": ["Shorts", "GATE 2027", "GATE Civil", "Civil Engineering", "Mahesh IES Academy"],
+    },
+    {
+        "key": "ssc_je",
+        "badge": "DAILY SSC-JE CIVIL PYQ",
+        "subject_label": "SSC-JE Civil",
+        "folder_ids": [3817, 3819, 1045, 1521],
+        "store_url": "https://maheshiesacademy.edustacks.co.in/store?search=SSC",
+        "tg_channel": "@sscje_civilengg",
+        "tags": ["Shorts", "SSC JE", "RRB JE", "Civil Engineering", "Mahesh IES Academy"],
+    },
+    {
+        "key": "tnpsc_gs",
+        "badge": "TNPSC GROUP 4 & GS PYQ",
+        "subject_label": "TNPSC GS",
+        "folder_ids": [3885, 3884, 3883, 3882],
+        "store_url": "https://maheshiesacademy.edustacks.co.in/store/product/84",
+        "tg_channel": "@tnpsc_group4exam",
+        "tags": ["Shorts", "TNPSC Group 4", "TNPSC GS", "Tanglish", "Mahesh IES Academy"],
+    },
+]
 
 WIDTH, HEIGHT = 1080, 1920
 VOICE = "ta-IN-PallaviNeural"
@@ -174,7 +216,7 @@ def create_base_canvas(badge_text: str):
     return img, draw
 
 
-def render_pyq_slides(pyq: dict, out_dir: Path, hook_text: str = "90% ASPIRANTS FAIL THIS TRAP!"):
+def render_pyq_slides(pyq: dict, out_dir: Path, hook_text: str = "90% ASPIRANTS FAIL THIS TRAP!", badge_prefix: str = "DAILY CIVIL PYQ"):
     f_hook = get_font(29, bold=True)
     f_q = get_font(35, bold=True)
     f_opt = get_font(30, bold=True)
@@ -186,7 +228,7 @@ def render_pyq_slides(pyq: dict, out_dir: Path, hook_text: str = "90% ASPIRANTS 
     slides = []
     stages = ["question", "t5", "t4", "t3", "t2", "t1", "answer"]
     for stage in stages:
-        img, draw = create_base_canvas(f"DAILY CIVIL PYQ  •  Q#{pyq['id']}")
+        img, draw = create_base_canvas(f"{badge_prefix}  •  Q#{pyq['id']}")
 
         # Bold high-contrast yellow/orange Hook Banner
         draw.rounded_rectangle([56, 338, 875, 396], radius=16, fill=(245, 158, 11), outline=(253, 224, 71), width=2)
@@ -338,16 +380,18 @@ def build_exact_tanglish_parts(pyq: dict, shortcut: str) -> tuple[str, str]:
 
 
 def concat_audio_with_pause(part1: Path, pause_sec: float, part2: Path, out_audio: Path):
-    """Concatenate part1 + 5s countdown tick SFX + answer-reveal chime + part2 for exact sync."""
+    """Concatenate part1 + 5s countdown tick SFX + answer-reveal chime + part2 with soft ambient pad."""
     ffmpeg = _get_ffmpeg_bin()
-    # 5 crisp 90ms countdown ticks (at 0s, 1s, 2s, 3s, 4s) + bright 2-note reveal ding at start of part2
+    # 5 crisp 90ms countdown ticks + bright reveal ding + subtle -26dB warm ambient study pad
     filter_complex = (
         f"[0:a]aresample=24000,aformat=channel_layouts=mono[a0];"
-        f"aevalsrc='0.22*sin(2*PI*880*t)*exp(-28*mod(t,1))*lt(mod(t,1),0.09)':s=24000:c=mono:d={pause_sec:.2f}[ticks];"
+        f"aevalsrc='0.24*sin(2*PI*880*t)*exp(-28*mod(t,1))*lt(mod(t,1),0.09)':s=24000:c=mono:d={pause_sec:.2f}[ticks];"
         f"aevalsrc='0.28*(sin(2*PI*523.25*t)+0.8*sin(2*PI*659.25*t)+0.6*sin(2*PI*783.99*t))*exp(-7*t)':s=24000:c=mono:d=0.45[ding];"
         f"[1:a]aresample=24000,aformat=channel_layouts=mono[a1_raw];"
         f"[ding][a1_raw]concat=n=2:v=0:a=1[a1];"
-        f"[a0][ticks][a1]concat=n=3:v=0:a=1[out]"
+        f"[a0][ticks][a1]concat=n=3:v=0:a=1[fg];"
+        f"aevalsrc='0.025*(sin(2*PI*220*t)+0.6*sin(2*PI*277.18*t)+0.5*sin(2*PI*329.63*t))':s=24000:c=mono:d=60[bgm];"
+        f"[fg][bgm]amix=inputs=2:duration=first:dropout_transition=0[out]"
     )
     subprocess.run(
         [
@@ -466,7 +510,9 @@ def build_video(slides: list[Path], durations: list[float], audio_path: Path, ou
 def get_youtube_service():
     if not TOKEN_PATH.exists():
         raise FileNotFoundError(f"YouTube token file not found at {TOKEN_PATH}")
-    creds = Credentials.from_authorized_user_file(str(TOKEN_PATH), SCOPES)
+    raw = json.loads(TOKEN_PATH.read_text(encoding="utf-8"))
+    token_scopes = raw.get("scopes") or ["https://www.googleapis.com/auth/youtube.upload"]
+    creds = Credentials.from_authorized_user_file(str(TOKEN_PATH), token_scopes)
     if not creds.valid:
         if creds.expired and creds.refresh_token:
             creds.refresh(Request())
@@ -474,6 +520,50 @@ def get_youtube_service():
         else:
             raise RuntimeError("YouTube OAuth token invalid and cannot refresh.")
     return build("youtube", "v3", credentials=creds)
+
+
+def post_youtube_comment(youtube, video_id: str, comment_text: str):
+    """Auto-post Store/App link as first comment (requires youtube.force-ssl scope)."""
+    try:
+        youtube.commentThreads().insert(
+            part="snippet",
+            body={
+                "snippet": {
+                    "videoId": video_id,
+                    "topLevelComment": {"snippet": {"textOriginal": comment_text}},
+                }
+            },
+        ).execute()
+        print(f"Posted first comment on {video_id}")
+    except Exception as e:
+        print(f"[YouTube Comment Skipped]: {e}")
+
+
+def crosspost_video_to_telegram(sb, channel_id: str, video_path: Path, caption: str):
+    """Cross-post the rendered 9:16 MP4 directly to the matching Telegram channel."""
+    try:
+        res = sb.table("institute_settings").select("admin_dashboard_config").eq("institute_id", 10).maybe_single().execute()
+        bot_token = (((res.data or {}).get("admin_dashboard_config") or {}).get("telegram_config") or {}).get("bot_token")
+        if not bot_token or not channel_id:
+            return
+        with open(video_path, "rb") as vf:
+            r = requests.post(
+                f"https://api.telegram.org/bot{bot_token.strip()}/sendVideo",
+                data={
+                    "chat_id": channel_id,
+                    "caption": caption[:1020],
+                    "parse_mode": "HTML",
+                    "supports_streaming": "true",
+                },
+                files={"video": ("short.mp4", vf, "video/mp4")},
+                timeout=60,
+            )
+        if r.ok:
+            print(f"Cross-posted Short MP4 to Telegram {channel_id}")
+        else:
+            print(f"[Telegram Crosspost Warn {channel_id}]: {r.text[:200]}")
+    except Exception as e:
+        print(f"[Telegram Crosspost Error]: {e}")
 
 
 def upload_short(youtube, video_path: Path, title: str, description: str, tags: list[str], privacy: str):
@@ -516,8 +606,9 @@ def record_uploaded(sb, key: str, video_id: str):
     sb.table("institute_settings").update({"admin_dashboard_config": dash}).eq("institute_id", 10).execute()
 
 
-def pick_pyq(sb, uploaded: set[str]):
-    items = sb.table("question_folder_items").select("question_id").in_("folder_id", [3817, 3819, 3902, 3912, 3910, 64]).limit(400).execute()
+def pick_pyq(sb, uploaded: set[str], folder_ids: list[int] | None = None):
+    target_folders = folder_ids or [3817, 3819, 3902, 3912, 3910, 64]
+    items = sb.table("question_folder_items").select("question_id").in_("folder_id", target_folders).limit(400).execute()
     q_ids = [r["question_id"] for r in (items.data or []) if f"q:{r['question_id']}" not in uploaded]
     if not q_ids:
         return None
@@ -596,11 +687,12 @@ def main():
     sb = create_client(cfg["supabase_url"], cfg["supabase_key"])
     uploaded = fetch_already_uploaded(sb)
 
+    profile = EXAM_PROFILES[len(uploaded) % len(EXAM_PROFILES)]
     mode = args.mode
     post = pick_post(sb, uploaded) if mode in ("post", "auto") else None
     pyq = None
     if mode == "pyq" or (mode == "auto" and not post):
-        pyq = pick_pyq(sb, uploaded)
+        pyq = pick_pyq(sb, uploaded, profile["folder_ids"]) or pick_pyq(sb, uploaded)
         mode = "pyq"
     elif post:
         mode = "post"
@@ -617,7 +709,7 @@ def main():
 
         if mode == "pyq":
             hook_banner, shortcut_line = generate_hook_and_shortcut(cfg["gemini_api_keys"], pyq)
-            slides = render_pyq_slides(pyq, tmp_dir, hook_text=hook_banner)
+            slides = render_pyq_slides(pyq, tmp_dir, hook_text=hook_banner, badge_prefix=profile["badge"])
             q_speech, a_speech = build_exact_tanglish_parts(pyq, shortcut_line)
 
             p1_wav, p1_mp3 = tmp_dir / "p1.wav", tmp_dir / "p1.mp3"
@@ -642,20 +734,26 @@ def main():
 
             key = f"q:{pyq['id']}"
             q_short = pyq["question"].rstrip("?.: ")
-            if len(q_short) > 58:
-                q_short = q_short[:55].rsplit(" ", 1)[0] + "..."
-            title = f"{q_short} | Civil PYQ #{pyq['id']} #Shorts"
+            if len(q_short) > 54:
+                q_short = q_short[:51].rsplit(" ", 1)[0] + "..."
+            title = f"{q_short} | {profile['subject_label']} PYQ #{pyq['id']} #Shorts"
             desc = (
-                f"🔥 Daily Civil Engineering PYQ Challenge (Tanglish) — Mahesh IES Academy\n\n"
+                f"🔥 {profile['badge']} (Tanglish) — Mahesh IES Academy\n\n"
                 f"Q: {pyq['question']}\n"
                 f"✅ Answer: {pyq['answer_label']}) {pyq['answer_text']}\n\n"
                 f"📚 Practice 4,400+ Solved PYQs & Mock Tests:\n"
-                f"👉 https://maheshiesacademy.edustacks.co.in/store\n"
+                f"👉 {profile['store_url']}\n"
                 f"📱 App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile\n"
-                f"✈️ Telegram: https://t.me/maheshiesacademy\n\n"
+                f"✈️ Telegram: https://t.me/{profile['tg_channel'].lstrip('@')}\n\n"
                 f"#Shorts #CivilEngineering #TNPSCAE #GATE2027 #SSCJE #Tanglish #MaheshIESAcademy"
             )
-            tags = ["Shorts", "Civil Engineering", "TNPSC AE", "GATE 2027", "SSC JE", "Tanglish", "Mahesh IES Academy"]
+            tags = profile["tags"]
+            first_comment = (
+                f"📚 Practice 4,400+ Solved PYQs & Mock Tests:\n"
+                f"👉 {profile['store_url']}\n"
+                f"📱 Download App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile"
+            )
+            tg_target = profile["tg_channel"]
         else:
             slides = render_post_slides(post, tmp_dir)
             narration = (
@@ -681,6 +779,11 @@ def main():
                 f"#Shorts #ExamAlert #TNPSC #GATE2027 #RRB #MaheshIESAcademy"
             )
             tags = ["Shorts", "Exam Alert", "TNPSC", "GATE 2027", "SSC JE", "Mahesh IES Academy"]
+            first_comment = (
+                f"📢 Read Full Update: https://maheshiesacademy.edustacks.co.in/posts/{post['slug']}\n"
+                f"🛒 Store: https://maheshiesacademy.edustacks.co.in/store"
+            )
+            tg_target = "@maheshiesacademy"
 
         if args.dry_run:
             print(f"[DRY RUN] Rendered {mode} Short ({out_mp4.stat().st_size} bytes): {title}")
@@ -691,6 +794,13 @@ def main():
         record_uploaded(sb, key, video_id)
         yt_url = f"https://youtube.com/shorts/{video_id}"
         print(f"Uploaded YouTube Short: {yt_url}")
+        post_youtube_comment(youtube, video_id, first_comment)
+        crosspost_video_to_telegram(
+            sb,
+            tg_target,
+            out_mp4,
+            f"🎬 <b>{html.escape(title)}</b>\n\n▶️ Watch on YouTube: {yt_url}\n🛒 Practice More: {profile['store_url']}",
+        )
         notify_telegram(cfg, f"🎬 <b>Auto YouTube Short Published!</b>\n\n📌 <b>{html.escape(title)}</b>\n🔗 {yt_url}")
 
 
