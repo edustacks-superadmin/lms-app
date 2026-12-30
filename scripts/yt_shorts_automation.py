@@ -271,39 +271,62 @@ def render_post_slides(post: dict, out_dir: Path):
     return slides
 
 
-def generate_tanglish_parts(gemini_key: str, pyq: dict) -> tuple[str, str]:
-    """Return (question_part_speech, answer_part_speech) so slide transitions match audio 100%."""
-    if gemini_key:
-        try:
-            prompt = (
-                "Write a punchy YouTube Shorts voiceover in natural Tanglish (Tamil + English mix in Roman/English letters) split into EXACTLY TWO parts separated by '|||'.\n"
-                "Part 1 (Question, ~6-8 seconds): Strong hook ('90 percent students indha Civil question-la mistake pannuvanga!'), read the question clearly, and say '5 seconds time, comment la unga answer podunga!'.\n"
-                "Part 2 (Answer, ~7-9 seconds): Start with 'Correct answer Option ...' followed by a 1-line exam-hall shortcut, and end with 'Full test series link description la irukku, subscribe pannunga!'.\n"
-                "Output ONLY Part 1 ||| Part 2. No labels, no stage directions.\n\n"
-                f"Question: {pyq['question']}\nCorrect Answer: {pyq['answer_label']}) {pyq['answer_text']}\n"
-                f"Explanation: {pyq.get('explanation', '')[:200]}"
-            )
-            r = requests.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={gemini_key}",
-                json={"contents": [{"parts": [{"text": prompt}]}]},
-                timeout=30,
-            )
-            if r.ok:
-                txt = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-                if "|||" in txt:
-                    p1, p2 = [x.strip() for x in txt.split("|||", 1)]
-                    if len(p1) > 15 and len(p2) > 15:
-                        return p1, p2
-        except Exception as e:
-            print(f"[Tanglish script fallback]: {e}")
+def generate_hook_and_shortcut(gemini_key: str, pyq: dict) -> tuple[str, str]:
+    """Ask Gemini only for a short dynamic hook banner and a 1-line Tanglish shortcut (never altering question/options/answer)."""
+    fallback_hooks = [
+        "90% ASPIRANTS FAIL THIS TRAP!",
+        "MOST REPEATED CIVIL PYQ!",
+        "ONLY 10% GET THIS RIGHT!",
+        "5-SECOND EXAM HALL CHALLENGE!",
+        "DON'T MISS THIS 2-MARK TRAP!",
+    ]
+    default_hook = fallback_hooks[pyq["id"] % len(fallback_hooks)]
+    default_shortcut = "Indha standard concept exam-la romba mukkiyam, nalla note pannikonga."
 
+    if not gemini_key:
+        return default_hook, default_shortcut
+
+    try:
+        prompt = (
+            "Return TWO short lines separated by '|||' for a Civil Engineering YouTube Short:\n"
+            "Line 1: A punchy 4-5 word ALL-CAPS hook banner (e.g. 'MOST REPEATED SSC-JE PYQ!' or 'ONLY 10% SOLVE THIS!').\n"
+            "Line 2: A 1-sentence Tanglish (Tamil + English in simple Roman letters) exam-hall shortcut explaining why the answer is right.\n"
+            "Output ONLY Line 1 ||| Line 2.\n\n"
+            f"Question: {pyq['question']}\nCorrect Answer: {pyq['answer_label']}) {pyq['answer_text']}\n"
+            f"Explanation: {pyq.get('explanation', '')[:200]}"
+        )
+        r = requests.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={gemini_key}",
+            json={"contents": [{"parts": [{"text": prompt}]}]},
+            timeout=25,
+        )
+        if r.ok:
+            txt = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+            if "|||" in txt:
+                h, s = [x.strip() for x in txt.split("|||", 1)]
+                return (h[:36] or default_hook), (s[:180] or default_shortcut)
+    except Exception as e:
+        print(f"[Hook/Shortcut fallback]: {e}")
+
+    return default_hook, default_shortcut
+
+
+def build_exact_tanglish_parts(pyq: dict, shortcut: str) -> tuple[str, str]:
+    """Deterministic speech parts so spoken options and answer ALWAYS match the screen 100%."""
+    opts = pyq["options"]
     p1 = (
-        f"90 percent aspirants indha Civil question-la trap aaguranga! {pyq['question']} "
-        f"5 seconds time, comment la unga answer podunga!"
+        f"Indha Civil question-ku 5 seconds la answer sollunga! "
+        f"{pyq['question']} "
+        f"Option A, {opts[0]['text']}. "
+        f"Option B, {opts[1]['text']}. "
+        f"Option C, {opts[2]['text']}. "
+        f"Option D, {opts[3]['text']}. "
+        f"Comment la unga answer podunga!"
     )
     p2 = (
         f"Correct answer Option {pyq['answer_label']}, {pyq['answer_text']}. "
-        f"More solved PYQs-ku description link check pannunga, subscribe pannunga!"
+        f"{shortcut} "
+        f"More solved PYQs link description la irukku, subscribe pannunga!"
     )
     return p1, p2
 
@@ -496,7 +519,8 @@ def pick_pyq(sb, uploaded: set[str]):
         opts = opts_res.data or []
         if len(opts) < 4:
             continue
-        cleaned_opts = [{"label": o["option_label"], "text": clean_text(o["option_text"]), "is_correct": o["is_correct"]} for o in opts[:4]]
+        labels = ["A", "B", "C", "D"]
+        cleaned_opts = [{"label": labels[i], "text": clean_text(o["option_text"]), "is_correct": o["is_correct"]} for i, o in enumerate(opts[:4])]
         if any(not o["text"] or len(o["text"]) > 70 or PLACEHOLDER_OPT_RX.match(o["text"]) for o in cleaned_opts):
             continue
         correct_idx = next((i for i, o in enumerate(cleaned_opts) if o["is_correct"]), -1)
@@ -578,8 +602,9 @@ def main():
         out_mp4 = tmp_dir / "short.mp4"
 
         if mode == "pyq":
-            slides = render_pyq_slides(pyq, tmp_dir)
-            q_speech, a_speech = generate_tanglish_parts(cfg["gemini_api_key"], pyq)
+            hook_banner, shortcut_line = generate_hook_and_shortcut(cfg["gemini_api_key"], pyq)
+            slides = render_pyq_slides(pyq, tmp_dir, hook_text=hook_banner)
+            q_speech, a_speech = build_exact_tanglish_parts(pyq, shortcut_line)
 
             p1_wav, p1_mp3 = tmp_dir / "p1.wav", tmp_dir / "p1.mp3"
             p2_wav, p2_mp3 = tmp_dir / "p2.wav", tmp_dir / "p2.mp3"
