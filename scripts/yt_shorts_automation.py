@@ -33,7 +33,7 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
-from PIL import Image, ImageDraw, ImageFont, features
+from playwright.sync_api import sync_playwright
 from supabase import create_client
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -183,156 +183,232 @@ def clean_text(raw: str = "") -> str:
     return txt
 
 
-def has_tamil(text: str = "") -> bool:
-    return bool(re.search(r"[\u0B80-\u0BFF]", text or ""))
+def render_html_slides(html_list: list[str], out_paths: list[Path]):
+    """Render 1080x1920 HTML/CSS slides via Playwright Chromium for native emojis, Tamil, and studio UI."""
+    with sync_playwright() as p:
+        try:
+            browser = p.chromium.launch(headless=True)
+        except Exception:
+            browser = p.chromium.launch(headless=True, channel="chrome")
+        page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT}, device_scale_factor=1)
+        for html_str, out_path in zip(html_list, out_paths):
+            page.set_content(html_str, wait_until="load")
+            page.screenshot(path=str(out_path))
+        browser.close()
 
 
-def get_font(size: int, bold: bool = False, text: str = ""):
-    if has_tamil(text):
-        tamil_candidates = [
-            "/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSansTamil-Regular.ttf",
-            "/usr/share/fonts/truetype/lohit-tamil/Lohit-Tamil.ttf",
-            "C:/Windows/Fonts/Nirmala.ttc",
-        ]
-        for path in tamil_candidates:
-            if os.path.exists(path):
-                return ImageFont.truetype(path, size)
-    candidates = [
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-        "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-        "C:/Windows/Fonts/segoeuib.ttf" if bold else "C:/Windows/Fonts/segoeui.ttf",
-        "C:/Windows/Fonts/arialbd.ttf" if bold else "C:/Windows/Fonts/arial.ttf",
-    ]
-    for path in candidates:
-        if os.path.exists(path):
-            return ImageFont.truetype(path, size)
-    return ImageFont.load_default()
-
-
-def draw_wrapped(draw, text, x, y, max_chars, font, fill, line_gap=14):
-    lines = textwrap.wrap(text, width=max_chars)
-    cur_y = y
-    for line in lines:
-        draw.text((x, cur_y), line, font=font, fill=fill)
-        bbox = draw.textbbox((x, cur_y), line, font=font)
-        cur_y += (bbox[3] - bbox[1]) + line_gap
-    return cur_y
-
-
-def create_base_canvas(badge_text: str):
-    img = Image.new("RGB", (WIDTH, HEIGHT), (15, 12, 41))
-    draw = ImageDraw.Draw(img)
-
-    # Smooth vertical studio gradient (deep indigo -> royal slate -> midnight teal)
-    for y in range(0, HEIGHT, 4):
-        t = y / HEIGHT
-        r = int(18 + (12 - 18) * t)
-        g = int(16 + (34 - 16) * t)
-        b = int(58 + (74 - 58) * t)
-        draw.rectangle([0, y, WIDTH, y + 4], fill=(r, g, b))
-
-    # Subtle decorative glow circles (top-right & bottom-left)
-    draw.ellipse([700, 120, 1180, 600], fill=(30, 41, 102))
-    draw.ellipse([-140, 1150, 360, 1650], fill=(16, 55, 82))
-
-    # Top accent bar
-    draw.rectangle([0, 0, WIDTH, 14], fill=(250, 204, 21))
-
-    # Brand header safely below YouTube Shorts top icons (y >= 175)
-    f_brand = get_font(38, bold=True)
-    f_sub = get_font(22, bold=True)
-    draw.text((56, 174), "MAHESH IES ACADEMY", font=f_brand, fill=(255, 255, 255))
-    draw.text((56, 222), "GATE • ESE • SSC-JE • TNPSC AE • APPSC", font=f_sub, fill=(56, 189, 248))
-
-    # Topic pill (left of x=875 safe zone)
-    f_badge = get_font(24, bold=True)
-    draw.rounded_rectangle([56, 266, 875, 320], radius=16, fill=(37, 99, 235), outline=(96, 165, 250), width=2)
-    draw.text((78, 280), badge_text, font=f_badge, fill=(255, 255, 255))
-
-    # Crisp White CTA banner with Gold border cleanly separated from Answer box (y <= 1455)
-    draw.rounded_rectangle([56, 1370, 875, 1458], radius=20, fill=(255, 255, 255), outline=(250, 204, 21), width=3)
-    f_cta = get_font(27, bold=True)
-    f_cta_sub = get_font(20, bold=True)
-    draw.text((80, 1384), "4,400+ Solved PYQs & Mock Tests", font=f_cta, fill=(15, 23, 42))
-    draw.text((80, 1422), "Link in Description  •  Subscribe Now!", font=f_cta_sub, fill=(37, 99, 235))
-
-    return img, draw
+def _wrap_short_html(inner_html: str) -> str:
+    return f"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8" />
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{
+    width: {WIDTH}px;
+    height: {HEIGHT}px;
+    overflow: hidden;
+    font-family: 'Segoe UI', 'Noto Sans', 'Nirmala UI', 'Lohit Tamil', 'Noto Color Emoji', 'Apple Color Emoji', sans-serif;
+    background: radial-gradient(circle at 85% 15%, rgba(56, 189, 248, 0.22), transparent 42%),
+                radial-gradient(circle at 15% 75%, rgba(16, 185, 129, 0.20), transparent 45%),
+                linear-gradient(165deg, #0f0c29 0%, #1b2559 50%, #0d3b4c 100%);
+    color: #f8fafc;
+    position: relative;
+  }}
+  .top-bar {{
+    position: absolute; top: 0; left: 0; right: 0; height: 14px;
+    background: linear-gradient(90deg, #facc15, #f59e0b, #38bdf8);
+  }}
+  .safe-area {{
+    position: absolute;
+    top: 170px;
+    left: 56px;
+    right: 205px;
+    bottom: 460px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }}
+  .brand-title {{
+    font-size: 36px; font-weight: 900; letter-spacing: 0.6px; color: #ffffff;
+    line-height: 1.1;
+  }}
+  .brand-sub {{
+    font-size: 20px; font-weight: 700; color: #38bdf8; margin-top: 4px;
+  }}
+  .topic-pill {{
+    background: linear-gradient(90deg, #2563eb, #1d4ed8);
+    border: 2px solid #60a5fa;
+    border-radius: 14px;
+    padding: 11px 20px;
+    font-size: 23px; font-weight: 800; color: #ffffff;
+    box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35);
+  }}
+  .hook-pill {{
+    background: linear-gradient(90deg, #f59e0b, #fbbf24);
+    border: 2px solid #fde047;
+    border-radius: 14px;
+    padding: 11px 20px;
+    font-size: 26px; font-weight: 900; color: #181004;
+    box-shadow: 0 6px 18px rgba(245, 158, 11, 0.30);
+  }}
+  .q-card {{
+    background: #ffffff;
+    color: #0f172a;
+    border: 3px solid #38bdf8;
+    border-radius: 20px;
+    padding: 22px 24px;
+    font-size: 31px; font-weight: 800; line-height: 1.32;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  }}
+  .opts {{
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }}
+  .opt {{
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    background: rgba(30, 41, 82, 0.92);
+    border: 2px solid #475587;
+    border-radius: 16px;
+    padding: 14px 18px;
+    font-size: 27px; font-weight: 700; color: #f8fafc;
+    line-height: 1.25;
+  }}
+  .opt.correct {{
+    background: linear-gradient(90deg, #059669, #10b981);
+    border: 3px solid #a7f3d0;
+    color: #ffffff;
+    box-shadow: 0 8px 22px rgba(16, 185, 129, 0.45);
+  }}
+  .opt-badge {{
+    min-width: 48px; height: 48px;
+    border-radius: 12px;
+    background: #38bdf8; color: #0c1834;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 26px; font-weight: 900;
+  }}
+  .opt.correct .opt-badge {{
+    background: #ffffff; color: #065f46;
+  }}
+  .status-card {{
+    margin-top: auto;
+    border-radius: 16px;
+    padding: 16px 20px;
+  }}
+  .status-challenge {{
+    background: #312e81; border: 2px solid #818cf8;
+    font-size: 27px; font-weight: 800; color: #e0e7ff;
+  }}
+  .status-timer {{
+    background: #9a3412; border: 3px solid #fbbf24;
+    color: #fef3c7;
+  }}
+  .timer-row {{
+    font-size: 27px; font-weight: 900; margin-bottom: 10px;
+  }}
+  .timer-track {{
+    width: 100%; height: 22px; background: #451a03; border-radius: 11px; overflow: hidden;
+  }}
+  .timer-fill {{
+    height: 100%; background: linear-gradient(90deg, #facc15, #f59e0b); border-radius: 11px;
+  }}
+  .status-answer {{
+    background: #064e3b; border: 3px solid #34d399; color: #ecfdf5;
+  }}
+  .ans-title {{
+    font-size: 27px; font-weight: 900; color: #a7f3d0; margin-bottom: 6px;
+  }}
+  .ans-exp {{
+    font-size: 22px; font-weight: 500; color: #ffffff; line-height: 1.32;
+  }}
+  .cta-pill {{
+    background: #ffffff;
+    border: 3px solid #facc15;
+    border-radius: 18px;
+    padding: 14px 20px;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
+  }}
+  .cta-main {{
+    font-size: 25px; font-weight: 900; color: #0f172a;
+  }}
+  .cta-sub {{
+    font-size: 19px; font-weight: 700; color: #2563eb; margin-top: 2px;
+  }}
+</style>
+</head>
+<body>
+  <div class="top-bar"></div>
+  <div class="safe-area">
+    <div>
+      <div class="brand-title">🎓 MAHESH IES ACADEMY</div>
+      <div class="brand-sub">GATE • ESE • SSC-JE • TNPSC AE • APPSC</div>
+    </div>
+    {inner_html}
+    <div class="cta-pill">
+      <div class="cta-main">📚 4,400+ Solved PYQs &amp; Mock Tests</div>
+      <div class="cta-sub">👇 Link in First Comment • Subscribe Now!</div>
+    </div>
+  </div>
+</body>
+</html>"""
 
 
 def render_pyq_slides(pyq: dict, out_dir: Path, hook_text: str = "90% ASPIRANTS FAIL THIS TRAP!", badge_prefix: str = "DAILY CIVIL PYQ"):
-    f_hook = get_font(29, bold=True)
-    f_q = get_font(35, bold=True)
-    f_opt = get_font(30, bold=True)
-    f_badge_lbl = get_font(28, bold=True)
-    f_timer = get_font(31, bold=True)
-    f_ans_hdr = get_font(30, bold=True)
-    f_exp = get_font(25, bold=False)
-
-    slides = []
     stages = ["question", "t5", "t4", "t3", "t2", "t1", "answer"]
+    html_pages = []
+    out_paths = []
+    q_esc = html.escape(pyq["question"])
+    hook_esc = html.escape(hook_text[:40])
+    badge_esc = html.escape(badge_prefix)
+
     for stage in stages:
-        img, draw = create_base_canvas(f"{badge_prefix}  •  Q#{pyq['id']}")
-
-        # Bold high-contrast yellow/orange Hook Banner
-        draw.rounded_rectangle([56, 338, 875, 396], radius=16, fill=(245, 158, 11), outline=(253, 224, 71), width=2)
-        draw.text((80, 351), hook_text[:36], font=f_hook, fill=(24, 16, 4))
-
-        # Crisp White Question Card for maximum scroll-stopping contrast
-        q_font = get_font(35, bold=True, text=pyq["question"])
-        q_lines = textwrap.wrap(pyq["question"], width=34)
-        q_box_h = max(145, len(q_lines) * 46 + 46)
-        q_top = 414
-        q_bottom = min(q_top + q_box_h, 710)
-        draw.rounded_rectangle([56, q_top, 875, q_bottom], radius=22, fill=(255, 255, 255), outline=(56, 189, 248), width=3)
-        draw_wrapped(draw, pyq["question"], 84, q_top + 24, max_chars=34, font=q_font, fill=(15, 23, 42), line_gap=10)
-
-        # Modern Option Pills with circular/rounded A/B/C/D badges
-        opt_y = q_bottom + 20
+        opts_html = []
         for idx, opt in enumerate(pyq["options"][:4]):
-            is_correct = (idx == pyq["correct_idx"])
-            if stage == "answer" and is_correct:
-                bg, border, txt_color = (5, 150, 105), (167, 243, 208), (255, 255, 255)
-                badge_bg, badge_fg = (255, 255, 255), (5, 122, 85)
-            else:
-                bg, border, txt_color = (30, 41, 82), (71, 85, 135), (248, 250, 252)
-                badge_bg, badge_fg = (56, 189, 248), (12, 24, 52)
+            is_correct = (stage == "answer" and idx == pyq["correct_idx"])
+            cls = "opt correct" if is_correct else "opt"
+            lbl = html.escape(str(opt["label"]).upper())
+            txt = html.escape(opt["text"])
+            prefix = "✅ " if is_correct else ""
+            opts_html.append(f'<div class="{cls}"><div class="opt-badge">{lbl}</div><div>{prefix}{txt}</div></div>')
 
-            draw.rounded_rectangle([56, opt_y, 875, opt_y + 92], radius=18, fill=bg, outline=border, width=3 if (stage == "answer" and is_correct) else 2)
-            label = str(opt["label"]).upper()
-            draw.rounded_rectangle([72, opt_y + 18, 128, opt_y + 74], radius=14, fill=badge_bg)
-            draw.text((90, opt_y + 28), label, font=f_badge_lbl, fill=badge_fg)
-
-            text = opt["text"]
-            opt_font = get_font(30, bold=True, text=text)
-            draw_wrapped(draw, text, 146, opt_y + 24, max_chars=32, font=opt_font, fill=txt_color, line_gap=6)
-            opt_y += 108
-
-        # Status / Timer / Answer card cleanly above CTA (y <= 1350)
-        card_top = max(opt_y + 8, 1145)
         if stage == "question":
-            draw.rounded_rectangle([56, card_top, 875, card_top + 95], radius=18, fill=(49, 46, 129), outline=(129, 140, 248), width=2)
-            draw.text((84, card_top + 28), "5-Second Challenge — Comment Below!", font=f_timer, fill=(224, 231, 255))
+            status_html = '<div class="status-card status-challenge">⚡ 5-Second Challenge — Comment Below!</div>'
         elif stage.startswith("t"):
             sec = int(stage[1:])
-            draw.rounded_rectangle([56, card_top, 875, card_top + 125], radius=18, fill=(154, 52, 18), outline=(251, 191, 36), width=3)
-            draw.text((84, card_top + 18), f"TIME LEFT: {sec}s  •  Comment A/B/C/D!", font=f_timer, fill=(254, 243, 199))
-            bar_w = int((sec / 5.0) * 740)
-            draw.rounded_rectangle([84, card_top + 74, 824, card_top + 100], radius=10, fill=(69, 26, 3))
-            if bar_w > 10:
-                draw.rounded_rectangle([84, card_top + 74, 84 + bar_w, card_top + 100], radius=10, fill=(250, 204, 21))
+            pct = int((sec / 5.0) * 100)
+            status_html = (
+                f'<div class="status-card status-timer">'
+                f'<div class="timer-row">⏳ TIME LEFT: {sec}s • Comment A / B / C / D!</div>'
+                f'<div class="timer-track"><div class="timer-fill" style="width:{pct}%"></div></div>'
+                f'</div>'
+            )
         else:
-            draw.rounded_rectangle([56, card_top, 875, 1340], radius=18, fill=(6, 78, 59), outline=(52, 211, 153), width=3)
-            ans_lbl = str(pyq["answer_label"]).upper()
-            ans_line = f"CORRECT: {ans_lbl}) {pyq['answer_text'][:34]}"
-            draw.text((80, card_top + 16), ans_line, font=get_font(30, bold=True, text=ans_line), fill=(167, 243, 208))
-            if pyq.get("explanation"):
-                exp_txt = pyq["explanation"][:135]
-                draw_wrapped(draw, exp_txt, 80, card_top + 60, max_chars=42, font=get_font(25, bold=False, text=exp_txt), fill=(255, 255, 255), line_gap=8)
+            ans_lbl = html.escape(str(pyq["answer_label"]).upper())
+            ans_txt = html.escape(pyq["answer_text"][:45])
+            exp_txt = html.escape((pyq.get("explanation") or "")[:155])
+            exp_div = f'<div class="ans-exp">{exp_txt}</div>' if exp_txt else ""
+            status_html = (
+                f'<div class="status-card status-answer">'
+                f'<div class="ans-title">✅ CORRECT: {ans_lbl}) {ans_txt}</div>'
+                f'{exp_div}'
+                f'</div>'
+            )
 
-        p = out_dir / f"slide_{stage}.png"
-        img.save(p)
-        slides.append(p)
-    return slides
+        inner = (
+            f'<div class="topic-pill">🎯 {badge_esc} • Q#{pyq["id"]}</div>'
+            f'<div class="hook-pill">🔥 {hook_esc}</div>'
+            f'<div class="q-card">{q_esc}</div>'
+            f'<div class="opts">{"".join(opts_html)}</div>'
+            f'{status_html}'
+        )
+        html_pages.append(_wrap_short_html(inner))
+        out_paths.append(out_dir / f"slide_{stage}.png")
+
+    render_html_slides(html_pages, out_paths)
+    return out_paths
 
 
 def generate_post_slides_and_speech(gemini_keys, post: dict) -> tuple[list[tuple[str, str]], list[str]]:
@@ -385,43 +461,24 @@ def generate_post_slides_and_speech(gemini_keys, post: dict) -> tuple[list[tuple
 
 
 def render_post_slides(post: dict, slides_data: list[tuple[str, str]], out_dir: Path):
-    f_title = get_font(34, bold=True)
-    f_body = get_font(31, bold=True)
-    f_cta = get_font(29, bold=True)
-
-    slides = []
-    title_lines = textwrap.wrap(post["title"], width=30)[:3]
-    title_clean = "\n".join(title_lines)
-    title_h = max(140, len(title_lines) * 44 + 44)
-    title_top = 342
-    title_bottom = title_top + title_h
+    html_pages = []
+    out_paths = []
+    title_esc = html.escape(post["title"])
+    icons = ["🚨", "📌", "🚀"]
 
     for i, (badge, body) in enumerate(slides_data):
-        img, draw = create_base_canvas(badge)
+        body_esc = html.escape(body)
+        inner = (
+            f'<div class="topic-pill">{icons[i % 3]} {html.escape(badge)}</div>'
+            f'<div class="hook-pill" style="font-size:30px; line-height:1.25; padding:18px 22px;">{title_esc}</div>'
+            f'<div class="q-card" style="font-size:29px; line-height:1.4; flex:1; display:flex; align-items:center;">{body_esc}</div>'
+            f'<div class="status-card status-challenge">👉 Point {i + 1} of 3 • Full Details in First Comment!</div>'
+        )
+        html_pages.append(_wrap_short_html(inner))
+        out_paths.append(out_dir / f"slide_post_{i}.png")
 
-        # Bold Amber/Gold Title Card
-        draw.rounded_rectangle([56, title_top, 875, title_bottom], radius=20, fill=(245, 158, 11), outline=(253, 224, 71), width=2)
-        cur_y = title_top + 22
-        for line in title_lines:
-            draw.text((82, cur_y), line, font=get_font(34, bold=True, text=line), fill=(24, 16, 4))
-            cur_y += 44
-
-        # Crisp White Content Card (auto-sized, high-contrast)
-        body_top = title_bottom + 24
-        body_lines = textwrap.wrap(body, width=33)
-        body_h = max(240, len(body_lines) * 44 + 60)
-        body_bottom = min(body_top + body_h, 1270)
-        draw.rounded_rectangle([56, body_top, 875, body_bottom], radius=22, fill=(255, 255, 255), outline=(56, 189, 248), width=3)
-        draw_wrapped(draw, body, 84, body_top + 30, max_chars=33, font=get_font(31, bold=True, text=body), fill=(15, 23, 42), line_gap=12)
-
-        # Step indicator pill
-        draw.rounded_rectangle([56, 1290, 875, 1348], radius=16, fill=(49, 46, 129), outline=(129, 140, 248), width=2)
-        draw.text((82, 1304), f"Point {i + 1} of 3  •  Link in First Comment!", font=f_cta, fill=(224, 231, 255))
-
-        p = out_dir / f"slide_post_{i}.png"
-        img.save(p)
-        slides.append(p)
-    return slides
+    render_html_slides(html_pages, out_paths)
+    return out_paths
 
 
 def generate_hook_and_shortcut(gemini_keys, pyq: dict) -> tuple[str, str]:
@@ -848,8 +905,6 @@ def pick_pyq(sb, uploaded: set[str], folder_ids: list[int] | None = None, skip_g
         labels = ["A", "B", "C", "D"]
         cleaned_opts = [{"label": labels[i], "text": clean_text(o["option_text"]), "is_correct": o["is_correct"]} for i, o in enumerate(opts[:4])]
         if any(not o["text"] or len(o["text"]) > 70 or PLACEHOLDER_OPT_RX.match(o["text"]) for o in cleaned_opts):
-            continue
-        if not features.check("raqm") and (has_tamil(txt) or any(has_tamil(o["text"]) for o in cleaned_opts)):
             continue
         if len(set(o["text"].lower() for o in cleaned_opts)) < 4:
             continue
