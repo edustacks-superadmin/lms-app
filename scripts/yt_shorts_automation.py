@@ -481,8 +481,8 @@ def render_post_slides(post: dict, slides_data: list[tuple[str, str]], out_dir: 
     return out_paths
 
 
-def generate_hook_and_shortcut(gemini_keys, pyq: dict) -> tuple[str, str]:
-    """Ask Gemini only for a short dynamic hook banner and a 1-line Tanglish shortcut (never altering question/options/answer)."""
+def generate_hook_and_shortcut(gemini_keys, pyq: dict, subject_label: str = "Civil") -> tuple[str, str, str]:
+    """Ask Gemini for a dynamic hook banner, 1-line Tanglish shortcut, and catchy emoji YouTube title."""
     fallback_hooks = [
         "90% ASPIRANTS FAIL THIS TRAP!",
         "MOST REPEATED CIVIL PYQ!",
@@ -492,16 +492,21 @@ def generate_hook_and_shortcut(gemini_keys, pyq: dict) -> tuple[str, str]:
     ]
     default_hook = fallback_hooks[pyq["id"] % len(fallback_hooks)]
     default_shortcut = "Indha standard concept exam-la romba mukkiyam, nalla note pannikonga."
+    q_short = pyq["question"].rstrip("?.: ")
+    if len(q_short) > 48:
+        q_short = q_short[:45].rsplit(" ", 1)[0] + "..."
+    default_title = f"1-Mark {subject_label} Trap! ❌ {q_short} #Shorts"
 
     keys = [gemini_keys] if isinstance(gemini_keys, str) else list(gemini_keys or [])
     if not keys:
-        return default_hook, default_shortcut
+        return default_hook, default_shortcut, default_title
 
     prompt = (
-        "Return TWO short lines separated by '|||' for a Civil Engineering YouTube Short:\n"
+        "Return THREE short lines separated by '|||' for an Engineering/TNPSC YouTube Short:\n"
         "Line 1: A punchy 4-5 word ALL-CAPS hook banner (e.g. 'MOST REPEATED SSC-JE PYQ!' or 'ONLY 10% SOLVE THIS!').\n"
         "Line 2: A 1-sentence Tanglish (Tamil + English in simple Roman letters) exam-hall shortcut explaining why the answer is right.\n"
-        "Output ONLY Line 1 ||| Line 2.\n\n"
+        f"Line 3: A viral YouTube Shorts title (max 78 chars, include 1-2 emojis like ❌ 🔥 🎯, curiosity + exact topic + '{subject_label}', NO database IDs, end with '#Shorts'). Example: '90% Fail This IS 4031 Vicat Trap! ❌ | {subject_label} #Shorts'.\n"
+        "Output ONLY Line 1 ||| Line 2 ||| Line 3.\n\n"
         f"Question: {pyq['question']}\nCorrect Answer: {pyq['answer_label']}) {pyq['answer_text']}\n"
         f"Explanation: {pyq.get('explanation', '')[:200]}"
     )
@@ -517,13 +522,16 @@ def generate_hook_and_shortcut(gemini_keys, pyq: dict) -> tuple[str, str]:
                 continue
             if r.ok:
                 txt = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
-                if "|||" in txt:
-                    h, s = [x.strip() for x in txt.split("|||", 1)]
-                    return (h[:36] or default_hook), (s[:180] or default_shortcut)
+                parts = [x.strip() for x in txt.split("|||")]
+                if len(parts) >= 3:
+                    h, s, t = parts[0], parts[1], parts[2]
+                    if "#shorts" not in t.lower():
+                        t = f"{t[:85]} #Shorts"
+                    return (h[:36] or default_hook), (s[:180] or default_shortcut), (t[:95] or default_title)
         except Exception as e:
             print(f"[Hook/Shortcut fallback]: {e}")
 
-    return default_hook, default_shortcut
+    return default_hook, default_shortcut, default_title
 
 
 def build_exact_tanglish_parts(pyq: dict, shortcut: str, subject_label: str = "Civil") -> tuple[str, str]:
@@ -995,7 +1003,7 @@ def main():
         out_mp4 = tmp_dir / "short.mp4"
 
         if mode == "pyq":
-            hook_banner, shortcut_line = generate_hook_and_shortcut(cfg["gemini_api_keys"], pyq)
+            hook_banner, shortcut_line, viral_title = generate_hook_and_shortcut(cfg["gemini_api_keys"], pyq, subject_label=profile["subject_label"])
             slides = render_pyq_slides(pyq, tmp_dir, hook_text=hook_banner, badge_prefix=profile["badge"])
             q_speech, a_speech = build_exact_tanglish_parts(pyq, shortcut_line, subject_label=profile["subject_label"])
 
@@ -1020,10 +1028,7 @@ def main():
             build_video(slides, durations, audio_wav, out_mp4)
 
             key = f"q:{pyq['id']}"
-            q_short = pyq["question"].rstrip("?.: ")
-            if len(q_short) > 54:
-                q_short = q_short[:51].rsplit(" ", 1)[0] + "..."
-            title = f"{q_short} | {profile['subject_label']} PYQ #{pyq['id']} #Shorts"
+            title = viral_title
             desc = (
                 f"🔥 {profile['badge']} (Tanglish) — Mahesh IES Academy\n\n"
                 f"Q: {pyq['question']}\n"
