@@ -13,6 +13,7 @@ import { StatusBar } from 'expo-status-bar';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../lib/supabase';
 import { getApiUrl } from '../../config/organization';
+import MathWebView from '../../components/MathWebView';
 
 export default function CustomTestScreen() {
     const router = useRouter();
@@ -206,15 +207,44 @@ export default function CustomTestScreen() {
                     </View>
 
                     {result.review.map((r, idx) => (
-                        <View key={r.id} style={{ backgroundColor: '#fff', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#e2e8f0' }}>
-                            <Text style={{ fontWeight: '700', color: '#0f172a', fontSize: 14 }}>
-                                Q{idx + 1}. {r.questionText}
-                            </Text>
-                            <Text style={{ color: '#059669', fontWeight: '700', fontSize: 13, marginTop: 6 }}>
-                                {r.isCorrect ? '✅' : '❌'} Answer: {r.correctLabel}) {r.correctText}
-                            </Text>
+                        <View key={r.id} style={{ backgroundColor: '#fff', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#e2e8f0', gap: 6 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
+                                <Text style={{ fontWeight: '700', color: '#0f172a', fontSize: 14, lineHeight: 20 }}>
+                                    Q{idx + 1}.
+                                </Text>
+                                <View style={{ flex: 1 }}>
+                                    <MathWebView
+                                        content={r.questionText}
+                                        isQuestion={true}
+                                        fontSize={14}
+                                        fontWeight={700}
+                                        color="#0f172a"
+                                    />
+                                </View>
+                            </View>
+                            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 2 }}>
+                                <Text style={{ color: '#059669', fontWeight: '700', fontSize: 13, lineHeight: 19 }}>
+                                    {r.isCorrect ? '✅' : '❌'} Answer: {r.correctLabel})
+                                </Text>
+                                <View style={{ flex: 1 }}>
+                                    <MathWebView
+                                        content={r.correctText}
+                                        isOption={true}
+                                        fontSize={13}
+                                        fontWeight={700}
+                                        color="#059669"
+                                    />
+                                </View>
+                            </View>
                             {!!r.explanation && (
-                                <Text style={{ color: '#475569', fontSize: 12, marginTop: 6 }}>{r.explanation}</Text>
+                                <View style={{ marginTop: 2 }}>
+                                    <MathWebView
+                                        content={r.explanation}
+                                        fontSize={12}
+                                        fontWeight={400}
+                                        color="#475569"
+                                    />
+                                </View>
                             )}
                         </View>
                     ))}
@@ -223,9 +253,20 @@ export default function CustomTestScreen() {
                 <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
                     {questions.map((q, idx) => (
                         <View key={q.id} style={{ backgroundColor: '#fff', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#e2e8f0', gap: 8 }}>
-                            <Text style={{ fontWeight: '700', color: '#0f172a', fontSize: 14 }}>
-                                Q{idx + 1}. {q.questionText}
-                            </Text>
+                            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
+                                <Text style={{ fontWeight: '700', color: '#0f172a', fontSize: 14, lineHeight: 20 }}>
+                                    Q{idx + 1}.
+                                </Text>
+                                <View style={{ flex: 1 }}>
+                                    <MathWebView
+                                        content={q.questionText}
+                                        isQuestion={true}
+                                        fontSize={14}
+                                        fontWeight={700}
+                                        color="#0f172a"
+                                    />
+                                </View>
+                            </View>
                             {q.options.map((opt) => {
                                 const picked = answers[String(q.id)] === opt.id;
                                 return (
@@ -238,11 +279,24 @@ export default function CustomTestScreen() {
                                             borderWidth: 1,
                                             borderColor: picked ? '#2563eb' : '#cbd5e1',
                                             backgroundColor: picked ? '#eff6ff' : '#f8fafc',
+                                            flexDirection: 'row',
+                                            alignItems: 'flex-start',
+                                            gap: 6,
                                         }}
                                     >
-                                        <Text style={{ color: picked ? '#1e40af' : '#1e293b', fontWeight: picked ? '700' : '500', fontSize: 13 }}>
-                                            {opt.label}) {opt.text}
+                                        <Text style={{ color: picked ? '#1e40af' : '#1e293b', fontWeight: picked ? '700' : '500', fontSize: 13, lineHeight: 19 }}>
+                                            {opt.label})
                                         </Text>
+                                        <View style={{ flex: 1 }} pointerEvents="none">
+                                            <MathWebView
+                                                content={opt.text}
+                                                isOption={true}
+                                                fontSize={13}
+                                                fontWeight={picked ? 700 : 500}
+                                                color={picked ? '#1e40af' : '#1e293b'}
+                                                pointerEvents="none"
+                                            />
+                                        </View>
                                     </TouchableOpacity>
                                 );
                             })}
