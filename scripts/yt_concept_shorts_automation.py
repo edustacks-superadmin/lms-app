@@ -2,7 +2,7 @@
 Automated Concept-Teaching YouTube Shorts Generator & Uploader for Mahesh IES Academy.
 
 Completely separate from `yt_shorts_automation.py` (MCQs / Exam Alerts).
-Generates 1080x1920 (9:16) 4-slide Tanglish Concept-Teaching Shorts with:
+Generates 1080x1920 (9:16) 8-slide Tanglish Concept-Teaching Shorts (2 to 3 minutes) with:
   - Top-right dynamic stage pill (HOOK -> CORE -> TRICK -> RECAP)
   - 2-card glass visual layout per slide (no walls of text)
   - Per-slide Gemini 2.5 Flash TTS audio + soft ambient pad for 100% slide-to-audio sync
@@ -181,62 +181,108 @@ def pick_concept_topic(uploaded: set[str], track_arg: str, custom_topic: str | N
 
 
 def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str) -> dict:
-    """Ask Gemini for a crisp 4-slide concept teaching storyboard + Tanglish narration."""
+    """Ask Gemini for a detailed 8-slide (2-3 minute) concept teaching storyboard + Tanglish narration."""
     prompt = (
-        f"You are an expert {subject_label} teacher creating a 45-second YouTube Short in Tanglish "
-        f"(natural spoken Tamil + English technical terms) for Mahesh IES Academy.\n"
+        f"You are an expert {subject_label} teacher creating a detailed 2-to-3 minute (130-170 second) "
+        f"educational YouTube Short / Instagram Reel in Tanglish (natural spoken Tamil + English technical terms) "
+        f"for Mahesh IES Academy.\n"
         f"Topic: {topic}\n\n"
-        "Return ONLY valid JSON (no markdown fences) with this exact structure:\n"
+        "Return ONLY valid JSON (no markdown fences) with this exact 8-slide structure:\n"
         "{\n"
         '  "viral_title": "Catchy emoji + curiosity YouTube Shorts title <= 75 chars + #Shorts",\n'
         '  "slides": [\n'
         '    {\n'
         '      "stage": "01 • HOOK",\n'
-        '      "headline": "Short bold hook title (max 55 chars)",\n'
+        '      "headline": "Bold Hook Title (max 55 chars)",\n'
         '      "subhead": "Why 90% aspirants lose marks here (max 70 chars)",\n'
         '      "cards": [\n'
-        '        {"icon": "🎯", "title": "Card 1 Title (max 32 chars)", "body": "Crisp point 1 (max 75 chars)"},\n'
-        '        {"icon": "⚠️", "title": "Card 2 Title (max 32 chars)", "body": "Common exam trap (max 75 chars)"}\n'
+        '        {"icon": "🎯", "title": "Why It Matters", "body": "Exam weightage in TNPSC/GATE/SSC (max 78 chars)"},\n'
+        '        {"icon": "⚠️", "title": "The Common Trap", "body": "Exact mistake students make (max 78 chars)"}\n'
         '      ],\n'
-        '      "caption": "Key 1-line takeaway shown at bottom (max 75 chars)",\n'
-        '      "speech": "Tanglish spoken narration for slide 1 (18-24 words, energetic hook, no markdown)"\n'
+        '      "caption": "2-Min Masterclass — Watch till the end! 🔥",\n'
+        '      "speech": "Energetic Tanglish intro + hook explaining why this topic is super important in exams (35-45 words)"\n'
         '    },\n'
         '    {\n'
-        '      "stage": "02 • CORE",\n'
-        '      "headline": "Core Concept / Formula (max 55 chars)",\n'
-        '      "subhead": "Must-remember rule (max 70 chars)",\n'
+        '      "stage": "02 • BASICS",\n'
+        '      "headline": "Core Concept & Meaning (max 55 chars)",\n'
+        '      "subhead": "Build rock-solid fundamentals (max 70 chars)",\n'
         '      "cards": [\n'
-        '        {"icon": "📐", "title": "Formula / Law", "body": "Use clean Unicode like ², ³, ×, ≤, ≥ (max 80 chars)"},\n'
-        '        {"icon": "💡", "title": "Physical Meaning", "body": "Simple intuitive meaning (max 80 chars)"}\n'
+        '        {"icon": "📘", "title": "Definition", "body": "Clear physical definition (max 82 chars)"},\n'
+        '        {"icon": "💡", "title": "Real-World Intuition", "body": "Simple practical example (max 82 chars)"}\n'
         '      ],\n'
-        '      "caption": "Core formula/rule summary (max 75 chars)",\n'
-        '      "speech": "Tanglish spoken narration explaining the core concept clearly (22-30 words)"\n'
+        '      "caption": "Understand the WHY behind the concept!",\n'
+        '      "speech": "Detailed Tanglish explanation of the core definition and real-life engineering intuition (48-60 words)"\n'
         '    },\n'
         '    {\n'
-        '      "stage": "03 • TRICK",\n'
-        '      "headline": "Exam Shortcut & Comparison (max 55 chars)",\n'
-        '      "subhead": "Solve in 5 seconds in exam hall (max 70 chars)",\n'
+        '      "stage": "03 • FORMULA",\n'
+        '      "headline": "Key Formula & IS Code Rule (max 55 chars)",\n'
+        '      "subhead": "Units, symbols & standard values (max 70 chars)",\n'
         '      "cards": [\n'
-        '        {"icon": "⚡", "title": "Memory Trick", "body": "Fast recall shortcut (max 80 chars)"},\n'
-        '        {"icon": "✅", "title": "PYQ Value / Limit", "body": "Exact code value or exam case (max 80 chars)"}\n'
+        '        {"icon": "📐", "title": "Main Formula / Law", "body": "Use Unicode: ², ³, ×, ÷, ≤, ≥, σ, τ (max 82 chars)"},\n'
+        '        {"icon": "📏", "title": "Units & Limits", "body": "Standard units & IS code limits (max 82 chars)"}\n'
         '      ],\n'
-        '      "caption": "Exam trick summary (max 75 chars)",\n'
-        '      "speech": "Tanglish spoken narration giving the shortcut or exam value (20-28 words)"\n'
+        '      "caption": "Note down every symbol & unit carefully!",\n'
+        '      "speech": "Clear Tanglish breakdown of the formula, each term meaning, and standard IS code limits (48-60 words)"\n'
         '    },\n'
         '    {\n'
-        '      "stage": "04 • RECAP",\n'
-        '      "headline": "1-Second Revision! (max 55 chars)",\n'
-        '      "subhead": "Save & Subscribe for Daily Concepts",\n'
+        '      "stage": "04 • CASES",\n'
+        '      "headline": "Special Cases & Comparison (max 55 chars)",\n'
+        '      "subhead": "Where exam questions twist the rule (max 70 chars)",\n'
         '      "cards": [\n'
-        '        {"icon": "🔥", "title": "Final Takeaway", "body": "One-line golden rule (max 80 chars)"},\n'
+        '        {"icon": "🔀", "title": "Case A vs Case B", "body": "Key contrast or boundary case (max 82 chars)"},\n'
+        '        {"icon": "📊", "title": "Graph / Behavior", "body": "How value changes when parameter varies (max 82 chars)"}\n'
+        '      ],\n'
+        '      "caption": "Comparison points = guaranteed 1 mark!",\n'
+        '      "speech": "Tanglish walkthrough comparing Case A vs Case B and boundary conditions asked in exams (48-60 words)"\n'
+        '    },\n'
+        '    {\n'
+        '      "stage": "05 • EXAMPLE",\n'
+        '      "headline": "Quick Solved Numerical (max 55 chars)",\n'
+        '      "subhead": "Step-by-step application (max 70 chars)",\n'
+        '      "cards": [\n'
+        '        {"icon": "🧮", "title": "Given Data", "body": "Crisp sample problem values (max 82 chars)"},\n'
+        '        {"icon": "✅", "title": "2-Step Solution", "body": "Substitution & final answer with unit (max 82 chars)"}\n'
+        '      ],\n'
+        '      "caption": "See how fast the formula works in practice!",\n'
+        '      "speech": "Step-by-step Tanglish narration solving this quick numerical example cleanly (48-60 words)"\n'
+        '    },\n'
+        '    {\n'
+        '      "stage": "06 • TRICK",\n'
+        '      "headline": "5-Second Exam Hall Shortcut (max 55 chars)",\n'
+        '      "subhead": "Memory trick & option elimination (max 70 chars)",\n'
+        '      "cards": [\n'
+        '        {"icon": "⚡", "title": "Memory Trick", "body": "Easy recall mnemonic or rule (max 82 chars)"},\n'
+        '        {"icon": "🚫", "title": "Elimination Hack", "body": "How to spot wrong options instantly (max 82 chars)"}\n'
+        '      ],\n'
+        '      "caption": "Use this trick to save 40 seconds in exam!",\n'
+        '      "speech": "Energetic Tanglish explanation of the memory shortcut and option elimination hack (42-55 words)"\n'
+        '    },\n'
+        '    {\n'
+        '      "stage": "07 • PYQ CHECK",\n'
+        '      "headline": "How Exams Twist This Question (max 55 chars)",\n'
+        '      "subhead": "TNPSC AE • GATE • SSC-JE Pattern (max 70 chars)",\n'
+        '      "cards": [\n'
+        '        {"icon": "📝", "title": "Direct Question Style", "body": "Typical 1-mark direct PYQ angle (max 82 chars)"},\n'
+        '        {"icon": "🧠", "title": "Twisted Trap Style", "body": "How they flip units or assumptions (max 82 chars)"}\n'
+        '      ],\n'
+        '      "caption": "Don\'t fall for unit & sign traps!",\n'
+        '      "speech": "Tanglish explanation of how TNPSC, GATE, and SSC-JE frame tricky questions from this concept (45-55 words)"\n'
+        '    },\n'
+        '    {\n'
+        '      "stage": "08 • RECAP",\n'
+        '      "headline": "3-Point Final Revision! (max 55 chars)",\n'
+        '      "subhead": "Save & Subscribe for Daily Deep Concepts",\n'
+        '      "cards": [\n'
+        '        {"icon": "🔥", "title": "Golden Takeaway", "body": "Core rule + formula + unit check (max 82 chars)"},\n'
         '        {"icon": "📱", "title": "Practice 4,400+ PYQs", "body": "Link in Description & First Comment!"}\n'
         '      ],\n'
         '      "caption": "Comment your next topic below! 👇",\n'
-        '      "speech": "Tanglish spoken recap + call to save, comment next topic, and check pinned link (16-22 words)"\n'
+        '      "speech": "Crisp Tanglish 3-point summary + ask viewers to save, comment next topic, and subscribe (32-42 words)"\n'
         '    }\n'
         '  ]\n'
         '}\n'
         "Rules:\n"
+        "- Target total spoken length across all 8 slides: ~350-420 words (~2 to 2.5 minutes audio).\n"
         "- Never put markdown (*, **, #) inside card texts or speech.\n"
         "- CRITICAL TTS RULE: Every Tamil word in `speech` MUST be written in Tamil Unicode script "
         "(e.g. 'இந்த dam கொஞ்சம் கூட mortar use பண்ணாம build பண்ணிருக்காங்க', 'என்னன்னு பாக்கலாம்', 'மறக்காதீங்க'). "
@@ -254,13 +300,13 @@ def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str) -> 
                     "contents": [{"parts": [{"text": prompt}]}],
                     "generationConfig": {"temperature": 0.6, "responseMimeType": "application/json"},
                 },
-                timeout=30,
+                timeout=45,
             )
             if r.status_code == 200:
                 raw = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
                 raw = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw, flags=re.MULTILINE).strip()
                 data = json.loads(raw)
-                if isinstance(data.get("slides"), list) and len(data["slides"]) == 4:
+                if isinstance(data.get("slides"), list) and len(data["slides"]) == 8:
                     title = clean_text(data.get("viral_title", ""))
                     if "#shorts" not in title.lower():
                         title = f"{title[:82].strip()} #Shorts"
@@ -271,53 +317,98 @@ def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str) -> 
         except Exception as e:
             print(f"[Concept Gemini Warn]: {e}")
 
-    # Deterministic fallback if all keys fail
+    # Deterministic 8-slide fallback if all keys fail
+    t_short = topic[:48]
     return {
-        "viral_title": f"🔥 {topic[:62]} | 45-Sec Concept #Shorts",
+        "viral_title": f"🔥 {topic[:58]} | 2-Min Deep Concept #Shorts",
         "slides": [
             {
                 "stage": "01 • HOOK",
                 "headline": topic[:55],
-                "subhead": f"High-Yield {subject_label} Concept",
+                "subhead": f"High-Yield {subject_label} Masterclass",
                 "cards": [
-                    {"icon": "🎯", "title": "Why It Matters", "body": "Frequently asked in TNPSC AE, GATE & SSC-JE exams."},
-                    {"icon": "⚠️", "title": "Common Trap", "body": "Students often confuse units and boundary conditions."},
+                    {"icon": "🎯", "title": "Why It Matters", "body": "Frequently tested in TNPSC AE, GATE & SSC-JE exams."},
+                    {"icon": "⚠️", "title": "Common Trap", "body": "Students often confuse units, sign conventions & limits."},
                 ],
-                "caption": "Watch 45 seconds to master this forever!",
-                "speech": f"வணக்கம்! இன்னைக்கு {topic} concept-ஐ 45 seconds-ல crystal clear-ஆ பார்க்கலாம்!",
+                "caption": "2-Min Masterclass — Watch till the end! 🔥",
+                "speech": f"வணக்கம் Engineers! இன்னைக்கு {t_short} concept-ஐ zero-ல இருந்து exam level வரைக்கும் முழுசா ரெண்டு நிமிஷத்துல crystal clear-ஆ பாக்கலாம்!",
             },
             {
-                "stage": "02 • CORE",
-                "headline": "Core Principle & Formula",
-                "subhead": "Understand the Physical Concept",
+                "stage": "02 • BASICS",
+                "headline": "Core Principle & Meaning",
+                "subhead": "Build Rock-Solid Fundamentals",
                 "cards": [
-                    {"icon": "📐", "title": "Key Concept", "body": f"Master the standard definition & formula of {topic[:42]}."},
-                    {"icon": "💡", "title": "Exam Focus", "body": "Pay attention to standard assumptions and sign conventions."},
+                    {"icon": "📘", "title": "Definition", "body": f"Core engineering definition of {t_short}."},
+                    {"icon": "💡", "title": "Real-World Intuition", "body": "How this behaves in practical field structures."},
                 ],
-                "caption": "Focus on units & assumptions!",
-                "speech": "இதோட core formula மற்றும் assumptions-ஐ சரியா புரிஞ்சுகிட்டா direct mark வாங்கலாம்.",
+                "caption": "Understand the WHY behind the concept!",
+                "speech": f"முதல்ல {t_short} ஓட basic definition என்னன்னு பாப்போம். Field engineering-ல இது எப்படி work ஆகுதுன்னு புரிஞ்சுகிட்டா formula மறக்கவே மறக்காது.",
             },
             {
-                "stage": "03 • TRICK",
-                "headline": "5-Second Exam Shortcut",
-                "subhead": "Fast Recall in Exam Hall",
+                "stage": "03 • FORMULA",
+                "headline": "Key Formula & Code Rules",
+                "subhead": "Units, Symbols & Standard Values",
                 "cards": [
-                    {"icon": "⚡", "title": "Quick Elimination", "body": "Check dimensional units first to eliminate wrong options."},
-                    {"icon": "✅", "title": "Standard Limit", "body": "Memorize IS code & standard boundary values."},
+                    {"icon": "📐", "title": "Main Equation", "body": f"Standard governing relation for {t_short}."},
+                    {"icon": "📏", "title": "Units & Limits", "body": "Always verify SI units and IS code boundary limits."},
                 ],
-                "caption": "Use unit check to solve in 5 seconds!",
-                "speech": "Exam hall-ல units மற்றும் standard code values check பண்ணினாலே options-ஐ ஈஸியா eliminate பண்ணலாம்.",
+                "caption": "Note down every symbol & unit carefully!",
+                "speech": "அடுத்ததா இதோட main formula மற்றும் ஒவ்வொரு term-ஓட unit-ஐயும் கவனமா note பண்ணிக்கோங்க. Exam-ல unit conversion-ல தான் நிறைய பேர் தப்பு பண்ணுவாங்க.",
             },
             {
-                "stage": "04 • RECAP",
-                "headline": "1-Second Revision!",
+                "stage": "04 • CASES",
+                "headline": "Special Cases & Comparison",
+                "subhead": "Where Questions Twist the Rule",
+                "cards": [
+                    {"icon": "🔀", "title": "Boundary Conditions", "body": "Compare minimum, maximum, and critical cases."},
+                    {"icon": "📊", "title": "Parameter Effect", "body": "See how output changes when key inputs double or halve."},
+                ],
+                "caption": "Comparison points = guaranteed 1 mark!",
+                "speech": "இப்ப special cases பாக்கலாம். Boundary conditions மாறும்போது result எப்படி மாறுதுன்ற comparison points direct-ஆ one mark கேள்வியா வரும்.",
+            },
+            {
+                "stage": "05 • EXAMPLE",
+                "headline": "Quick Solved Application",
+                "subhead": "Step-by-Step Exam Approach",
+                "cards": [
+                    {"icon": "🧮", "title": "Given Values", "body": "Identify known parameters and convert to SI units first."},
+                    {"icon": "✅", "title": "2-Step Solution", "body": "Substitute cleanly and verify order of magnitude."},
+                ],
+                "caption": "See how fast the formula works in practice!",
+                "speech": "ஒரு சின்ன example வச்சு இதை apply பண்ணி பாப்போம். முதல்ல given data-வை SI units-ல மாத்தி formula-ல substitute பண்ணினா seconds-ல answer கிடைக்கும்.",
+            },
+            {
+                "stage": "06 • TRICK",
+                "headline": "5-Second Exam Hall Shortcut",
+                "subhead": "Fast Recall & Elimination",
+                "cards": [
+                    {"icon": "⚡", "title": "Memory Trick", "body": "Link the keyword directly to standard limiting value."},
+                    {"icon": "🚫", "title": "Elimination Hack", "body": "Check dimensional units first to cut 2 wrong options."},
+                ],
+                "caption": "Use this trick to save 40 seconds in exam!",
+                "speech": "Exam hall shortcut என்னன்னா, options-ல dimensions மற்றும் standard limits check பண்ணினாலே ரெண்டு தப்பான options-ஐ உடனே eliminate பண்ணிரலாம்.",
+            },
+            {
+                "stage": "07 • PYQ CHECK",
+                "headline": "How Exams Twist This Topic",
+                "subhead": "TNPSC AE • GATE • SSC-JE Pattern",
+                "cards": [
+                    {"icon": "📝", "title": "Direct PYQ Style", "body": "Asks exact definition, ratio, or code clause value."},
+                    {"icon": "🧠", "title": "Twisted Trap Style", "body": "Changes units or asks 'NOT correct' statement."},
+                ],
+                "caption": "Don't fall for unit & sign traps!",
+                "speech": "TNPSC, GATE, SSC-JE exams-ல இந்த topic-ல இருந்து direct-ஆ code value கேட்பாங்க, இல்லனா 'which is not true' னு twist பண்ணி கேட்பாங்க. கவனமா படிங்க.",
+            },
+            {
+                "stage": "08 • RECAP",
+                "headline": "3-Point Final Revision!",
                 "subhead": "Save & Subscribe for Daily Concepts",
                 "cards": [
-                    {"icon": "🔥", "title": "Golden Rule", "body": f"Revise {topic[:50]} before every mock test."},
+                    {"icon": "🔥", "title": "Golden Takeaway", "body": f"Revise {t_short} formula, cases & units daily."},
                     {"icon": "📱", "title": "Practice 4,400+ PYQs", "body": "Link in Description & First Comment!"},
                 ],
                 "caption": "Comment your next topic below! 👇",
-                "speech": "இந்த concept பிடிச்சிருந்தா save பண்ணிக்கோங்க. Next என்ன topic வேணும்னு comment பண்ணுங்க!",
+                "speech": "இந்த 2-minute concept உங்களுக்கு useful-ஆ இருந்தா save பண்ணிக்கோங்க. அடுத்த எந்த topic வேணும்னு comment பண்ணுங்க, Mahesh IES Academy-யை subscribe பண்ணுங்க!",
             },
         ],
     }
@@ -482,7 +573,7 @@ def _wrap_concept_html(inner_html: str) -> str:
     margin-top: 14px;
   }}
   .dot {{
-    width: 44px;
+    width: 30px;
     height: 8px;
     border-radius: 999px;
     background: rgba(255,255,255,0.2);
@@ -596,21 +687,20 @@ def main():
 
         audio_wav = tmp_dir / "concept_voice.wav"
         ffmpeg = _get_ffmpeg_bin()
+        n_segs = len(seg_files)
+        inputs = []
+        for sf in seg_files:
+            inputs.extend(["-i", str(sf)])
+        norm_chains = "".join(f"[{i}:a]aresample=24000,aformat=channel_layouts=mono[a{i}];" for i in range(n_segs))
+        concat_inputs = "".join(f"[a{i}]" for i in range(n_segs))
+        filter_complex = (
+            f"{norm_chains}"
+            f"{concat_inputs}concat=n={n_segs}:v=0:a=1[fg];"
+            f"aevalsrc='0.022*(sin(2*PI*220*t)+0.6*sin(2*PI*277.18*t)+0.5*sin(2*PI*329.63*t))':s=24000:c=mono:d=200[bgm];"
+            f"[fg][bgm]amix=inputs=2:duration=first:dropout_transition=0[out]"
+        )
         subprocess.run(
-            [
-                ffmpeg, "-y",
-                "-i", str(seg_files[0]), "-i", str(seg_files[1]),
-                "-i", str(seg_files[2]), "-i", str(seg_files[3]),
-                "-filter_complex",
-                "[0:a]aresample=24000,aformat=channel_layouts=mono[a0];"
-                "[1:a]aresample=24000,aformat=channel_layouts=mono[a1];"
-                "[2:a]aresample=24000,aformat=channel_layouts=mono[a2];"
-                "[3:a]aresample=24000,aformat=channel_layouts=mono[a3];"
-                "[a0][a1][a2][a3]concat=n=4:v=0:a=1[fg];"
-                "aevalsrc='0.022*(sin(2*PI*220*t)+0.6*sin(2*PI*277.18*t)+0.5*sin(2*PI*329.63*t))':s=24000:c=mono:d=90[bgm];"
-                "[fg][bgm]amix=inputs=2:duration=first:dropout_transition=0[out]",
-                "-map", "[out]", str(audio_wav),
-            ],
+            [ffmpeg, "-y", *inputs, "-filter_complex", filter_complex, "-map", "[out]", str(audio_wav)],
             check=True,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.PIPE,
@@ -650,12 +740,12 @@ def main():
             sb,
             track["tg_channel"],
             out_mp4,
-            f"🎓 <b>{html.escape(title)}</b>\n\n▶️ Watch Concept (45s): {yt_url}\n🛒 E-Notes &amp; PYQs: {track['store_url']}",
+            f"🎓 <b>{html.escape(title)}</b>\n\n▶️ Watch 2-Min Concept: {yt_url}\n🛒 E-Notes &amp; PYQs: {track['store_url']}",
         )
         wa_msg = (
             f"🎓 *{title}*\n\n"
             f"📌 Topic: {topic}\n\n"
-            f"▶️ Watch 45-Sec Concept: {yt_url}\n"
+            f"▶️ Watch 2-Min Deep Concept: {yt_url}\n"
             f"🛒 E-Notes & PYQs: {track['store_url']}"
         )
         crosspost_to_whatsapp(cfg, track["wa_targets"], wa_msg)
