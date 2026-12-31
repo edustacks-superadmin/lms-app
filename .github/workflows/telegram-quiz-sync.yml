@@ -73,7 +73,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           if ! git diff --quiet scripts/.tg_quiz_checkpoint.json; then
-            git add scripts/.tg_quiz_checkpoint.json
+            git add -f scripts/.tg_quiz_checkpoint.json
             git commit -m "chore(tg-quiz): update backfill checkpoint [skip ci]"
             git push
           fi
