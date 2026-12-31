@@ -1,0 +1,79 @@
+name: Telegram Quiz MCQ Sync & Backfill
+
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: 'Comma-separated Telegram channel/group usernames'
+        required: false
+        default: 'tnkuraltnpsc'
+      latest_limit:
+        description: 'Number of latest polls to check'
+        required: false
+        default: '250'
+      backfill_limit:
+        description: 'Number of older backfill polls to import'
+        required: false
+        default: '1000'
+      dry_run:
+        description: 'Dry run only (true/false)'
+        required: false
+        default: 'false'
+  schedule:
+    - cron: '0 18 * * *'   # 11:30 PM IST (18:00 UTC) every night
+
+permissions:
+  contents: write
+
+jobs:
+  sync-quiz-mcqs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          pip install --quiet telethon supabase python-dotenv requests
+
+      - name: Restore Telethon session
+        env:
+          TG_SESSION_B64: ${{ secrets.TG_SESSION_B64 }}
+        run: |
+          mkdir -p telegram-outreach/sessions
+          printf '%s' "$TG_SESSION_B64" | base64 -d > telegram-outreach/sessions/919493623149.session
+
+      - name: Sync latest & backfill MCQs
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          CHANNEL="${{ github.event.inputs.channel || 'tnkuraltnpsc' }}"
+          LATEST="${{ github.event.inputs.latest_limit || '250' }}"
+          BACKFILL="${{ github.event.inputs.backfill_limit || '1000' }}"
+          if [ "${{ github.event.inputs.dry_run }}" = "true" ]; then
+            python scripts/sync_telegram_quiz_mcqs.py --channel "$CHANNEL" --limit "$LATEST" --dry-run
+          else
+            python scripts/sync_telegram_quiz_mcqs.py --channel "$CHANNEL" --limit "$LATEST" --import
+            python scripts/sync_telegram_quiz_mcqs.py --channel "$CHANNEL" --limit "$BACKFILL" --backfill --import
+          fi
+
+      - name: Save backfill checkpoint
+        if: github.event.inputs.dry_run != 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet scripts/.tg_quiz_checkpoint.json; then
+            git add scripts/.tg_quiz_checkpoint.json
+            git commit -m "chore(tg-quiz): update backfill checkpoint [skip ci]"
+            git push
+          fi
