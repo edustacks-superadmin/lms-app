@@ -572,7 +572,32 @@ async def run_account_unified(account: dict, idx: int):
         if replies_24h >= 10:
             return
 
-        history = list(reversed(recent_rows))
+        bot_rows = []
+        try:
+            bot_rows = (
+                sb.table("openwa_chat_messages")
+                .select("role,message,created_at")
+                .or_(f"chat_id.eq.tg_{uid},chat_id.like.%_{uid}")
+                .order("created_at", desc=True)
+                .limit(6)
+                .execute()
+                .data
+                or []
+            )
+        except Exception:
+            bot_rows = []
+
+        merged_rows = list(reversed(recent_rows)) + [
+            {
+                "role": "assistant" if r.get("role") == "model" else "user",
+                "message": r.get("message", ""),
+                "created_at": r.get("created_at", ""),
+            }
+            for r in reversed(bot_rows)
+            if r.get("message")
+        ]
+        merged_rows.sort(key=lambda x: str(x.get("created_at") or ""))
+        history = merged_rows[-12:]
         sb.table("telegram_outreach_messages").insert(
             {"lead_id": lead["id"], "telegram_user_id": uid, "account_phone": phone, "role": "user", "message": text}
         ).execute()

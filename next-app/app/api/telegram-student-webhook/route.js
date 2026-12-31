@@ -17,6 +17,69 @@ export const dynamic = 'force-dynamic';
 const HANDOFF_RE = /\b(payment|upi|gpay|phonepe|paytm|refund|receipt|transaction|call me|talk to sir|speak to sir|mahesh sir|your number|contact number|phone number|helpline)\b/i;
 const COMPLAINT_ALERT_RE = /\b(no content|not working|not opening|cheating|same qns|wrong answer|error|failed)\b/i;
 
+async function loadTelegramSimContext(telegramUserId) {
+    if (!telegramUserId) return { simLead: null, simTurns: [] };
+    try {
+        const uid = Number(telegramUserId);
+        if (!Number.isFinite(uid) || uid <= 0) return { simLead: null, simTurns: [] };
+        const [leadRes, msgRes] = await Promise.all([
+            supabaseAdmin
+                .from('telegram_outreach_leads')
+                .select('inferred_exam, pain_point, first_name, category')
+                .eq('telegram_user_id', uid)
+                .limit(1)
+                .maybeSingle(),
+            supabaseAdmin
+                .from('telegram_outreach_messages')
+                .select('role, message, created_at')
+                .eq('telegram_user_id', uid)
+                .order('created_at', { ascending: false })
+                .limit(8),
+        ]);
+        const simTurns = (msgRes.data || [])
+            .reverse()
+            .map((r) => ({
+                role: r.role === 'assistant' ? 'model' : 'user',
+                text: String(r.message || ''),
+            }))
+            .filter((r) => r.text);
+        return { simLead: leadRes.data || null, simTurns };
+    } catch {
+        return { simLead: null, simTurns: [] };
+    }
+}
+
+function mergeHistoryWithSim(botHistory = [], simLead = null, simTurns = []) {
+    const merged = [];
+    if (simLead?.inferred_exam) {
+        merged.push({
+            role: 'user',
+            text: `[Known student profile from prior Telegram chat: Target Exam = ${simLead.inferred_exam}${simLead.pain_point ? `, Focus = ${simLead.pain_point}` : ''}]`,
+        });
+        merged.push({
+            role: 'model',
+            text: `Got it, I will continue helping with ${simLead.inferred_exam} without re-asking basic onboarding questions.`,
+        });
+    }
+    for (const t of simTurns) {
+        if (merged.length === 0 && t.role !== 'user') continue;
+        if (merged.length > 0 && merged[merged.length - 1].role === t.role) {
+            merged[merged.length - 1].text += `\n${t.text}`;
+        } else {
+            merged.push({ ...t });
+        }
+    }
+    for (const b of botHistory) {
+        if (merged.length === 0 && b.role !== 'user') continue;
+        if (merged.length > 0 && merged[merged.length - 1].role === b.role) {
+            merged[merged.length - 1].text += `\n${b.text}`;
+        } else {
+            merged.push({ ...b });
+        }
+    }
+    return merged.slice(-16);
+}
+
 const processedUpdates = new Map();
 function isDuplicateUpdate(updateId) {
     if (!updateId) return false;
@@ -261,7 +324,11 @@ export async function POST(req) {
 
         if (mediaInfo) {
             await callTelegram(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
-            const history = await loadMentorChatHistory(dbChatId);
+            const [rawBotHistory, simCtx] = await Promise.all([
+            loadMentorChatHistory(dbChatId),
+            loadTelegramSimContext(fromUser?.id),
+        ]);
+        const history = mergeHistoryWithSim(rawBotHistory, simCtx.simLead, simCtx.simTurns);
 
         // 5b. Student Study Reminders & Daily Morning Quiz Streak
         if (!cb && isReminderIntent(rawText)) {
@@ -298,12 +365,19 @@ export async function POST(req) {
 
         // 1. /start command or simple greeting
         if (rawText === '/start' || /^(hi|hello|hey|vanakkam|start)[!.\s]*$/i.test(rawText)) {
+            const { simLead } = await loadTelegramSimContext(fromUser?.id);
             const name = fromUser?.first_name ? ` ${fromUser.first_name}` : '';
-            const welcome = [
-                `Vanakkam${name}! Welcome to Mahesh IES Academy's AI Study Assistant.`,
-                ``,
-                `Ask any Civil / Mechanical / EEE / GS doubt, tap an exam below, or try /quiz for a quick MCQ!`,
-            ].join('\n');
+            const welcome = simLead?.inferred_exam
+                ? [
+                      `Welcome back${name}! Continuing your ${simLead.inferred_exam} preparation.`,
+                      ``,
+                      `Ask any doubt, type /pyq, or tap /quiz to practice right away!`,
+                  ].join('\n')
+                : [
+                      `Vanakkam${name}! Welcome to Mahesh IES Academy's AI Study Assistant.`,
+                      ``,
+                      `Ask any Civil / Mechanical / EEE / GS doubt, tap an exam below, or try /quiz for a quick MCQ!`,
+                  ].join('\n');
             await callTelegram(token, 'sendMessage', {
                 chat_id: chatId,
                 text: welcome,
@@ -367,7 +441,11 @@ export async function POST(req) {
             return NextResponse.json({ ok: true, action: 'human_handoff' });
         }
 
-        const history = await loadMentorChatHistory(dbChatId);
+        const [rawBotHistory, simCtx] = await Promise.all([
+            loadMentorChatHistory(dbChatId),
+            loadTelegramSimContext(fromUser?.id),
+        ]);
+        const history = mergeHistoryWithSim(rawBotHistory, simCtx.simLead, simCtx.simTurns);
 
         // 5b. Student Study Reminders & Daily Morning Quiz Streak
         if (!cb && isReminderIntent(rawText)) {
