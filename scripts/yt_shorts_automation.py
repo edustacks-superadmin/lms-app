@@ -335,26 +335,89 @@ def render_pyq_slides(pyq: dict, out_dir: Path, hook_text: str = "90% ASPIRANTS 
     return slides
 
 
-def render_post_slides(post: dict, out_dir: Path):
-    f_title = get_font(38, bold=True)
-    f_body = get_font(30, bold=False)
-    f_cta = get_font(30, bold=True)
+def generate_post_slides_and_speech(gemini_keys, post: dict) -> tuple[list[tuple[str, str]], list[str]]:
+    """Use Gemini to craft 3 complete, non-truncated slide bullets + 3 matching Tanglish speech parts."""
+    fallback_slides = [
+        ("URGENT EXAM ALERT", post["point1"]),
+        ("ACTION ITEMS", post["point2"]),
+        ("NEXT STEP & PREP", post["point3"]),
+    ]
+    fallback_speech = [
+        f"Important Exam Alert! {post['title']}. {post['point1']}",
+        f"{post['point2']}",
+        f"{post['point3']} Full details link description and first comment la irukku, subscribe pannunga!",
+    ]
+
+    keys = [gemini_keys] if isinstance(gemini_keys, str) else list(gemini_keys or [])
+    prompt = (
+        "Convert this exam news post into 3 concise, complete slides for a 22-second Tanglish YouTube Short.\n"
+        "Return EXACTLY 6 parts separated by '|||':\n"
+        "S1_TEXT ||| S2_TEXT ||| S3_TEXT ||| SPEECH_1 ||| SPEECH_2 ||| SPEECH_3\n"
+        "Rules:\n"
+        "- S1_TEXT, S2_TEXT, S3_TEXT: Clean English bullet points (max 150 chars each, complete sentences, NO mid-word cuts).\n"
+        "- SPEECH_1, SPEECH_2, SPEECH_3: Natural Tanglish (Tamil+English in simple Roman letters) matching each slide (~6s each). End SPEECH_3 with 'Link first comment la irukku, subscribe pannunga!'.\n\n"
+        f"Title: {post['title']}\nContent: {post['raw_body'][:1200]}"
+    )
+
+    for key in keys:
+        try:
+            r = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={key}",
+                json={"contents": [{"parts": [{"text": prompt}]}]},
+                timeout=25,
+            )
+            if r.status_code == 429:
+                continue
+            if r.ok:
+                txt = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
+                parts = [p.strip() for p in txt.split("|||")]
+                if len(parts) == 6 and all(len(p) > 10 for p in parts):
+                    slides_data = [
+                        ("URGENT EXAM ALERT", parts[0][:175]),
+                        ("KEY HIGHLIGHTS", parts[1][:175]),
+                        ("NEXT STEP & PREP", parts[2][:175]),
+                    ]
+                    return slides_data, parts[3:6]
+        except Exception as e:
+            print(f"[Post Summary fallback]: {e}")
+
+    return fallback_slides, fallback_speech
+
+
+def render_post_slides(post: dict, slides_data: list[tuple[str, str]], out_dir: Path):
+    f_title = get_font(34, bold=True)
+    f_body = get_font(31, bold=True)
+    f_cta = get_font(29, bold=True)
 
     slides = []
-    chunks = [
-        ("URGENT EXAM ALERT", post["title"], post["point1"]),
-        ("KEY HIGHLIGHTS", post["title"], post["point2"]),
-        ("NEXT STEP & PREP", post["title"], post["point3"]),
-    ]
-    for i, (badge, title, body) in enumerate(chunks):
+    title_lines = textwrap.wrap(post["title"], width=30)[:3]
+    title_clean = "\n".join(title_lines)
+    title_h = max(140, len(title_lines) * 44 + 44)
+    title_top = 342
+    title_bottom = title_top + title_h
+
+    for i, (badge, body) in enumerate(slides_data):
         img, draw = create_base_canvas(badge)
-        draw.rounded_rectangle([56, 345, 875, 670], radius=20, fill=(30, 58, 138), outline=(96, 165, 250), width=2)
-        draw_wrapped(draw, title, 82, 375, max_chars=26, font=f_title, fill=(255, 255, 255), line_gap=12)
 
-        draw.rounded_rectangle([56, 695, 875, 1265], radius=20, fill=(22, 33, 58), outline=(51, 65, 85), width=2)
-        draw_wrapped(draw, body, 82, 730, max_chars=34, font=f_body, fill=(226, 232, 240), line_gap=14)
+        # Bold Amber/Gold Title Card
+        draw.rounded_rectangle([56, title_top, 875, title_bottom], radius=20, fill=(245, 158, 11), outline=(253, 224, 71), width=2)
+        cur_y = title_top + 22
+        for line in title_lines:
+            draw.text((82, cur_y), line, font=get_font(34, bold=True, text=line), fill=(24, 16, 4))
+            cur_y += 44
 
-        draw.text((76, 1295), "Save & Subscribe for Instant Alerts!", font=f_cta, fill=(250, 204, 21))
+        # Crisp White Content Card (auto-sized, high-contrast)
+        body_top = title_bottom + 24
+        body_lines = textwrap.wrap(body, width=33)
+        body_h = max(240, len(body_lines) * 44 + 60)
+        body_bottom = min(body_top + body_h, 1270)
+        draw.rounded_rectangle([56, body_top, 875, body_bottom], radius=22, fill=(255, 255, 255), outline=(56, 189, 248), width=3)
+        draw_wrapped(draw, body, 84, body_top + 30, max_chars=33, font=get_font(31, bold=True, text=body), fill=(15, 23, 42), line_gap=12)
+
+        # Step indicator pill
+        draw.rounded_rectangle([56, 1290, 875, 1348], radius=16, fill=(49, 46, 129), outline=(129, 140, 248), width=2)
+        draw.text((82, 1304), f"Point {i + 1} of 3  •  Link in First Comment!", font=f_cta, fill=(224, 231, 255))
+
         p = out_dir / f"slide_post_{i}.png"
         img.save(p)
         slides.append(p)
@@ -816,13 +879,18 @@ def pick_post(sb, uploaded: set[str]):
         if len(body) < 60:
             continue
         sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", body) if len(s.strip()) > 20]
+        def trim_word(s: str, limit: int = 165) -> str:
+            if len(s) <= limit:
+                return s
+            return s[:limit - 3].rsplit(" ", 1)[0].rstrip(".,;:") + "..."
         return {
             "id": p["id"],
-            "title": clean_text(p["title"])[:90],
+            "title": trim_word(clean_text(p["title"]), 92),
             "slug": p.get("slug") or str(p["id"]),
-            "point1": (sentences[0] if len(sentences) > 0 else body[:180])[:220],
-            "point2": (sentences[1] if len(sentences) > 1 else body[180:380])[:220],
-            "point3": "Check full details, eligibility, and preparation courses on Mahesh IES Academy.",
+            "raw_body": body,
+            "point1": trim_word(sentences[0] if len(sentences) > 0 else body, 165),
+            "point2": trim_word(sentences[1] if len(sentences) > 1 else body[165:], 165),
+            "point3": "Check full details, eligibility & test series on Mahesh IES Academy.",
         }
     return None
 
@@ -926,19 +994,41 @@ def main():
                 f"🛒 Practice 4,400+ PYQs: {profile['store_url']}"
             )
         else:
-            slides = render_post_slides(post, tmp_dir)
-            narration = (
-                f"Important Exam Alert! {post['title']}. {post['point1']} "
-                f"Full details description link la irukku, check pannunga!"
+            slides_data, speeches = generate_post_slides_and_speech(cfg["gemini_api_keys"], post)
+            slides = render_post_slides(post, slides_data, tmp_dir)
+
+            seg_files = []
+            seg_durs = []
+            for idx, sp in enumerate(speeches):
+                sw, sm = tmp_dir / f"post_s{idx}.wav", tmp_dir / f"post_s{idx}.mp3"
+                if synthesize_gemini_tts(cfg["gemini_api_keys"], sp, sw):
+                    sf = sw
+                else:
+                    asyncio.run(synthesize_tts(sp, sm))
+                    sf = sm
+                seg_files.append(sf)
+                seg_durs.append(get_audio_duration(sf))
+
+            # Concatenate the 3 speech clips + soft ambient pad for 100% slide-to-audio sync
+            ffmpeg = _get_ffmpeg_bin()
+            subprocess.run(
+                [
+                    ffmpeg, "-y",
+                    "-i", str(seg_files[0]), "-i", str(seg_files[1]), "-i", str(seg_files[2]),
+                    "-filter_complex",
+                    "[0:a]aresample=24000,aformat=channel_layouts=mono[a0];"
+                    "[1:a]aresample=24000,aformat=channel_layouts=mono[a1];"
+                    "[2:a]aresample=24000,aformat=channel_layouts=mono[a2];"
+                    "[a0][a1][a2]concat=n=3:v=0:a=1[fg];"
+                    "aevalsrc='0.025*(sin(2*PI*220*t)+0.6*sin(2*PI*277.18*t)+0.5*sin(2*PI*329.63*t))':s=24000:c=mono:d=60[bgm];"
+                    "[fg][bgm]amix=inputs=2:duration=first:dropout_transition=0[out]",
+                    "-map", "[out]", str(audio_wav),
+                ],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
             )
-            if synthesize_gemini_tts(cfg["gemini_api_keys"], narration, audio_wav):
-                audio_file = audio_wav
-            else:
-                asyncio.run(synthesize_tts(narration, audio_mp3))
-                audio_file = audio_mp3
-            total_dur = get_audio_duration(audio_file)
-            durations = [total_dur / 3.0, total_dur / 3.0, total_dur / 3.0]
-            build_video(slides, durations, audio_file, out_mp4)
+            build_video(slides, seg_durs, audio_wav, out_mp4)
 
             key = f"post:{post['id']}"
             title = f"{post['title'][:78]} #Shorts"
