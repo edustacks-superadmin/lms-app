@@ -630,13 +630,16 @@ def crosspost_to_whatsapp(cfg: dict, targets: list[str], message_text: str):
         except Exception:
             pass
 
-        for chat_id in targets:
+        import time
+        for idx, chat_id in enumerate(targets):
+            if idx > 0:
+                time.sleep(3)
             try:
                 r = requests.post(
                     f"{cfg['openwa_url']}/api/sessions/{session_id}/messages/send-text",
                     headers={"Content-Type": "application/json", "X-Api-Key": cfg["openwa_key"]},
                     json={"chatId": chat_id, "text": message_text},
-                    timeout=30,
+                    timeout=60,
                 )
                 if r.ok:
                     print(f"Cross-posted Short to WhatsApp {chat_id}")
