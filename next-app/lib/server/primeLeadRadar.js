@@ -114,3 +114,72 @@ export async function recordExternalGroupActivity({
         return null;
     }
 }
+
+export async function recordNewGroupJoiner({
+    instituteId = 10,
+    platform = 'whatsapp',
+    groupId = '',
+    groupName = '',
+    senderId = '',
+    senderName = '',
+    phone = '',
+    username = '',
+}) {
+    if (groupId && OWN_ACADEMY_GROUP_JIDS.has(groupId)) return null;
+    const key = `${platform}:${phone || username || senderId}`;
+    if (!key || key.endsWith(':')) return null;
+
+    try {
+        const { data } = await supabaseAdmin
+            .from('institute_settings')
+            .select('admin_dashboard_config')
+            .eq('institute_id', instituteId)
+            .maybeSingle();
+
+        const dash = data?.admin_dashboard_config || {};
+        const leads = Array.isArray(dash.prime_group_leads) ? dash.prime_group_leads : [];
+        const nowIso = new Date().toISOString();
+        const detectedExam = detectExamFromText('', groupName);
+        const label = `New Joiner in ${groupName || 'External Group'}`;
+
+        const idx = leads.findIndex((l) => l.key === key);
+        if (idx >= 0) {
+            const cur = leads[idx];
+            if (!cur.lead_type) cur.lead_type = 'new_joiner';
+            if (Number(cur.score || 0) < 6) cur.score = 6;
+            cur.is_prime = true;
+            cur.last_active_at = nowIso;
+        } else {
+            leads.push({
+                key,
+                platform,
+                lead_type: 'new_joiner',
+                name: senderName || 'Aspirant',
+                phone: phone || '',
+                username: username || '',
+                group_name: groupName || groupId || 'External Group',
+                detected_exam: detectedExam,
+                score: 6,
+                msg_count: 0,
+                question_count: 0,
+                sample_question: label.slice(0, 180),
+                is_prime: true,
+                first_seen_at: nowIso,
+                last_active_at: nowIso,
+            });
+        }
+
+        leads.sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+        dash.prime_group_leads = leads.slice(0, 500);
+
+        await supabaseAdmin
+            .from('institute_settings')
+            .update({ admin_dashboard_config: dash })
+            .eq('institute_id', instituteId);
+
+        return true;
+    } catch (e) {
+        console.warn('[PrimeLeadRadar Joiner Warn]:', e.message);
+        return null;
+    }
+}

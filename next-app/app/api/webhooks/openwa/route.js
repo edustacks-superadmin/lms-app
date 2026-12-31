@@ -15,7 +15,7 @@ import {
     checkBotRateLimit,
 } from '@/lib/aiStudyMentor';
 import { isReminderIntent, handleReminderIntent } from '@/lib/studentReminders';
-import { recordExternalGroupActivity } from '@/lib/server/primeLeadRadar';
+import { recordExternalGroupActivity, recordNewGroupJoiner } from '@/lib/server/primeLeadRadar';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -185,6 +185,42 @@ export async function POST(req) {
     try {
         const payload = await req.json().catch(() => ({}));
         const msg = payload?.payload || payload?.data || payload?.message || payload;
+
+        const rawEvent = String(payload?.event || '').toLowerCase();
+        const joinParticipants = payload?.payload?.participants || payload?.data?.participants || msg?.recipients || [];
+        const isGroupJoinEvent =
+            (rawEvent.includes('group') && (rawEvent.includes('join') || payload?.payload?.action === 'add' || payload?.data?.action === 'add')) ||
+            (String(msg?.type || '').toLowerCase() === 'gp2' && ['add', 'invite', 'join'].includes(String(msg?.subtype || '').toLowerCase()));
+
+        if (isGroupJoinEvent) {
+            const gId = String(payload?.payload?.id || payload?.data?.id || msg?.chatId || msg?.from || '').trim();
+            const gName = String(payload?.payload?.subject || msg?.chat?.name || msg?.groupName || gId).trim();
+            const list = Array.isArray(joinParticipants) && joinParticipants.length > 0
+                ? joinParticipants
+                : [msg?.author || msg?.participant || msg?.key?.participant].filter(Boolean);
+            for (const p of list) {
+                const rawP = String(typeof p === 'object' ? (p?.id || p?.jid || '') : p).trim();
+                if (!rawP) continue;
+                let pDigits = rawP.replace(/@.*/, '').replace(/\D/g, '');
+                let pName = String(msg?.senderName || msg?.notifyName || '').trim();
+                if (rawP.endsWith('@lid')) {
+                    const resolved = await resolveLidContact(rawP);
+                    if (resolved.phone) pDigits = resolved.phone;
+                    if (resolved.name && !pName) pName = resolved.name;
+                } else if (pDigits.length === 10) {
+                    pDigits = `91${pDigits}`;
+                }
+                recordNewGroupJoiner({
+                    platform: 'whatsapp',
+                    groupId: gId,
+                    groupName: gName,
+                    senderId: rawP,
+                    senderName: pName || 'Aspirant',
+                    phone: pDigits.length >= 10 && pDigits.length <= 15 ? pDigits : '',
+                }).catch(() => null);
+            }
+            return NextResponse.json({ ok: true, ignored: true, observed_join: true });
+        }
 
         const rawChatId = String(
             msg?.from || msg?.chatId || msg?.key?.remoteJid || msg?.sender?.id || ''

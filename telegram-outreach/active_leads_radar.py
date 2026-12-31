@@ -12,11 +12,14 @@ Usage:
 
 import argparse
 import asyncio
+import json
 import re
+import time
 from datetime import datetime, timezone
 
 from supabase import create_client
 from telethon import TelegramClient
+from telethon.tl.types import MessageActionChatAddUser, MessageActionChatJoinedByLink
 
 import config
 
@@ -70,8 +73,52 @@ async def scan_groups(limit_per_group: int = 400, dry_run: bool = False):
     leads = list(dash.get("prime_group_leads") or [])
     lead_map = {l["key"]: l for l in leads if l.get("key")}
 
+    snap_path = config.SESSIONS_DIR / "member_snapshots.json"
+    try:
+        snapshots = json.loads(snap_path.read_text(encoding="utf-8")) if snap_path.exists() else {}
+    except Exception:
+        snapshots = {}
+
     now_iso = datetime.now(timezone.utc).isoformat()
     spotted = 0
+
+    def upsert_joiner(sender, gname: str):
+        nonlocal spotted
+        if not sender or getattr(sender, "bot", False):
+            return
+        s_uname = getattr(sender, "username", None) or ""
+        s_phone = getattr(sender, "phone", None) or ""
+        s_name = " ".join(
+            x for x in [getattr(sender, "first_name", ""), getattr(sender, "last_name", "")] if x
+        ).strip() or s_uname or "Aspirant"
+        key = f"telegram:{s_uname or s_phone or sender.id}"
+        exam = config.infer_exam_from_groups([gname])
+        if key in lead_map:
+            cur = lead_map[key]
+            cur.setdefault("lead_type", "new_joiner")
+            if int(cur.get("score") or 0) < 6:
+                cur["score"] = 6
+            cur["is_prime"] = True
+            cur["last_active_at"] = now_iso
+        else:
+            lead_map[key] = {
+                "key": key,
+                "platform": "telegram",
+                "lead_type": "new_joiner",
+                "name": s_name,
+                "phone": s_phone,
+                "username": s_uname,
+                "group_name": gname,
+                "detected_exam": exam,
+                "score": 6,
+                "msg_count": 0,
+                "question_count": 0,
+                "sample_question": f"New Joiner in {gname}"[:180],
+                "is_prime": True,
+                "first_seen_at": now_iso,
+                "last_active_at": now_iso,
+            }
+            spotted += 1
 
     async for dialog in client.iter_dialogs():
         if not (dialog.is_group or getattr(dialog.entity, "megagroup", False)):
@@ -81,8 +128,18 @@ async def scan_groups(limit_per_group: int = 400, dry_run: bool = False):
             continue
 
         gname = dialog.name or uname or str(dialog.id)
+        gid = str(dialog.id)
         print(f"[TG Radar] Scanning '{gname}'...")
+
+        # 1. Scan messages + join service actions (works even in admin-only restricted groups)
         async for msg in client.iter_messages(dialog.entity, limit=limit_per_group):
+            if isinstance(msg.action, (MessageActionChatAddUser, MessageActionChatJoinedByLink)):
+                try:
+                    sender = await msg.get_sender()
+                    upsert_joiner(sender, gname)
+                except Exception:
+                    pass
+                continue
             if not msg.text or not msg.sender_id:
                 continue
             delta, is_q = score_msg(msg.text)
@@ -117,6 +174,7 @@ async def scan_groups(limit_per_group: int = 400, dry_run: bool = False):
                 lead_map[key] = {
                     "key": key,
                     "platform": "telegram",
+                    "lead_type": "active_doubt" if is_q else "active_chat",
                     "name": s_name,
                     "phone": s_phone,
                     "username": s_uname,
@@ -132,7 +190,25 @@ async def scan_groups(limit_per_group: int = 400, dry_run: bool = False):
                 }
                 spotted += 1
 
+        # 2. Member-diff snapshot for restricted groups where join service messages are hidden
+        try:
+            participants = await client.get_participants(dialog.entity, limit=250)
+            prev_ids = set(str(x) for x in snapshots.get(gid, []))
+            curr_ids = [str(p.id) for p in participants if not getattr(p, "bot", False)]
+            if prev_ids:
+                for p in participants:
+                    if not getattr(p, "bot", False) and str(p.id) not in prev_ids:
+                        upsert_joiner(p, gname)
+            snapshots[gid] = curr_ids[-1000:]
+        except Exception:
+            pass
+
     await client.disconnect()
+    if not dry_run:
+        try:
+            snap_path.write_text(json.dumps(snapshots), encoding="utf-8")
+        except Exception:
+            pass
 
     merged = sorted(lead_map.values(), key=lambda x: int(x.get("score") or 0), reverse=True)[:500]
     prime_count = sum(1 for x in merged if x.get("is_prime"))
@@ -146,9 +222,21 @@ async def scan_groups(limit_per_group: int = 400, dry_run: bool = False):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--limit", type=int, default=400)
+    parser.add_argument("--watch", action="store_true", help="Continuously monitor every N minutes")
+    parser.add_argument("--interval-minutes", type=int, default=120)
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
-    asyncio.run(scan_groups(limit_per_group=args.limit, dry_run=args.dry_run))
+
+    if args.watch:
+        while True:
+            try:
+                asyncio.run(scan_groups(limit_per_group=args.limit, dry_run=args.dry_run))
+            except Exception as e:
+                print(f"[TG Radar Watch Warn]: {e}")
+            print(f"[TG Radar] Sleeping {args.interval_minutes} minutes...")
+            time.sleep(max(15, args.interval_minutes) * 60)
+    else:
+        asyncio.run(scan_groups(limit_per_group=args.limit, dry_run=args.dry_run))
 
 
 if __name__ == "__main__":

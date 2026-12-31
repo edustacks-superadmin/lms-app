@@ -104,7 +104,14 @@ export default function AdminLeadsPage() {
                         <tbody className="divide-y divide-slate-100">
                             {leads.map((l, idx) => (
                                 <tr key={l.key || idx} className="hover:bg-slate-50">
-                                    <td className="px-4 py-3 font-bold uppercase text-xs text-blue-700">{l.platform}</td>
+                                    <td className="px-4 py-3 font-bold uppercase text-xs text-blue-700">
+                                        {l.platform}
+                                        {l.lead_type === 'new_joiner' && (
+                                            <span className="ml-1.5 px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 text-[10px] font-extrabold">
+                                                NEW JOINER
+                                            </span>
+                                        )}
+                                    </td>
                                     <td className="px-4 py-3 font-semibold text-slate-900">{l.name}</td>
                                     <td className="px-4 py-3 font-mono text-emerald-700">
                                         {l.phone ? `+${l.phone}` : l.username ? `@${l.username}` : '-'}
