@@ -1,0 +1,16 @@
+name: Daily Prime Group Leads Digest (#44)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 13 * * *'   # 6:30 PM IST daily
+
+jobs:
+  prime-leads-digest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Send Prime Group Leads Digest
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsS -H "x-cron-secret: $CRON_SECRET" "https://maheshiesacademy.edustacks.co.in/api/cron/prime-leads-digest"

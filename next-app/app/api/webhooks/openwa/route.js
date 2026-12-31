@@ -15,6 +15,7 @@ import {
     checkBotRateLimit,
 } from '@/lib/aiStudyMentor';
 import { isReminderIntent, handleReminderIntent } from '@/lib/studentReminders';
+import { recordExternalGroupActivity } from '@/lib/server/primeLeadRadar';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -191,6 +192,35 @@ export async function POST(req) {
 
         const isFamilyTripGroup = rawChatId === FAMILY_TRIP_GROUP_JID;
         const isGroup = Boolean(msg?.isGroupMsg || rawChatId.includes('@g.us'));
+
+        if (isGroup && !isFamilyTripGroup && !msg?.fromMe && !msg?.key?.fromMe && rawChatId) {
+            const grpText = String(
+                msg?.body || msg?.text || msg?.content || msg?.caption || msg?.message?.conversation || msg?.message?.extendedTextMessage?.text || ''
+            ).trim();
+            if (grpText.length >= 12) {
+                const rawParticipant = String(msg?.author || msg?.participant || msg?.key?.participant || msg?.sender?.id || '').trim();
+                let pDigits = rawParticipant.replace(/@.*/, '').replace(/\D/g, '');
+                let pName = String(msg?.senderName || msg?.notifyName || msg?._data?.notifyName || '').trim();
+                if (rawParticipant.endsWith('@lid')) {
+                    const resolved = await resolveLidContact(rawParticipant);
+                    if (resolved.phone) pDigits = resolved.phone;
+                    if (resolved.name && !pName) pName = resolved.name;
+                } else if (pDigits.length === 10) {
+                    pDigits = `91${pDigits}`;
+                }
+                const groupName = String(msg?.chat?.name || msg?.groupName || rawChatId).trim();
+                recordExternalGroupActivity({
+                    platform: 'whatsapp',
+                    groupId: rawChatId,
+                    groupName,
+                    senderId: rawParticipant,
+                    senderName: pName || 'Aspirant',
+                    phone: pDigits.length >= 10 && pDigits.length <= 15 ? pDigits : '',
+                    messageText: grpText,
+                }).catch(() => null);
+            }
+            return NextResponse.json({ ok: true, ignored: true, observed: true });
+        }
 
         if (
             !rawChatId ||
