@@ -15,8 +15,8 @@ export async function getSitemapEntries() {
         return [];
     }
 
-    // Fetch public posts, subjects (topic hubs), active store products, and question counts in parallel
-    const [postsRes, subjectsRes, productsRes, groupedCounts] = await Promise.all([
+    // Fetch public posts, subjects (topic hubs), active store products, current affairs dates, and question counts in parallel
+    const [postsRes, subjectsRes, productsRes, caRes, groupedCounts] = await Promise.all([
         supabaseAdmin
             .from("posts")
             .select("id, slug, publication_date, created_at")
@@ -36,6 +36,13 @@ export async function getSitemapEntries() {
             .eq("institute_id", institute.id)
             .eq("is_active", true)
             .order("id", { ascending: true }),
+        supabaseAdmin
+            .from("daily_scheduled_content")
+            .select("publish_date, updated_at")
+            .eq("institute_id", institute.id)
+            .eq("type", "current_affairs")
+            .order("publish_date", { ascending: false })
+            .limit(60),
         prisma.questions
             .groupBy({
                 by: ["subject_id"],
@@ -153,6 +160,18 @@ export async function getSitemapEntries() {
             changeFrequency: "daily",
             priority: 0.9,
         },
+        {
+            url: `${baseUrl}/current-affairs`,
+            lastModified: new Date(),
+            changeFrequency: "daily",
+            priority: 0.9,
+        },
+        ...(caRes.data || []).map((row) => ({
+            url: `${baseUrl}/current-affairs/daily/${row.publish_date}`,
+            lastModified: row.updated_at || new Date(`${row.publish_date}T00:00:00Z`),
+            changeFrequency: "daily",
+            priority: 0.85,
+        })),
         ...subjectEntries,
         ...productEntries,
         ...postEntries,

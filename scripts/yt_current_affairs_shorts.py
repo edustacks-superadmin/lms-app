@@ -608,9 +608,11 @@ def main():
         build_video(slides, seg_durs, audio_wav, out_mp4)
 
         date_badge = format_date_badge(target_date)
+        ca_page_url = f"https://maheshiesacademy.edustacks.co.in/current-affairs/daily/{target_date}"
         desc = (
             f"📰 Daily Current Affairs ({date_badge}) in Tanglish — Mahesh IES Academy\n\n"
             f"🎯 Useful for TNPSC Group 1/2/4, AE, SSC, RRB & UPSC Exams!\n\n"
+            f"📖 Read Full Notes & Daily Quiz: {ca_page_url}\n"
             f"📱 Practice Free Daily CA Quiz in App:\n"
             f"👉 https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile\n"
             f"🛒 Courses & Test Series: {CA_STORE_URL}\n"
@@ -618,9 +620,9 @@ def main():
             f"#Shorts #CurrentAffairs #DailyCurrentAffairs #TNPSC #SSC #RRB #Tanglish #MaheshIESAcademy"
         )
         first_comment = (
-            f"📱 Practice Today's Free Current Affairs Quiz in App:\n"
-            f"👉 https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile\n"
-            f"🛒 TNPSC & GS Test Series: {CA_STORE_URL}\n"
+            f"📖 Read Today's Full Current Affairs & Quiz:\n"
+            f"👉 {ca_page_url}\n"
+            f"📱 Download App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile\n"
             f"💬 Comment your answer to Slide 5's question!"
         )
 
@@ -640,13 +642,13 @@ def main():
                 sb,
                 tg_ch,
                 out_mp4,
-                f"📰 <b>{html.escape(title)}</b>\n\n▶️ Watch 50s CA Briefing: {yt_url}\n🛒 Practice Daily CA &amp; PYQs: {CA_STORE_URL}",
+                f"📰 <b>{html.escape(title)}</b>\n\n▶️ Watch 50s CA Briefing: {yt_url}\n📖 Read Full Notes &amp; Quiz: {ca_page_url}",
             )
 
         wa_msg = (
             f"📰 *{title}*\n\n"
             f"▶️ Watch 50-Sec Tanglish Current Affairs: {yt_url}\n"
-            f"📱 Free Daily Quiz: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile"
+            f"📖 Read Full Notes & Daily Quiz: {ca_page_url}"
         )
         crosspost_to_whatsapp(cfg, CA_WA_TARGETS, wa_msg)
         crosspost_to_instagram_reels(cfg, out_mp4, f"{title}\n\n{desc}")
