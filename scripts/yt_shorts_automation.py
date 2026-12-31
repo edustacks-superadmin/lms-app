@@ -133,6 +133,8 @@ def load_config():
         "openwa_url": get("OPENWA_GATEWAY_URL", "http://43.204.110.87:3000").rstrip("/"),
         "openwa_key": get("OPENWA_API_KEY", "owa_k1_d5c8a47d332844740fac710daf714c311b11edfd464de0b33905ad74ab7b0b4d"),
         "openwa_session": get("OPENWA_SESSION_ID", "345a5440-f70b-4a67-a75d-bd22c036a2cd"),
+        "ig_user_id": get("IG_USER_ID"),
+        "ig_access_token": get("IG_ACCESS_TOKEN"),
     }
 
 
@@ -651,6 +653,75 @@ def crosspost_to_whatsapp(cfg: dict, targets: list[str], message_text: str):
         print(f"[WhatsApp Crosspost Fatal]: {e}")
 
 
+def crosspost_to_instagram_reels(cfg: dict, video_path: Path, caption: str):
+    """Upload the rendered 9:16 MP4 directly to Instagram Reels via Meta Graph resumable upload."""
+    ig_id = cfg.get("ig_user_id")
+    token = cfg.get("ig_access_token")
+    if not ig_id or not token:
+        return
+    try:
+        import time
+        file_size = video_path.stat().st_size
+        init_res = requests.post(
+            f"https://graph.facebook.com/v24.0/{ig_id}/media",
+            data={
+                "media_type": "REELS",
+                "upload_type": "resumable",
+                "caption": caption[:2100],
+                "share_to_feed": "true",
+                "access_token": token,
+            },
+            timeout=30,
+        ).json()
+        container_id = init_res.get("id")
+        upload_uri = init_res.get("uri")
+        if not container_id or not upload_uri:
+            print(f"[IG Reels Init Warn]: {init_res}")
+            return
+
+        with open(video_path, "rb") as vf:
+            up_res = requests.post(
+                upload_uri,
+                headers={
+                    "Authorization": f"OAuth {token}",
+                    "offset": "0",
+                    "file_size": str(file_size),
+                    "Content-Type": "application/octet-stream",
+                },
+                data=vf,
+                timeout=120,
+            ).json()
+        if not up_res.get("success"):
+            print(f"[IG Reels Upload Warn]: {up_res}")
+            return
+
+        for _ in range(18):
+            time.sleep(5)
+            st = requests.get(
+                f"https://graph.facebook.com/v24.0/{container_id}",
+                params={"fields": "status_code", "access_token": token},
+                timeout=15,
+            ).json()
+            code = st.get("status_code")
+            if code == "FINISHED":
+                break
+            if code == "ERROR":
+                print(f"[IG Reels Processing Error]: {st}")
+                return
+
+        pub = requests.post(
+            f"https://graph.facebook.com/v24.0/{ig_id}/media_publish",
+            data={"creation_id": container_id, "access_token": token},
+            timeout=30,
+        ).json()
+        if pub.get("id"):
+            print(f"Published Instagram Reel: {pub['id']}")
+        else:
+            print(f"[IG Reels Publish Warn]: {pub}")
+    except Exception as e:
+        print(f"[IG Reels Error]: {e}")
+
+
 def upload_short(youtube, video_path: Path, title: str, description: str, tags: list[str], privacy: str):
     body = {
         "snippet": {
@@ -906,6 +977,7 @@ def main():
             f"🎬 <b>{html.escape(title)}</b>\n\n▶️ Watch on YouTube: {yt_url}\n🛒 Practice More: {profile['store_url']}",
         )
         crosspost_to_whatsapp(cfg, wa_targets, wa_msg_tpl.replace("{yt_url}", yt_url))
+        crosspost_to_instagram_reels(cfg, out_mp4, f"{title}\n\n{desc}")
         notify_telegram(cfg, f"🎬 <b>Auto YouTube Short Published!</b>\n\n📌 <b>{html.escape(title)}</b>\n🔗 {yt_url}")
 
 
