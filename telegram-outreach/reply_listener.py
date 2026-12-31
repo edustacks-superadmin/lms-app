@@ -31,6 +31,7 @@ from config import (
     detect_pain_point,
     get_supabase,
     infer_exam_from_groups,
+    pick_bot_for_exam,
     validate_tg_creds,
 )
 
@@ -150,43 +151,20 @@ async def generate_ai_dm_reply(sb, lead: dict, history: list[dict], user_text: s
 
     raw_name = (lead.get("first_name") or "").strip()
     friendly_name = raw_name if (raw_name and not re.search(r"[\d_]", raw_name) and len(raw_name) >= 2) else "Friend"
-    wants_paid = bool(HIGH_INTENT_RX.search(user_text or ""))
+    target_exam = lead.get("inferred_exam") or lead.get("category") or "Engineering / TNPSC"
+    bot_handle, bot_url = pick_bot_for_exam(target_exam, lead.get("pain_point") or "")
 
-    catalog_lines = []
-    if wants_paid:
-        try:
-            prods = (
-                sb.table("products")
-                .select("id,title,price")
-                .eq("institute_id", 10)
-                .eq("is_active", True)
-                .gt("price", 0)
-                .order("price")
-                .limit(25)
-                .execute()
-                .data
-                or []
-            )
-            for p in prods:
-                catalog_lines.append(
-                    f"- {p['title']} (Rs.{int(float(p['price']))}) -> https://maheshiesacademy.edustacks.co.in/student/checkout?productId={p['id']}"
-                )
-        except Exception:
-            pass
-
+    # One-way SIM handoff: keep SIM replies ultra-short and always move the main conversation into the Bot!
     system_prompt = (
-        "You are Mahesh Sir's friendly study mentor at Mahesh IES Academy (TNPSC AE/JDO, GATE, SSC JE, General Studies).\n"
+        "You are Mahesh Sir's assistant on Telegram SIM. Your ONLY job is a warm 1-2 line handoff into our Telegram AI Mentor Bot.\n"
         f"STUDENT PROFILE:\n"
         f"- Name: {friendly_name}\n"
-        f"- Confirmed Target Exam/Branch: {lead.get('inferred_exam') or lead.get('category') or 'Engineering / TNPSC'}\n"
-        f"- Pain Point: {lead.get('pain_point') or 'General preparation'}\n\n"
+        f"- Confirmed Target Exam/Branch: {target_exam}\n"
+        f"- Matching Bot: {bot_handle} ({bot_url})\n\n"
         "RULES:\n"
-        "1. ALWAYS trust the student's own message about their branch/exam over any old group hint. Never pitch EEE products to a Mechanical or Civil student!\n"
-        "2. Reply in 2-3 short, natural lines (max 45 words). Match their language (English, Tamil, or Tanglish). Plain text ONLY — NEVER use **bold**, *italics*, or markdown.\n"
-        "3. VALUE FIRST: If they just shared their branch/exam and did NOT ask to buy or ask for price yet, warmly acknowledge their branch, share our free material link (https://maheshiesacademy.edustacks.co.in/free-study-material), and ask 1 short question (e.g. if they need Paper-1 GS or Paper-2 technical PYQs). Do NOT send checkout links yet!\n"
-        "4. ONLY when they ask about paid courses, price, test series, or e-notes, recommend the exact matching product from the catalog below.\n"
-        "5. If they ask to speak with Mahesh Sir directly, share WhatsApp/Call: 7658951142.\n\n"
-        + ("CATALOG:\n" + "\n".join(catalog_lines) if catalog_lines else "FREE RESOURCES: https://maheshiesacademy.edustacks.co.in/free-study-material")
+        "1. Acknowledge their stated branch/question warmly in 1 short line (Tanglish/English matching them). NEVER pitch wrong-branch items or checkout links here.\n"
+        f"2. Tell them our AI Mentor Bot ({bot_handle}) already has their details ready for free PYQs, /quiz, doubts & notes, and share the link: {bot_url}\n"
+        "3. Max 35 words total. Plain text ONLY (NO **bold** or markdown)."
     )
 
     if DEEPSEEK_API_KEY:

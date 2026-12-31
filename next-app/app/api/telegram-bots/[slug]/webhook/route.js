@@ -8,6 +8,7 @@ import {
     checkBotRateLimit,
 } from '@/lib/aiStudyMentor';
 import { extractTelegramMedia, handleTelegramMediaTurn } from '@/lib/telegramMedia';
+import { loadTelegramSimContext, mergeHistoryWithSim } from '@/lib/server/telegramSimSync';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -314,7 +315,11 @@ export async function POST(req, context) {
 
         if (mediaInfo) {
             await callTelegram(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
-            const history = await loadMentorChatHistory(dbChatId);
+            const [rawBotHistory, simCtx] = await Promise.all([
+            loadMentorChatHistory(dbChatId),
+            loadTelegramSimContext(fromUser?.id),
+        ]);
+        const history = mergeHistoryWithSim(rawBotHistory, simCtx.simLead, simCtx.simTurns);
             const resMedia = await handleTelegramMediaTurn({
                 token,
                 chatId,
@@ -331,13 +336,21 @@ export async function POST(req, context) {
 
         // 1. /start
         if (rawText === '/start' || /^(hi|hello|hey|vanakkam|namaskaram|namaste|start)[!.\s]*$/i.test(rawText)) {
+            const { simLead } = await loadTelegramSimContext(fromUser?.id);
             const name = fromUser?.first_name ? ` ${fromUser.first_name}` : '';
-            const welcome = [
-                `Welcome${name}! You are chatting with Mahesh IES Academy's ${botConfig.name}.`,
-                `Stream: ${botConfig.exam_category} (${botConfig.subject_stream}) · ${botConfig.state}`,
-                ``,
-                `Ask any doubt in ${botConfig.language_mode}, or tap Practice 1 MCQ below!`,
-            ].join('\n');
+            const welcome = simLead?.inferred_exam
+                ? [
+                      `Welcome back${name}! Continuing your ${simLead.inferred_exam} prep with ${botConfig.name}.`,
+                      `Stream: ${botConfig.exam_category} (${botConfig.subject_stream})`,
+                      ``,
+                      `Ask any doubt in ${botConfig.language_mode}, or tap Practice 1 MCQ below!`,
+                  ].join('\n')
+                : [
+                      `Welcome${name}! You are chatting with Mahesh IES Academy's ${botConfig.name}.`,
+                      `Stream: ${botConfig.exam_category} (${botConfig.subject_stream}) · ${botConfig.state}`,
+                      ``,
+                      `Ask any doubt in ${botConfig.language_mode}, or tap Practice 1 MCQ below!`,
+                  ].join('\n');
             await callTelegram(token, 'sendMessage', {
                 chat_id: chatId,
                 text: welcome,
@@ -389,7 +402,11 @@ export async function POST(req, context) {
             return NextResponse.json({ ok: true, action: 'human_handoff' });
         }
 
-        const history = await loadMentorChatHistory(dbChatId);
+        const [rawBotHistory, simCtx] = await Promise.all([
+            loadMentorChatHistory(dbChatId),
+            loadTelegramSimContext(fromUser?.id),
+        ]);
+        const history = mergeHistoryWithSim(rawBotHistory, simCtx.simLead, simCtx.simTurns);
 
         let userPromptText = rawText;
         if (rawText === '/quiz' || rawText === 'cmd:quiz') {
