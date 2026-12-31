@@ -421,7 +421,7 @@ def generate_post_slides_and_speech(gemini_keys, post: dict) -> tuple[list[tuple
     fallback_speech = [
         f"Important Exam Alert! {post['title']}. {post['point1']}",
         f"{post['point2']}",
-        f"{post['point3']} Full details link description and first comment la irukku, subscribe pannunga!",
+        f"{post['point3']} Full details link description and first comment-ல இருக்கு, subscribe பண்ணுங்க!",
     ]
 
     keys = [gemini_keys] if isinstance(gemini_keys, str) else list(gemini_keys or [])
@@ -431,14 +431,14 @@ def generate_post_slides_and_speech(gemini_keys, post: dict) -> tuple[list[tuple
         "S1_TEXT ||| S2_TEXT ||| S3_TEXT ||| SPEECH_1 ||| SPEECH_2 ||| SPEECH_3\n"
         "Rules:\n"
         "- S1_TEXT, S2_TEXT, S3_TEXT: Clean English bullet points (max 150 chars each, complete sentences, NO mid-word cuts).\n"
-        "- SPEECH_1, SPEECH_2, SPEECH_3: Natural Tanglish (Tamil+English in simple Roman letters) matching each slide (~6s each). End SPEECH_3 with 'Link first comment la irukku, subscribe pannunga!'.\n\n"
+        "- SPEECH_1, SPEECH_2, SPEECH_3: Natural Tanglish matching each slide (~6s each). CRITICAL: Write all Tamil words in Tamil Unicode script (NEVER Romanized Tamil like 'irukku/pannunga'), and end SPEECH_3 with 'Link first comment-ல இருக்கு, subscribe பண்ணுங்க!'.\n\n"
         f"Title: {post['title']}\nContent: {post['raw_body'][:1200]}"
     )
 
     for key in keys:
         try:
             r = requests.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={key}",
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}",
                 json={"contents": [{"parts": [{"text": prompt}]}]},
                 timeout=25,
             )
@@ -514,7 +514,7 @@ def generate_hook_and_shortcut(gemini_keys, pyq: dict, subject_label: str = "Civ
     for key in keys:
         try:
             r = requests.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key={key}",
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}",
                 json={"contents": [{"parts": [{"text": prompt}]}]},
                 timeout=25,
             )
@@ -583,14 +583,20 @@ def concat_audio_with_pause(part1: Path, pause_sec: float, part2: Path, out_audi
     )
 
 
+_GEMINI_TTS_EXHAUSTED = False
+
+
 def synthesize_gemini_tts(gemini_keys, text: str, out_audio: Path) -> bool:
+    global _GEMINI_TTS_EXHAUSTED
+    if _GEMINI_TTS_EXHAUSTED:
+        return False
     keys = [gemini_keys] if isinstance(gemini_keys, str) else list(gemini_keys or [])
     for key in keys:
         if not key:
             continue
         try:
             r = requests.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-tts:generateContent?key={key}",
+                f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key={key}",
                 json={
                     "contents": [{"parts": [{"text": text}]}],
                     "generationConfig": {
@@ -606,12 +612,24 @@ def synthesize_gemini_tts(gemini_keys, text: str, out_audio: Path) -> bool:
             if not r.ok:
                 print(f"[Gemini TTS HTTP {r.status_code}]: {r.text[:200]}")
                 continue
-            import base64
+            import base64, wave
             part = r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]
-            out_audio.write_bytes(base64.b64decode(part["data"]))
+            raw_bytes = base64.b64decode(part["data"])
+            if raw_bytes[:4] == b"RIFF":
+                out_audio.write_bytes(raw_bytes)
+            else:
+                mime = part.get("mimeType", "")
+                rate_m = re.search(r"rate=(\d+)", mime)
+                sr = int(rate_m.group(1)) if rate_m else 24000
+                with wave.open(str(out_audio), "wb") as wf:
+                    wf.setnchannels(1)
+                    wf.setsampwidth(2)
+                    wf.setframerate(sr)
+                    wf.writeframes(raw_bytes)
             return True
         except Exception as e:
             print(f"[Gemini TTS fallback]: {e}")
+    _GEMINI_TTS_EXHAUSTED = True
     return False
 
 
@@ -823,7 +841,7 @@ def crosspost_to_instagram_reels(cfg: dict, video_path: Path, caption: str):
             print(f"[IG Reels Upload Warn]: {up_res}")
             return
 
-        for _ in range(18):
+        for _ in range(36):
             time.sleep(5)
             st = requests.get(
                 f"https://graph.facebook.com/v24.0/{container_id}",
@@ -884,7 +902,7 @@ def record_uploaded(sb, key: str, video_id: str):
     keys = [str(x) for x in yt_cfg.get("uploaded_keys", [])]
     if key not in keys:
         keys.append(key)
-    yt_cfg["uploaded_keys"] = keys[-200:]
+    yt_cfg["uploaded_keys"] = keys[-2000:]
     yt_cfg["last_video_id"] = video_id
     dash["yt_shorts_config"] = yt_cfg
     sb.table("institute_settings").update({"admin_dashboard_config": dash}).eq("institute_id", 10).execute()
@@ -1046,6 +1064,11 @@ def main():
                 f"📱 Download App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile"
             )
             tg_target = profile["tg_channel"]
+            tg_caption = (
+                f"🎬 <b>{html.escape(title)}</b>\n\n"
+                f"▶️ Watch on YouTube: {{yt_url}}\n"
+                f"🛒 Practice More: {profile['store_url']}"
+            )
             wa_targets = profile["wa_targets"]
             wa_msg_tpl = (
                 f"🎬 *{title}*\n\n"
@@ -1105,6 +1128,11 @@ def main():
                 f"🛒 Store: https://maheshiesacademy.edustacks.co.in/store"
             )
             tg_target = "@maheshiesacademy"
+            tg_caption = (
+                f"📢 <b>{html.escape(title)}</b>\n\n"
+                f"▶️ Watch Quick Summary: {{yt_url}}\n"
+                f"👉 Full Details: https://maheshiesacademy.edustacks.co.in/posts/{post['slug']}"
+            )
             wa_targets = ["120363183930160697@newsletter"]
             wa_msg_tpl = (
                 f"📢 *{post['title']}*\n\n"
@@ -1126,7 +1154,7 @@ def main():
             sb,
             tg_target,
             out_mp4,
-            f"🎬 <b>{html.escape(title)}</b>\n\n▶️ Watch on YouTube: {yt_url}\n🛒 Practice More: {profile['store_url']}",
+            tg_caption.replace("{yt_url}", yt_url),
         )
         crosspost_to_whatsapp(cfg, wa_targets, wa_msg_tpl.replace("{yt_url}", yt_url))
         crosspost_to_instagram_reels(cfg, out_mp4, f"{title}\n\n{desc}")

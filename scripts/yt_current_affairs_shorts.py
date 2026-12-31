@@ -231,7 +231,7 @@ def generate_ca_storyboard(gemini_keys, source_items: list[str], target_date: st
                 f"https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key={key}",
                 json={
                     "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"temperature": 0.5, "responseMimeType": "application/json"},
+                    "generationConfig": {"temperature": 0.5, "maxOutputTokens": 4096, "responseMimeType": "application/json"},
                 },
                 timeout=30,
             )
@@ -335,7 +335,7 @@ def _wrap_ca_html(inner_html: str) -> str:
     position: relative;
     width: 1080px;
     height: 1920px;
-    padding: 72px 58px 250px 58px;
+    padding: 72px 195px 260px 56px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -381,7 +381,7 @@ def _wrap_ca_html(inner_html: str) -> str:
     margin-top: 24px;
   }}
   .headline {{
-    font-size: 52px;
+    font-size: 46px;
     font-weight: 900;
     line-height: 1.24;
     color: #fde047;
@@ -389,7 +389,7 @@ def _wrap_ca_html(inner_html: str) -> str:
   }}
   .subhead {{
     margin-top: 12px;
-    font-size: 30px;
+    font-size: 28px;
     font-weight: 700;
     color: #cbd5e1;
   }}
@@ -411,45 +411,45 @@ def _wrap_ca_html(inner_html: str) -> str:
     border-left-color: #facc15;
   }}
   .card-title {{
-    font-size: 34px;
+    font-size: 31px;
     font-weight: 900;
     color: #ffffff;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
   }}
   .card-body {{
-    font-size: 32px;
+    font-size: 29px;
     font-weight: 600;
-    line-height: 1.48;
+    line-height: 1.45;
     color: #e2e8f0;
   }}
   .caption-box {{
     background: rgba(4, 8, 20, 0.92);
     border: 2px solid rgba(250, 204, 21, 0.8);
     border-radius: 22px;
-    padding: 22px 28px;
+    padding: 20px 24px;
     text-align: center;
-    font-size: 31px;
+    font-size: 28px;
     font-weight: 800;
     color: #facc15;
   }}
   .footer-pill {{
-    margin-top: 18px;
+    margin-top: 16px;
     background: rgba(255, 255, 255, 0.96);
     color: #0f172a;
     border-radius: 18px;
-    padding: 18px 26px;
+    padding: 16px 22px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 25px;
+    font-size: 22px;
     font-weight: 900;
   }}
   .footer-sub {{
     color: #b91c1c;
-    font-size: 23px;
+    font-size: 20px;
     font-weight: 800;
   }}
   .progress-dots {{
