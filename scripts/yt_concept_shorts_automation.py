@@ -721,6 +721,7 @@ def main():
         first_comment = (
             f"📚 Master {track['subject_label']} with E-Notes & 4,400+ Solved PYQs:\n"
             f"👉 {track['store_url']}\n"
+            f"📄 Free Formula & PYQ PDFs: https://maheshiesacademy.edustacks.co.in/free-study-material?utm_source=yt_shorts\n"
             f"📱 Download App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile\n"
             f"💬 Comment which concept you want next!"
         )

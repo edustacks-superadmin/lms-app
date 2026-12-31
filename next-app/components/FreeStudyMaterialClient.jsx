@@ -79,10 +79,42 @@ export default function FreeStudyMaterialClient({ materials = [], instituteId = 
         });
     }, [materials, selectedCat, search]);
 
-    const openModal = (item) => {
+    const openModal = async (item) => {
         setActiveItem(item);
         setError('');
         setUnlockedUrl('');
+        if (verifiedSession && otpToken && otp && phone && name) {
+            setStep(2);
+            setLoading(true);
+            try {
+                const res = await fetch('/api/free-study-material', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        action: 'verify_otp',
+                        instituteId,
+                        name,
+                        phone,
+                        targetExam,
+                        materialId: item.id,
+                        otp,
+                        otpToken,
+                        utmSource,
+                    }),
+                });
+                const data = await res.json();
+                if (res.ok && data.success) {
+                    setUnlockedUrl(data.downloadUrl);
+                    setStep(3);
+                    setLoading(false);
+                    return;
+                }
+            } catch {
+                // fall back to step 1 if token expired
+            }
+            setLoading(false);
+            setVerifiedSession(false);
+        }
         setStep(1);
     };
 
@@ -228,7 +260,7 @@ export default function FreeStudyMaterialClient({ materials = [], instituteId = 
                                     <div className="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center shrink-0">
                                         <FileText className="w-5 h-5" />
                                     </div>
-                                    <h2 className="text-base font-extrabold text-slate-900 leading-snug line-clamp-2">
+                                    <h2 className="text-base font-extrabold text-slate-900 leading-snug">
                                         {item.title}
                                     </h2>
                                 </div>
@@ -244,8 +276,17 @@ export default function FreeStudyMaterialClient({ materials = [], instituteId = 
                                 onClick={() => openModal(item)}
                                 className="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-blue-700 text-white text-sm font-bold flex items-center justify-center gap-2 transition"
                             >
-                                <Lock className="w-4 h-4 text-amber-400" />
-                                Verify WhatsApp &amp; Download Free
+                                {verifiedSession ? (
+                                    <>
+                                        <Download className="w-4 h-4 text-emerald-400" />
+                                        Download Free PDF
+                                    </>
+                                ) : (
+                                    <>
+                                        <Lock className="w-4 h-4 text-amber-400" />
+                                        Verify WhatsApp &amp; Download Free
+                                    </>
+                                )}
                             </button>
                         </div>
                     ))}

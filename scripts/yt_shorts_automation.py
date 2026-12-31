@@ -1061,6 +1061,7 @@ def main():
             first_comment = (
                 f"📚 Practice 4,400+ Solved PYQs & Mock Tests:\n"
                 f"👉 {profile['store_url']}\n"
+                f"📄 Free Formula & PYQ PDFs: https://maheshiesacademy.edustacks.co.in/free-study-material?utm_source=yt_shorts\n"
                 f"📱 Download App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile"
             )
             tg_target = profile["tg_channel"]

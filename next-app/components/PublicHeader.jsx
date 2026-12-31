@@ -147,13 +147,15 @@ const PublicHeader = () => {
                             onMouseLeave={() => setResourcesDropdownOpen(false)}
                         >
                             <button
-                                className={`py-2 px-3 bg-transparent border-none text-sm font-medium cursor-pointer flex items-center gap-1 transition-colors ${isChildActive(['/resources']) ? 'text-[var(--primary-color)] font-bold' : 'text-gray-700 hover:text-gray-900'
+                                className={`py-2 px-3 bg-transparent border-none text-sm font-medium cursor-pointer flex items-center gap-1 transition-colors ${isChildActive(['/resources', '/free-study-material', '/current-affairs']) ? 'text-[var(--primary-color)] font-bold' : 'text-gray-700 hover:text-gray-900'
                                     }`}
                             >
                                 {institute?.label_resource_page_title || 'Resources'} <ChevronDown size={14} />
                             </button>
                             {resourcesDropdownOpen && (
-                                <div className="absolute top-full left-0 bg-white border border-gray-200 shadow-xl rounded-lg overflow-hidden min-w-[200px] z-50 flex flex-col py-1 animate-in fade-in zoom-in-95 duration-100">
+                                <div className="absolute top-full left-0 bg-white border border-gray-200 shadow-xl rounded-lg overflow-hidden min-w-[220px] z-50 flex flex-col py-1 animate-in fade-in zoom-in-95 duration-100">
+                                    <button onClick={() => router.push('/free-study-material')} className="px-4 py-2.5 text-left hover:bg-blue-50 text-sm font-semibold text-blue-700">Free Study Material (PDFs)</button>
+                                    <button onClick={() => router.push('/current-affairs')} className="px-4 py-2.5 text-left hover:bg-blue-50 text-sm font-semibold text-slate-800">Daily Current Affairs</button>
                                     <button onClick={() => router.push('/resources?category=Syllabus')} className="px-4 py-2.5 text-left hover:bg-gray-50 text-sm text-gray-700">{labelSyllabus}</button>
                                     <button onClick={() => router.push('/resources?category=Previous Year Papers')} className="px-4 py-2.5 text-left hover:bg-gray-50 text-sm text-gray-700">{labelPYQ}</button>
                                     <button onClick={() => router.push('/resources?category=Notification')} className="px-4 py-2.5 text-left hover:bg-gray-50 text-sm text-gray-700">{labelNotifications}</button>
@@ -300,6 +302,8 @@ const PublicHeader = () => {
                         <div className="py-2 border-t border-gray-100">
                             <div className="px-2 pb-2 text-xs font-semibold text-gray-400 uppercase tracking-wider">{institute?.label_resource_page_title || 'Resources'}</div>
                             <div className="flex flex-col gap-1 pl-2">
+                                <MobileNavItem href="/free-study-material">Free Study Material (PDFs)</MobileNavItem>
+                                <MobileNavItem href="/current-affairs">Daily Current Affairs</MobileNavItem>
                                 <MobileNavItem href="/resources?category=Syllabus">{labelSyllabus}</MobileNavItem>
                                 <MobileNavItem href="/resources?category=Previous Year Papers">{labelPYQ}</MobileNavItem>
                                 <MobileNavItem href="/resources?category=Notification">{labelNotifications}</MobileNavItem>

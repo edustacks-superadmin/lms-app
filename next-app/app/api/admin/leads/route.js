@@ -6,50 +6,43 @@ export const dynamic = 'force-dynamic';
 export async function GET(req) {
     try {
         const { searchParams } = new URL(req.url);
-        const search = String(searchParams.get('search') || '').trim();
-        const status = String(searchParams.get('status') || 'all').trim();
-
-        let q = supabaseAdmin
-            .from('seo_leads')
-            .select('*')
-            .order('updated_at', { ascending: false })
-            .limit(300);
-
-        if (status && status !== 'all') {
-            q = q.eq('status', status);
-        }
-        if (search) {
-            q = q.or(`name.ilike.%${search}%,phone.ilike.%${search}%,subject_name.ilike.%${search}%,target_exam.ilike.%${search}%`);
-        }
-
-        const { data, error } = await q;
-        if (error) throw error;
-
-        return NextResponse.json({ success: true, leads: data || [] });
-    } catch (err) {
-        return NextResponse.json({ success: false, error: err.message }, { status: 500 });
-    }
-}
-
-export async function PATCH(req) {
-    try {
-        const body = await req.json();
-        const id = parseInt(body?.id, 10);
-        if (!id) return NextResponse.json({ success: false, error: 'Lead ID required' }, { status: 400 });
-
-        const updates = { updated_at: new Date().toISOString() };
-        if (body.status) updates.status = String(body.status);
-        if (body.notes !== undefined) updates.notes = String(body.notes || '');
+        const instituteId = parseInt(searchParams.get('instituteId') || '10', 10);
+        const exam = searchParams.get('exam') || '';
+        const format = searchParams.get('format') || 'json';
 
         const { data, error } = await supabaseAdmin
-            .from('seo_leads')
-            .update(updates)
-            .eq('id', id)
-            .select('*')
-            .single();
+            .from('institute_settings')
+            .select('admin_dashboard_config')
+            .eq('institute_id', instituteId)
+            .maybeSingle();
 
         if (error) throw error;
-        return NextResponse.json({ success: true, lead: data });
+
+        let leads = Array.isArray(data?.admin_dashboard_config?.free_material_leads)
+            ? [...data.admin_dashboard_config.free_material_leads].reverse()
+            : [];
+
+        if (exam && exam !== 'All') {
+            leads = leads.filter((l) => l.target_exam === exam);
+        }
+
+        if (format === 'csv') {
+            const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            const header = ['Name', 'Phone', 'Target Exam', 'Material', 'Source', 'Verified At'];
+            const rows = leads.map((l) =>
+                [l.name, l.phone, l.target_exam, l.material_title, l.utm_source, l.verified_at].map(esc).join(',')
+            );
+            const csv = [header.join(','), ...rows].join('\n');
+            return new Response(csv, {
+                status: 200,
+                headers: {
+                    'Content-Type': 'text/csv; charset=utf-8',
+                    'Content-Disposition': `attachment; filename="verified-leads-${new Date().toISOString().slice(0, 10)}.csv"`,
+                },
+            });
+        }
+
+        return NextResponse.json({ success: true, leads });
     } catch (err) {
         return NextResponse.json({ success: false, error: err.message }, { status: 500 });
     }
