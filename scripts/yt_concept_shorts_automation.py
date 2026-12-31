@@ -415,7 +415,14 @@ def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str) -> 
     }
 
 
-def _wrap_concept_html(inner_html: str) -> str:
+def _wrap_concept_html(inner_html: str, track_key: str = "civil") -> str:
+    themes = {
+        "civil": ("#1e3a8a", "#0f172a", "#f59e0b", "#38bdf8"),
+        "gate": ("#4c1d95", "#0f172a", "#06b6d4", "#a855f7"),
+        "ssc_je": ("#115e59", "#0f172a", "#f59e0b", "#2dd4bf"),
+        "tnpsc_gs": ("#065f46", "#0f172a", "#facc15", "#34d399"),
+    }
+    bg_top, bg_mid, accent1, accent2 = themes.get(track_key, themes["civil"])
     return f"""<!DOCTYPE html>
 <html>
 <head>
@@ -427,14 +434,14 @@ def _wrap_concept_html(inner_html: str) -> str:
     height: 1920px;
     overflow: hidden;
     font-family: 'Noto Sans Tamil', 'Lohit Tamil', 'DejaVu Sans', 'Noto Color Emoji', sans-serif;
-    background: radial-gradient(circle at 80% 14%, #1e3a8a 0%, #0f172a 48%, #090d1a 100%);
+    background: radial-gradient(circle at 80% 14%, {bg_top} 0%, {bg_mid} 48%, #070b14 100%);
     color: #f8fafc;
   }}
   .page {{
     position: relative;
     width: 1080px;
     height: 1920px;
-    padding: 72px 195px 260px 56px;
+    padding: 135px 195px 275px 56px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -455,89 +462,89 @@ def _wrap_concept_html(inner_html: str) -> str:
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
+    gap: 14px;
   }}
   .brand-pill {{
-    background: rgba(15, 23, 42, 0.9);
-    border: 2px solid rgba(56, 189, 248, 0.65);
+    background: rgba(15, 23, 42, 0.92);
+    border: 2px solid {accent2};
     border-radius: 999px;
-    padding: 12px 24px;
-    font-size: 24px;
+    padding: 10px 22px;
+    font-size: 22px;
     font-weight: 900;
     letter-spacing: 0.8px;
     color: #f8fafc;
     box-shadow: 0 8px 24px rgba(0,0,0,0.4);
   }}
   .stage-pill {{
-    background: linear-gradient(135deg, #f59e0b, #ef4444);
+    background: linear-gradient(135deg, {accent1}, #ef4444);
     border-radius: 999px;
-    padding: 12px 26px;
-    font-size: 24px;
+    padding: 10px 24px;
+    font-size: 22px;
     font-weight: 900;
-    letter-spacing: 1px;
+    letter-spacing: 0.8px;
     color: #ffffff;
     box-shadow: 0 8px 24px rgba(239,68,68,0.35);
   }}
-  .track-tag {{
-    margin-top: 22px;
-    align-self: flex-start;
-    background: rgba(37, 99, 235, 0.28);
-    border: 2px solid rgba(96, 165, 250, 0.55);
-    color: #93c5fd;
-    padding: 8px 22px;
-    border-radius: 999px;
-    font-size: 22px;
-    font-weight: 800;
-    letter-spacing: 0.8px;
+  .topic-banner {{
+    margin-top: 20px;
+    background: rgba(250, 204, 21, 0.16);
+    border: 2px solid {accent1};
+    color: #fde047;
+    padding: 12px 22px;
+    border-radius: 16px;
+    font-size: 27px;
+    font-weight: 900;
+    letter-spacing: 0.4px;
+    line-height: 1.25;
   }}
   .hero {{
-    margin-top: 24px;
+    margin-top: 18px;
   }}
   .headline {{
-    font-size: 46px;
+    font-size: 50px;
     font-weight: 900;
-    line-height: 1.24;
-    color: #fde047;
+    line-height: 1.22;
+    color: #ffffff;
     text-shadow: 0 4px 20px rgba(0,0,0,0.65);
   }}
   .subhead {{
-    margin-top: 12px;
+    margin-top: 10px;
     font-size: 28px;
     font-weight: 700;
-    line-height: 1.38;
+    line-height: 1.35;
     color: #cbd5e1;
   }}
   .cards {{
     display: flex;
     flex-direction: column;
     gap: 28px;
-    margin-top: 32px;
+    margin-top: 28px;
   }}
   .glass-card {{
-    background: rgba(15, 23, 42, 0.82);
-    border: 2px solid rgba(255, 255, 255, 0.16);
-    border-left: 10px solid #f59e0b;
+    background: rgba(15, 23, 42, 0.86);
+    border: 2px solid rgba(255, 255, 255, 0.18);
+    border-left: 10px solid {accent1};
     border-radius: 28px;
-    padding: 32px 34px;
+    padding: 36px 34px;
     box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
   }}
   .glass-card.blue {{
-    border-left-color: #38bdf8;
+    border-left-color: {accent2};
   }}
   .card-title {{
-    font-size: 31px;
+    font-size: 34px;
     font-weight: 900;
-    color: #ffffff;
-    margin-bottom: 12px;
+    color: #fde047;
+    margin-bottom: 14px;
     display: flex;
     align-items: center;
     gap: 12px;
   }}
   .card-body {{
-    font-size: 29px;
+    font-size: 33px;
     font-weight: 600;
-    line-height: 1.45;
-    color: #e2e8f0;
+    line-height: 1.44;
+    color: #f1f5f9;
   }}
   .caption-box {{
     background: rgba(4, 8, 20, 0.92);
@@ -594,10 +601,11 @@ def _wrap_concept_html(inner_html: str) -> str:
 </html>"""
 
 
-def render_concept_slides(track_badge: str, storyboard: dict, out_dir: Path) -> list[Path]:
+def render_concept_slides(track_badge: str, track_key: str, topic: str, storyboard: dict, out_dir: Path) -> list[Path]:
     html_list = []
     paths = []
     slides = storyboard["slides"]
+    topic_short = topic[:54] + ("..." if len(topic) > 54 else "")
 
     for idx, s in enumerate(slides):
         cards = s.get("cards", [])
@@ -622,10 +630,10 @@ def render_concept_slides(track_badge: str, storyboard: dict, out_dir: Path) -> 
         inner = f"""
         <div>
           <div class="top-bar">
-            <div class="brand-pill">🎙️ MAHESH IES ACADEMY</div>
+            <div class="brand-pill">🎙️ {html.escape(track_badge)}</div>
             <div class="stage-pill">{html.escape(s.get("stage", f"0{idx+1}"))}</div>
           </div>
-          <div class="track-tag">{html.escape(track_badge)}</div>
+          <div class="topic-banner">📌 {html.escape(topic_short)}</div>
           <div class="hero">
             <div class="headline">{html.escape(s.get("headline", ""))}</div>
             <div class="subhead">{html.escape(s.get("subhead", ""))}</div>
@@ -641,7 +649,7 @@ def render_concept_slides(track_badge: str, storyboard: dict, out_dir: Path) -> 
           <div class="progress-dots">{dots_html}</div>
         </div>
         """
-        html_list.append(_wrap_concept_html(inner))
+        html_list.append(_wrap_concept_html(inner, track_key=track_key))
         paths.append(out_dir / f"concept_slide_{idx+1}.png")
 
     render_html_slides(html_list, paths)
@@ -668,7 +676,7 @@ def main():
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
-        slides = render_concept_slides(track["badge"], storyboard, tmp_dir)
+        slides = render_concept_slides(track["badge"], track["key"], topic, storyboard, tmp_dir)
 
         seg_files = []
         seg_durs = []

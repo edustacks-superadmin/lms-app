@@ -336,7 +336,7 @@ def _wrap_ca_html(inner_html: str) -> str:
     position: relative;
     width: 1080px;
     height: 1920px;
-    padding: 72px 195px 260px 56px;
+    padding: 135px 195px 275px 56px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
@@ -367,29 +367,28 @@ def _wrap_ca_html(inner_html: str) -> str:
     box-shadow: 0 8px 24px rgba(220,38,38,0.4);
   }}
   .live-tag {{
-    margin-top: 22px;
-    align-self: flex-start;
+    margin-top: 20px;
     background: rgba(220, 38, 38, 0.25);
-    border: 2px solid rgba(248, 113, 113, 0.6);
-    color: #fca5a5;
-    padding: 8px 22px;
-    border-radius: 999px;
-    font-size: 22px;
-    font-weight: 800;
-    letter-spacing: 0.8px;
+    border: 2px solid rgba(248, 113, 113, 0.7);
+    color: #fde047;
+    padding: 12px 22px;
+    border-radius: 16px;
+    font-size: 27px;
+    font-weight: 900;
+    letter-spacing: 0.6px;
   }}
   .hero {{
-    margin-top: 24px;
+    margin-top: 18px;
   }}
   .headline {{
-    font-size: 46px;
+    font-size: 50px;
     font-weight: 900;
-    line-height: 1.24;
-    color: #fde047;
+    line-height: 1.22;
+    color: #ffffff;
     text-shadow: 0 4px 20px rgba(0,0,0,0.65);
   }}
   .subhead {{
-    margin-top: 12px;
+    margin-top: 10px;
     font-size: 28px;
     font-weight: 700;
     color: #cbd5e1;
@@ -398,33 +397,33 @@ def _wrap_ca_html(inner_html: str) -> str:
     display: flex;
     flex-direction: column;
     gap: 28px;
-    margin-top: 32px;
+    margin-top: 28px;
   }}
   .glass-card {{
     background: rgba(15, 23, 42, 0.86);
-    border: 2px solid rgba(255, 255, 255, 0.16);
+    border: 2px solid rgba(255, 255, 255, 0.18);
     border-left: 10px solid #ef4444;
     border-radius: 28px;
-    padding: 32px 34px;
+    padding: 36px 34px;
     box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
   }}
   .glass-card.gold {{
     border-left-color: #facc15;
   }}
   .card-title {{
-    font-size: 31px;
+    font-size: 34px;
     font-weight: 900;
-    color: #ffffff;
-    margin-bottom: 12px;
+    color: #fde047;
+    margin-bottom: 14px;
     display: flex;
     align-items: center;
     gap: 12px;
   }}
   .card-body {{
-    font-size: 29px;
+    font-size: 33px;
     font-weight: 600;
-    line-height: 1.45;
-    color: #e2e8f0;
+    line-height: 1.44;
+    color: #f1f5f9;
   }}
   .caption-box {{
     background: rgba(4, 8, 20, 0.92);
@@ -478,7 +477,7 @@ def _wrap_ca_html(inner_html: str) -> str:
 </html>"""
 
 
-def render_ca_slides(storyboard: dict, out_dir: Path) -> list[Path]:
+def render_ca_slides(date_badge: str, storyboard: dict, out_dir: Path) -> list[Path]:
     html_list = []
     paths = []
     slides = storyboard["slides"]
@@ -509,7 +508,7 @@ def render_ca_slides(storyboard: dict, out_dir: Path) -> list[Path]:
             <div class="brand-pill">🎙️ MAHESH IES ACADEMY</div>
             <div class="stage-pill">{html.escape(s.get("stage", f"0{idx+1}"))}</div>
           </div>
-          <div class="live-tag">📰 DAILY CURRENT AFFAIRS • TANGLISH</div>
+          <div class="live-tag">📰 {html.escape(date_badge)} CURRENT AFFAIRS • TANGLISH</div>
           <div class="hero">
             <div class="headline">{html.escape(s.get("headline", ""))}</div>
             <div class="subhead">{html.escape(s.get("subhead", ""))}</div>
@@ -564,7 +563,7 @@ def main():
 
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
-        slides = render_ca_slides(storyboard, tmp_dir)
+        slides = render_ca_slides(format_date_badge(target_date), storyboard, tmp_dir)
 
         seg_files = []
         seg_durs = []
