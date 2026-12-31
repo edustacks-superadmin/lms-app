@@ -175,12 +175,16 @@ export async function POST(req) {
             let wrongCount = 0;
             let skippedCount = 0;
 
-            const review = (rows || []).map((q) => {
+            const rowById = new Map((rows || []).map((r) => [r.id, r]));
+            const orderedRows = qIds.map((id) => rowById.get(id)).filter(Boolean);
+
+            const review = orderedRows.map((q) => {
                 const opts = (q.question_options || []).sort((a, b) =>
                     String(a.option_label || '').localeCompare(String(b.option_label || ''))
                 );
                 const correctOpt = opts.find((o) => o.is_correct);
                 const pickedId = userAnswers[String(q.id)] ? Number(userAnswers[String(q.id)]) : null;
+                const pickedOpt = pickedId ? opts.find((o) => o.id === pickedId) : null;
                 const isCorrect = Boolean(pickedId && correctOpt && pickedId === correctOpt.id);
 
                 if (!pickedId) skippedCount++;
@@ -189,13 +193,16 @@ export async function POST(req) {
 
                 return {
                     id: q.id,
-                    questionText: stripHtml(q.question_text),
+                    questionText: q.question_text || '',
                     pickedOptionId: pickedId,
+                    isSkipped: !pickedId,
+                    selectedLabel: pickedOpt ? String(pickedOpt.option_label || '').toUpperCase() : '',
+                    selectedText: pickedOpt?.option_text || '',
                     correctOptionId: correctOpt?.id || null,
-                    correctLabel: correctOpt?.option_label || '',
-                    correctText: stripHtml(correctOpt?.option_text || ''),
+                    correctLabel: String(correctOpt?.option_label || '').toUpperCase(),
+                    correctText: correctOpt?.option_text || '',
                     isCorrect,
-                    explanation: stripHtml(q.explanation || ''),
+                    explanation: q.explanation || '',
                 };
             });
 
@@ -317,13 +324,13 @@ export async function POST(req) {
         // Strip is_correct & explanation completely from client payload!
         const questions = picked.map((q) => ({
             id: q.id,
-            questionText: stripHtml(q.question_text),
+            questionText: q.question_text || '',
             options: (q.question_options || [])
                 .sort((a, b) => String(a.option_label || '').localeCompare(String(b.option_label || '')))
                 .map((o) => ({
                     id: o.id,
                     label: String(o.option_label || '').toUpperCase(),
-                    text: stripHtml(o.option_text),
+                    text: o.option_text || '',
                 })),
         }));
 

@@ -206,48 +206,112 @@ export default function CustomTestScreen() {
                         </TouchableOpacity>
                     </View>
 
-                    {result.review.map((r, idx) => (
-                        <View key={r.id} style={{ backgroundColor: '#fff', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#e2e8f0', gap: 6 }}>
-                            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6 }}>
-                                <Text style={{ fontWeight: '700', color: '#0f172a', fontSize: 14, lineHeight: 20 }}>
-                                    Q{idx + 1}.
-                                </Text>
-                                <View style={{ flex: 1 }}>
-                                    <MathWebView
-                                        content={r.questionText}
-                                        isQuestion={true}
-                                        fontSize={14}
-                                        fontWeight={700}
-                                        color="#0f172a"
-                                    />
+                    {result.review.map((r, idx) => {
+                        const isSkipped = r.isSkipped ?? !r.pickedOptionId;
+                        const cleanedExplanation = (r.explanation || '')
+                            .replace(/^(?:<[^>]+>\s*)*Correct\s+Answer\s*:[^\n<]*(?:<\/[^>]+>|<br\s*\/?>|\n)*/i, '')
+                            .trim();
+                        return (
+                            <View key={r.id} style={{ backgroundColor: '#fff', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#e2e8f0', gap: 8 }}>
+                                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                                    <Text style={{ fontWeight: '800', color: '#0f172a', fontSize: 13 }}>Question {idx + 1}</Text>
+                                    <View
+                                        style={{
+                                            paddingHorizontal: 8,
+                                            paddingVertical: 3,
+                                            borderRadius: 999,
+                                            backgroundColor: r.isCorrect ? '#dcfce7' : isSkipped ? '#f1f5f9' : '#fee2e2',
+                                        }}
+                                    >
+                                        <Text
+                                            style={{
+                                                fontSize: 11,
+                                                fontWeight: '800',
+                                                color: r.isCorrect ? '#166534' : isSkipped ? '#475569' : '#991b1b',
+                                            }}
+                                        >
+                                            {r.isCorrect ? '✅ Correct' : isSkipped ? '⏭️ Skipped' : '❌ Wrong'}
+                                        </Text>
+                                    </View>
                                 </View>
+
+                                <MathWebView
+                                    content={r.questionText}
+                                    isQuestion={true}
+                                    fontSize={14}
+                                    fontWeight={700}
+                                    color="#0f172a"
+                                />
+
+                                {!isSkipped && (r.selectedLabel || r.selectedText) && (
+                                    <View
+                                        style={{
+                                            flexDirection: 'row',
+                                            alignItems: 'flex-start',
+                                            gap: 6,
+                                            padding: 9,
+                                            borderRadius: 10,
+                                            backgroundColor: r.isCorrect ? '#ecfdf5' : '#fef2f2',
+                                            borderWidth: 1,
+                                            borderColor: r.isCorrect ? '#a7f3d0' : '#fecaca',
+                                        }}
+                                    >
+                                        <Text style={{ color: r.isCorrect ? '#047857' : '#b91c1c', fontWeight: '700', fontSize: 13, lineHeight: 19 }}>
+                                            Your Answer: {r.selectedLabel})
+                                        </Text>
+                                        <View style={{ flex: 1 }}>
+                                            <MathWebView
+                                                content={r.selectedText}
+                                                isOption={true}
+                                                fontSize={13}
+                                                fontWeight={600}
+                                                color={r.isCorrect ? '#047857' : '#b91c1c'}
+                                            />
+                                        </View>
+                                    </View>
+                                )}
+
+                                {!r.isCorrect && (
+                                    <View
+                                        style={{
+                                            flexDirection: 'row',
+                                            alignItems: 'flex-start',
+                                            gap: 6,
+                                            padding: 9,
+                                            borderRadius: 10,
+                                            backgroundColor: '#ecfdf5',
+                                            borderWidth: 1,
+                                            borderColor: '#a7f3d0',
+                                        }}
+                                    >
+                                        <Text style={{ color: '#047857', fontWeight: '700', fontSize: 13, lineHeight: 19 }}>
+                                            Correct Answer: {r.correctLabel})
+                                        </Text>
+                                        <View style={{ flex: 1 }}>
+                                            <MathWebView
+                                                content={r.correctText}
+                                                isOption={true}
+                                                fontSize={13}
+                                                fontWeight={700}
+                                                color="#047857"
+                                            />
+                                        </View>
+                                    </View>
+                                )}
+
+                                {!!cleanedExplanation && (
+                                    <View style={{ marginTop: 2, paddingTop: 6, borderTopWidth: 1, borderTopColor: '#f1f5f9' }}>
+                                        <MathWebView
+                                            content={cleanedExplanation}
+                                            fontSize={12}
+                                            fontWeight={400}
+                                            color="#475569"
+                                        />
+                                    </View>
+                                )}
                             </View>
-                            <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 2 }}>
-                                <Text style={{ color: '#059669', fontWeight: '700', fontSize: 13, lineHeight: 19 }}>
-                                    {r.isCorrect ? '✅' : '❌'} Answer: {r.correctLabel})
-                                </Text>
-                                <View style={{ flex: 1 }}>
-                                    <MathWebView
-                                        content={r.correctText}
-                                        isOption={true}
-                                        fontSize={13}
-                                        fontWeight={700}
-                                        color="#059669"
-                                    />
-                                </View>
-                            </View>
-                            {!!r.explanation && (
-                                <View style={{ marginTop: 2 }}>
-                                    <MathWebView
-                                        content={r.explanation}
-                                        fontSize={12}
-                                        fontWeight={400}
-                                        color="#475569"
-                                    />
-                                </View>
-                            )}
-                        </View>
-                    ))}
+                        );
+                    })}
                 </ScrollView>
             ) : questions.length > 0 ? (
                 <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
