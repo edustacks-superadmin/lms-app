@@ -17,7 +17,7 @@ async function runWeeklyToppers(req) {
 
         const { data: attempts, error } = await supabaseAdmin
             .from('exam_attempts')
-            .select('member_id, score, total_marks, submitted_at, members(name)')
+            .select('member_id, score, total_marks, submitted_at, members(display_name, first_name)')
             .eq('institute_id', instituteId)
             .eq('status', 'completed')
             .gte('submitted_at', sevenDaysAgo)
@@ -28,7 +28,7 @@ async function runWeeklyToppers(req) {
         const board = new Map();
         for (const a of attempts || []) {
             if (!a.member_id) continue;
-            const name = a.members?.name?.trim() || `Aspirant #${a.member_id}`;
+            const name = a.members?.display_name?.trim() || a.members?.first_name?.trim() || `Aspirant #${a.member_id}`;
             const score = Number(a.score || 0);
             const cur = board.get(a.member_id) || { name, totalScore: 0, tests: 0 };
             cur.totalScore += score;

@@ -1,0 +1,25 @@
+name: Daily Retention & Ops Agents (#38-43)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 2 * * *'   # 8:00 AM IST: Morning CEO Brief + SSC/ISRO Watcher
+    - cron: '30 11 * * *'  # 5:00 PM IST: Retention & Upgrade Nudges
+
+jobs:
+  run-retention-agents:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Run Morning CEO Brief & Portal Watcher (8 AM IST or Manual)
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '30 2 * * *'
+        run: |
+          curl -fsS "https://maheshiesacademy.edustacks.co.in/api/cron/admin-daily-brief"
+          curl -fsS "https://maheshiesacademy.edustacks.co.in/api/cron/portal-watch-ssc-isro"
+
+      - name: Run Evening Retention & Upgrade Agents (5 PM IST or Manual)
+        if: github.event_name == 'workflow_dispatch' || github.event.schedule == '30 11 * * *'
+        run: |
+          curl -fsS "https://maheshiesacademy.edustacks.co.in/api/cron/weak-topic-nudge"
+          curl -fsS "https://maheshiesacademy.edustacks.co.in/api/cron/free-user-upgrade"
+          curl -fsS "https://maheshiesacademy.edustacks.co.in/api/cron/paid-student-checkin"
+          curl -fsS "https://maheshiesacademy.edustacks.co.in/api/cron/streak-celebration"

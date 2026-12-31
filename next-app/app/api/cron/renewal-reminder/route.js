@@ -23,7 +23,7 @@ async function runRenewalReminder(req) {
         const [enrRes, setRes] = await Promise.all([
             supabaseAdmin
                 .from('enrollments')
-                .select('id, member_id, course_id, expires_at, members(name, phone), courses(title)')
+                .select('id, member_id, course_id, expires_at, members(display_name, first_name, phone_number), courses(title)')
                 .eq('institute_id', instituteId)
                 .not('expires_at', 'is', null)
                 .gte('expires_at', minIso)
@@ -43,7 +43,7 @@ async function runRenewalReminder(req) {
 
         let sentCount = 0;
         for (const enr of enrRes.data || []) {
-            const digits = normalizePhone(enr.members?.phone);
+            const digits = normalizePhone(enr.members?.phone_number);
             if (digits.length < 10 || digits.length > 15) continue;
 
             const expMs = Date.parse(enr.expires_at);
@@ -53,7 +53,7 @@ async function runRenewalReminder(req) {
             if (sentSet.has(dedupKey)) continue;
 
             const courseTitle = enr.courses?.title || 'your Mahesh IES Academy course';
-            const studentName = enr.members?.name || 'Aspirant';
+            const studentName = enr.members?.display_name?.trim() || enr.members?.first_name?.trim() || 'Aspirant';
             const daysLeft = Math.max(1, Math.ceil((expMs - now) / (24 * 60 * 60 * 1000)));
 
             const msg = isExpired
