@@ -106,6 +106,28 @@ async function getAndUpdateUsage(memberId, instituteId = 10, increment = false) 
     return countToday;
 }
 
+function classifyExamGroup(name = '') {
+    const n = String(name || '').toLowerCase();
+    if (n.includes('503') || n.includes('tamil') || n.includes('general studies') || n.includes('indian polity')) {
+        return 'TNPSC GS & Tamil';
+    }
+    if (n.includes('appsc')) return 'APPSC';
+    if (n.includes('gate') || n.includes('ssc') || n.includes('rrb')) return 'GATE / SSC-JE';
+    if (
+        n.includes('unit ') ||
+        n.includes('civil') ||
+        n.includes('architecture') ||
+        n.includes('survey') ||
+        n.includes('structural') ||
+        n.includes('geotech') ||
+        n.includes('hydraulics') ||
+        n.includes('environmental')
+    ) {
+        return 'TNPSC Civil';
+    }
+    return 'General & Other';
+}
+
 export async function GET(req) {
     try {
         const { searchParams } = new URL(req.url);
@@ -119,17 +141,34 @@ export async function GET(req) {
                 .from('subjects')
                 .select('id, name, parent_id')
                 .eq('institute_id', instituteId)
-                .is('parent_id', null)
                 .order('id', { ascending: true })
-                .limit(25),
+                .limit(350),
         ]);
 
-        const rawSubjects = subjRes.data || [];
-        const subjects = rawSubjects.map((s, idx) => ({
-            id: s.id,
-            name: s.name,
-            locked: !isPaid && idx >= 3, // Free users get top 3 root subjects as preview
-        }));
+        const allRows = subjRes.data || [];
+        const roots = allRows.filter((s) => !s.parent_id).slice(0, 35);
+        const childrenByParent = new Map();
+        for (const row of allRows) {
+            if (!row.parent_id) continue;
+            if (!childrenByParent.has(row.parent_id)) childrenByParent.set(row.parent_id, []);
+            childrenByParent.get(row.parent_id).push({ id: row.id, name: row.name });
+        }
+
+        const subjects = roots.map((s, idx) => {
+            const locked = !isPaid && idx >= 3;
+            const children = (childrenByParent.get(s.id) || []).slice(0, 20).map((c) => ({
+                id: c.id,
+                name: c.name,
+                locked,
+            }));
+            return {
+                id: s.id,
+                name: s.name,
+                examGroup: classifyExamGroup(s.name),
+                locked,
+                children,
+            };
+        });
 
         return NextResponse.json({
             success: true,
@@ -151,6 +190,33 @@ export async function POST(req) {
         const action = body?.action || 'generate';
         const instituteId = parseInt(body?.instituteId || '10', 10);
         const memberId = parseInt(body?.memberId || '0', 10);
+
+        if (action === 'check_one') {
+            const session = verifySession(body?.sessionToken);
+            if (!session) {
+                return NextResponse.json({ success: false, error: 'Custom test session expired or invalid' }, { status: 400 });
+            }
+            const questionId = Number(body?.questionId || 0);
+            const optionId = Number(body?.optionId || 0);
+            if (!questionId || !(session.qIds || []).includes(questionId)) {
+                return NextResponse.json({ success: false, error: 'Question not in session' }, { status: 400 });
+            }
+            const { data: qRow } = await supabaseAdmin
+                .from('questions')
+                .select('id, explanation, question_options(id, option_label, option_text, is_correct)')
+                .eq('id', questionId)
+                .maybeSingle();
+
+            const correctOpt = (qRow?.question_options || []).find((o) => o.is_correct);
+            return NextResponse.json({
+                success: true,
+                questionId,
+                isCorrect: Boolean(optionId && correctOpt && optionId === correctOpt.id),
+                correctOptionId: correctOpt?.id || null,
+                correctLabel: String(correctOpt?.option_label || '').toUpperCase(),
+                explanation: qRow?.explanation || '',
+            });
+        }
 
         if (action === 'grade') {
             const session = verifySession(body?.sessionToken);
