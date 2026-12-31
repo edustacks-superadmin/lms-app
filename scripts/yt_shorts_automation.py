@@ -52,6 +52,12 @@ EXAM_PROFILES = [
         "folder_ids": [3817, 3819, 3902, 64],
         "store_url": "https://maheshiesacademy.edustacks.co.in/store?search=TNPSC",
         "tg_channel": "@maheshiesacademy",
+        "wa_targets": [
+            "120363183930160697@newsletter",
+            "120363319041451345@g.us",
+            "120363323250085997@g.us",
+            "120363304699939867@g.us",
+        ],
         "tags": ["Shorts", "Civil Engineering", "TNPSC AE", "Tanglish", "Mahesh IES Academy"],
     },
     {
@@ -61,6 +67,7 @@ EXAM_PROFILES = [
         "folder_ids": [3912, 3910, 3911, 3908],
         "store_url": "https://maheshiesacademy.edustacks.co.in/store?search=GATE",
         "tg_channel": "@gateexam2026",
+        "wa_targets": ["120363183930160697@newsletter"],
         "tags": ["Shorts", "GATE 2027", "GATE Civil", "Civil Engineering", "Mahesh IES Academy"],
     },
     {
@@ -70,6 +77,11 @@ EXAM_PROFILES = [
         "folder_ids": [3817, 3819, 1045, 1521],
         "store_url": "https://maheshiesacademy.edustacks.co.in/store?search=SSC",
         "tg_channel": "@sscje_civilengg",
+        "wa_targets": [
+            "120363183930160697@newsletter",
+            "120363319041451345@g.us",
+            "120363323250085997@g.us",
+        ],
         "tags": ["Shorts", "SSC JE", "RRB JE", "Civil Engineering", "Mahesh IES Academy"],
     },
     {
@@ -79,6 +91,7 @@ EXAM_PROFILES = [
         "folder_ids": [3885, 3884, 3883, 3882],
         "store_url": "https://maheshiesacademy.edustacks.co.in/store/product/84",
         "tg_channel": "@tnpsc_group4exam",
+        "wa_targets": ["120363183930160697@newsletter"],
         "tags": ["Shorts", "TNPSC Group 4", "TNPSC GS", "Tanglish", "Mahesh IES Academy"],
     },
 ]
@@ -113,6 +126,9 @@ def load_config():
         "tg_chat_id": get("TELEGRAM_ADMIN_CHAT_ID"),
         "gemini_api_key": (get("GEMINI_API_KEYS") or get("GEMINI_API_KEY") or "").split(",")[0].strip(),
         "gemini_api_keys": [k.strip() for k in (get("GEMINI_API_KEYS") or get("GEMINI_API_KEY") or "").split(",") if k.strip()],
+        "openwa_url": get("OPENWA_GATEWAY_URL", "http://43.204.110.87:3000").rstrip("/"),
+        "openwa_key": get("OPENWA_API_KEY", "owa_k1_d5c8a47d332844740fac710daf714c311b11edfd464de0b33905ad74ab7b0b4d"),
+        "openwa_session": get("OPENWA_SESSION_ID", "345a5440-f70b-4a67-a75d-bd22c036a2cd"),
     }
 
 
@@ -574,6 +590,43 @@ def crosspost_video_to_telegram(sb, channel_id: str, video_path: Path, caption: 
         print(f"[Telegram Crosspost Error]: {e}")
 
 
+def crosspost_to_whatsapp(cfg: dict, targets: list[str], message_text: str):
+    """Cross-post YouTube Short link + question preview to WhatsApp Channel and Communities via OpenWA."""
+    if not targets or not cfg.get("openwa_url") or not cfg.get("openwa_key"):
+        return
+    try:
+        session_id = cfg["openwa_session"]
+        try:
+            s_res = requests.get(
+                f"{cfg['openwa_url']}/api/sessions",
+                headers={"X-Api-Key": cfg["openwa_key"]},
+                timeout=10,
+            )
+            if s_res.ok and isinstance(s_res.json(), list) and s_res.json():
+                sessions = s_res.json()
+                ready = next((s for s in sessions if s.get("status") in ("ready", "connected")), sessions[0])
+                session_id = ready.get("id") or session_id
+        except Exception:
+            pass
+
+        for chat_id in targets:
+            try:
+                r = requests.post(
+                    f"{cfg['openwa_url']}/api/sessions/{session_id}/messages/send-text",
+                    headers={"Content-Type": "application/json", "X-Api-Key": cfg["openwa_key"]},
+                    json={"chatId": chat_id, "text": message_text},
+                    timeout=30,
+                )
+                if r.ok:
+                    print(f"Cross-posted Short to WhatsApp {chat_id}")
+                else:
+                    print(f"[WhatsApp Crosspost Warn {chat_id}]: {r.text[:150]}")
+            except Exception as e:
+                print(f"[WhatsApp Crosspost Error {chat_id}]: {e}")
+    except Exception as e:
+        print(f"[WhatsApp Crosspost Fatal]: {e}")
+
+
 def upload_short(youtube, video_path: Path, title: str, description: str, tags: list[str], privacy: str):
     body = {
         "snippet": {
@@ -766,6 +819,13 @@ def main():
                 f"📱 Download App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile"
             )
             tg_target = profile["tg_channel"]
+            wa_targets = profile["wa_targets"]
+            wa_msg_tpl = (
+                f"🎬 *{title}*\n\n"
+                f"❓ {pyq['question']}\n\n"
+                f"▶️ Watch & Solve in 5 Seconds: {{yt_url}}\n"
+                f"🛒 Practice 4,400+ PYQs: {profile['store_url']}"
+            )
         else:
             slides = render_post_slides(post, tmp_dir)
             narration = (
@@ -796,6 +856,12 @@ def main():
                 f"🛒 Store: https://maheshiesacademy.edustacks.co.in/store"
             )
             tg_target = "@maheshiesacademy"
+            wa_targets = ["120363183930160697@newsletter"]
+            wa_msg_tpl = (
+                f"📢 *{post['title']}*\n\n"
+                f"▶️ Watch Quick Summary: {{yt_url}}\n"
+                f"👉 Full Details: https://maheshiesacademy.edustacks.co.in/posts/{post['slug']}"
+            )
 
         if args.dry_run:
             print(f"[DRY RUN] Rendered {mode} Short ({out_mp4.stat().st_size} bytes): {title}")
@@ -813,6 +879,7 @@ def main():
             out_mp4,
             f"🎬 <b>{html.escape(title)}</b>\n\n▶️ Watch on YouTube: {yt_url}\n🛒 Practice More: {profile['store_url']}",
         )
+        crosspost_to_whatsapp(cfg, wa_targets, wa_msg_tpl.replace("{yt_url}", yt_url))
         notify_telegram(cfg, f"🎬 <b>Auto YouTube Short Published!</b>\n\n📌 <b>{html.escape(title)}</b>\n🔗 {yt_url}")
 
 
