@@ -118,8 +118,16 @@ def load_config():
 
 def clean_text(raw: str = "") -> str:
     txt = html.unescape(str(raw or ""))
+    sup_map = str.maketrans("0123456789+-", "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻")
+    sub_map = str.maketrans("0123456789+-", "₀₁₂₃₄₅₆₇₈₉₊₋")
+    txt = re.sub(r"<\s*sup\s*>(.*?)<\s*/\s*sup\s*>", lambda m: re.sub(r"<[^>]+>", "", m.group(1)).translate(sup_map), txt, flags=re.IGNORECASE | re.DOTALL)
+    txt = re.sub(r"<\s*sub\s*>(.*?)<\s*/\s*sub\s*>", lambda m: re.sub(r"<[^>]+>", "", m.group(1)).translate(sub_map), txt, flags=re.IGNORECASE | re.DOTALL)
     txt = re.sub(r"<[^>]+>", " ", txt)
     txt = re.sub(r"\$\$?([^$]+)\$\$?", r"\1", txt)
+    txt = re.sub(r"\^\{([0-9+-]+)\}", lambda m: m.group(1).translate(sup_map), txt)
+    txt = re.sub(r"\^([0-9])", lambda m: m.group(1).translate(sup_map), txt)
+    txt = re.sub(r"_\{([0-9+-]+)\}", lambda m: m.group(1).translate(sub_map), txt)
+    txt = re.sub(r"_([0-9])", lambda m: m.group(1).translate(sub_map), txt)
     replacements = {
         r"\times": "×",
         r"\div": "÷",
