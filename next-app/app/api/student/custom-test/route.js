@@ -146,7 +146,7 @@ export async function GET(req) {
         ]);
 
         const allRows = subjRes.data || [];
-        const roots = allRows.filter((s) => !s.parent_id).slice(0, 35);
+        const roots = allRows.filter((s) => !s.parent_id);
         const childrenByParent = new Map();
         for (const row of allRows) {
             if (!row.parent_id) continue;
@@ -156,7 +156,7 @@ export async function GET(req) {
 
         const subjects = roots.map((s, idx) => {
             const locked = !isPaid && idx >= 3;
-            const children = (childrenByParent.get(s.id) || []).slice(0, 20).map((c) => ({
+            const children = (childrenByParent.get(s.id) || []).slice(0, 50).map((c) => ({
                 id: c.id,
                 name: c.name,
                 locked,
