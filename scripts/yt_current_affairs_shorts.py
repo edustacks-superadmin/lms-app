@@ -633,6 +633,17 @@ def main():
         youtube = get_youtube_service()
         video_id = upload_short(youtube, out_mp4, title, desc, CA_TAGS, args.privacy)
         record_uploaded(sb, key, video_id)
+        try:
+            sres = sb.table("institute_settings").select("admin_dashboard_config").eq("institute_id", 10).maybe_single().execute()
+            dash = (sres.data or {}).get("admin_dashboard_config") or {}
+            yt_cfg = dash.get("yt_shorts_config") or {}
+            ca_vids = yt_cfg.get("ca_videos") or {}
+            ca_vids[target_date] = video_id
+            yt_cfg["ca_videos"] = dict(list(ca_vids.items())[-90:])
+            dash["yt_shorts_config"] = yt_cfg
+            sb.table("institute_settings").update({"admin_dashboard_config": dash}).eq("institute_id", 10).execute()
+        except Exception as e:
+            print(f"[CA Video Map Warn]: {e}")
         yt_url = f"https://youtube.com/shorts/{video_id}"
         print(f"Uploaded Current Affairs Short: {yt_url}")
 

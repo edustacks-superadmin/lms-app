@@ -1,0 +1,14 @@
+name: Daily Lead WhatsApp Follow-Up
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 4 * * *'   # 10:00 AM IST daily
+
+jobs:
+  lead-followup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger 24-Hour WhatsApp Lead Follow-Up
+        run: |
+          curl -fsS "https://maheshiesacademy.edustacks.co.in/api/cron/lead-followup"

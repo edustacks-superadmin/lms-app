@@ -95,6 +95,7 @@ export async function GET(req) {
         const id = searchParams.get('id');
         const date = searchParams.get('date') || getTodayIST();
         const instituteId = parseInt(searchParams.get('instituteId') || '10', 10);
+        const reqLang = (searchParams.get('lang') || '').toLowerCase();
 
         let query = supabaseAdmin
             .from('daily_scheduled_content')
@@ -131,21 +132,76 @@ export async function GET(req) {
         const titleClean = cleanVoiceText(item.title || 'Daily Current Affairs');
         const points = (item.content_data?.points || []).map(p => cleanVoiceText(p)).filter(Boolean);
 
-        // Build cleanly structured sections so each point is distinct and paced
-        const sections = [
-            `Welcome to Mahesh IES Academy. ${titleClean}.`
-        ];
+        let sections = [];
+        if (reqLang === 'tanglish' && points.length > 0) {
+            let tanglishPoints = Array.isArray(item.content_data?.tanglish_points)
+                ? item.content_data.tanglish_points
+                : null;
 
-        points.forEach((pt, idx) => {
-            sections.push(`Point ${idx + 1}. ${pt}`);
-        });
+            if (!tanglishPoints) {
+                const rawKeys = (process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY || '')
+                    .split(',')
+                    .map(k => k.trim())
+                    .filter(Boolean);
+                const prompt =
+                    `Convert these Current Affairs points into natural spoken Tanglish for Tamil Nadu exam aspirants.\n` +
+                    `CRITICAL TTS RULE: Write all Tamil words in Tamil Unicode script (e.g. 'இந்த திட்டம் ரொம்ப முக்கியம்'), NEVER Romanized Tamil. Keep English nouns/acronyms in English.\n` +
+                    `Return ONLY a JSON array of ${points.length} short spoken strings.\n\n` +
+                    points.map((p, i) => `${i + 1}. ${p}`).join('\n');
 
-        if (points.length === 0 && item.content_data?.notes) {
-            sections.push(cleanVoiceText(item.content_data.notes));
+                for (const apiKey of rawKeys) {
+                    try {
+                        const gRes = await fetch(
+                            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${apiKey}`,
+                            {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                    contents: [{ parts: [{ text: prompt }] }],
+                                    generationConfig: { temperature: 0.4, responseMimeType: 'application/json' },
+                                }),
+                            }
+                        );
+                        if (gRes.ok) {
+                            const gJson = await gRes.json();
+                            const rawText = gJson?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+                            const parsed = JSON.parse(rawText);
+                            if (Array.isArray(parsed) && parsed.length > 0) {
+                                tanglishPoints = parsed.map(x => cleanVoiceText(String(x))).filter(Boolean);
+                                // Cache in DB so future listeners get instant Tanglish audio
+                                const updatedData = { ...(item.content_data || {}), tanglish_points: tanglishPoints };
+                                await supabaseAdmin
+                                    .from('daily_scheduled_content')
+                                    .update({ content_data: updatedData })
+                                    .eq('id', item.id);
+                                break;
+                            }
+                        }
+                    } catch (e) {
+                        // try next key
+                    }
+                }
+            }
+
+            if (tanglishPoints && tanglishPoints.length > 0) {
+                sections = [`வணக்கம்! Mahesh IES Academy ${titleClean}.`];
+                tanglishPoints.forEach((pt, idx) => {
+                    sections.push(`செய்தி ${idx + 1}. ${pt}`);
+                });
+                sections.push('தினமும் Current Affairs படிக்க Mahesh IES Academy-யை follow பண்ணுங்க!');
+            }
         }
 
-        // Wrap up outro
-        sections.push('This concludes today’s Current Affairs bulletin. Stay focused and keep revising with Mahesh IES Academy.');
+        if (sections.length === 0) {
+            sections = [`Welcome to Mahesh IES Academy. ${titleClean}.`];
+            points.forEach((pt, idx) => {
+                sections.push(`Point ${idx + 1}. ${pt}`);
+            });
+            if (points.length === 0 && item.content_data?.notes) {
+                sections.push(cleanVoiceText(item.content_data.notes));
+            }
+            sections.push('This concludes today’s Current Affairs bulletin. Stay focused and keep revising with Mahesh IES Academy.');
+        }
 
         const fullScript = sections.join(' ');
         const isTamil = /[\u0B80-\u0BFF]/.test(fullScript);

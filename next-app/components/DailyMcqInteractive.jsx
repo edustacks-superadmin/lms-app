@@ -4,7 +4,8 @@ import React, { useState } from 'react';
 import { CheckCircle2, XCircle, Volume2, Share2, MessageCircle, Send } from 'lucide-react';
 
 export function DailyAudioAndShare({ date, instituteId = 10, title, shareUrl }) {
-    const audioSrc = `/api/daily-content/audio?date=${encodeURIComponent(date)}&instituteId=${instituteId}`;
+    const [lang, setLang] = useState('tanglish');
+    const audioSrc = `/api/daily-content/audio?date=${encodeURIComponent(date)}&instituteId=${instituteId}&lang=${lang}`;
     const waText = encodeURIComponent(`📰 *${title}*\n\nRead Today's Exam Current Affairs + Daily Quiz:\n${shareUrl}`);
     const tgText = encodeURIComponent(`📰 ${title}`);
 
@@ -17,10 +18,30 @@ export function DailyAudioAndShare({ date, instituteId = 10, title, shareUrl }) 
                     </div>
                     <div>
                         <p className="text-sm font-bold text-white">Listen to Today&apos;s Briefing</p>
-                        <p className="text-xs text-slate-400">Quick audio summary for revision</p>
+                        <p className="text-xs text-slate-400">Switch between Tanglish &amp; English audio</p>
                     </div>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                    <div className="inline-flex rounded-lg bg-slate-800 p-0.5 border border-slate-700">
+                        <button
+                            type="button"
+                            onClick={() => setLang('tanglish')}
+                            className={`px-2.5 py-1 rounded-md text-xs font-bold transition ${
+                                lang === 'tanglish' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                            }`}
+                        >
+                            Tanglish
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setLang('en')}
+                            className={`px-2.5 py-1 rounded-md text-xs font-bold transition ${
+                                lang === 'en' ? 'bg-amber-400 text-slate-950' : 'text-slate-300 hover:text-white'
+                            }`}
+                        >
+                            English
+                        </button>
+                    </div>
                     <a
                         href={`https://wa.me/?text=${waText}`}
                         target="_blank"
@@ -41,7 +62,7 @@ export function DailyAudioAndShare({ date, instituteId = 10, title, shareUrl }) 
                     </a>
                 </div>
             </div>
-            <audio controls preload="none" src={audioSrc} className="w-full h-10 rounded-lg" />
+            <audio key={audioSrc} controls preload="none" src={audioSrc} className="w-full h-10 rounded-lg" />
         </div>
     );
 }

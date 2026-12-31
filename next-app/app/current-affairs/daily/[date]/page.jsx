@@ -50,7 +50,7 @@ async function getDailyPageData(date, instituteId) {
         }
     }
 
-    const [prevRes, nextRes, recentRes] = await Promise.all([
+    const [prevRes, nextRes, recentRes, settingsRes] = await Promise.all([
         supabaseAdmin
             .from('daily_scheduled_content')
             .select('publish_date')
@@ -76,7 +76,17 @@ async function getDailyPageData(date, instituteId) {
             .eq('type', 'current_affairs')
             .order('publish_date', { ascending: false })
             .limit(10),
+        supabaseAdmin
+            .from('institute_settings')
+            .select('admin_dashboard_config')
+            .eq('institute_id', instituteId)
+            .maybeSingle(),
     ]);
+
+    const caVideoId =
+        currentAffairs?.content_data?.youtube_video_id ||
+        settingsRes.data?.admin_dashboard_config?.yt_shorts_config?.ca_videos?.[date] ||
+        null;
 
     return {
         currentAffairs,
@@ -84,6 +94,7 @@ async function getDailyPageData(date, instituteId) {
         prevDate: prevRes.data?.publish_date || null,
         nextDate: nextRes.data?.publish_date || null,
         recentDates: recentRes.data || [],
+        caVideoId,
     };
 }
 
@@ -122,7 +133,7 @@ export default async function DailyCurrentAffairsPage({ params }) {
     const instituteId = institute?.id || 10;
     const instituteName = institute?.name || 'Mahesh IES Academy';
 
-    const { currentAffairs, dailyMcq, prevDate, nextDate, recentDates } = await getDailyPageData(date, instituteId);
+    const { currentAffairs, dailyMcq, prevDate, nextDate, recentDates, caVideoId } = await getDailyPageData(date, instituteId);
 
     const host = (await headers()).get('host') || 'maheshiesacademy.edustacks.co.in';
     const protocol = host.includes('localhost') ? 'http' : 'https';
@@ -228,6 +239,23 @@ export default async function DailyCurrentAffairsPage({ params }) {
                         )}
 
                         <DailyMcqInteractive mcq={dailyMcq} />
+
+                        {caVideoId && (
+                            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 mt-8">
+                                <h2 className="text-lg font-black text-slate-900 mb-3">
+                                    🎬 Watch 50-Sec Tanglish Current Affairs Short
+                                </h2>
+                                <div className="aspect-[9/16] max-w-[320px] mx-auto rounded-2xl overflow-hidden bg-slate-950 shadow-md">
+                                    <iframe
+                                        src={`https://www.youtube.com/embed/${caVideoId}`}
+                                        title={`Current Affairs Short ${date}`}
+                                        className="w-full h-full"
+                                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                        allowFullScreen
+                                    />
+                                </div>
+                            </div>
+                        )}
                     </div>
 
                     <aside className="space-y-6">
