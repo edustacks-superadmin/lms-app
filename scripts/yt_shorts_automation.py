@@ -33,7 +33,7 @@ from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, features
 from supabase import create_client
 
 ROOT_DIR = Path(__file__).resolve().parent.parent
@@ -785,6 +785,8 @@ def pick_pyq(sb, uploaded: set[str], folder_ids: list[int] | None = None, skip_g
         labels = ["A", "B", "C", "D"]
         cleaned_opts = [{"label": labels[i], "text": clean_text(o["option_text"]), "is_correct": o["is_correct"]} for i, o in enumerate(opts[:4])]
         if any(not o["text"] or len(o["text"]) > 70 or PLACEHOLDER_OPT_RX.match(o["text"]) for o in cleaned_opts):
+            continue
+        if not features.check("raqm") and (has_tamil(txt) or any(has_tamil(o["text"]) for o in cleaned_opts)):
             continue
         if len(set(o["text"].lower() for o in cleaned_opts)) < 4:
             continue
