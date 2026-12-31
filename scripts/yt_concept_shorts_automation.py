@@ -238,7 +238,10 @@ def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str) -> 
         '}\n'
         "Rules:\n"
         "- Never put markdown (*, **, #) inside card texts or speech.\n"
-        "- Use Tamil + English mix in speech (natural Tanglish, e.g. 'என்னன்னு பாக்கலாம்', 'மறக்காதீங்க').\n"
+        "- CRITICAL TTS RULE: Every Tamil word in `speech` MUST be written in Tamil Unicode script "
+        "(e.g. 'இந்த dam கொஞ்சம் கூட mortar use பண்ணாம build பண்ணிருக்காங்க', 'என்னன்னு பாக்கலாம்', 'மறக்காதீங்க'). "
+        "NEVER write Tamil words in Roman/English letters (NEVER write 'indha', 'pannunga', 'irukku', 'pakalam', 'sollunga', 'kudukuthu'). "
+        "Only English technical terms, acronyms, and numbers should be in English letters.\n"
         "- Use clean Unicode math symbols (², ³, ×, ÷, ≤, ≥, σ, τ, π) instead of LaTeX.\n"
     )
 

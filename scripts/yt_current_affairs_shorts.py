@@ -218,7 +218,10 @@ def generate_ca_storyboard(gemini_keys, source_items: list[str], target_date: st
         '}\n'
         "Rules:\n"
         "- Never put markdown (*, **, #) inside card texts or speech.\n"
-        "- Speech must be natural Tanglish (Tamil words in Tamil script + English nouns/terms), crisp and clear.\n"
+        "- CRITICAL TTS RULE: Every Tamil word in `speech` MUST be written in Tamil Unicode script "
+        "(e.g. 'இன்னைக்கு முக்கியமான 3 Current Affairs பாக்கலாம்', 'exam-ல கேக்க வாய்ப்பு இருக்கு'). "
+        "NEVER write Tamil words in Roman/English letters (NEVER write 'indha', 'pannunga', 'irukku', 'pakalam', 'sollunga'). "
+        "Only English nouns, acronyms, and numbers should be in English letters.\n"
     )
 
     keys = gemini_keys if isinstance(gemini_keys, list) else ([gemini_keys] if gemini_keys else [])

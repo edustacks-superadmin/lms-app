@@ -491,7 +491,7 @@ def generate_hook_and_shortcut(gemini_keys, pyq: dict, subject_label: str = "Civ
         "DON'T MISS THIS 2-MARK TRAP!",
     ]
     default_hook = fallback_hooks[pyq["id"] % len(fallback_hooks)]
-    default_shortcut = "Indha standard concept exam-la romba mukkiyam, nalla note pannikonga."
+    default_shortcut = "இந்த standard concept exam-ல ரொம்ப முக்கியம், நல்லா note பண்ணிக்கோங்க."
     q_short = pyq["question"].rstrip("?.: ")
     if len(q_short) > 48:
         q_short = q_short[:45].rsplit(" ", 1)[0] + "..."
@@ -504,7 +504,7 @@ def generate_hook_and_shortcut(gemini_keys, pyq: dict, subject_label: str = "Civ
     prompt = (
         "Return THREE short lines separated by '|||' for an Engineering/TNPSC YouTube Short:\n"
         "Line 1: A punchy 4-5 word ALL-CAPS hook banner (e.g. 'MOST REPEATED SSC-JE PYQ!' or 'ONLY 10% SOLVE THIS!').\n"
-        "Line 2: A 1-sentence Tanglish (Tamil + English in simple Roman letters) exam-hall shortcut explaining why the answer is right.\n"
+        "Line 2: A 1-sentence Tanglish exam-hall shortcut explaining why the answer is right. CRITICAL: Write all Tamil words in Tamil Unicode script (e.g. 'இந்த formula-ல unit check பண்ணினாலே answer கிடைக்கும்'), NEVER Romanized Tamil like 'indha/pannunga', and keep English technical terms in English.\n"
         f"Line 3: A viral YouTube Shorts title (max 78 chars, include 1-2 emojis like ❌ 🔥 🎯, curiosity + exact topic + '{subject_label}', NO database IDs, end with '#Shorts'). Example: '90% Fail This IS 4031 Vicat Trap! ❌ | {subject_label} #Shorts'.\n"
         "Output ONLY Line 1 ||| Line 2 ||| Line 3.\n\n"
         f"Question: {pyq['question']}\nCorrect Answer: {pyq['answer_label']}) {pyq['answer_text']}\n"
@@ -538,18 +538,18 @@ def build_exact_tanglish_parts(pyq: dict, shortcut: str, subject_label: str = "C
     """Deterministic speech parts so spoken options, subject, and answer ALWAYS match the screen 100%."""
     opts = pyq["options"]
     p1 = (
-        f"Indha {subject_label} question-ku 5 seconds la answer sollunga! "
+        f"இந்த {subject_label} question-க்கு 5 seconds-ல answer சொல்லுங்க! "
         f"{pyq['question']} "
         f"Option A, {opts[0]['text']}. "
         f"Option B, {opts[1]['text']}. "
         f"Option C, {opts[2]['text']}. "
         f"Option D, {opts[3]['text']}. "
-        f"Comment la unga answer podunga!"
+        f"Comment-ல உங்க answer போடுங்க!"
     )
     p2 = (
         f"Correct answer Option {pyq['answer_label']}, {pyq['answer_text']}. "
         f"{shortcut} "
-        f"More solved PYQs link description la irukku, subscribe pannunga!"
+        f"More solved PYQs link description-ல இருக்கு, subscribe பண்ணுங்க!"
     )
     return p1, p2
 
