@@ -166,6 +166,12 @@ export async function getSitemapEntries() {
             changeFrequency: "daily",
             priority: 0.9,
         },
+        {
+            url: `${baseUrl}/free-study-material`,
+            lastModified: new Date(),
+            changeFrequency: "weekly",
+            priority: 0.9,
+        },
         ...(caRes.data || []).map((row) => ({
             url: `${baseUrl}/current-affairs/daily/${row.publish_date}`,
             lastModified: row.updated_at || new Date(`${row.publish_date}T00:00:00Z`),

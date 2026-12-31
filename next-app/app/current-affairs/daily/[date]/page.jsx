@@ -136,22 +136,6 @@ export default async function DailyCurrentAffairsPage({ params }) {
 
     return (
         <div className="min-h-screen bg-slate-50 text-slate-900">
-            <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
-                <div className="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-                    <Link href="/" className="font-extrabold text-base sm:text-lg text-slate-900 truncate">
-                        {instituteName}
-                    </Link>
-                    <nav className="flex items-center gap-3 text-sm font-semibold">
-                        <Link href="/current-affairs" className="text-blue-600 hover:text-blue-700">
-                            All Dates
-                        </Link>
-                        <Link href="/store" className="px-3.5 py-1.5 rounded-lg bg-blue-600 text-white hover:bg-blue-700 transition">
-                            Test Series
-                        </Link>
-                    </nav>
-                </div>
-            </header>
-
             <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
                 <div className="flex items-center gap-2 text-xs sm:text-sm text-slate-500 mb-4">
                     <Link href="/" className="hover:text-slate-800">Home</Link>

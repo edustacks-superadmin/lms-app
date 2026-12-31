@@ -74,7 +74,9 @@ const LayoutWrapper = ({ children }) => {
         pathname.startsWith('/checkout') ||
         pathname.startsWith('/open') ||
         pathname.startsWith('/question-answer') ||
-        pathname.startsWith('/questions-bank');
+        pathname.startsWith('/questions-bank') ||
+        pathname.startsWith('/current-affairs') ||
+        pathname.startsWith('/free-study-material');
 
     const isStudentRoute = pathname.startsWith('/student');
     const isPrintPage = pathname?.endsWith('/print');
