@@ -259,8 +259,9 @@ export async function runLaunchHunterForProduct({
 
     const { data: waChats } = await supabaseAdmin
         .from('openwa_chat_messages')
-        .select('chat_id, phone, message')
+        .select('chat_id, phone, message, bot_slug')
         .eq('role', 'user')
+        .is('bot_slug', null)
         .order('created_at', { ascending: false })
         .limit(800);
 
@@ -272,7 +273,7 @@ export async function runLaunchHunterForProduct({
         }
     }
 
-    // 4. Telegram Bot Chats (`ai_chat_logs` + `telegram_bots`)
+    // 4. Telegram Bot Chats (`openwa_chat_messages` with `bot_slug` + `telegram_bots`)
     const { data: bots } = await supabaseAdmin
         .from('telegram_bots')
         .select('slug, bot_token')
@@ -282,18 +283,21 @@ export async function runLaunchHunterForProduct({
     const fallbackBotToken = (bots || [])[0]?.bot_token || process.env.TELEGRAM_STUDENT_BOT_TOKEN || '';
 
     const { data: tgChats } = await supabaseAdmin
-        .from('ai_chat_logs')
-        .select('telegram_chat_id, bot_slug, user_message, student_name')
-        .not('telegram_chat_id', 'is', null)
+        .from('openwa_chat_messages')
+        .select('chat_id, bot_slug, message, phone')
+        .eq('role', 'user')
+        .not('bot_slug', 'is', null)
         .order('created_at', { ascending: false })
         .limit(800);
 
     for (const log of tgChats || []) {
-        if (!textMatchesKeywords(log.user_message, keywords)) continue;
+        if (!textMatchesKeywords(log.message, keywords)) continue;
+        const rawTgId = String(log.chat_id || '').replace(/^tg:/, '').trim();
+        if (!rawTgId) continue;
         const slug = log.bot_slug || 'default';
-        const key = `${slug}:${log.telegram_chat_id}`;
+        const key = `${slug}:${rawTgId}`;
         if (!tgTargets.has(key)) {
-            tgTargets.set(key, { chatId: String(log.telegram_chat_id), botSlug: log.bot_slug, name: log.student_name || 'Aspirant', source: 'tg_chat_history' });
+            tgTargets.set(key, { chatId: rawTgId, botSlug: log.bot_slug, name: log.phone || 'Aspirant', source: 'tg_chat_history' });
         }
     }
 
