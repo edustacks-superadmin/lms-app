@@ -142,7 +142,7 @@ export async function GET(req) {
                 .select('id, name, parent_id')
                 .eq('institute_id', instituteId)
                 .order('id', { ascending: true })
-                .limit(350),
+                .limit(2000),
         ]);
 
         const allRows = subjRes.data || [];
