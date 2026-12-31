@@ -27,6 +27,62 @@ from yt_shorts_automation import get_youtube_service, load_config, notify_telegr
 FREE_MATERIAL_URL = "https://maheshiesacademy.edustacks.co.in/free-study-material?utm_source=yt_comment"
 STORE_URL = "https://maheshiesacademy.edustacks.co.in/store"
 
+DEMAND_INTENT_RX = re.compile(
+    r"\b(test\s*series|mock\s*test|e-?notes|notes|pyq|booklet|course|batch|classes|coaching|syllabus|material|pdf|chart|available|irukka|venum|launch|start\s*pannunga|need\s*for|looking\s*for)\b",
+    re.I,
+)
+EXAM_DEMAND_RULES = [
+    ("rrb je mechanical", "RRB JE Mechanical", re.compile(r"\brrb\s*je\b.*\bmech", re.I)),
+    ("rrb je electrical", "RRB JE Electrical", re.compile(r"\brrb\s*je\b.*\b(eee|elec)", re.I)),
+    ("rrb je civil", "RRB JE Civil", re.compile(r"\brrb\s*je\b.*\bcivil", re.I)),
+    ("rrb sse", "RRB Senior Section Engineer (SSE)", re.compile(r"\b(rrb\s*sse|senior\s*section\s*engineer)\b", re.I)),
+    ("ssc je mechanical", "SSC-JE Mechanical", re.compile(r"\bssc[\s-]*je\b.*\bmech", re.I)),
+    ("ssc je electrical", "SSC-JE Electrical", re.compile(r"\bssc[\s-]*je\b.*\b(eee|elec)", re.I)),
+    ("trb civil", "TN TRB Civil / Polytechnic", re.compile(r"\b(trb|polytechnic)\b.*\bcivil", re.I)),
+    ("trb eee", "TN TRB Electrical / Polytechnic", re.compile(r"\b(trb|polytechnic)\b.*\b(eee|elec)", re.I)),
+    ("tneb ae", "TNEB / TANGEDCO AE", re.compile(r"\b(tneb|tangedco)\b", re.I)),
+    ("tnpsc group 2 mains", "TNPSC Group 2 Mains", re.compile(r"\bgroup\s*(2|ii)\s*mains?\b", re.I)),
+    ("tnpsc ae mechanical", "TNPSC AE Mechanical", re.compile(r"\btnpsc\b.*\bmech", re.I)),
+    ("tnpsc ae eee", "TNPSC AE Electrical (EEE)", re.compile(r"\btnpsc\b.*\b(eee|electrical)", re.I)),
+    ("gate mechanical", "GATE Mechanical", re.compile(r"\bgate\b.*\bmech", re.I)),
+    ("gate eee", "GATE Electrical (EE)", re.compile(r"\bgate\b.*\b(ee|eee|electrical)", re.I)),
+]
+
+
+def log_yt_unmet_demand(sb, active_titles: list[str], comment_id: str, commenter: str, comment_text: str):
+    if not comment_text or not DEMAND_INTENT_RX.search(comment_text):
+        return
+    for topic_key, topic_label, rx in EXAM_DEMAND_RULES:
+        if not rx.search(comment_text):
+            continue
+        tokens = [t for t in topic_key.split() if len(t) >= 2]
+        if any(all(tok in t for tok in tokens) for t in active_titles):
+            return
+        try:
+            existing = (
+                sb.table("course_demand_requests")
+                .select("id")
+                .eq("institute_id", 10)
+                .eq("contact_id", comment_id)
+                .eq("topic_key", topic_key)
+                .limit(1)
+                .execute()
+            )
+            if not existing.data:
+                sb.table("course_demand_requests").insert({
+                    "institute_id": 10,
+                    "topic_key": topic_key,
+                    "topic_label": topic_label,
+                    "channel": "youtube",
+                    "contact_id": comment_id,
+                    "contact_name": commenter[:120],
+                    "raw_message": comment_text[:500],
+                    "status": "waiting",
+                }).execute()
+        except Exception as e:
+            print(f"[YT Demand Radar Warn]: {e}")
+        return
+
 
 def extract_option_guess(comment_text: str) -> str | None:
     """Detect if a student's comment is an MCQ option answer (A/B/C/D)."""
@@ -125,6 +181,9 @@ def main():
     replied_ids = set(str(x) for x in yt_cfg.get("replied_comment_ids", []))
     video_answers = yt_cfg.get("video_answers") or {}
 
+    prod_res = sb.table("products").select("title").eq("institute_id", 10).eq("is_active", True).execute()
+    active_titles = [str(p.get("title") or "").lower() for p in (prod_res.data or [])]
+
     # Batch-fetch video descriptions so MCQ Shorts already have their exact Answer: X parsed
     desc_by_vid = {}
     if videos:
@@ -172,6 +231,8 @@ def main():
             if not comment_text:
                 continue
 
+            log_yt_unmet_demand(sb, active_titles, th_id, commenter, comment_text)
+
             answer_info = video_answers.get(vid) or parse_answer_from_description(desc_by_vid.get(vid, ""))
             reply_text = generate_comment_reply(cfg["gemini_api_keys"], vtitle, commenter, comment_text, answer_info=answer_info)
             if args.dry_run:
@@ -189,6 +250,39 @@ def main():
                 print(f"Replied to {commenter} on {vid}")
             except Exception as e:
                 print(f"[Reply Insert Warn] {th_id}: {e}")
+
+    # Also reply to YouTube waitlist requests whose matched product has now launched
+    if not args.dry_run:
+        try:
+            yt_wait = (
+                sb.table("course_demand_requests")
+                .select("id, contact_id, contact_name, topic_label, matched_product_id")
+                .eq("institute_id", 10)
+                .eq("channel", "youtube")
+                .eq("status", "notified")
+                .not_.is_("matched_product_id", "null")
+                .limit(10)
+                .execute()
+            )
+            for req in yt_wait.data or []:
+                cid = str(req.get("contact_id") or "")
+                pid = req.get("matched_product_id")
+                if not cid or not pid or cid in replied_ids:
+                    continue
+                msg = (
+                    f"🚀 Great news, {req.get('contact_name') or 'Aspirant'}! "
+                    f"The {req.get('topic_label')} course you asked for is now LIVE! "
+                    f"Enroll / Preview here: https://maheshiesacademy.edustacks.co.in/store/product/{pid}"
+                )
+                youtube.comments().insert(
+                    part="snippet",
+                    body={"snippet": {"parentId": cid, "textOriginal": msg}},
+                ).execute()
+                replied_ids.add(cid)
+                replies_sent += 1
+                sb.table("course_demand_requests").update({"status": "converted"}).eq("id", req["id"]).execute()
+        except Exception as e:
+            print(f"[YT Launch Waitlist Reply Warn]: {e}")
 
     if not args.dry_run:
         yt_cfg["replied_comment_ids"] = list(replied_ids)[-1000:]

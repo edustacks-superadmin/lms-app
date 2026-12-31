@@ -89,7 +89,7 @@ export async function detectAndLogUnmetCourseDemand({
             .from('products')
             .select('id, title')
             .eq('institute_id', instituteId)
-            .in('status', ['active', 'published']);
+            .eq('is_active', true);
 
         const keyTokens = candidate.topicKey.split(' ').filter((w) => w.length >= 2);
         const alreadyCovered = (products || []).some((p) => {

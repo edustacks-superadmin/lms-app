@@ -24,9 +24,9 @@ export async function GET(req) {
                 .limit(25),
             supabaseAdmin
                 .from('products')
-                .select('id, title, price, status')
+                .select('id, title, price, is_active')
                 .eq('institute_id', instituteId)
-                .in('status', ['active', 'published'])
+                .eq('is_active', true)
                 .order('id', { ascending: false })
                 .limit(200),
         ]);

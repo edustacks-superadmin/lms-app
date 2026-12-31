@@ -14,3 +14,9 @@ jobs:
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
           curl -fsS -H "x-cron-secret: $CRON_SECRET" "https://maheshiesacademy.edustacks.co.in/api/cron/lead-followup"
+
+      - name: Trigger Launch Hunter 24h & 72h Follow-Up
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsS -H "x-cron-secret: $CRON_SECRET" "https://maheshiesacademy.edustacks.co.in/api/cron/launch-hunter-followup"
