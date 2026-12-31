@@ -1148,6 +1148,22 @@ def main():
         youtube = get_youtube_service()
         video_id = upload_short(youtube, out_mp4, title, desc, tags, args.privacy)
         record_uploaded(sb, key, video_id)
+        if mode == "pyq":
+            try:
+                sres = sb.table("institute_settings").select("admin_dashboard_config").eq("institute_id", 10).maybe_single().execute()
+                dash = (sres.data or {}).get("admin_dashboard_config") or {}
+                yt_cfg = dash.get("yt_shorts_config") or {}
+                v_ans = yt_cfg.get("video_answers") or {}
+                v_ans[video_id] = {
+                    "answer": str(pyq["answer_label"]).upper(),
+                    "answer_text": pyq["answer_text"][:80],
+                    "question": pyq["question"][:120],
+                }
+                yt_cfg["video_answers"] = dict(list(v_ans.items())[-500:])
+                dash["yt_shorts_config"] = yt_cfg
+                sb.table("institute_settings").update({"admin_dashboard_config": dash}).eq("institute_id", 10).execute()
+            except Exception as e:
+                print(f"[Video Answer Map Warn]: {e}")
         yt_url = f"https://youtube.com/shorts/{video_id}"
         print(f"Uploaded YouTube Short: {yt_url}")
         post_youtube_comment(youtube, video_id, first_comment)

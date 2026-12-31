@@ -276,6 +276,7 @@ def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str) -> 
         '        {"icon": "❓", "title": "Quick Exam Question", "body": "1 crisp MCQ directly testing the concept just taught (max 82 chars)"},\n'
         '        {"icon": "🔤", "title": "Options (Comment A/B/C/D!)", "body": "A) opt1  |  B) opt2  |  C) opt3  |  D) opt4 (max 85 chars)"}\n'
         '      ],\n'
+        '      "answer": "A",\n'
         '      "caption": "Comment A, B, C, or D & Save for Revision! 👇",\n'
         '      "speech": "Tanglish mini-quiz: read the question and 4 options fast, challenge viewers to comment A, B, C, or D, and subscribe (35-45 words)"\n'
         '    }\n'
@@ -408,6 +409,7 @@ def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str) -> 
                     {"icon": "❓", "title": "Quick Exam Question", "body": f"Which key parameter governs {t_short} in IS code design?"},
                     {"icon": "🔤", "title": "Options (Comment A/B/C/D!)", "body": "A) Limit State  |  B) Working Stress  |  C) Both  |  D) None"},
                 ],
+                "answer": "A",
                 "caption": "Comment A, B, C, or D & Save for Revision! 👇",
                 "speech": f"இப்ப ஒரு 5-second mini quiz! {t_short} design-ல எது ரொம்ப முக்கியம்? Option A Limit State, B Working Stress, C Both, D None. உங்க answer-ஐ உடனே comment பண்ணுங்க, subscribe பண்ணுங்க!",
             },
@@ -742,6 +744,21 @@ def main():
         youtube = get_youtube_service()
         video_id = upload_short(youtube, out_mp4, title, desc, track["tags"], args.privacy)
         record_uploaded(sb, key, video_id)
+        try:
+            s8 = storyboard["slides"][-1]
+            q_txt = (s8.get("cards") or [{}])[0].get("body", topic)
+            ans_lbl = str(s8.get("answer") or "").strip().upper()[:1]
+            if ans_lbl in ("A", "B", "C", "D"):
+                sres = sb.table("institute_settings").select("admin_dashboard_config").eq("institute_id", 10).maybe_single().execute()
+                dash = (sres.data or {}).get("admin_dashboard_config") or {}
+                yt_cfg = dash.get("yt_shorts_config") or {}
+                v_ans = yt_cfg.get("video_answers") or {}
+                v_ans[video_id] = {"answer": ans_lbl, "question": q_txt[:120], "answer_text": ""}
+                yt_cfg["video_answers"] = dict(list(v_ans.items())[-500:])
+                dash["yt_shorts_config"] = yt_cfg
+                sb.table("institute_settings").update({"admin_dashboard_config": dash}).eq("institute_id", 10).execute()
+        except Exception as e:
+            print(f"[Concept Answer Map Warn]: {e}")
         yt_url = f"https://youtube.com/shorts/{video_id}"
         print(f"Uploaded Concept Short: {yt_url}")
 
