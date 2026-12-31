@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import { autoGenerateAndSaveDailyNews } from '@/lib/dailyNewsService';
+import { verifyCronSecret } from '@/lib/server/cronAgentHelper';
 
 const supabaseAdmin = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -40,6 +41,9 @@ export async function POST(req) {
 
 async function handleDailyNotification(req) {
     try {
+        if (!verifyCronSecret(req)) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
         const { searchParams } = new URL(req.url);
         let requestedType = searchParams.get('type');
         const force = searchParams.get('force') === 'true';

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { verifyCronSecret, isAgentEnabled, logAgentRun } from '@/lib/server/cronAgentHelper';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,7 +12,15 @@ const PORTALS = [
 const KEYWORDS = /(junior engineer|ssc.?je|civil|electrical|mechanical|scientist|engineer|technical|recruitment|admit card|result)/i;
 
 async function runWatcher(req) {
+    const start = Date.now();
+    const agentId = 'portal-watch-ssc-isro';
     try {
+        if (!verifyCronSecret(req)) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+        if (!(await isAgentEnabled(agentId))) {
+            return NextResponse.json({ success: true, skipped: true, reason: 'Agent is paused' });
+        }
         const { searchParams } = new URL(req.url);
         const instituteId = parseInt(searchParams.get('instituteId') || '10', 10);
         const dryRun = searchParams.get('dryRun') === 'true';
@@ -71,9 +80,11 @@ async function runWatcher(req) {
             }
         }
 
+        await logAgentRun({ agentId, status: 'ok', provider: 'system', latencyMs: Date.now() - start, meta: { newAlerts: found.length } });
         return NextResponse.json({ success: true, dryRun, newAlerts: found.length, found });
     } catch (err) {
         console.error('[SSC/ISRO Watcher] Error:', err);
+        await logAgentRun({ agentId, status: 'error', provider: 'system', latencyMs: Date.now() - start, errorMessage: err.message });
         return NextResponse.json({ success: false, error: err.message }, { status: 500 });
     }
 }

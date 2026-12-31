@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { sendWhatsAppMessage } from '@/lib/whatsapp';
+import { verifyCronSecret, isAgentEnabled, logAgentRun, MAX_WA_PER_RUN, WA_THROTTLE_MS, sleep } from '@/lib/server/cronAgentHelper';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +11,15 @@ function normalizePhone(raw) {
 }
 
 async function runWeakTopicNudge(req) {
+    const start = Date.now();
+    const agentId = 'weak-topic-nudge';
     try {
+        if (!verifyCronSecret(req)) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+        if (!(await isAgentEnabled(agentId))) {
+            return NextResponse.json({ success: true, skipped: true, reason: 'Agent is paused' });
+        }
         const { searchParams } = new URL(req.url);
         const instituteId = parseInt(searchParams.get('instituteId') || '10', 10);
         const dryRun = searchParams.get('dryRun') === 'true';
@@ -39,6 +48,7 @@ async function runWeakTopicNudge(req) {
         let sentCount = 0;
 
         for (const a of attRes.data || []) {
+            if (sentCount >= MAX_WA_PER_RUN) break;
             const total = Number(a.total_marks || 0);
             const score = Number(a.score || 0);
             if (total <= 0 || score / total >= 0.5) continue;
@@ -60,6 +70,7 @@ async function runWeakTopicNudge(req) {
                 `📚 Practice Topic-wise Solved PYQs:\n👉 https://maheshiesacademy.edustacks.co.in/store`;
 
             if (!dryRun) {
+                if (sentCount > 0) await sleep(WA_THROTTLE_MS);
                 const res = await sendWhatsAppMessage({ to: `${digits}@c.us`, message: msg }).catch(() => null);
                 if (res?.success) {
                     sentSet.add(key);
@@ -78,9 +89,11 @@ async function runWeakTopicNudge(req) {
                 .eq('institute_id', instituteId);
         }
 
+        await logAgentRun({ agentId, status: 'ok', provider: 'openwa', latencyMs: Date.now() - start, meta: { sentCount } });
         return NextResponse.json({ success: true, dryRun, sentCount });
     } catch (err) {
         console.error('[Weak Topic Nudge] Error:', err);
+        await logAgentRun({ agentId, status: 'error', provider: 'openwa', latencyMs: Date.now() - start, errorMessage: err.message });
         return NextResponse.json({ success: false, error: err.message }, { status: 500 });
     }
 }

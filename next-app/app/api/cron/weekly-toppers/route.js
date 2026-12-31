@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { sendWhatsAppMessage } from '@/lib/whatsapp';
+import { verifyCronSecret, isAgentEnabled, logAgentRun } from '@/lib/server/cronAgentHelper';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,7 +9,15 @@ const TG_CHANNEL = '@maheshiesacademy';
 const WA_NEWSLETTER = '120363183930160697@newsletter';
 
 async function runWeeklyToppers(req) {
+    const start = Date.now();
+    const agentId = 'weekly-toppers';
     try {
+        if (!verifyCronSecret(req)) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+        if (!(await isAgentEnabled(agentId))) {
+            return NextResponse.json({ success: true, skipped: true, reason: 'Agent is paused' });
+        }
         const { searchParams } = new URL(req.url);
         const instituteId = parseInt(searchParams.get('instituteId') || '10', 10);
         const dryRun = searchParams.get('dryRun') === 'true';
@@ -89,9 +98,11 @@ async function runWeeklyToppers(req) {
             await Promise.all(ops);
         }
 
+        await logAgentRun({ agentId, status: 'ok', provider: 'system', latencyMs: Date.now() - start, meta: { count: top5.length } });
         return NextResponse.json({ success: true, dryRun, toppers: top5 });
     } catch (err) {
         console.error('[Weekly Toppers Cron] Error:', err);
+        await logAgentRun({ agentId, status: 'error', provider: 'system', latencyMs: Date.now() - start, errorMessage: err.message });
         return NextResponse.json({ success: false, error: err.message }, { status: 500 });
     }
 }

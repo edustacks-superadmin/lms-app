@@ -10,5 +10,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Weekly Toppers Shoutout
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl -fsS "https://maheshiesacademy.edustacks.co.in/api/cron/weekly-toppers"
+          curl -fsS -H "x-cron-secret: $CRON_SECRET" "https://maheshiesacademy.edustacks.co.in/api/cron/weekly-toppers"

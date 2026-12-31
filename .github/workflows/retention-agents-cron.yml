@@ -12,14 +12,18 @@ jobs:
     steps:
       - name: Run Morning CEO Brief & Portal Watcher (8 AM IST or Manual)
         if: github.event_name == 'workflow_dispatch' || github.event.schedule == '30 2 * * *'
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl -fsS "https://maheshiesacademy.edustacks.co.in/api/cron/admin-daily-brief"
-          curl -fsS "https://maheshiesacademy.edustacks.co.in/api/cron/portal-watch-ssc-isro"
+          curl -fsS -H "x-cron-secret: $CRON_SECRET" "https://maheshiesacademy.edustacks.co.in/api/cron/admin-daily-brief"
+          curl -fsS -H "x-cron-secret: $CRON_SECRET" "https://maheshiesacademy.edustacks.co.in/api/cron/portal-watch-ssc-isro"
 
       - name: Run Evening Retention & Upgrade Agents (5 PM IST or Manual)
         if: github.event_name == 'workflow_dispatch' || github.event.schedule == '30 11 * * *'
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
         run: |
-          curl -fsS "https://maheshiesacademy.edustacks.co.in/api/cron/weak-topic-nudge"
-          curl -fsS "https://maheshiesacademy.edustacks.co.in/api/cron/free-user-upgrade"
-          curl -fsS "https://maheshiesacademy.edustacks.co.in/api/cron/paid-student-checkin"
-          curl -fsS "https://maheshiesacademy.edustacks.co.in/api/cron/streak-celebration"
+          curl -fsS -H "x-cron-secret: $CRON_SECRET" "https://maheshiesacademy.edustacks.co.in/api/cron/weak-topic-nudge"
+          curl -fsS -H "x-cron-secret: $CRON_SECRET" "https://maheshiesacademy.edustacks.co.in/api/cron/free-user-upgrade"
+          curl -fsS -H "x-cron-secret: $CRON_SECRET" "https://maheshiesacademy.edustacks.co.in/api/cron/paid-student-checkin"
+          curl -fsS -H "x-cron-secret: $CRON_SECRET" "https://maheshiesacademy.edustacks.co.in/api/cron/streak-celebration"

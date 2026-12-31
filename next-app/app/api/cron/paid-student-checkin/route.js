@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { sendWhatsAppMessage } from '@/lib/whatsapp';
+import { verifyCronSecret, isAgentEnabled, logAgentRun, MAX_WA_PER_RUN, WA_THROTTLE_MS, sleep } from '@/lib/server/cronAgentHelper';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,7 +11,15 @@ function normalizePhone(raw) {
 }
 
 async function runPaidCheckin(req) {
+    const start = Date.now();
+    const agentId = 'paid-student-checkin';
     try {
+        if (!verifyCronSecret(req)) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+        if (!(await isAgentEnabled(agentId))) {
+            return NextResponse.json({ success: true, skipped: true, reason: 'Agent is paused' });
+        }
         const { searchParams } = new URL(req.url);
         const instituteId = parseInt(searchParams.get('instituteId') || '10', 10);
         const dryRun = searchParams.get('dryRun') === 'true';
@@ -40,6 +49,7 @@ async function runPaidCheckin(req) {
         let sentCount = 0;
 
         for (const enr of enrRes.data || []) {
+            if (sentCount >= MAX_WA_PER_RUN) break;
             const dedupKey = `${enr.member_id}:${monthKey}`;
             if (sentSet.has(dedupKey)) continue;
 
@@ -56,6 +66,7 @@ async function runPaidCheckin(req) {
                 `📱 Or open the Mahesh IES Academy App today!`;
 
             if (!dryRun) {
+                if (sentCount > 0) await sleep(WA_THROTTLE_MS);
                 const res = await sendWhatsAppMessage({ to: `${digits}@c.us`, message: msg }).catch(() => null);
                 if (res?.success) {
                     sentSet.add(dedupKey);
@@ -74,9 +85,11 @@ async function runPaidCheckin(req) {
                 .eq('institute_id', instituteId);
         }
 
+        await logAgentRun({ agentId, status: 'ok', provider: 'openwa', latencyMs: Date.now() - start, meta: { sentCount } });
         return NextResponse.json({ success: true, dryRun, sentCount });
     } catch (err) {
         console.error('[Paid Checkin] Error:', err);
+        await logAgentRun({ agentId, status: 'error', provider: 'openwa', latencyMs: Date.now() - start, errorMessage: err.message });
         return NextResponse.json({ success: false, error: err.message }, { status: 500 });
     }
 }

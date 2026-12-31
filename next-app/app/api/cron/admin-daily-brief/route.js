@@ -1,10 +1,19 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
+import { verifyCronSecret, isAgentEnabled, logAgentRun } from '@/lib/server/cronAgentHelper';
 
 export const dynamic = 'force-dynamic';
 
 async function runDailyBrief(req) {
+    const start = Date.now();
+    const agentId = 'admin-daily-brief';
     try {
+        if (!verifyCronSecret(req)) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+        if (!(await isAgentEnabled(agentId))) {
+            return NextResponse.json({ success: true, skipped: true, reason: 'Agent is paused' });
+        }
         const { searchParams } = new URL(req.url);
         const instituteId = parseInt(searchParams.get('instituteId') || '10', 10);
         const dryRun = searchParams.get('dryRun') === 'true';
@@ -65,6 +74,7 @@ async function runDailyBrief(req) {
             }
         }
 
+        await logAgentRun({ agentId, status: 'ok', provider: 'system', latencyMs: Date.now() - start, meta: { paidOrders: paidOrders.length, newLeads } });
         return NextResponse.json({
             success: true,
             dryRun,
@@ -72,6 +82,7 @@ async function runDailyBrief(req) {
         });
     } catch (err) {
         console.error('[Admin Daily Brief] Error:', err);
+        await logAgentRun({ agentId, status: 'error', provider: 'system', latencyMs: Date.now() - start, errorMessage: err.message });
         return NextResponse.json({ success: false, error: err.message }, { status: 500 });
     }
 }

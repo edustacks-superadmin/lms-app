@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 import { sendWhatsAppMessage } from '@/lib/whatsapp';
+import { verifyCronSecret, isAgentEnabled, logAgentRun, MAX_WA_PER_RUN, WA_THROTTLE_MS, sleep } from '@/lib/server/cronAgentHelper';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +29,15 @@ const EXAM_OFFERS = {
 };
 
 async function runFollowup(req) {
+    const start = Date.now();
+    const agentId = 'lead-followup';
     try {
+        if (!verifyCronSecret(req)) {
+            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        }
+        if (!(await isAgentEnabled(agentId))) {
+            return NextResponse.json({ success: true, skipped: true, reason: 'Agent is paused' });
+        }
         const { searchParams } = new URL(req.url);
         const instituteId = parseInt(searchParams.get('instituteId') || '10', 10);
         const dryRun = searchParams.get('dryRun') === 'true';
@@ -49,6 +58,7 @@ async function runFollowup(req) {
         const sentPhones = new Set();
 
         for (let i = 0; i < leads.length; i++) {
+            if (sentCount >= MAX_WA_PER_RUN) break;
             const lead = leads[i];
             if (lead.followup_sent) continue;
             const verifiedMs = lead.verified_at ? Date.parse(lead.verified_at) : 0;
@@ -73,6 +83,7 @@ async function runFollowup(req) {
                 `Reply here anytime if you need guidance! — *Mahesh IES Academy*`;
 
             if (!dryRun) {
+                if (sentCount > 0) await sleep(WA_THROTTLE_MS);
                 const res = await sendWhatsAppMessage({ to: `${lead.phone}@c.us`, message: msg }).catch(() => null);
                 if (res?.success) {
                     lead.followup_sent = true;
@@ -94,9 +105,11 @@ async function runFollowup(req) {
                 .eq('institute_id', instituteId);
         }
 
+        await logAgentRun({ agentId, status: 'ok', provider: 'openwa', latencyMs: Date.now() - start, meta: { sentCount } });
         return NextResponse.json({ success: true, dryRun, sentCount });
     } catch (err) {
         console.error('[Lead Followup Cron] Error:', err);
+        await logAgentRun({ agentId, status: 'error', provider: 'openwa', latencyMs: Date.now() - start, errorMessage: err.message });
         return NextResponse.json({ success: false, error: err.message }, { status: 500 });
     }
 }
