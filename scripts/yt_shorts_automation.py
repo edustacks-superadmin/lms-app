@@ -107,6 +107,10 @@ PLACEHOLDER_OPT_RX = re.compile(
     r"^(சரியான விடை|தவறான விடை|correct answer|wrong answer|option\s*[a-d])$",
     re.IGNORECASE,
 )
+PLACEHOLDER_Q_RX = re.compile(
+    r"(கொடுக்கப்பட்டுள்ள\s+வினாவுக்கான|விடை\s+தெரியவில்லை\s+என்பதைக்\s+குறிக்கும்|பின்வரும்\s+வினாக்களுக்கு\s+\(A\)|^கீழ்க்கண்டவற்றுள்\s+சரியான\s+விடையைத்\s+தேர்ந்தெடுக்கவும்[.।]?$)",
+    re.IGNORECASE,
+)
 
 
 def load_config():
@@ -177,7 +181,20 @@ def clean_text(raw: str = "") -> str:
     return txt
 
 
-def get_font(size: int, bold: bool = False):
+def has_tamil(text: str = "") -> bool:
+    return bool(re.search(r"[\u0B80-\u0BFF]", text or ""))
+
+
+def get_font(size: int, bold: bool = False, text: str = ""):
+    if has_tamil(text):
+        tamil_candidates = [
+            "/usr/share/fonts/truetype/noto/NotoSansTamil-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoSansTamil-Regular.ttf",
+            "/usr/share/fonts/truetype/lohit-tamil/Lohit-Tamil.ttf",
+            "C:/Windows/Fonts/Nirmala.ttc",
+        ]
+        for path in tamil_candidates:
+            if os.path.exists(path):
+                return ImageFont.truetype(path, size)
     candidates = [
         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
@@ -259,12 +276,13 @@ def render_pyq_slides(pyq: dict, out_dir: Path, hook_text: str = "90% ASPIRANTS 
         draw.text((80, 351), hook_text[:36], font=f_hook, fill=(24, 16, 4))
 
         # Crisp White Question Card for maximum scroll-stopping contrast
+        q_font = get_font(35, bold=True, text=pyq["question"])
         q_lines = textwrap.wrap(pyq["question"], width=34)
         q_box_h = max(145, len(q_lines) * 46 + 46)
         q_top = 414
         q_bottom = min(q_top + q_box_h, 710)
         draw.rounded_rectangle([56, q_top, 875, q_bottom], radius=22, fill=(255, 255, 255), outline=(56, 189, 248), width=3)
-        draw_wrapped(draw, pyq["question"], 84, q_top + 24, max_chars=34, font=f_q, fill=(15, 23, 42), line_gap=10)
+        draw_wrapped(draw, pyq["question"], 84, q_top + 24, max_chars=34, font=q_font, fill=(15, 23, 42), line_gap=10)
 
         # Modern Option Pills with circular/rounded A/B/C/D badges
         opt_y = q_bottom + 20
@@ -283,7 +301,8 @@ def render_pyq_slides(pyq: dict, out_dir: Path, hook_text: str = "90% ASPIRANTS 
             draw.text((90, opt_y + 28), label, font=f_badge_lbl, fill=badge_fg)
 
             text = opt["text"]
-            draw_wrapped(draw, text, 146, opt_y + 24, max_chars=32, font=f_opt, fill=txt_color, line_gap=6)
+            opt_font = get_font(30, bold=True, text=text)
+            draw_wrapped(draw, text, 146, opt_y + 24, max_chars=32, font=opt_font, fill=txt_color, line_gap=6)
             opt_y += 108
 
         # Status / Timer / Answer card cleanly above CTA (y <= 1350)
@@ -302,9 +321,11 @@ def render_pyq_slides(pyq: dict, out_dir: Path, hook_text: str = "90% ASPIRANTS 
         else:
             draw.rounded_rectangle([56, card_top, 875, 1340], radius=18, fill=(6, 78, 59), outline=(52, 211, 153), width=3)
             ans_lbl = str(pyq["answer_label"]).upper()
-            draw.text((80, card_top + 16), f"CORRECT: {ans_lbl}) {pyq['answer_text'][:34]}", font=f_ans_hdr, fill=(167, 243, 208))
+            ans_line = f"CORRECT: {ans_lbl}) {pyq['answer_text'][:34]}"
+            draw.text((80, card_top + 16), ans_line, font=get_font(30, bold=True, text=ans_line), fill=(167, 243, 208))
             if pyq.get("explanation"):
-                draw_wrapped(draw, pyq["explanation"][:135], 80, card_top + 60, max_chars=42, font=f_exp, fill=(255, 255, 255), line_gap=8)
+                exp_txt = pyq["explanation"][:135]
+                draw_wrapped(draw, exp_txt, 80, card_top + 60, max_chars=42, font=get_font(25, bold=False, text=exp_txt), fill=(255, 255, 255), line_gap=8)
 
         p = out_dir / f"slide_{stage}.png"
         img.save(p)
@@ -681,7 +702,7 @@ def pick_pyq(sb, uploaded: set[str], folder_ids: list[int] | None = None, skip_g
         txt = clean_text(raw)
         if skip_ga and re.match(r"^\[GA\s+Q", txt, re.IGNORECASE):
             continue
-        if len(txt) < 25 or len(txt) > 210 or IMAGE_DEPENDENT_RX.search(txt):
+        if len(txt) < 25 or len(txt) > 210 or IMAGE_DEPENDENT_RX.search(txt) or PLACEHOLDER_Q_RX.search(txt):
             continue
         opts_res = sb.table("question_options").select("option_label, option_text, is_correct").eq("question_id", q["id"]).order("option_order").execute()
         opts = opts_res.data or []
@@ -690,6 +711,8 @@ def pick_pyq(sb, uploaded: set[str], folder_ids: list[int] | None = None, skip_g
         labels = ["A", "B", "C", "D"]
         cleaned_opts = [{"label": labels[i], "text": clean_text(o["option_text"]), "is_correct": o["is_correct"]} for i, o in enumerate(opts[:4])]
         if any(not o["text"] or len(o["text"]) > 70 or PLACEHOLDER_OPT_RX.match(o["text"]) for o in cleaned_opts):
+            continue
+        if len(set(o["text"].lower() for o in cleaned_opts)) < 4:
             continue
         correct_idx = next((i for i, o in enumerate(cleaned_opts) if o["is_correct"]), -1)
         if correct_idx < 0:
