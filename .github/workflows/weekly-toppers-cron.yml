@@ -1,0 +1,14 @@
+name: Weekly Topper Leaderboard Shoutout
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 13 * * 0'   # Every Sunday 7:00 PM IST
+
+jobs:
+  weekly-toppers:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Weekly Toppers Shoutout
+        run: |
+          curl -fsS "https://maheshiesacademy.edustacks.co.in/api/cron/weekly-toppers"

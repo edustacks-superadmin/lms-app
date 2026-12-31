@@ -1,0 +1,14 @@
+name: Daily Course Renewal Reminder
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '30 5 * * *'   # 11:00 AM IST daily
+
+jobs:
+  renewal-reminder:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Course Renewal Reminder
+        run: |
+          curl -fsS "https://maheshiesacademy.edustacks.co.in/api/cron/renewal-reminder"
