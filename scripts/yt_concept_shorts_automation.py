@@ -200,7 +200,7 @@ def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str) -> 
         '        {"icon": "⚠️", "title": "The Common Trap", "body": "Exact mistake students make (max 78 chars)"}\n'
         '      ],\n'
         '      "caption": "2-Min Masterclass — Watch till the end! 🔥",\n'
-        '      "speech": "Energetic Tanglish intro + hook explaining why this topic is super important in exams (35-45 words)"\n'
+        '      "speech": "Hook-first Tanglish intro starting IMMEDIATELY with a shocking exam trap or curiosity question (ZERO greetings like Vanakkam/Hello/Hey) (35-45 words)"\n'
         '    },\n'
         '    {\n'
         '      "stage": "02 • BASICS",\n'
@@ -269,20 +269,21 @@ def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str) -> 
         '      "speech": "Tanglish explanation of how TNPSC, GATE, and SSC-JE frame tricky questions from this concept (45-55 words)"\n'
         '    },\n'
         '    {\n'
-        '      "stage": "08 • RECAP",\n'
-        '      "headline": "3-Point Final Revision! (max 55 chars)",\n'
-        '      "subhead": "Save & Subscribe for Daily Deep Concepts",\n'
+        '      "stage": "08 • MINI QUIZ",\n'
+        '      "headline": "5-Second Mini Quiz! 🧠 (max 55 chars)",\n'
+        '      "subhead": "Test What You Just Learned — Comment Below!",\n'
         '      "cards": [\n'
-        '        {"icon": "🔥", "title": "Golden Takeaway", "body": "Core rule + formula + unit check (max 82 chars)"},\n'
-        '        {"icon": "📱", "title": "Practice 4,400+ PYQs", "body": "Link in Description & First Comment!"}\n'
+        '        {"icon": "❓", "title": "Quick Exam Question", "body": "1 crisp MCQ directly testing the concept just taught (max 82 chars)"},\n'
+        '        {"icon": "🔤", "title": "Options (Comment A/B/C/D!)", "body": "A) opt1  |  B) opt2  |  C) opt3  |  D) opt4 (max 85 chars)"}\n'
         '      ],\n'
-        '      "caption": "Comment your next topic below! 👇",\n'
-        '      "speech": "Crisp Tanglish 3-point summary + ask viewers to save, comment next topic, and subscribe (32-42 words)"\n'
+        '      "caption": "Comment A, B, C, or D & Save for Revision! 👇",\n'
+        '      "speech": "Tanglish mini-quiz: read the question and 4 options fast, challenge viewers to comment A, B, C, or D, and subscribe (35-45 words)"\n'
         '    }\n'
         '  ]\n'
         '}\n'
         "Rules:\n"
         "- Target total spoken length across all 8 slides: ~350-420 words (~2 to 2.5 minutes audio).\n"
+        "- CRITICAL HOOK RULE: Slide 1 `speech` MUST start immediately with a curiosity question or exam trap in the first 2 seconds (e.g. '90% students இந்த formula-ல 2 marks மிஸ் பண்றாங்க!'). NEVER start Slide 1 with greetings like 'வணக்கம்', 'Hello', 'Hey', or 'Welcome'.\n"
         "- Never put markdown (*, **, #) inside card texts or speech.\n"
         "- CRITICAL TTS RULE: Every Tamil word in `speech` MUST be written in Tamil Unicode script "
         "(e.g. 'இந்த dam கொஞ்சம் கூட mortar use பண்ணாம build பண்ணிருக்காங்க', 'என்னன்னு பாக்கலாம்', 'மறக்காதீங்க'). "
@@ -331,7 +332,7 @@ def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str) -> 
                     {"icon": "⚠️", "title": "Common Trap", "body": "Students often confuse units, sign conventions & limits."},
                 ],
                 "caption": "2-Min Masterclass — Watch till the end! 🔥",
-                "speech": f"வணக்கம் Engineers! இன்னைக்கு {t_short} concept-ஐ zero-ல இருந்து exam level வரைக்கும் முழுசா ரெண்டு நிமிஷத்துல crystal clear-ஆ பாக்கலாம்!",
+                "speech": f"90% students {t_short} question-ல 2 marks மிஸ் பண்றாங்க! இன்னைக்கு zero-ல இருந்து exam level வரைக்கும் ரெண்டு நிமிஷத்துல crystal clear-ஆ பாக்கலாம்!",
             },
             {
                 "stage": "02 • BASICS",
@@ -400,15 +401,15 @@ def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str) -> 
                 "speech": "TNPSC, GATE, SSC-JE exams-ல இந்த topic-ல இருந்து direct-ஆ code value கேட்பாங்க, இல்லனா 'which is not true' னு twist பண்ணி கேட்பாங்க. கவனமா படிங்க.",
             },
             {
-                "stage": "08 • RECAP",
-                "headline": "3-Point Final Revision!",
-                "subhead": "Save & Subscribe for Daily Concepts",
+                "stage": "08 • MINI QUIZ",
+                "headline": "5-Second Mini Quiz! 🧠",
+                "subhead": "Test What You Just Learned — Comment Below!",
                 "cards": [
-                    {"icon": "🔥", "title": "Golden Takeaway", "body": f"Revise {t_short} formula, cases & units daily."},
-                    {"icon": "📱", "title": "Practice 4,400+ PYQs", "body": "Link in Description & First Comment!"},
+                    {"icon": "❓", "title": "Quick Exam Question", "body": f"Which key parameter governs {t_short} in IS code design?"},
+                    {"icon": "🔤", "title": "Options (Comment A/B/C/D!)", "body": "A) Limit State  |  B) Working Stress  |  C) Both  |  D) None"},
                 ],
-                "caption": "Comment your next topic below! 👇",
-                "speech": "இந்த 2-minute concept உங்களுக்கு useful-ஆ இருந்தா save பண்ணிக்கோங்க. அடுத்த எந்த topic வேணும்னு comment பண்ணுங்க, Mahesh IES Academy-யை subscribe பண்ணுங்க!",
+                "caption": "Comment A, B, C, or D & Save for Revision! 👇",
+                "speech": f"இப்ப ஒரு 5-second mini quiz! {t_short} design-ல எது ரொம்ப முக்கியம்? Option A Limit State, B Working Stress, C Both, D None. உங்க answer-ஐ உடனே comment பண்ணுங்க, subscribe பண்ணுங்க!",
             },
         ],
     }

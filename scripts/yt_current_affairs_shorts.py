@@ -168,7 +168,7 @@ def generate_ca_storyboard(gemini_keys, source_items: list[str], target_date: st
         '        {"icon": "🚀", "title": "Also Covered", "body": "Crisp 1-line teaser of News #2 & #3 (max 75 chars)"}\n'
         '      ],\n'
         '      "caption": "50 Seconds Daily Current Affairs in Tanglish!",\n'
-        '      "speech": "Energetic Tanglish intro greeting + teaser of today\'s top 3 exam news (16-22 words, no markdown)"\n'
+        '      "speech": "Hook-first Tanglish intro starting IMMEDIATELY with today\'s biggest exam headline (ZERO greetings like Vanakkam/Hello/Welcome) (16-22 words, no markdown)"\n'
         '    },\n'
         '    {\n'
         '      "stage": "NEWS #1",\n'
@@ -218,6 +218,7 @@ def generate_ca_storyboard(gemini_keys, source_items: list[str], target_date: st
         '}\n'
         "Rules:\n"
         "- Never put markdown (*, **, #) inside card texts or speech.\n"
+        "- CRITICAL HOOK RULE: Slide 1 `speech` MUST start immediately with today's biggest news hook in the first 2 seconds. NEVER start with 'வணக்கம்', 'Hello', or 'Welcome'.\n"
         "- CRITICAL TTS RULE: Every Tamil word in `speech` MUST be written in Tamil Unicode script "
         "(e.g. 'இன்னைக்கு முக்கியமான 3 Current Affairs பாக்கலாம்', 'exam-ல கேக்க வாய்ப்பு இருக்கு'). "
         "NEVER write Tamil words in Roman/English letters (NEVER write 'indha', 'pannunga', 'irukku', 'pakalam', 'sollunga'). "
@@ -266,7 +267,7 @@ def generate_ca_storyboard(gemini_keys, source_items: list[str], target_date: st
                     {"icon": "🚀", "title": "Also Today", "body": p2},
                 ],
                 "caption": "50 Seconds Daily Current Affairs in Tanglish!",
-                "speech": f"வணக்கம்! {date_badge} முக்கிய Current Affairs updates-ஐ 50 seconds-ல பார்க்கலாம்!",
+                "speech": f"{date_badge} முக்கிய Current Affairs! {p1[:45]} — இது உள்பட top 3 exam updates-ஐ 50 seconds-ல பாக்கலாம்!",
             },
             {
                 "stage": "NEWS #1",
