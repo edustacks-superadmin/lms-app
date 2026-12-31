@@ -5,6 +5,7 @@ import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '../supabaseClient';
 import { useAuth } from '../context/AuthContext';
 import { useExams } from '../context/ExamContext';
+import { getQuestionBookmarkIds, toggleQuestionBookmark } from '../app/actions/bookmark';
 import MathText from './MathText';
 import MobileExamUI from './MobileExamUI';
 import {
@@ -502,16 +503,11 @@ const TakeExam = () => {
         const fetchBookmarks = async () => {
             if (!user || questions.length === 0) return;
             try {
-                // Use explicit query to avoid generic fetch issues
-                const { data, error } = await supabase
-                    .from('question_bookmarks')
-                    .select('question_id')
-                    .eq('user_id', user.id)
-                    .in('question_id', questions.map(q => q.id));
-
-                if (data) {
-                    setBookmarks(new Set(data.map(b => b.question_id)));
-                }
+                const bookmarkedIds = await getQuestionBookmarkIds(
+                    { authUserId: user.id, memberId: user.member_id, email: user.email },
+                    questions.map(q => q.id)
+                );
+                setBookmarks(new Set(bookmarkedIds));
             } catch (err) {
                 console.error('Error fetching bookmarks:', err);
             }
@@ -634,14 +630,22 @@ const TakeExam = () => {
         });
 
         try {
-            if (isBookmarked) {
-                await supabase.from('question_bookmarks').delete().eq('user_id', user.id).eq('question_id', currentId);
-            } else {
-                const { error } = await supabase.from('question_bookmarks').insert({ user_id: user.id, question_id: currentId });
-                // Ignore conflict errors
+            const res = await toggleQuestionBookmark(
+                { authUserId: user.id, memberId: user.member_id, email: user.email },
+                currentId,
+                !isBookmarked
+            );
+            if (!res?.success) {
+                throw new Error(res?.error || 'Bookmark error');
             }
         } catch (err) {
             console.error('Bookmark error', err);
+            setBookmarks(prev => {
+                const newSet = new Set(prev);
+                if (isBookmarked) newSet.add(currentId);
+                else newSet.delete(currentId);
+                return newSet;
+            });
         }
     };
 

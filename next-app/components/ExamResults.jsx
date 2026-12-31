@@ -17,6 +17,7 @@ import { useExams } from '../context/ExamContext';
 import { orderExamItems } from '../lib/examQuestionOrder';
 import { checkExamPlatformAccess } from '../lib/platformAccess';
 import PlatformAccessDenied from './PlatformAccessDenied';
+import { getQuestionBookmarkIds, toggleQuestionBookmark } from '../app/actions/bookmark';
 
 const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
     const params = useParams();
@@ -420,20 +421,11 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
             if (!user || questions.length === 0) return;
             try {
                 const qIds = questions.map(q => q.id);
-                const { data, error } = await supabase
-                    .from('question_bookmarks')
-                    .select('question_id')
-                    .eq('user_id', user.id)
-                    .in('question_id', qIds);
-
-                if (error) {
-                    console.warn('Error fetching bookmarks:', error);
-                    return;
-                }
-
-                if (data) {
-                    setBookmarks(new Set(data.map(b => b.question_id)));
-                }
+                const bookmarkedIds = await getQuestionBookmarkIds(
+                    { authUserId: user.id, memberId: user.member_id, email: user.email },
+                    qIds
+                );
+                setBookmarks(new Set(bookmarkedIds));
             } catch (err) {
                 console.error('Error in fetchBookmarks:', err);
             }
@@ -442,6 +434,10 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
     }, [user, questions]);
 
     const toggleBookmark = async (questionId) => {
+        if (!user) {
+            alert('Please login to bookmark questions.');
+            return;
+        }
         const isBookmarked = bookmarks.has(questionId);
 
         setBookmarks(prev => {
@@ -452,38 +448,13 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
         });
 
         try {
-            if (isBookmarked) {
-                await supabase
-                    .from('question_bookmarks')
-                    .delete()
-                    .eq('user_id', user.id)
-                    .eq('question_id', questionId);
-            } else {
-                // Check if already exists to avoid 409 Conflict
-                const { data: existing } = await supabase
-                    .from('question_bookmarks')
-                    .select('id')
-                    .eq('user_id', user.id)
-                    .eq('question_id', questionId)
-                    .maybeSingle();
-
-                if (!existing) {
-                    try {
-                        const { error } = await supabase
-                            .from('question_bookmarks')
-                            .insert({ user_id: user.id, question_id: questionId });
-
-                        // If error is 409 Conflict, ignore it (treat as success)
-                        if (error && error.code !== '23505' && error.status !== 409) {
-                            throw error;
-                        }
-                    } catch (insertError) {
-                        // Double check for conflict in catch block just in case
-                        if (insertError.code !== '23505' && insertError.status !== 409 && !insertError.message?.includes('Conflict')) {
-                            throw insertError;
-                        }
-                    }
-                }
+            const res = await toggleQuestionBookmark(
+                { authUserId: user.id, memberId: user.member_id, email: user.email },
+                questionId,
+                !isBookmarked
+            );
+            if (!res?.success) {
+                throw new Error(res?.error || 'Failed to update bookmark');
             }
         } catch (err) {
             console.error('Error toggling bookmark:', err);
@@ -503,10 +474,6 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
     };
 
     const handleReportSubmit = async () => {
-        if (!reportComment.trim()) {
-            alert('Please enter a comment.');
-            return;
-        }
         setReporting(true);
         try {
             const res = await fetch('/api/student/questions/report', {
@@ -515,7 +482,7 @@ const ExamResults = ({ attemptId: propAttemptId, examId: propExamId }) => {
                 body: JSON.stringify({
                     questionId: reportingQuestionId,
                     reportType: reportType,
-                    comment: reportComment,
+                    comment: reportComment.trim(),
                     memberId: user?.member_id || (typeof user?.id === 'number' ? user.id : undefined),
                     userId: user?.id,
                     email: user?.email
@@ -1449,11 +1416,11 @@ ${reviewUrl}`;
                             </div>
 
                             <div className="mb-5">
-                                <label className="block mb-2 text-sm font-bold text-gray-700">Details</label>
+                                <label className="block mb-2 text-sm font-bold text-gray-700">Details (Optional)</label>
                                 <textarea
                                     value={reportComment}
                                     onChange={(e) => setReportComment(e.target.value)}
-                                    placeholder="Describe the issue..."
+                                    placeholder="Describe the issue (optional)..."
                                     className="w-full p-2 rounded border border-gray-300 min-h-[80px] resize-y focus:outline-none focus:ring-2 focus:ring-blue-500"
                                 />
                             </div>

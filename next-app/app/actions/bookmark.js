@@ -147,3 +147,93 @@ export async function getUserBookmarksWithOptions(authUserId) {
         return [];
     }
 }
+
+async function resolveMemberIdForBookmark({ authUserId, memberId, email } = {}) {
+    if (memberId !== undefined && memberId !== null && memberId !== '') {
+        const num = parseInt(memberId, 10);
+        if (!isNaN(num) && num > 0 && String(num) === String(memberId).trim()) {
+            return num;
+        }
+    }
+
+    if (authUserId && typeof authUserId === 'string') {
+        const num = parseInt(authUserId, 10);
+        if (!isNaN(num) && num > 0 && String(num) === authUserId.trim()) {
+            return num;
+        }
+        const memberByAuth = await prisma.members.findFirst({
+            where: {
+                OR: [
+                    { user_id: authUserId.trim() },
+                    { auth_user_id: authUserId.trim() }
+                ]
+            },
+            select: { id: true }
+        });
+        if (memberByAuth?.id) return memberByAuth.id;
+    }
+
+    if (email && typeof email === 'string' && email.includes('@')) {
+        const memberByEmail = await prisma.members.findFirst({
+            where: { email: { equals: email.trim(), mode: 'insensitive' } },
+            select: { id: true }
+        });
+        if (memberByEmail?.id) return memberByEmail.id;
+    }
+
+    return null;
+}
+
+export async function getQuestionBookmarkIds(userInfo, questionIds = []) {
+    try {
+        const memberId = await resolveMemberIdForBookmark(userInfo);
+        if (!memberId || !Array.isArray(questionIds) || questionIds.length === 0) {
+            return [];
+        }
+        const numericIds = questionIds.map(id => Number(id)).filter(id => !isNaN(id) && id > 0);
+        if (numericIds.length === 0) return [];
+
+        const rows = await prisma.question_bookmarks.findMany({
+            where: {
+                user_id: memberId,
+                question_id: { in: numericIds }
+            },
+            select: { question_id: true }
+        });
+        return rows.map(r => Number(r.question_id)).filter(Boolean);
+    } catch (error) {
+        console.error('Error fetching question bookmark IDs:', error);
+        return [];
+    }
+}
+
+export async function toggleQuestionBookmark(userInfo, questionId, shouldBookmark) {
+    try {
+        const memberId = await resolveMemberIdForBookmark(userInfo);
+        const qId = Number(questionId);
+        if (!memberId || isNaN(qId) || qId <= 0) {
+            return { success: false, error: 'Unable to resolve member for bookmark' };
+        }
+
+        if (shouldBookmark) {
+            const existing = await prisma.question_bookmarks.findFirst({
+                where: { user_id: memberId, question_id: qId },
+                select: { id: true }
+            });
+            if (!existing) {
+                await prisma.question_bookmarks.create({
+                    data: { user_id: memberId, question_id: qId }
+                });
+            }
+        } else {
+            await prisma.question_bookmarks.deleteMany({
+                where: { user_id: memberId, question_id: qId }
+            });
+        }
+
+        return { success: true };
+    } catch (error) {
+        console.error('Error toggling question bookmark:', error);
+        return { success: false, error: error.message || 'Failed to update bookmark' };
+    }
+}
