@@ -9,6 +9,7 @@ import {
 } from '@/lib/aiStudyMentor';
 import { extractTelegramMedia, handleTelegramMediaTurn } from '@/lib/telegramMedia';
 import { loadTelegramSimContext, mergeHistoryWithSim } from '@/lib/server/telegramSimSync';
+import { detectAndLogUnmetCourseDemand } from '@/lib/server/demandHunter';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -315,6 +316,14 @@ export async function POST(req, context) {
 
         if (mediaInfo) {
             await callTelegram(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+
+        detectAndLogUnmetCourseDemand({
+            message: rawText,
+            channel: 'telegram',
+            contactId: String(chatId),
+            contactName: fromUser?.first_name || fromUser?.username || senderLabel,
+            botSlug: slug,
+        }).catch(() => {});
             const [rawBotHistory, simCtx] = await Promise.all([
             loadMentorChatHistory(dbChatId),
             loadTelegramSimContext(fromUser?.id),
@@ -419,6 +428,14 @@ export async function POST(req, context) {
         }
 
         await callTelegram(token, 'sendChatAction', { chat_id: chatId, action: 'typing' }).catch(() => {});
+
+        detectAndLogUnmetCourseDemand({
+            message: rawText,
+            channel: 'telegram',
+            contactId: String(chatId),
+            contactName: fromUser?.first_name || fromUser?.username || senderLabel,
+            botSlug: slug,
+        }).catch(() => {});
 
         const rawReply = await generateStudyMentorReply(userPromptText, history, {
             platform: 'telegram',

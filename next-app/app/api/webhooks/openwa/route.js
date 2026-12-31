@@ -16,6 +16,7 @@ import {
 } from '@/lib/aiStudyMentor';
 import { isReminderIntent, handleReminderIntent } from '@/lib/studentReminders';
 import { recordExternalGroupActivity, recordNewGroupJoiner } from '@/lib/server/primeLeadRadar';
+import { detectAndLogUnmetCourseDemand } from '@/lib/server/demandHunter';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -545,6 +546,13 @@ export async function POST(req) {
         }
 
         // 24/7 AI Mentor & Course Counselor reply (call AI first, send WA reply immediately, then persist logs)
+        detectAndLogUnmetCourseDemand({
+            message: text,
+            channel: 'whatsapp',
+            contactId: rawChatId,
+            contactName: studentName || contactLabel,
+        }).catch(() => {});
+
         const rawAiReply = await generateStudyMentorReply(text, history, { platform: 'whatsapp', chatId: rawChatId });
         const aiReply = rawAiReply
             ? sanitizePlainMath(rawAiReply)
