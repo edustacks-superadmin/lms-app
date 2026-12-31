@@ -8,6 +8,7 @@ import { supabase } from '../supabaseClient';
 import { BookOpen, CheckCircle, Clock, Award, PlayCircle, Trophy, ShoppingCart, MessageSquare, ArrowRight, Star, Medal, FileText, Video, Sparkles, ClipboardList } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import TodayStudyTargetsCard from './student/TodayStudyTargetsCard';
+import HomePromoBanner from './student/HomePromoBanner';
 import { getRestrictedExamIds, isCourseAccessibleOnClient } from '../lib/platformAccess';
 
 const StudentDashboard = () => {
@@ -503,6 +504,9 @@ const StudentDashboard = () => {
 
                 {/* Main Content Grid */}
                 <div className="space-y-4">
+
+                    {/* Active Coupon / Promo Banner */}
+                    <HomePromoBanner />
 
                     {/* Stats Grid */}
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
