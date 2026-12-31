@@ -91,9 +91,6 @@ const SimpleCoursesListView = ({ courses, onTogglePin }) => {
                             </h3>
                             <div className="text-[13px] text-gray-500 flex items-center gap-2 flex-wrap">
                                 <span>{chaptersCount} Chapters • {contentsCount} Contents</span>
-                                {Number(enrollment.open_count || 0) > 0 && (
-                                    <span className="text-[11px] text-slate-400">• Opened {enrollment.open_count}x</span>
-                                )}
                                 {!isAccessible && availablePlatforms.length > 0 && (
                                     <span className="text-[11px] text-blue-500 flex items-center gap-1">
                                         • Available on:
