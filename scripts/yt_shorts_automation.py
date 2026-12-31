@@ -359,11 +359,11 @@ def generate_hook_and_shortcut(gemini_keys, pyq: dict) -> tuple[str, str]:
     return default_hook, default_shortcut
 
 
-def build_exact_tanglish_parts(pyq: dict, shortcut: str) -> tuple[str, str]:
-    """Deterministic speech parts so spoken options and answer ALWAYS match the screen 100%."""
+def build_exact_tanglish_parts(pyq: dict, shortcut: str, subject_label: str = "Civil") -> tuple[str, str]:
+    """Deterministic speech parts so spoken options, subject, and answer ALWAYS match the screen 100%."""
     opts = pyq["options"]
     p1 = (
-        f"Indha Civil question-ku 5 seconds la answer sollunga! "
+        f"Indha {subject_label} question-ku 5 seconds la answer sollunga! "
         f"{pyq['question']} "
         f"Option A, {opts[0]['text']}. "
         f"Option B, {opts[1]['text']}. "
@@ -606,7 +606,7 @@ def record_uploaded(sb, key: str, video_id: str):
     sb.table("institute_settings").update({"admin_dashboard_config": dash}).eq("institute_id", 10).execute()
 
 
-def pick_pyq(sb, uploaded: set[str], folder_ids: list[int] | None = None):
+def pick_pyq(sb, uploaded: set[str], folder_ids: list[int] | None = None, skip_ga: bool = True):
     target_folders = folder_ids or [3817, 3819, 3902, 3912, 3910, 64]
     items = sb.table("question_folder_items").select("question_id").in_("folder_id", target_folders).limit(400).execute()
     q_ids = [r["question_id"] for r in (items.data or []) if f"q:{r['question_id']}" not in uploaded]
@@ -618,6 +618,8 @@ def pick_pyq(sb, uploaded: set[str], folder_ids: list[int] | None = None):
         if "<img" in raw.lower():
             continue
         txt = clean_text(raw)
+        if skip_ga and re.match(r"^\[GA\s+Q", txt, re.IGNORECASE):
+            continue
         if len(txt) < 25 or len(txt) > 210 or IMAGE_DEPENDENT_RX.search(txt):
             continue
         opts_res = sb.table("question_options").select("option_label, option_text, is_correct").eq("question_id", q["id"]).order("option_order").execute()
@@ -631,6 +633,8 @@ def pick_pyq(sb, uploaded: set[str], folder_ids: list[int] | None = None):
         correct_idx = next((i for i, o in enumerate(cleaned_opts) if o["is_correct"]), -1)
         if correct_idx < 0:
             continue
+        exp_clean = clean_text(q.get("explanation") or "")
+        exp_clean = re.sub(r"^Correct Answer:\s*[A-Da-d]\s*\([^)]*\)\s*(?:Explanation:)?\s*", "", exp_clean, flags=re.IGNORECASE).strip()
         return {
             "id": q["id"],
             "question": txt,
@@ -638,7 +642,7 @@ def pick_pyq(sb, uploaded: set[str], folder_ids: list[int] | None = None):
             "correct_idx": correct_idx,
             "answer_label": cleaned_opts[correct_idx]["label"],
             "answer_text": cleaned_opts[correct_idx]["text"],
-            "explanation": clean_text(q.get("explanation") or ""),
+            "explanation": exp_clean,
         }
     return None
 
@@ -710,7 +714,7 @@ def main():
         if mode == "pyq":
             hook_banner, shortcut_line = generate_hook_and_shortcut(cfg["gemini_api_keys"], pyq)
             slides = render_pyq_slides(pyq, tmp_dir, hook_text=hook_banner, badge_prefix=profile["badge"])
-            q_speech, a_speech = build_exact_tanglish_parts(pyq, shortcut_line)
+            q_speech, a_speech = build_exact_tanglish_parts(pyq, shortcut_line, subject_label=profile["subject_label"])
 
             p1_wav, p1_mp3 = tmp_dir / "p1.wav", tmp_dir / "p1.mp3"
             p2_wav, p2_mp3 = tmp_dir / "p2.wav", tmp_dir / "p2.mp3"
