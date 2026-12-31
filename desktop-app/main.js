@@ -184,6 +184,11 @@ function buildAppMenu() {
           click: () => mainWindow?.loadURL(APP_URL),
         },
         {
+          label: 'Custom Test Builder',
+          accelerator: 'Alt+T',
+          click: () => mainWindow?.loadURL(`${APP_URL}/student/custom-test`),
+        },
+        {
           label: 'Back',
           accelerator: 'Alt+Left',
           click: () => {

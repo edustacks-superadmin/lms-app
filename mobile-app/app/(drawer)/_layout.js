@@ -83,6 +83,13 @@ export default function DrawerLayout() {
                     }}
                 />
                 <Drawer.Screen
+                    name="custom-test"
+                    options={{
+                        drawerLabel: 'Custom Test Builder',
+                        title: 'Custom Test Builder',
+                    }}
+                />
+                <Drawer.Screen
                     name="wallet"
                     options={{
                         drawerLabel: 'My Wallet',

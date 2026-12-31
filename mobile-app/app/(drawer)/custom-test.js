@@ -1,0 +1,368 @@
+import React, { useEffect, useState } from 'react';
+import {
+    View,
+    Text,
+    TouchableOpacity,
+    ScrollView,
+    ActivityIndicator,
+    Alert,
+} from 'react-native';
+import { useRouter } from 'expo-router';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
+import { Ionicons } from '@expo/vector-icons';
+import { supabase } from '../../lib/supabase';
+import { getApiUrl } from '../../config/organization';
+
+export default function CustomTestScreen() {
+    const router = useRouter();
+    const [memberId, setMemberId] = useState(0);
+    const [meta, setMeta] = useState(null);
+    const [loading, setLoading] = useState(true);
+    const [selectedSubjects, setSelectedSubjects] = useState([]);
+    const [filter, setFilter] = useState('unattempted');
+    const [count, setCount] = useState(10);
+    const [mode, setMode] = useState('exam');
+    const [generating, setGenerating] = useState(false);
+
+    // Active test state
+    const [sessionToken, setSessionToken] = useState('');
+    const [questions, setQuestions] = useState([]);
+    const [answers, setAnswers] = useState({});
+    const [submitting, setSubmitting] = useState(false);
+    const [result, setResult] = useState(null);
+
+    const apiBase = getApiUrl();
+
+    const loadConfig = async (mId) => {
+        setLoading(true);
+        try {
+            const res = await fetch(`${apiBase}/api/student/custom-test?memberId=${mId}`);
+            const d = await res.json();
+            if (d.success) {
+                setMeta(d);
+                if (Array.isArray(d.subjects) && d.subjects.length > 0 && selectedSubjects.length === 0) {
+                    setSelectedSubjects([d.subjects[0].id]);
+                }
+            }
+        } catch (e) {
+            console.warn('[CustomTest] Config load error:', e?.message);
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    useEffect(() => {
+        supabase.auth.getUser().then(async ({ data: { user } }) => {
+            if (!user?.email) {
+                setLoading(false);
+                return;
+            }
+            const { data: m } = await supabase
+                .from('members')
+                .select('id')
+                .eq('email', user.email)
+                .maybeSingle();
+            const mId = m?.id || 0;
+            setMemberId(mId);
+            loadConfig(mId);
+        });
+    }, []);
+
+    const toggleSubject = (s) => {
+        if (s.locked) {
+            Alert.alert('Pro Feature', 'Upgrade to any Test Series or Course to unlock all subjects.');
+            return;
+        }
+        setSelectedSubjects((prev) =>
+            prev.includes(s.id)
+                ? prev.length > 1 ? prev.filter((id) => id !== s.id) : prev
+                : [...prev, s.id]
+        );
+    };
+
+    const handleStart = async () => {
+        if (!memberId) {
+            Alert.alert('Login Required', 'Please sign in to create a custom test.');
+            return;
+        }
+        setGenerating(true);
+        try {
+            const res = await fetch(`${apiBase}/api/student/custom-test`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    action: 'generate',
+                    memberId,
+                    subjectIds: selectedSubjects,
+                    filter,
+                    count,
+                    mode,
+                }),
+            });
+            const d = await res.json();
+            if (!res.ok || !d.success) {
+                Alert.alert('Cannot Start Test', d.error || 'Please try again.');
+                return;
+            }
+            setSessionToken(d.sessionToken);
+            setQuestions(d.questions || []);
+            setAnswers({});
+            setResult(null);
+        } catch {
+            Alert.alert('Network Error', 'Could not reach the server.');
+        } finally {
+            setGenerating(false);
+        }
+    };
+
+    const handleSubmit = async () => {
+        if (submitting || !sessionToken) return;
+        setSubmitting(true);
+        try {
+            const res = await fetch(`${apiBase}/api/student/custom-test`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'grade', sessionToken, answers }),
+            });
+            const d = await res.json();
+            if (d.success) {
+                setResult(d);
+                loadConfig(memberId);
+            } else {
+                Alert.alert('Error', d.error || 'Grading failed.');
+            }
+        } catch {
+            Alert.alert('Error', 'Could not submit test.');
+        } finally {
+            setSubmitting(false);
+        }
+    };
+
+    const resetTest = () => {
+        setQuestions([]);
+        setResult(null);
+        setAnswers({});
+        setSessionToken('');
+    };
+
+    return (
+        <SafeAreaView style={{ flex: 1, backgroundColor: '#f8fafc' }} edges={['top', 'left', 'right']}>
+            <StatusBar style="dark" />
+            <View
+                style={{
+                    flexDirection: 'row',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    paddingHorizontal: 16,
+                    paddingVertical: 12,
+                    backgroundColor: '#ffffff',
+                    borderBottomWidth: 1,
+                    borderBottomColor: '#e2e8f0',
+                }}
+            >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <TouchableOpacity
+                        onPress={() => (router.canGoBack() ? router.back() : router.replace('/(drawer)/home'))}
+                        style={{ width: 36, height: 36, borderRadius: 10, backgroundColor: '#f1f5f9', alignItems: 'center', justifyContent: 'center' }}
+                    >
+                        <Ionicons name="arrow-back" size={20} color="#0f172a" />
+                    </TouchableOpacity>
+                    <Text style={{ fontSize: 17, fontWeight: '800', color: '#0f172a' }}>Custom Test Builder</Text>
+                </View>
+                {questions.length > 0 && !result && (
+                    <TouchableOpacity
+                        onPress={handleSubmit}
+                        disabled={submitting}
+                        style={{ backgroundColor: '#059669', paddingHorizontal: 14, paddingVertical: 8, borderRadius: 10 }}
+                    >
+                        <Text style={{ color: '#fff', fontWeight: '800', fontSize: 13 }}>
+                            {submitting ? 'Grading...' : 'Submit'}
+                        </Text>
+                    </TouchableOpacity>
+                )}
+            </View>
+
+            {loading ? (
+                <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center' }}>
+                    <ActivityIndicator size="large" color="#2563eb" />
+                </View>
+            ) : result ? (
+                <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+                    <View style={{ backgroundColor: '#0f172a', borderRadius: 18, padding: 18 }}>
+                        <Text style={{ color: '#fbbf24', fontSize: 12, fontWeight: '800' }}>CUSTOM TEST SCORECARD</Text>
+                        <Text style={{ color: '#fff', fontSize: 28, fontWeight: '900', marginTop: 4 }}>
+                            {result.summary.score} / {result.summary.maxScore}
+                        </Text>
+                        <Text style={{ color: '#cbd5e1', fontSize: 13, marginTop: 4 }}>
+                            Correct: {result.summary.correct} · Wrong: {result.summary.wrong} · Skipped: {result.summary.skipped}
+                        </Text>
+                        <TouchableOpacity
+                            onPress={resetTest}
+                            style={{ marginTop: 14, backgroundColor: '#2563eb', paddingVertical: 11, borderRadius: 12, alignItems: 'center' }}
+                        >
+                            <Text style={{ color: '#fff', fontWeight: '800' }}>Create Another Test</Text>
+                        </TouchableOpacity>
+                    </View>
+
+                    {result.review.map((r, idx) => (
+                        <View key={r.id} style={{ backgroundColor: '#fff', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#e2e8f0' }}>
+                            <Text style={{ fontWeight: '700', color: '#0f172a', fontSize: 14 }}>
+                                Q{idx + 1}. {r.questionText}
+                            </Text>
+                            <Text style={{ color: '#059669', fontWeight: '700', fontSize: 13, marginTop: 6 }}>
+                                {r.isCorrect ? '✅' : '❌'} Answer: {r.correctLabel}) {r.correctText}
+                            </Text>
+                            {!!r.explanation && (
+                                <Text style={{ color: '#475569', fontSize: 12, marginTop: 6 }}>{r.explanation}</Text>
+                            )}
+                        </View>
+                    ))}
+                </ScrollView>
+            ) : questions.length > 0 ? (
+                <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
+                    {questions.map((q, idx) => (
+                        <View key={q.id} style={{ backgroundColor: '#fff', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#e2e8f0', gap: 8 }}>
+                            <Text style={{ fontWeight: '700', color: '#0f172a', fontSize: 14 }}>
+                                Q{idx + 1}. {q.questionText}
+                            </Text>
+                            {q.options.map((opt) => {
+                                const picked = answers[String(q.id)] === opt.id;
+                                return (
+                                    <TouchableOpacity
+                                        key={opt.id}
+                                        onPress={() => setAnswers((p) => ({ ...p, [String(q.id)]: opt.id }))}
+                                        style={{
+                                            padding: 11,
+                                            borderRadius: 10,
+                                            borderWidth: 1,
+                                            borderColor: picked ? '#2563eb' : '#cbd5e1',
+                                            backgroundColor: picked ? '#eff6ff' : '#f8fafc',
+                                        }}
+                                    >
+                                        <Text style={{ color: picked ? '#1e40af' : '#1e293b', fontWeight: picked ? '700' : '500', fontSize: 13 }}>
+                                            {opt.label}) {opt.text}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </View>
+                    ))}
+                </ScrollView>
+            ) : (
+                <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
+                    <View style={{ backgroundColor: '#fff', borderRadius: 16, padding: 14, borderWidth: 1, borderColor: '#e2e8f0', flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                        <Text style={{ fontWeight: '800', color: '#0f172a', fontSize: 13 }}>
+                            {meta?.isPaid ? 'PRO UNLOCKED' : 'FREE PREVIEW'}
+                        </Text>
+                        <Text style={{ color: '#2563eb', fontWeight: '700', fontSize: 12 }}>
+                            {Math.max(0, (meta?.dailyLimit || 2) - (meta?.usedToday || 0))}/{meta?.dailyLimit || 2} Left Today
+                        </Text>
+                    </View>
+
+                    <View style={{ gap: 8 }}>
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: '#64748b' }}>1. PICK SUBJECTS</Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                            {(meta?.subjects || []).map((s) => {
+                                const active = selectedSubjects.includes(s.id);
+                                return (
+                                    <TouchableOpacity
+                                        key={s.id}
+                                        onPress={() => toggleSubject(s)}
+                                        style={{
+                                            paddingHorizontal: 12,
+                                            paddingVertical: 10,
+                                            borderRadius: 12,
+                                            borderWidth: 1,
+                                            borderColor: active ? '#2563eb' : '#cbd5e1',
+                                            backgroundColor: s.locked ? '#f1f5f9' : active ? '#eff6ff' : '#fff',
+                                            opacity: s.locked ? 0.6 : 1,
+                                        }}
+                                    >
+                                        <Text style={{ fontSize: 13, fontWeight: '700', color: active ? '#1d4ed8' : '#0f172a' }}>
+                                            {s.locked ? '🔒 ' : ''}{s.name}
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </View>
+                    </View>
+
+                    <View style={{ gap: 8 }}>
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: '#64748b' }}>2. QUESTION COUNT</Text>
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                            {[10, 25, 50].map((c) => {
+                                const locked = c > (meta?.maxQuestions || 10);
+                                return (
+                                    <TouchableOpacity
+                                        key={c}
+                                        disabled={locked}
+                                        onPress={() => setCount(c)}
+                                        style={{
+                                            flex: 1,
+                                            paddingVertical: 11,
+                                            borderRadius: 12,
+                                            borderWidth: 1,
+                                            alignItems: 'center',
+                                            borderColor: count === c ? '#2563eb' : '#cbd5e1',
+                                            backgroundColor: locked ? '#f1f5f9' : count === c ? '#2563eb' : '#fff',
+                                            opacity: locked ? 0.55 : 1,
+                                        }}
+                                    >
+                                        <Text style={{ fontWeight: '800', color: count === c ? '#fff' : '#0f172a', fontSize: 13 }}>
+                                            {locked ? '🔒 ' : ''}{c} Qs
+                                        </Text>
+                                    </TouchableOpacity>
+                                );
+                            })}
+                        </View>
+                    </View>
+
+                    <View style={{ gap: 8 }}>
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: '#64748b' }}>3. TEST MODE</Text>
+                        <View style={{ flexDirection: 'row', gap: 8 }}>
+                            {[
+                                { id: 'exam', label: '⏱️ Timed Exam (-0.33)' },
+                                { id: 'practice', label: '💡 Tutor Mode' },
+                            ].map((m) => (
+                                <TouchableOpacity
+                                    key={m.id}
+                                    onPress={() => setMode(m.id)}
+                                    style={{
+                                        flex: 1,
+                                        paddingVertical: 11,
+                                        borderRadius: 12,
+                                        borderWidth: 1,
+                                        alignItems: 'center',
+                                        borderColor: mode === m.id ? '#2563eb' : '#cbd5e1',
+                                        backgroundColor: mode === m.id ? '#2563eb' : '#fff',
+                                    }}
+                                >
+                                    <Text style={{ fontWeight: '700', color: mode === m.id ? '#fff' : '#0f172a', fontSize: 13 }}>
+                                        {m.label}
+                                    </Text>
+                                </TouchableOpacity>
+                            ))}
+                        </View>
+                    </View>
+
+                    <TouchableOpacity
+                        onPress={handleStart}
+                        disabled={generating}
+                        style={{
+                            marginTop: 8,
+                            backgroundColor: '#2563eb',
+                            paddingVertical: 14,
+                            borderRadius: 14,
+                            alignItems: 'center',
+                        }}
+                    >
+                        <Text style={{ color: '#fff', fontWeight: '900', fontSize: 15 }}>
+                            {generating ? 'Generating Test...' : `🚀 Start ${count}-Question Custom Test`}
+                        </Text>
+                    </TouchableOpacity>
+                </ScrollView>
+            )}
+        </SafeAreaView>
+    );
+}

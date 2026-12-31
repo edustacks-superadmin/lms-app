@@ -244,6 +244,23 @@ export default function CustomDrawerContent(props) {
                         }}
                     />
 
+                    <DrawerItem
+                        style={getItemStyle('custom-test')}
+                        label={() => (
+                            <View style={styles.menuItemRow}>
+                                <Text style={getLabelStyle('custom-test')}>Custom Test Builder</Text>
+                                <View style={[styles.badge, { backgroundColor: '#2563eb' }]}>
+                                    <Text style={styles.badgeText}>New</Text>
+                                </View>
+                            </View>
+                        )}
+                        icon={() => renderIconBox('options-outline', '#2563eb', '#eff6ff')}
+                        onPress={() => {
+                            props.navigation.closeDrawer();
+                            router.push('/(drawer)/custom-test');
+                        }}
+                    />
+
                     {isFeatureEnabled(appConfig, 'bookmarksEnabled') && (
                         <DrawerItem
                             label={appConfig?.labels?.bookmarks || 'Bookmarks'}
