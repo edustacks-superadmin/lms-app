@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef } from 'react';
-import lamejs from 'lamejs';
+import { Mp3Encoder } from '@breezystack/lamejs';
 import {
     Volume2,
     Download,
@@ -127,7 +127,6 @@ function buildWavBlob(pcmBytes, sampleRate, channels) {
 }
 
 function buildMp3Blob(pcmBytes, sampleRate, channels) {
-    const Mp3Encoder = lamejs.Mp3Encoder;
     const encoder = new Mp3Encoder(channels, sampleRate, 128);
     const samples = new Int16Array(
         pcmBytes.buffer,
@@ -249,7 +248,7 @@ export default function TtsJsonDecoderPage() {
                         Gemini TTS JSON to MP3 Converter
                     </h1>
                     <p className="text-sm text-slate-500 mt-1">
-                        Paste raw Gemini TTS / Live JSON (`audio/l16` base64 chunks) to preview and download as MP3 or WAV.
+                        Paste raw Gemini TTS / Live JSON (audio/l16 base64 chunks) to preview and download as MP3 or WAV.
                     </p>
                 </div>
             </div>
