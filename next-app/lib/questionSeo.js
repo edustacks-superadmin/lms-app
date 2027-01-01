@@ -165,7 +165,7 @@ export const getPublicQuestionById = cache(async function getPublicQuestionById(
 
     let qQuery = db
         .from('questions')
-        .select('id, question_text, explanation, subject_id, difficulty_level, question_type, created_at, updated_at, institute_id')
+        .select('id, question_text, explanation, subject_id, difficulty_level, question_type, created_at, updated_at, institute_id, seo_indexable')
         .eq('id', questionId);
 
     if (instituteId) {
@@ -195,6 +195,7 @@ export const getPublicQuestionById = cache(async function getPublicQuestionById(
                 .from('questions')
                 .select('id, question_text')
                 .eq('subject_id', question.subject_id)
+                .eq('seo_indexable', true)
                 .neq('id', question.id)
                 .order('id', { ascending: false })
                 .limit(8)

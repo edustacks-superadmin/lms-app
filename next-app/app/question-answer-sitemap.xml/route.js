@@ -20,7 +20,8 @@ export async function GET() {
         const { count } = await db
             .from('questions')
             .select('id', { count: 'exact', head: true })
-            .eq('institute_id', instituteId);
+            .eq('institute_id', instituteId)
+            .eq('seo_indexable', true);
         total = count || 0;
     }
 

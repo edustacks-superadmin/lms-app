@@ -59,6 +59,9 @@ export async function generateMetadata({ params }) {
     return {
         title: `[MCQ] ${titleSnippet}`,
         description: descriptionParts.join(' ').slice(0, 300),
+        robots: question.seo_indexable
+            ? { index: true, follow: true }
+            : { index: false, follow: true },
         alternates: {
             canonical: canonicalUrl,
         },

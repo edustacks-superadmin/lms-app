@@ -14,7 +14,8 @@ export async function generateSitemaps() {
 
     const { count } = await db
         .from('questions')
-        .select('id', { count: 'exact', head: true });
+        .select('id', { count: 'exact', head: true })
+        .eq('seo_indexable', true);
 
     const total = count || 0;
     const numSitemaps = Math.max(1, Math.ceil(total / CHUNK_SIZE));
@@ -46,6 +47,7 @@ export default async function sitemap({ id }) {
                 .from('questions')
                 .select('id, question_text, updated_at, created_at')
                 .eq('institute_id', instituteId)
+                .eq('seo_indexable', true)
                 .order('id', { ascending: true })
                 .range(offset, batchEnd)
         );
