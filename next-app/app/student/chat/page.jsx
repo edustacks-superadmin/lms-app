@@ -19,6 +19,7 @@ import {
 import { useInstitute } from '../../../context/InstituteContext';
 import ChatMarkdownMessage from '../../../components/ChatMarkdownMessage';
 import AIChatSettingsModal, { DEFAULT_AI_PREFS } from '../../../components/AIChatSettingsModal';
+import TinyAsrMicButton from '../../../components/TinyAsrMicButton';
 
 const CHAT_STORAGE_KEY = 'ai_chat_history_v1';
 const PREFS_STORAGE_KEY = 'ai_chat_user_profile_v1';
@@ -486,6 +487,12 @@ function StudentChatContent() {
                                 style={{ minHeight: '24px' }}
                             />
                         </div>
+                        <TinyAsrMicButton
+                            disabled={isLoading}
+                            onTranscript={(text) =>
+                                setInputText((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text))
+                            }
+                        />
                         <button
                             type="button"
                             onClick={() => sendChatMessage()}

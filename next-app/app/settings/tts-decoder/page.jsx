@@ -11,7 +11,15 @@ import {
     Loader2,
     CheckCircle2,
     AlertCircle,
+    Subtitles,
+    FileAudio,
 } from 'lucide-react';
+import {
+    TINYASR_LANGS,
+    pcmBytesTo16kFloat32,
+    audioFileTo16kFloat32,
+    transcribeWithTinyAsr,
+} from '@/lib/tinyasrClient';
 
 function extractAudioChunks(rawInput) {
     const trimmed = String(rawInput || '').trim();
@@ -170,6 +178,14 @@ export default function TtsJsonDecoderPage() {
     const [error, setError] = useState('');
     const [result, setResult] = useState(null);
     const fileInputRef = useRef(null);
+    const audioUploadRef = useRef(null);
+
+    const [asrLang, setAsrLang] = useState('ta');
+    const [asrBusy, setAsrBusy] = useState(false);
+    const [asrStatus, setAsrStatus] = useState('');
+    const [asrProgress, setAsrProgress] = useState(0);
+    const [asrError, setAsrError] = useState('');
+    const [captions, setCaptions] = useState(null);
 
     const revokeUrls = (prev) => {
         if (prev?.mp3Url) URL.revokeObjectURL(prev.mp3Url);
@@ -196,8 +212,10 @@ export default function TtsJsonDecoderPage() {
                     wavSizeKb: Math.round(wavBlob.size / 1024),
                     mp3Url: URL.createObjectURL(mp3Blob),
                     wavUrl: URL.createObjectURL(wavBlob),
+                    pcmBytes,
                 };
             });
+            setCaptions(null);
         } catch (err) {
             setError(err?.message || 'Failed to decode JSON audio.');
         } finally {
@@ -231,10 +249,67 @@ export default function TtsJsonDecoderPage() {
     const handleClear = () => {
         setRawJson('');
         setError('');
+        setCaptions(null);
+        setAsrError('');
+        setAsrStatus('');
         setResult((prev) => {
             revokeUrls(prev);
             return null;
         });
+    };
+
+    const runTinyAsr = async (pcm16k) => {
+        setAsrError('');
+        setAsrBusy(true);
+        setAsrProgress(0);
+        try {
+            const res = await transcribeWithTinyAsr({
+                pcm16k,
+                langCode: asrLang,
+                onStatus: setAsrStatus,
+                onProgress: setAsrProgress,
+            });
+            setCaptions(res);
+            const speed = res.rtf > 0 ? ` (${(1 / res.rtf).toFixed(1)}× real-time)` : '';
+            setAsrStatus(`Done — ${res.words.length} words, ${res.cues.length} cues${speed}`);
+            setAsrProgress(1);
+        } catch (err) {
+            setAsrError(err?.message || 'TinyASR transcription failed.');
+        } finally {
+            setAsrBusy(false);
+        }
+    };
+
+    const handleTranscribeDecoded = async () => {
+        if (!result?.pcmBytes) return;
+        const pcm16k = pcmBytesTo16kFloat32(result.pcmBytes, result.sampleRate, result.channels);
+        await runTinyAsr(pcm16k);
+    };
+
+    const handleTranscribeAudioFile = async (e) => {
+        const f = e.target.files?.[0];
+        if (!f) return;
+        e.target.value = '';
+        setAsrError('');
+        setAsrBusy(true);
+        setAsrStatus(`Decoding ${f.name}...`);
+        try {
+            const pcm16k = await audioFileTo16kFloat32(f);
+            await runTinyAsr(pcm16k);
+        } catch (err) {
+            setAsrError(err?.message || 'Could not decode audio file.');
+            setAsrBusy(false);
+        }
+    };
+
+    const downloadTextFile = (content, ext, mime) => {
+        const blob = new Blob([content], { type: mime });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${safeStem}.${ext}`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
     };
 
     const safeStem = (fileName || 'gemini-tts-audio').trim().replace(/[^a-zA-Z0-9_-]+/g, '-');
@@ -368,6 +443,125 @@ export default function TtsJsonDecoderPage() {
                                 <Download className="w-4 h-4" />
                                 Download WAV ({result.wavSizeKb} KB)
                             </a>
+                        </div>
+                    </div>
+                )}
+            </div>
+
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
+                            <Subtitles className="w-4 h-4 text-indigo-600" />
+                            Auto-Captions (TinyASR On-Device WASM)
+                        </h2>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                            100% browser-based speech-to-text with word timestamps (.srt, .vtt, .json) — zero server cost.
+                        </p>
+                    </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                    <select
+                        value={asrLang}
+                        disabled={asrBusy}
+                        onChange={(e) => setAsrLang(e.target.value)}
+                        className="px-3 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    >
+                        {TINYASR_LANGS.map((l) => (
+                            <option key={l.code} value={l.code}>
+                                {l.label}
+                            </option>
+                        ))}
+                    </select>
+
+                    {result?.pcmBytes && (
+                        <button
+                            type="button"
+                            disabled={asrBusy}
+                            onClick={handleTranscribeDecoded}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-xs font-semibold transition-colors"
+                        >
+                            {asrBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Subtitles className="w-4 h-4" />}
+                            Transcribe Decoded Audio
+                        </button>
+                    )}
+
+                    <button
+                        type="button"
+                        disabled={asrBusy}
+                        onClick={() => audioUploadRef.current?.click()}
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-700 text-xs font-semibold transition-colors"
+                    >
+                        <FileAudio className="w-4 h-4" />
+                        Transcribe .wav / .mp3 File
+                    </button>
+                    <input
+                        ref={audioUploadRef}
+                        type="file"
+                        accept="audio/*,video/*"
+                        onChange={handleTranscribeAudioFile}
+                        className="hidden"
+                    />
+                </div>
+
+                {(asrStatus || asrBusy) && (
+                    <div className="space-y-1.5">
+                        <div className="text-xs font-medium text-slate-600">{asrStatus}</div>
+                        {asrBusy && (
+                            <div className="w-full h-2 bg-slate-100 rounded-full overflow-hidden">
+                                <div
+                                    className="h-full bg-indigo-600 transition-all duration-200"
+                                    style={{ width: `${Math.round(asrProgress * 100)}%` }}
+                                />
+                            </div>
+                        )}
+                    </div>
+                )}
+
+                {asrError && (
+                    <div className="p-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-center gap-2">
+                        <AlertCircle className="w-4 h-4 shrink-0" />
+                        <span>{asrError}</span>
+                    </div>
+                )}
+
+                {captions && (
+                    <div className="p-4 rounded-xl bg-indigo-50/60 border border-indigo-200 space-y-3">
+                        <div className="text-xs font-medium text-slate-800 whitespace-pre-wrap leading-relaxed max-h-48 overflow-y-auto bg-white p-3 rounded-lg border border-indigo-100">
+                            {captions.text}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            <button
+                                type="button"
+                                onClick={() => downloadTextFile(captions.srt, 'srt', 'text/plain;charset=utf-8')}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors"
+                            >
+                                <Download className="w-4 h-4" />
+                                Download .srt
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => downloadTextFile(captions.vtt, 'vtt', 'text/vtt;charset=utf-8')}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                            >
+                                <Download className="w-4 h-4" />
+                                Download .vtt
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    downloadTextFile(
+                                        JSON.stringify({ lang: captions.lang, cues: captions.cues, words: captions.words }, null, 2),
+                                        'captions.json',
+                                        'application/json;charset=utf-8'
+                                    )
+                                }
+                                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold transition-colors"
+                            >
+                                <Download className="w-4 h-4" />
+                                Word Timestamps .json
+                            </button>
                         </div>
                     </div>
                 )}

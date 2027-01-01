@@ -6,6 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useInstitute } from '@/context/InstituteContext';
 import { supabase } from '@/supabaseClient';
 import { MessageCircle, Plus, Pin, Lock, Clock, User, ArrowLeft, Search } from 'lucide-react';
+import TinyAsrMicButton from '@/components/TinyAsrMicButton';
 
 export default function ForumPage() {
     const router = useRouter();
@@ -174,14 +175,20 @@ export default function ForumPage() {
             </div>
 
             {/* Search */}
-            <div className="relative mb-6">
-                <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                    type="text"
-                    placeholder="Search discussions..."
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
+            <div className="flex items-center gap-2 mb-6">
+                <div className="relative flex-1">
+                    <Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                        type="text"
+                        placeholder="Search discussions..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-gray-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
+                    />
+                </div>
+                <TinyAsrMicButton
+                    defaultLang="ta"
+                    onTranscript={(text) => setSearchQuery(text)}
                 />
             </div>
 
@@ -198,14 +205,24 @@ export default function ForumPage() {
                             className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none mb-3"
                             required
                         />
-                        <textarea
-                            placeholder="What would you like to discuss?"
-                            value={newContent}
-                            onChange={(e) => setNewContent(e.target.value)}
-                            rows={4}
-                            className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-none mb-4"
-                            required
-                        />
+                        <div className="relative mb-4">
+                            <textarea
+                                placeholder="What would you like to discuss?"
+                                value={newContent}
+                                onChange={(e) => setNewContent(e.target.value)}
+                                rows={4}
+                                className="w-full px-4 py-2.5 rounded-xl border border-gray-200 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none resize-none"
+                                required
+                            />
+                            <div className="mt-2 flex justify-end">
+                                <TinyAsrMicButton
+                                    defaultLang="ta"
+                                    onTranscript={(text) =>
+                                        setNewContent((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text))
+                                    }
+                                />
+                            </div>
+                        </div>
                         <div className="flex gap-3 justify-end">
                             <button
                                 type="button"
