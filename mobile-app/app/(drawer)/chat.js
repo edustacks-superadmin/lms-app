@@ -864,18 +864,10 @@ export default function AIChat() {
                         </View>
                     )}
 
-                    <View className="flex-row items-end">
-                        <TouchableOpacity
-                            onPress={handlePickImage}
-                            disabled={isLoading || isRecording}
-                            style={{ backgroundColor: colors.subtle }}
-                            className="w-11 h-11 rounded-full items-center justify-center mr-2"
-                        >
-                            <Ionicons name="image-outline" size={21} color={isDark ? '#93c5fd' : '#2563eb'} />
-                        </TouchableOpacity>
+                    <View className="gap-2">
                         <TextInput
                             style={{ backgroundColor: colors.subtle, color: colors.text }}
-                            className="flex-1 rounded-2xl px-4 py-3 max-h-28"
+                            className="w-full rounded-2xl px-4 py-3 max-h-32"
                             placeholder={attachedImage ? 'Add a question about this photo...' : 'Ask me anything...'}
                             placeholderTextColor="#94a3b8"
                             value={inputText}
@@ -884,26 +876,36 @@ export default function AIChat() {
                             maxLength={2000}
                             editable={!isLoading && !isRecording}
                         />
-                        <View className="ml-2">
-                            <TinyAsrVoiceButton
-                                size="lg"
-                                defaultLang="ta"
-                                isDark={isDark}
-                                disabled={isLoading}
-                                onTranscript={(text) =>
-                                    setInputText((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text))
-                                }
-                            />
+                        <View className="flex-row items-center justify-between">
+                            <View className="flex-row items-center">
+                                <TouchableOpacity
+                                    onPress={handlePickImage}
+                                    disabled={isLoading || isRecording}
+                                    style={{ backgroundColor: colors.subtle }}
+                                    className="w-11 h-11 rounded-full items-center justify-center mr-2"
+                                >
+                                    <Ionicons name="image-outline" size={21} color={isDark ? '#93c5fd' : '#2563eb'} />
+                                </TouchableOpacity>
+                                <TinyAsrVoiceButton
+                                    size="lg"
+                                    defaultLang="ta"
+                                    isDark={isDark}
+                                    disabled={isLoading}
+                                    onTranscript={(text) =>
+                                        setInputText((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text))
+                                    }
+                                />
+                            </View>
+                            <TouchableOpacity
+                                onPress={handleSend}
+                                disabled={(!inputText.trim() && !attachedImage) || isLoading}
+                                className={`w-11 h-11 rounded-full items-center justify-center ${
+                                    (inputText.trim() || attachedImage) && !isLoading ? 'bg-blue-600' : (isDark ? 'bg-slate-700' : 'bg-gray-300')
+                                }`}
+                            >
+                                <Ionicons name="send" size={18} color="white" />
+                            </TouchableOpacity>
                         </View>
-                        <TouchableOpacity
-                            onPress={handleSend}
-                            disabled={(!inputText.trim() && !attachedImage) || isLoading}
-                            className={`ml-2 w-11 h-11 rounded-full items-center justify-center ${
-                                (inputText.trim() || attachedImage) && !isLoading ? 'bg-blue-600' : (isDark ? 'bg-slate-700' : 'bg-gray-300')
-                            }`}
-                        >
-                            <Ionicons name="send" size={18} color="white" />
-                        </TouchableOpacity>
                     </View>
                 </View>
             </KeyboardAvoidingView>
