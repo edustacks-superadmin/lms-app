@@ -463,18 +463,84 @@ def generate_post_slides_and_speech(gemini_keys, post: dict) -> tuple[list[tuple
 def render_post_slides(post: dict, slides_data: list[tuple[str, str]], out_dir: Path):
     html_pages = []
     out_paths = []
-    title_esc = html.escape(post["title"])
+    raw_title = clean_text(post.get("title") or "Exam Alert")
+    short_title = raw_title if len(raw_title) <= 68 else raw_title[:65].rsplit(" ", 1)[0] + "..."
+    title_esc = html.escape(short_title)
     icons = ["🚨", "📌", "🚀"]
+    stages = ["ALERT • 1/3", "DETAILS • 2/3", "ACTION • 3/3"]
+    ctas = [
+        ("📅 Check Official Dates", "Full schedule, eligibility & PDF link posted on our website."),
+        ("⚡ Don't Wait for Last Date", "Save this update & start practicing PYQs + Mock Tests today."),
+        ("📥 Read Full Post & Free PDFs", "Direct blog link & Free Study Material in First Comment 👇"),
+    ]
 
     for i, (badge, body) in enumerate(slides_data):
-        body_esc = html.escape(body)
-        inner = (
-            f'<div class="topic-pill">{icons[i % 3]} {html.escape(badge)}</div>'
-            f'<div class="hook-pill" style="font-size:30px; line-height:1.25; padding:18px 22px;">{title_esc}</div>'
-            f'<div class="q-card" style="font-size:29px; line-height:1.4; flex:1; display:flex; align-items:center;">{body_esc}</div>'
-            f'<div class="status-card status-challenge">👉 Point {i + 1} of 3 • Full Details in First Comment!</div>'
+        body_esc = html.escape(clean_text(body))
+        cta_title, cta_body = ctas[i % len(ctas)]
+        dots_html = "".join(
+            f'<div style="width:{"44px" if j == i else "24px"};height:8px;border-radius:999px;background:{"#facc15" if j == i else "rgba(255,255,255,0.22)"};"></div>'
+            for j in range(len(slides_data))
         )
-        html_pages.append(_wrap_short_html(inner))
+        page = f"""<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin/>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Tamil:wght@500;700;900&family=Inter:wght@600;800;900&display=swap" rel="stylesheet"/>
+<style>
+  * {{ box-sizing: border-box; margin: 0; padding: 0; }}
+  body {{
+    width: 1080px; height: 1920px; overflow: hidden;
+    font-family: 'Inter', 'Noto Sans Tamil', sans-serif;
+    background: radial-gradient(circle at 18% 12%, #1e3a8a 0%, #091124 46%, #040814 100%);
+    color: #f8fafc;
+    display: flex; flex-direction: column; justify-content: space-between;
+    padding: 78px 62px 92px 62px;
+  }}
+</style>
+</head>
+<body>
+  <div>
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;">
+      <div style="background:rgba(15,23,42,0.92);border:2px solid #38bdf8;border-radius:999px;padding:10px 22px;font-size:22px;font-weight:900;color:#f8fafc;">
+        {icons[i % 3]} {html.escape(badge[:28])}
+      </div>
+      <div style="background:linear-gradient(135deg,#facc15,#ef4444);border-radius:999px;padding:10px 24px;font-size:22px;font-weight:900;color:#0f172a;">
+        {stages[i % 3]}
+      </div>
+    </div>
+
+    <div style="margin-top:24px;background:rgba(250,204,21,0.14);border:2px solid #facc15;color:#fde047;padding:14px 22px;border-radius:16px;font-size:26px;font-weight:900;line-height:1.3;">
+      📢 {title_esc}
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:28px;margin-top:34px;">
+      <div style="background:rgba(15,23,42,0.88);border:2px solid rgba(255,255,255,0.18);border-left:10px solid #facc15;border-radius:28px;padding:38px 34px;box-shadow:0 18px 44px rgba(0,0,0,0.5);">
+        <div style="font-size:32px;font-weight:900;color:#fde047;margin-bottom:14px;">📌 Key Highlight</div>
+        <div style="font-size:34px;font-weight:600;line-height:1.45;color:#f1f5f9;">{body_esc}</div>
+      </div>
+
+      <div style="background:rgba(15,23,42,0.88);border:2px solid rgba(255,255,255,0.18);border-left:10px solid #38bdf8;border-radius:28px;padding:34px 34px;box-shadow:0 18px 44px rgba(0,0,0,0.5);">
+        <div style="font-size:30px;font-weight:900;color:#38bdf8;margin-bottom:10px;">{cta_title}</div>
+        <div style="font-size:29px;font-weight:600;line-height:1.42;color:#cbd5e1;">{cta_body}</div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <div style="background:rgba(4,8,20,0.92);border:2px solid rgba(250,204,21,0.8);border-radius:22px;padding:20px 24px;text-align:center;font-size:27px;font-weight:800;color:#facc15;">
+      👉 Full Details &amp; Official Link in First Comment!
+    </div>
+    <div style="margin-top:16px;background:rgba(255,255,255,0.96);color:#0f172a;border-radius:18px;padding:16px 22px;display:flex;align-items:center;justify-content:space-between;font-size:22px;font-weight:900;">
+      <span>📱 Mahesh IES Academy App</span>
+      <span style="color:#1d4ed8;font-size:20px;font-weight:800;">4,400+ PYQs &amp; Alerts</span>
+    </div>
+    <div style="display:flex;gap:10px;justify-content:center;margin-top:14px;">{dots_html}</div>
+  </div>
+</body>
+</html>"""
+        html_pages.append(page)
         out_paths.append(out_dir / f"slide_post_{i}.png")
 
     render_html_slides(html_pages, out_paths)
