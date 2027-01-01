@@ -865,6 +865,25 @@ def crosspost_to_whatsapp(cfg: dict, targets: list[str], message_text: str):
         print(f"[WhatsApp Crosspost Fatal]: {e}")
 
 
+def format_instagram_caption(caption: str) -> str:
+    """Convert YouTube Shorts captions into clean Instagram Reels-native captions."""
+    txt = str(caption or "").strip()
+    txt = re.sub(r"#(?:youtube)?shorts?\b", "", txt, flags=re.I)
+    txt = re.sub(r"\b(?:link\s+in\s+(?:description|first\s+comment)|first\s+comment\s+for\s+link)\b", "Tap Link in Bio", txt, flags=re.I)
+    txt = re.sub(r"\bsubscribe\s*(?:now|for\s+more)?!*", "Follow @maheshiesacademy", txt, flags=re.I)
+    txt = re.sub(r"https?://\S+", "", txt)
+    txt = re.sub(r"[ \t]+", " ", txt)
+    txt = re.sub(r"\n{3,}", "\n\n", txt).strip()
+    footer = (
+        "\n\n🔗 Tap Link in Bio for Free PDFs, PYQs & Test Series!"
+        "\n💾 Save this Reel & Follow @maheshiesacademy"
+        "\n#TNPSC #SSCJE #GATE2027 #RRBJE #CivilEngineering #MaheshIESAcademy"
+    )
+    if "link in bio" not in txt.lower():
+        txt = f"{txt}{footer}"
+    return txt[:2100]
+
+
 def crosspost_to_instagram_reels(cfg: dict, video_path: Path, caption: str):
     """Upload the rendered 9:16 MP4 directly to Instagram Reels via Meta Graph resumable upload."""
     ig_id = cfg.get("ig_user_id")
@@ -873,13 +892,14 @@ def crosspost_to_instagram_reels(cfg: dict, video_path: Path, caption: str):
         return
     try:
         import time
+        ig_caption = format_instagram_caption(caption)
         file_size = video_path.stat().st_size
         init_res = requests.post(
             f"https://graph.facebook.com/v24.0/{ig_id}/media",
             data={
                 "media_type": "REELS",
                 "upload_type": "resumable",
-                "caption": caption[:2100],
+                "caption": ig_caption,
                 "share_to_feed": "true",
                 "access_token": token,
             },
