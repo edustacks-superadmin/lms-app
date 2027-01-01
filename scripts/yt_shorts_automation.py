@@ -879,7 +879,7 @@ def format_instagram_caption(caption: str) -> str:
         "\n💾 Save this Reel & Follow @maheshiesacademy"
         "\n#TNPSC #SSCJE #GATE2027 #RRBJE #CivilEngineering #MaheshIESAcademy"
     )
-    if "link in bio" not in txt.lower():
+    if "#maheshiesacademy" not in txt.lower():
         txt = f"{txt}{footer}"
     return txt[:2100]
 
