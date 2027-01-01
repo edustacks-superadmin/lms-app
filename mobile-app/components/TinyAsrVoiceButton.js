@@ -17,6 +17,7 @@ export default function TinyAsrVoiceButton({
     showLangToggle = true,
     disabled = false,
     isDark = false,
+    size = 'md',
 }) {
     const [lang, setLang] = useState(defaultLang);
     const [recording, setRecording] = useState(null);
@@ -99,6 +100,11 @@ export default function TinyAsrVoiceButton({
         } catch { /* ignore */ }
     };
 
+    const isLg = size === 'lg';
+    const btnDim = isLg ? 'w-11 h-11' : 'w-9 h-9';
+    const langDim = isLg ? 'h-11 px-3 rounded-xl' : 'px-1.5 py-1 rounded-md';
+    const iconSize = isLg ? 20 : 18;
+
     return (
         <View className="flex-row items-center">
             <View style={{ width: 0, height: 0, overflow: 'hidden', position: 'absolute' }}>
@@ -114,11 +120,11 @@ export default function TinyAsrVoiceButton({
                 <TouchableOpacity
                     onPress={() => !isRecording && !isBusy && setLang((p) => (p === 'ta' ? 'en' : 'ta'))}
                     disabled={isRecording || isBusy || disabled}
-                    className={`px-1.5 py-1 rounded-md mr-1 border ${
+                    className={`${langDim} items-center justify-center mr-1.5 border ${
                         isDark ? 'bg-slate-800 border-slate-700' : 'bg-slate-100 border-slate-200'
                     }`}
                 >
-                    <Text className={`text-[10px] font-bold uppercase ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
+                    <Text className={`${isLg ? 'text-xs' : 'text-[10px]'} font-bold uppercase ${isDark ? 'text-slate-300' : 'text-slate-600'}`}>
                         {lang}
                     </Text>
                 </TouchableOpacity>
@@ -126,7 +132,7 @@ export default function TinyAsrVoiceButton({
             <TouchableOpacity
                 onPress={handleToggle}
                 disabled={disabled || isBusy}
-                className={`w-9 h-9 rounded-full items-center justify-center ${
+                className={`${btnDim} rounded-full items-center justify-center ${
                     isRecording
                         ? 'bg-rose-600'
                         : isDark
@@ -140,7 +146,7 @@ export default function TinyAsrVoiceButton({
                 ) : (
                     <Ionicons
                         name={isRecording ? 'stop' : 'mic-outline'}
-                        size={18}
+                        size={iconSize}
                         color={isRecording ? '#ffffff' : isDark ? '#e2e8f0' : '#334155'}
                     />
                 )}

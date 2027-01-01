@@ -886,32 +886,20 @@ export default function AIChat() {
                         />
                         <View className="ml-2">
                             <TinyAsrVoiceButton
+                                size="lg"
                                 defaultLang="ta"
                                 isDark={isDark}
-                                disabled={isLoading || isRecording}
+                                disabled={isLoading}
                                 onTranscript={(text) =>
                                     setInputText((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text))
                                 }
                             />
                         </View>
                         <TouchableOpacity
-                            onPress={handleToggleVoice}
-                            disabled={isLoading}
-                            className={`ml-2 w-11 h-11 rounded-full items-center justify-center ${
-                                isRecording ? 'bg-rose-600' : (isDark ? 'bg-slate-800' : 'bg-slate-200')
-                            }`}
-                        >
-                            <Ionicons
-                                name={isRecording ? 'stop' : 'mic-outline'}
-                                size={20}
-                                color={isRecording ? '#ffffff' : (isDark ? '#e2e8f0' : '#334155')}
-                            />
-                        </TouchableOpacity>
-                        <TouchableOpacity
                             onPress={handleSend}
-                            disabled={(!inputText.trim() && !attachedImage) || isLoading || isRecording}
+                            disabled={(!inputText.trim() && !attachedImage) || isLoading}
                             className={`ml-2 w-11 h-11 rounded-full items-center justify-center ${
-                                (inputText.trim() || attachedImage) && !isLoading && !isRecording ? 'bg-blue-600' : (isDark ? 'bg-slate-700' : 'bg-gray-300')
+                                (inputText.trim() || attachedImage) && !isLoading ? 'bg-blue-600' : (isDark ? 'bg-slate-700' : 'bg-gray-300')
                             }`}
                         >
                             <Ionicons name="send" size={18} color="white" />
