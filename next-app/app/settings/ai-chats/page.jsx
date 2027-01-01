@@ -15,9 +15,12 @@ import {
     AlertTriangle,
     CheckCircle2,
     Circle,
+    Subtitles,
+    Loader2,
 } from 'lucide-react';
 import { supabase } from '../../../supabaseClient';
 import { useInstitute } from '../../../context/InstituteContext';
+import { audioFileTo16kFloat32, transcribeWithTinyAsr } from '@/lib/tinyasrClient';
 
 export default function AIChatLogsPage() {
     const { institute } = useInstitute();
@@ -28,6 +31,9 @@ export default function AIChatLogsPage() {
     const [error, setError] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
     const [feedbackFilter, setFeedbackFilter] = useState('all');
+    const [voiceTranscripts, setVoiceTranscripts] = useState({});
+    const [transcribingUrl, setTranscribingUrl] = useState(null);
+    const [transcribeLang, setTranscribeLang] = useState('ta');
     const [modelFilter, setModelFilter] = useState('all');
     const [expandedIds, setExpandedIds] = useState({});
     const [activeTab, setActiveTab] = useState('web'); // 'web' | 'bots'
@@ -280,16 +286,67 @@ export default function AIChatLogsPage() {
         }
     };
 
+    const handleTranscribeVoiceNote = async (url) => {
+        if (!url || transcribingUrl) return;
+        setTranscribingUrl(url);
+        try {
+            const resp = await fetch(url);
+            if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+            const blob = await resp.blob();
+            const pcm16k = await audioFileTo16kFloat32(blob);
+            const res = await transcribeWithTinyAsr({ pcm16k, langCode: transcribeLang });
+            setVoiceTranscripts((prev) => ({
+                ...prev,
+                [url]: (res.text || '').trim() || '(No speech detected)',
+            }));
+        } catch (err) {
+            setVoiceTranscripts((prev) => ({
+                ...prev,
+                [url]: `Error: ${err?.message || 'Could not transcribe'}`,
+            }));
+        } finally {
+            setTranscribingUrl(null);
+        }
+    };
+
     const renderBotMessageContent = (rawMsg) => {
         const text = String(rawMsg || '');
         const voiceMatch = text.match(/^\[Voice Note\](?:\s+(https?:\/\/\S+))?([\s\S]*)$/i);
         if (voiceMatch) {
             const url = voiceMatch[1];
             const rest = (voiceMatch[2] || '').trim();
+            const localTranscript = url ? voiceTranscripts[url] : null;
+            const isBusy = Boolean(url && transcribingUrl === url);
             return (
                 <div className="space-y-1.5">
                     {url ? (
-                        <audio controls preload="none" src={url} className="w-full max-w-sm h-9" />
+                        <div className="space-y-1.5">
+                            <audio controls preload="none" src={url} className="w-full max-w-sm h-9" />
+                            <div className="flex items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setTranscribeLang((l) => (l === 'ta' ? 'en' : 'ta'))}
+                                    disabled={Boolean(transcribingUrl)}
+                                    className="px-1.5 py-0.5 rounded text-[10px] font-bold uppercase bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200"
+                                >
+                                    {transcribeLang}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => handleTranscribeVoiceNote(url)}
+                                    disabled={Boolean(transcribingUrl)}
+                                    className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-[11px] font-semibold border border-indigo-200 disabled:opacity-50"
+                                >
+                                    {isBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Subtitles className="w-3 h-3" />}
+                                    {isBusy ? 'Transcribing...' : 'Transcribe (TinyASR)'}
+                                </button>
+                            </div>
+                            {localTranscript && (
+                                <div className="p-2 rounded-lg bg-indigo-50/70 border border-indigo-100 text-xs text-slate-800 whitespace-pre-wrap">
+                                    {localTranscript}
+                                </div>
+                            )}
+                        </div>
                     ) : (
                         <span className="inline-block text-[11px] font-medium text-slate-500">[Voice Note]</span>
                     )}

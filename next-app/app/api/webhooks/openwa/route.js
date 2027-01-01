@@ -17,6 +17,7 @@ import {
 import { isReminderIntent, handleReminderIntent } from '@/lib/studentReminders';
 import { recordExternalGroupActivity, recordNewGroupJoiner } from '@/lib/server/primeLeadRadar';
 import { detectAndLogUnmetCourseDemand } from '@/lib/server/demandHunter';
+import { transcribeAudioWithTinyAsr } from '@/lib/serverTinyAsr';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -387,13 +388,25 @@ export async function POST(req) {
             } catch (upErr) {
                 console.warn('[OpenWA] R2 media upload skipped:', upErr?.message);
             }
-            const mediaResult = await generateStudyMentorMediaReply({ ...mediaInfo, history, platform: 'whatsapp' });
+            const tinyTranscript = isAudio
+                ? await transcribeAudioWithTinyAsr(mediaInfo.base64Data, mediaInfo.mimeType)
+                : null;
+
+            let mediaResult = null;
+            if (tinyTranscript) {
+                const promptText = [tinyTranscript, mediaInfo.caption].filter(Boolean).join('\n');
+                const reply = await generateStudyMentorReply(promptText, history, { platform: 'whatsapp', chatId: rawChatId });
+                mediaResult = { reply, transcript: tinyTranscript };
+            } else {
+                mediaResult = await generateStudyMentorMediaReply({ ...mediaInfo, history, platform: 'whatsapp' });
+            }
+
             const mediaReply = mediaResult?.reply
                 ? sanitizePlainMath(mediaResult.reply)
                 : 'Thanks for sending that! Please type the question text or share your Order ID / doubt here so I can help right away.';
             const userMediaLog = [
                 `${isAudio ? '[Voice Note]' : '[Image]'}${mediaUrl ? ` ${mediaUrl}` : ''}`,
-                mediaResult?.transcript ? `Transcript: ${mediaResult.transcript}` : '',
+                mediaResult?.transcript ? `Transcript${tinyTranscript ? ' (TinyASR)' : ''}: ${mediaResult.transcript}` : '',
                 mediaInfo.caption || '',
             ].filter(Boolean).join('\n');
 
