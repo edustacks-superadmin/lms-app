@@ -10,6 +10,7 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTheme } from '../../../context/ThemeContext';
 import { ProductCardSkeleton } from '../../../components/SkeletonLoader';
 import { cartService } from '../../../lib/cartService';
+import TinyAsrVoiceButton from '../../../components/TinyAsrVoiceButton';
 
 // ─── Smart Auto-Classifier ─────────────────────────────────────────────────────
 // Extracts Exam Board, Target Post, and Resource Format from product title
@@ -911,6 +912,12 @@ export default function Store() {
                             </TouchableOpacity>
                         )}
                     </View>
+
+                    <TinyAsrVoiceButton
+                        defaultLang="en"
+                        isDark={isDark}
+                        onTranscript={(text) => setSearchQuery(text)}
+                    />
 
                     {/* Filter Button with active badge */}
                     <TouchableOpacity

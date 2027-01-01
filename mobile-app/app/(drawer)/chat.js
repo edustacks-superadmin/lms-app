@@ -27,6 +27,7 @@ import { supabase } from '../../lib/supabase';
 import { getApiUrl } from '../../config/organization';
 import * as Clipboard from 'expo-clipboard';
 import { sendChatViaBackend, parseRecommendations, getLastModelUsed } from '../../lib/geminiService';
+import TinyAsrVoiceButton from '../../components/TinyAsrVoiceButton';
 import {
     fetchChatCatalogContext,
     getProductImageUrl,
@@ -883,6 +884,16 @@ export default function AIChat() {
                             maxLength={2000}
                             editable={!isLoading && !isRecording}
                         />
+                        <View className="ml-2">
+                            <TinyAsrVoiceButton
+                                defaultLang="ta"
+                                isDark={isDark}
+                                disabled={isLoading || isRecording}
+                                onTranscript={(text) =>
+                                    setInputText((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text))
+                                }
+                            />
+                        </View>
                         <TouchableOpacity
                             onPress={handleToggleVoice}
                             disabled={isLoading}

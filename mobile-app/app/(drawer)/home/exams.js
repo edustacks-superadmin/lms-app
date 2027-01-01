@@ -17,6 +17,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../../../context/ThemeContext';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import TinyAsrVoiceButton from '../../../components/TinyAsrVoiceButton';
 
 const EXAMS_CACHE_KEY = '@exams_list_cache';
 
@@ -587,6 +588,13 @@ export default function Exams() {
                             <Ionicons name="close-circle" size={16} color="#94a3b8" />
                         </TouchableOpacity>
                     )}
+                    <View className="ml-1.5">
+                        <TinyAsrVoiceButton
+                            defaultLang="en"
+                            isDark={isDark}
+                            onTranscript={(text) => setSearchQuery(text)}
+                        />
+                    </View>
                 </View>
 
                 {/* Filter Tabs */}
