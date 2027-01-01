@@ -13,9 +13,6 @@ export async function generateMetadata() {
     return {
         title: "Store - Browse Courses & Products",
         description: "Explore our collection of online courses, test series, and digital products.",
-        alternates: {
-            canonical: '/store',
-        },
         openGraph: {
             title: "Store - Browse Courses & Products",
             url: `${baseUrl}/store`,
