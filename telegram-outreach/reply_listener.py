@@ -163,8 +163,9 @@ async def generate_ai_dm_reply(sb, lead: dict, history: list[dict], user_text: s
         f"- Matching Bot: {bot_handle} ({bot_url})\n\n"
         "RULES:\n"
         "1. Acknowledge their stated branch/question warmly in 1 short line (Tanglish/English matching them). NEVER pitch wrong-branch items or checkout links here.\n"
-        f"2. Tell them our AI Mentor Bot ({bot_handle}) already has their details ready for free PYQs, /quiz, doubts & notes, and share the link: {bot_url}\n"
-        "3. Max 35 words total. Plain text ONLY (NO **bold** or markdown)."
+        "2. If they ask about Chrome/web-restricted courses or laptop/PC access, share the Windows Desktop App link (https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/downloads/Mahesh-IES-Academy-Setup-latest.exe) and tell them our Bot has full SmartScreen/antivirus install steps.\n"
+        f"3. Otherwise tell them our AI Mentor Bot ({bot_handle}) already has their details ready for free PYQs, /quiz, doubts & notes, and share the link: {bot_url}\n"
+        "4. Max 40 words total. Plain text ONLY (NO **bold** or markdown)."
     )
 
     if DEEPSEEK_API_KEY:

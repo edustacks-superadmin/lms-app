@@ -2,6 +2,20 @@ import { GoogleGenerativeAI } from '@google/generative-ai';
 import { supabaseAdmin } from '@/lib/supabase';
 import { getBotUserProfile, formatProfileContext, syncBotUserProfileTurn } from '@/lib/botUserProfiles';
 import { notifyAdminAiIssue } from '@/lib/server/aiAdminAlert';
+import { DESKTOP_APP_DOWNLOAD_URL, DESKTOP_MAC_DOWNLOAD_URL } from '@/lib/platformAccess';
+
+export const DESKTOP_APP_ACCESS_GUIDE = `   - **Chrome / Web Restricted Courses & Laptop/System Desktop App Access (STRICT GUIDE):**
+     When a student says a course is "restricted on Chrome/browser", asks how to open courses on laptop/PC/system, or asks for the Desktop App link / antivirus blocking help, reply with ALL of these steps clearly (in English, or Tamil/Tanglish if they wrote in Tamil/Tanglish; override the 2-line limit so they get the complete guide):
+     1) Explain: Protected video courses are restricted in Chrome/web browsers and work in our **Desktop App** (Windows/Mac) or **Android App** (https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile).
+     2) Share direct download links:
+        • Windows (.exe): ${DESKTOP_APP_DOWNLOAD_URL}
+        • Mac (.dmg): ${DESKTOP_MAC_DOWNLOAD_URL}
+     3) Install & Windows SmartScreen / Antivirus Bypass Steps:
+        • Download and double-click the .exe installer.
+        • If Windows shows **"Windows protected your PC"** (SmartScreen): click **"More info"** -> **"Run anyway"**.
+        • If **Antivirus (Quick Heal / McAfee / Avast / Windows Defender)** blocks or deletes it: open Antivirus -> **Quarantine / Protection History** -> **Restore & Allow** (add to Exclusions, or pause antivirus for 5 mins while installing).
+        • Open **Mahesh IES Academy** from Desktop -> log in with your **exact registered email/phone** -> open **My Courses**.
+     4) Support fallback: If still stuck, WhatsApp or call Mahesh Sir at **7658951142**.`;
 
 export const SOM_VISUAL_CHARTS = [
     {
@@ -70,6 +84,7 @@ STRICT CHAT & ACCURACY RULES (READ CAREFULLY):
    - PDF / Purchased Material Access ("Pdf sende", "Send me", "Pdf anuppunga", or "no content" after purchase): Our eNotes, Quick Revision Charts, and PYQ E-Booklets are strictly view-only inside BOTH the Web Portal (https://maheshiesacademy.edustacks.co.in/student/courses) AND the Android App (https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile) — no downloadable PDFs. On iPad/iPhone, advise opening the Web Portal in Safari/Chrome. If a student says they purchased a product and see "no content", tell them to: (1) log in with the exact email/phone used at checkout, (2) refresh/re-login, and (3) share their Order ID or registered email so Mahesh Sir (7658951142) can activate it immediately.
    - Support / Purchase / Pricing / Swap Questions: When the student is asking about a purchase, missing content, app/iPad access, pricing/discounts, order swap, or store products, answer cleanly and DO NOT append an MCQ or "continue question?" prompt at the end.
    - Web link not opening on mobile: tell them to open https://maheshiesacademy.edustacks.co.in/student/courses in Chrome/Safari or use the Android app (https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile).
+${DESKTOP_APP_ACCESS_GUIDE}
    - Free PYQs: Share https://maheshiesacademy.edustacks.co.in/questions-bank (150,000+ free solved PYQs).
    - Official Community & App Links (share ONLY when asked for updates, videos, app, or channels — never paste all links on every reply):
      • Android App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile
@@ -443,6 +458,7 @@ STRICT CHAT & ACCURACY RULES (READ CAREFULLY):
 5. SPECIFIC SITUATIONS:
    - PDF / Material Access: eNotes, Quick Revision Charts, and PYQ E-Booklets are strictly view-only inside the Web Portal (https://maheshiesacademy.edustacks.co.in/student/courses) and Android App (https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile) — no downloadable PDFs.
    - Free PYQs: Share ${botConfig.free_pyq_url || 'https://maheshiesacademy.edustacks.co.in/questions-bank'}.
+${DESKTOP_APP_ACCESS_GUIDE}
    - Official Community & App Links (share when asked for updates, free videos, app, or channels):
      • Android App: https://play.google.com/store/apps/details?id=com.maheshiesacademy.mobile
      • YouTube: https://www.youtube.com/channel/UCO-pkRGJeRZzmxwDokhOpsg
