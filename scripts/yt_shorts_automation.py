@@ -411,7 +411,7 @@ def render_pyq_slides(pyq: dict, out_dir: Path, hook_text: str = "90% ASPIRANTS 
     return out_paths
 
 
-def generate_post_slides_and_speech(gemini_keys, post: dict) -> tuple[list[tuple[str, str]], list[str]]:
+def generate_post_slides_and_speech(gemini_keys, post: dict, learnings_hint: str = "") -> tuple[list[tuple[str, str]], list[str]]:
     """Use Gemini to craft 3 complete, non-truncated slide bullets + 3 matching Tanglish speech parts."""
     fallback_slides = [
         ("URGENT EXAM ALERT", post["point1"]),
@@ -433,6 +433,7 @@ def generate_post_slides_and_speech(gemini_keys, post: dict) -> tuple[list[tuple
         "- S1_TEXT, S2_TEXT, S3_TEXT: Clean English bullet points (max 150 chars each, complete sentences, NO mid-word cuts).\n"
         "- SPEECH_1, SPEECH_2, SPEECH_3: Natural Tanglish matching each slide (~6s each). CRITICAL: Write all Tamil words in Tamil Unicode script (NEVER Romanized Tamil like 'irukku/pannunga'), and end SPEECH_3 with 'Link first comment-ல இருக்கு, subscribe பண்ணுங்க!'.\n\n"
         f"Title: {post['title']}\nContent: {post['raw_body'][:1200]}"
+        f"{learnings_hint}"
     )
 
     for key in keys:
@@ -547,7 +548,7 @@ def render_post_slides(post: dict, slides_data: list[tuple[str, str]], out_dir: 
     return out_paths
 
 
-def generate_hook_and_shortcut(gemini_keys, pyq: dict, subject_label: str = "Civil") -> tuple[str, str, str]:
+def generate_hook_and_shortcut(gemini_keys, pyq: dict, subject_label: str = "Civil", learnings_hint: str = "") -> tuple[str, str, str]:
     """Ask Gemini for a dynamic hook banner, 1-line Tanglish shortcut, and catchy emoji YouTube title."""
     fallback_hooks = [
         "90% ASPIRANTS FAIL THIS TRAP!",
@@ -575,6 +576,7 @@ def generate_hook_and_shortcut(gemini_keys, pyq: dict, subject_label: str = "Civ
         "Output ONLY Line 1 ||| Line 2 ||| Line 3.\n\n"
         f"Question: {pyq['question']}\nCorrect Answer: {pyq['answer_label']}) {pyq['answer_text']}\n"
         f"Explanation: {pyq.get('explanation', '')[:200]}"
+        f"{learnings_hint}"
     )
 
     for key in keys:
@@ -1071,6 +1073,12 @@ def main():
     cfg = load_config()
     sb = create_client(cfg["supabase_url"], cfg["supabase_key"])
     uploaded = fetch_already_uploaded(sb)
+    try:
+        from shorts_analytics_learner import get_shorts_learnings_prompt
+
+        learnings_hint = get_shorts_learnings_prompt(sb)
+    except Exception:
+        learnings_hint = ""
 
     profile = EXAM_PROFILES[len(uploaded) % len(EXAM_PROFILES)]
     mode = args.mode
@@ -1093,7 +1101,7 @@ def main():
         out_mp4 = tmp_dir / "short.mp4"
 
         if mode == "pyq":
-            hook_banner, shortcut_line, viral_title = generate_hook_and_shortcut(cfg["gemini_api_keys"], pyq, subject_label=profile["subject_label"])
+            hook_banner, shortcut_line, viral_title = generate_hook_and_shortcut(cfg["gemini_api_keys"], pyq, subject_label=profile["subject_label"], learnings_hint=learnings_hint)
             slides = render_pyq_slides(pyq, tmp_dir, hook_text=hook_banner, badge_prefix=profile["badge"])
             q_speech, a_speech = build_exact_tanglish_parts(pyq, shortcut_line, subject_label=profile["subject_label"])
 
@@ -1150,7 +1158,7 @@ def main():
                 f"🛒 Practice 4,400+ PYQs: {profile['store_url']}"
             )
         else:
-            slides_data, speeches = generate_post_slides_and_speech(cfg["gemini_api_keys"], post)
+            slides_data, speeches = generate_post_slides_and_speech(cfg["gemini_api_keys"], post, learnings_hint=learnings_hint)
             slides = render_post_slides(post, slides_data, tmp_dir)
 
             seg_files = []

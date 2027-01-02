@@ -180,7 +180,7 @@ def pick_concept_topic(uploaded: set[str], track_arg: str, custom_topic: str | N
     return track, f"concept:{slug}-v{concept_count}", title
 
 
-def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str) -> dict:
+def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str, learnings_hint: str = "") -> dict:
     """Ask Gemini for a detailed 8-slide (2-3 minute) concept teaching storyboard + Tanglish narration."""
     prompt = (
         f"You are an expert {subject_label} teacher creating a detailed 2-to-3 minute (130-170 second) "
@@ -291,6 +291,7 @@ def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str) -> 
         "NEVER write Tamil words in Roman/English letters (NEVER write 'indha', 'pannunga', 'irukku', 'pakalam', 'sollunga', 'kudukuthu'). "
         "Only English technical terms, acronyms, and numbers should be in English letters.\n"
         "- Use clean Unicode math symbols (², ³, ×, ÷, ≤, ≥, σ, τ, π) instead of LaTeX.\n"
+        f"{learnings_hint}"
     )
 
     keys = gemini_keys if isinstance(gemini_keys, list) else ([gemini_keys] if gemini_keys else [])
@@ -669,11 +670,17 @@ def main():
     cfg = load_config()
     sb = create_client(cfg["supabase_url"], cfg["supabase_key"])
     uploaded = fetch_already_uploaded(sb)
+    try:
+        from shorts_analytics_learner import get_shorts_learnings_prompt
+
+        learnings_hint = get_shorts_learnings_prompt(sb)
+    except Exception:
+        learnings_hint = ""
 
     track, key, topic = pick_concept_topic(uploaded, args.track, args.topic)
     print(f"[Concept Short] Track={track['key']} | Key={key} | Topic={topic}")
 
-    storyboard = generate_concept_storyboard(cfg["gemini_api_keys"], topic, track["subject_label"])
+    storyboard = generate_concept_storyboard(cfg["gemini_api_keys"], topic, track["subject_label"], learnings_hint=learnings_hint)
     title = storyboard["viral_title"]
 
     with tempfile.TemporaryDirectory() as tmp:
