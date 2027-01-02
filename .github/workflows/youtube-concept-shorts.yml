@@ -31,11 +31,14 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+
       - name: Install system & Python dependencies
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-dejavu-core fonts-lohit-taml fonts-noto-color-emoji
-          pip install --quiet edge-tts playwright requests python-dotenv supabase google-auth google-auth-oauthlib google-api-python-client numpy sympy
+          uv pip install --system --quiet edge-tts playwright requests python-dotenv supabase google-auth google-auth-oauthlib google-api-python-client numpy sympy
           python -m playwright install chromium
 
       - name: Restore YouTube OAuth token

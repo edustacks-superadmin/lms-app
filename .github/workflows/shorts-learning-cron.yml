@@ -18,9 +18,12 @@ jobs:
         with:
           python-version: '3.11'
 
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+
       - name: Install Python dependencies
         run: |
-          pip install --no-cache-dir requests python-dotenv google-auth google-api-python-client supabase
+          uv pip install --system --quiet requests python-dotenv google-auth google-api-python-client supabase
 
       - name: Write YouTube OAuth token
         env:
