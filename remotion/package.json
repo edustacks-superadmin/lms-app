@@ -1,0 +1,23 @@
+{
+  "name": "mahesh-ies-shorts-remotion",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Animated 9:16 YouTube Shorts & Instagram Reels renderer for Mahesh IES Academy",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts ConceptShort out.mp4"
+  },
+  "dependencies": {
+    "@remotion/cli": "^4.0.242",
+    "katex": "^0.16.11",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "remotion": "^4.0.242",
+    "roughjs": "^4.6.6"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "typescript": "^5.7.2"
+  }
+}

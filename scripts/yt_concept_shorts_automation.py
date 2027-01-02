@@ -244,6 +244,7 @@ def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str, lea
         '        {"icon": "✅", "title": "2-Step Solution", "body": "Substitution & final answer with unit (max 82 chars)"}\n'
         '      ],\n'
         '      "caption": "See how fast the formula works in practice!",\n'
+        '      "sympy_check": {"expr": "10*2", "expected": 20, "unit": "kN"},\n'
         '      "speech": "Step-by-step Tanglish narration solving this quick numerical example cleanly (48-60 words)"\n'
         '    },\n'
         '    {\n'
@@ -785,6 +786,12 @@ def main():
 
     storyboard = generate_concept_storyboard(cfg["gemini_api_keys"], topic, track["subject_label"], learnings_hint=learnings_hint)
     try:
+        from shorts_sympy_verifier import verify_concept_storyboard_math
+
+        storyboard = verify_concept_storyboard_math(storyboard)
+    except Exception as e:
+        print(f"[SymPy Verifier skipped]: {e}")
+    try:
         from shorts_script_critic import review_and_approve_concept_storyboard
 
         storyboard = review_and_approve_concept_storyboard(cfg["gemini_api_keys"], storyboard, topic, max_words=175)
@@ -841,13 +848,65 @@ def main():
         )
 
         out_mp4 = tmp_dir / "concept_short.mp4"
-        build_video(
-            slides,
-            seg_durs,
-            audio_wav,
-            out_mp4,
-            slide_scripts=[s.get("speech", "") for s in storyboard["slides"]],
-        )
+        remotion_dir = Path(__file__).resolve().parent.parent / "remotion"
+        used_remotion = False
+        if (remotion_dir / "node_modules").exists():
+            try:
+                import shutil
+                from shorts_enhancer import _mix_audio_with_sfx, build_karaoke_ass, ensure_sfx_pack
+
+                sfx = ensure_sfx_pack(tmp_dir)
+                mixed_wav = tmp_dir / "mixed_audio.wav"
+                _mix_audio_with_sfx(ffmpeg, audio_wav, seg_durs, sfx, mixed_wav)
+
+                pub_dir = remotion_dir / "public"
+                pub_dir.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(mixed_wav, pub_dir / "voice_track.wav")
+
+                props_file = tmp_dir / "remotion_props.json"
+                props_file.write_text(
+                    json.dumps(
+                        {
+                            "trackBadge": track["badge"],
+                            "trackKey": track["key"],
+                            "topic": topic,
+                            "durations": seg_durs,
+                            "slides": storyboard["slides"],
+                            "audioFile": "voice_track.wav",
+                        },
+                        ensure_ascii=False,
+                    ),
+                    encoding="utf-8",
+                )
+                raw_remotion_mp4 = tmp_dir / "remotion_raw.mp4"
+                npx_bin = "npx.cmd" if sys.platform == "win32" else "npx"
+                subprocess.run(
+                    [npx_bin, "remotion", "render", "src/index.ts", "ConceptShort", str(raw_remotion_mp4), f"--props={props_file}"],
+                    cwd=str(remotion_dir),
+                    check=True,
+                )
+                ass_path = tmp_dir / "karaoke.ass"
+                build_karaoke_ass(seg_durs, [s.get("speech", "") for s in storyboard["slides"]], ass_path)
+                escaped_ass = ass_path.as_posix().replace(":", "\\:")
+                subprocess.run(
+                    [ffmpeg, "-y", "-i", str(raw_remotion_mp4), "-vf", f"ass='{escaped_ass}'", "-c:a", "copy", str(out_mp4)],
+                    check=True,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                )
+                used_remotion = True
+                print("[Renderer] Used Remotion animated 30fps pipeline.")
+            except Exception as e:
+                print(f"[Remotion fallback to Playwright+FFmpeg]: {e}")
+
+        if not used_remotion:
+            build_video(
+                slides,
+                seg_durs,
+                audio_wav,
+                out_mp4,
+                slide_scripts=[s.get("speech", "") for s in storyboard["slides"]],
+            )
 
         desc = (
             f"🎓 {track['badge']} (Tanglish) — Mahesh IES Academy\n\n"
