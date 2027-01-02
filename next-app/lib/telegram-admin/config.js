@@ -1,9 +1,9 @@
 // Telegram Admin Configuration & Multi-Tenant Context
 import { supabaseAdmin } from '@/lib/supabaseAdmin';
 
-export const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '9068613424:AAETQRtabJCKpEfd-vNY1cqjvzd3wuQDBv8';
-export const TELEGRAM_API = `https://api.telegram.org/bot${BOT_TOKEN}`;
-export const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY || 'sk-170c8d86a2844112b5305f95b05c9d53';
+export const BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
+export const TELEGRAM_API = BOT_TOKEN ? `https://api.telegram.org/bot${BOT_TOKEN}` : '';
+export const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY || '';
 
 export const INSTITUTES = {
     10: { name: 'Mahesh IES Academy', slug: 'maheshiesacademy', id: 10 },

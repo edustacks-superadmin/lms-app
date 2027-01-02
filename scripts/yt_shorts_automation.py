@@ -130,9 +130,9 @@ def load_config():
         "tg_chat_id": get("TELEGRAM_ADMIN_CHAT_ID"),
         "gemini_api_key": (get("GEMINI_API_KEYS") or get("GEMINI_API_KEY") or "").split(",")[0].strip(),
         "gemini_api_keys": [k.strip() for k in (get("GEMINI_API_KEYS") or get("GEMINI_API_KEY") or "").split(",") if k.strip()],
-        "openwa_url": get("OPENWA_GATEWAY_URL", "http://43.204.110.87:3000").rstrip("/"),
-        "openwa_key": get("OPENWA_API_KEY", "owa_k1_d5c8a47d332844740fac710daf714c311b11edfd464de0b33905ad74ab7b0b4d"),
-        "openwa_session": get("OPENWA_SESSION_ID", "345a5440-f70b-4a67-a75d-bd22c036a2cd"),
+        "openwa_url": get("OPENWA_GATEWAY_URL", "").rstrip("/"),
+        "openwa_key": get("OPENWA_API_KEY", ""),
+        "openwa_session": get("OPENWA_SESSION_ID", ""),
         "ig_user_id": get("IG_USER_ID"),
         "ig_access_token": get("IG_ACCESS_TOKEN"),
     }

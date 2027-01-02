@@ -158,9 +158,9 @@ export function normalizeWhatsAppNumber(rawPhone) {
 
 export function getOpenWAConfig() {
     return {
-        gatewayUrl: process.env.OPENWA_GATEWAY_URL || 'http://43.204.110.87:3000',
-        apiKey: process.env.OPENWA_API_KEY || 'owa_k1_d5c8a47d332844740fac710daf714c311b11edfd464de0b33905ad74ab7b0b4d',
-        sessionId: process.env.OPENWA_SESSION_ID || '345a5440-f70b-4a67-a75d-bd22c036a2cd',
+        gatewayUrl: (process.env.OPENWA_GATEWAY_URL || '').replace(/\/+$/, ''),
+        apiKey: process.env.OPENWA_API_KEY || '',
+        sessionId: process.env.OPENWA_SESSION_ID || '',
     };
 }
 

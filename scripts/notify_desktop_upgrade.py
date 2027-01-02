@@ -39,9 +39,9 @@ def load_env() -> dict:
     return {
         "supabase_url": get("NEXT_PUBLIC_SUPABASE_URL"),
         "supabase_key": get("SUPABASE_SERVICE_ROLE_KEY"),
-        "openwa_url": get("OPENWA_GATEWAY_URL") or get("OPENWA_URL") or "http://43.204.110.87:3000",
+        "openwa_url": get("OPENWA_GATEWAY_URL") or get("OPENWA_URL"),
         "openwa_key": get("OPENWA_API_KEY") or get("OPENWA_SECRET"),
-        "openwa_session": get("OPENWA_SESSION_ID") or "345a5440-f70b-4a67-a75d-bd22c036a2cd",
+        "openwa_session": get("OPENWA_SESSION_ID"),
         "smtp_host": get("SMTP_HOST") or "smtp.gmail.com",
         "smtp_port": int(get("SMTP_PORT") or 465),
         "smtp_user": get("SMTP_USER") or get("EMAIL_USER"),
