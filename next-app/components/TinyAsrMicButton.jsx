@@ -101,6 +101,7 @@ export default function TinyAsrMicButton({
                 pcm16k,
                 langCode: lang,
                 onStatus: setStatus,
+                trimSilence: true,
             });
             const text = (res.text || '').trim();
             if (text) {

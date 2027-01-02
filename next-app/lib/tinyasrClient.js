@@ -1,5 +1,7 @@
 'use client';
 
+import { preprocessAudioForTinyAsr } from './audioVadPreprocessor';
+
 const MODEL_CDN = 'https://dkaraush.github.io/tinyasr/models/';
 
 export const TINYASR_LANGS = [
@@ -321,8 +323,17 @@ export function formatTinyAsrOutputs(rawWords) {
     return { words: cleaned, cues, text, srt, vtt };
 }
 
-export async function transcribeWithTinyAsr({ pcm16k, langCode = 'ta', onStatus, onProgress }) {
+export async function transcribeWithTinyAsr({ pcm16k, langCode = 'ta', onStatus, onProgress, trimSilence = false }) {
     const langMeta = TINYASR_LANGS.find((l) => l.code === langCode) || TINYASR_LANGS[0];
+    let audioInput = pcm16k;
+    if (trimSilence && pcm16k?.length) {
+        const trimmed = await preprocessAudioForTinyAsr(pcm16k, 16000, 0.01);
+        if (!trimmed || trimmed.length === 0) {
+            return { words: [], cues: [], text: '', srt: '', vtt: '', rtf: 0, lang: langMeta.code };
+        }
+        audioInput = trimmed;
+    }
+
     await ensureWorkerReady(onStatus);
     await ensureModelLoaded(langMeta, onStatus, onProgress);
 
@@ -330,7 +341,7 @@ export async function transcribeWithTinyAsr({ pcm16k, langCode = 'ta', onStatus,
     onProgress?.(0);
     const w = getWorker();
     const collected = [];
-    const copy = pcm16k.slice();
+    const copy = audioInput.slice();
 
     const rtf = await new Promise((resolve, reject) => {
         const onMsg = (ev) => {
