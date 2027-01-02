@@ -109,6 +109,7 @@ jobs:
                   continue
               if p.name.endswith(".exe") and not p.name.endswith(".sig"):
                   shutil.copy2(p, out_dir / p.name)
+                  shutil.copy2(p, out_dir / "Mahesh-IES-Academy-Setup-latest.exe")
                   sig = p.with_suffix(p.suffix + ".sig")
                   if sig.exists():
                       shutil.copy2(sig, out_dir / sig.name)
@@ -118,6 +119,7 @@ jobs:
                       }
               elif p.name.endswith(".dmg"):
                   shutil.copy2(p, out_dir / p.name)
+                  shutil.copy2(p, out_dir / "Mahesh-IES-Academy-latest-universal.dmg")
               elif p.name.endswith(".app.tar.gz") and not p.name.endswith(".sig"):
                   shutil.copy2(p, out_dir / p.name)
                   sig = pathlib.Path(str(p) + ".sig")
