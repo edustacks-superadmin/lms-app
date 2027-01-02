@@ -291,6 +291,9 @@ def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str, lea
         "NEVER write Tamil words in Roman/English letters (NEVER write 'indha', 'pannunga', 'irukku', 'pakalam', 'sollunga', 'kudukuthu'). "
         "Only English technical terms, acronyms, and numbers should be in English letters.\n"
         "- For math & physics equations on screen (`cards` body), wrap formulas in KaTeX `$...$` (e.g. `$F = m a$`, `$\\\\tau = \\\\frac{V Q}{I b}$`, `$\\\\int_0^L M(x)\\\\,dx$`). NEVER put `$...$` or LaTeX backslashes inside spoken `speech`.\n"
+        "- OPTIONAL VISUALS: On 1 or 2 slides (such as `03 • FORMULA`, `04 • CASES`, or `05 • EXAMPLE`), you may include an optional `\"visual\"` object to draw a crisp graph or hand-drawn engineering/physics diagram:\n"
+        "  1) Chart.js graph: `{\"type\": \"chart\", \"chartType\": \"line\", \"title\": \"Stress-Strain Curve\", \"labels\": [\"0\", \"εy\", \"εu\"], \"data\": [0, 250, 410], \"yLabel\": \"Stress (MPa)\"}`\n"
+        "  2) Rough.js whiteboard sketch (760x260 canvas): `{\"type\": \"sketch\", \"title\": \"Simply Supported Beam\", \"shapes\": [{\"kind\": \"line\", \"x1\": 80, \"y1\": 140, \"x2\": 680, \"y2\": 140, \"color\": \"#38bdf8\"}, {\"kind\": \"arrow\", \"x1\": 380, \"y1\": 40, \"x2\": 380, \"y2\": 135, \"color\": \"#facc15\", \"label\": \"W\"}]}` (supported `kind`: `line`, `arrow`, `rect`, `circle`, `text`).\n"
         f"{learnings_hint}"
     )
 
@@ -433,9 +436,26 @@ def _wrap_concept_html(inner_html: str, track_key: str = "civil") -> str:
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/roughjs@4.6.6/bundled/rough.js"></script>
 <style>
   .katex {{ font-size: 1.08em; color: #ffffff; }}
   .katex-display {{ margin: 10px 0; }}
+  .visual-box {{
+    margin-top: 16px;
+    background: rgba(7, 11, 20, 0.88);
+    border: 2px solid rgba(56, 189, 248, 0.45);
+    border-radius: 22px;
+    padding: 14px 18px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.45);
+  }}
+  .visual-title {{
+    font-size: 21px;
+    font-weight: 800;
+    color: #38bdf8;
+    margin-bottom: 6px;
+    text-align: center;
+  }}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   html, body {{
     width: 1080px;
@@ -630,6 +650,81 @@ def render_concept_slides(track_badge: str, track_key: str, topic: str, storyboa
             </div>
             """
 
+        visual_html = ""
+        visual_script = ""
+        vis = s.get("visual")
+        if isinstance(vis, dict) and vis.get("type") in ("chart", "sketch"):
+            vtitle = html.escape(str(vis.get("title", "")))
+            vjson = json.dumps(vis, ensure_ascii=False)
+            visual_html = f"""
+            <div class="visual-box">
+              {f'<div class="visual-title">{vtitle}</div>' if vtitle else ''}
+              <canvas id="slide-visual" width="760" height="250"></canvas>
+            </div>
+            """
+            visual_script = f"""
+            <script>
+            window.addEventListener('load', function() {{
+              var vis = {vjson};
+              var canvas = document.getElementById('slide-visual');
+              if (!canvas || !vis) return;
+              if (vis.type === 'chart' && window.Chart) {{
+                new Chart(canvas.getContext('2d'), {{
+                  type: vis.chartType === 'bar' ? 'bar' : 'line',
+                  data: {{
+                    labels: vis.labels || [],
+                    datasets: [{{
+                      label: vis.yLabel || vis.title || 'Value',
+                      data: vis.data || [],
+                      borderColor: '#facc15',
+                      backgroundColor: 'rgba(56, 189, 248, 0.25)',
+                      borderWidth: 4,
+                      pointRadius: 5,
+                      pointBackgroundColor: '#38bdf8',
+                      tension: 0.25,
+                      fill: true
+                    }}]
+                  }},
+                  options: {{
+                    animation: false,
+                    responsive: false,
+                    plugins: {{ legend: {{ labels: {{ color: '#f8fafc', font: {{ size: 18 }} }} }} }},
+                    scales: {{
+                      x: {{ ticks: {{ color: '#cbd5e1', font: {{ size: 16 }} }}, grid: {{ color: 'rgba(255,255,255,0.1)' }} }},
+                      y: {{ ticks: {{ color: '#cbd5e1', font: {{ size: 16 }} }}, grid: {{ color: 'rgba(255,255,255,0.1)' }} }}
+                    }}
+                  }}
+                }});
+              }} else if (vis.type === 'sketch' && window.rough) {{
+                var rc = rough.canvas(canvas);
+                var ctx = canvas.getContext('2d');
+                ctx.font = 'bold 20px sans-serif';
+                (vis.shapes || []).forEach(function(sh) {{
+                  var col = sh.color || '#facc15';
+                  var opts = {{ stroke: col, strokeWidth: 3, roughness: 1.4 }};
+                  if (sh.kind === 'line') {{
+                    rc.line(sh.x1 || 0, sh.y1 || 0, sh.x2 || 100, sh.y2 || 100, opts);
+                  }} else if (sh.kind === 'rect') {{
+                    rc.rectangle(sh.x || 20, sh.y || 20, sh.w || 120, sh.h || 60, opts);
+                  }} else if (sh.kind === 'circle') {{
+                    rc.circle(sh.x || 100, sh.y || 100, sh.d || 60, opts);
+                  }} else if (sh.kind === 'arrow') {{
+                    var x1 = sh.x1 || 0, y1 = sh.y1 || 0, x2 = sh.x2 || 0, y2 = sh.y2 || 0;
+                    rc.line(x1, y1, x2, y2, opts);
+                    var ang = Math.atan2(y2 - y1, x2 - x1);
+                    rc.line(x2, y2, x2 - 14 * Math.cos(ang - 0.45), y2 - 14 * Math.sin(ang - 0.45), opts);
+                    rc.line(x2, y2, x2 - 14 * Math.cos(ang + 0.45), y2 - 14 * Math.sin(ang + 0.45), opts);
+                    if (sh.label) {{ ctx.fillStyle = col; ctx.fillText(sh.label, x2 + 10, (y1 + y2) / 2); }}
+                  }} else if (sh.kind === 'text' && sh.text) {{
+                    ctx.fillStyle = col;
+                    ctx.fillText(sh.text, sh.x || 20, sh.y || 30);
+                  }}
+                }});
+              }}
+            }});
+            </script>
+            """
+
         dots_html = "".join(
             f'<div class="dot {"active" if i == idx else ""}"></div>'
             for i in range(len(slides))
@@ -647,7 +742,9 @@ def render_concept_slides(track_badge: str, track_key: str, topic: str, storyboa
             <div class="subhead">{html.escape(s.get("subhead", ""))}</div>
           </div>
           <div class="cards">{cards_html}</div>
+          {visual_html}
         </div>
+        {visual_script}
         <div>
           <div class="caption-box">{html.escape(s.get("caption", ""))}</div>
           <div class="footer-pill">
