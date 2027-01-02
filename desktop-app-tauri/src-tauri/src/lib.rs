@@ -1,3 +1,5 @@
+mod offline_vault;
+
 use tauri::{Manager, Url};
 use tauri_plugin_shell::ShellExt;
 use tauri_plugin_updater::UpdaterExt;
@@ -31,6 +33,13 @@ pub fn run() {
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![
+            offline_vault::index_pyqs,
+            offline_vault::search_pyqs_offline,
+            offline_vault::encrypt_enote_bytes,
+            offline_vault::decrypt_enote_bytes,
+            offline_vault::watermark_pdf_bytes,
+        ])
         .setup(|app| {
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
