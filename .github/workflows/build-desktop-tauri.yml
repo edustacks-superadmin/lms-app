@@ -84,7 +84,8 @@ jobs:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET_NAME || secrets.R2_BUCKET }}
+          R2_PUBLIC_DOMAIN: ${{ secrets.R2_PUBLIC_DOMAIN }}
           R2_PUBLIC_BASE: https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/downloads
         run: |
           python3 - <<'PY'
@@ -92,7 +93,13 @@ jobs:
 
           cfg = json.loads(pathlib.Path("desktop-app-tauri/src-tauri/tauri.conf.json").read_text())
           version = cfg["version"]
-          base_url = os.environ["R2_PUBLIC_BASE"].rstrip("/")
+          dom = (os.environ.get("R2_PUBLIC_DOMAIN") or "").strip().rstrip("/")
+          if dom:
+              if not dom.startswith("http"):
+                  dom = f"https://{dom}"
+              base_url = f"{dom}/downloads"
+          else:
+              base_url = os.environ["R2_PUBLIC_BASE"].rstrip("/")
           out_dir = pathlib.Path("r2_upload")
           out_dir.mkdir(exist_ok=True)
 
