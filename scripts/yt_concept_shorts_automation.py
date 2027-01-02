@@ -283,7 +283,8 @@ def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str, lea
         '  ]\n'
         '}\n'
         "Rules:\n"
-        "- Target total spoken length across all 8 slides: ~350-420 words (~2 to 2.5 minutes audio).\n"
+        "- Target total spoken length across all 8 slides: ~135-165 words (~45-55 seconds total audio for maximum Shorts retention — keep each slide speech crisp at 16-22 words).\n"
+        "- Spoken TTS clarity: write 'I.E.S.' instead of 'IES', and write 'equals' instead of '=' or 'சமம்'.\n"
         "- CRITICAL HOOK RULE: Slide 1 `speech` MUST start immediately with a curiosity question or exam trap in the first 2 seconds (e.g. '90% students இந்த formula-ல 2 marks மிஸ் பண்றாங்க!'). NEVER start Slide 1 with greetings like 'வணக்கம்', 'Hello', 'Hey', or 'Welcome'.\n"
         "- Never put markdown (*, **, #) inside card texts or speech.\n"
         "- CRITICAL TTS RULE: Every Tamil word in `speech` MUST be written in Tamil Unicode script "
@@ -783,6 +784,12 @@ def main():
     print(f"[Concept Short] Track={track['key']} | Key={key} | Topic={topic}")
 
     storyboard = generate_concept_storyboard(cfg["gemini_api_keys"], topic, track["subject_label"], learnings_hint=learnings_hint)
+    try:
+        from shorts_script_critic import review_and_approve_concept_storyboard
+
+        storyboard = review_and_approve_concept_storyboard(cfg["gemini_api_keys"], storyboard, topic, max_words=175)
+    except Exception as e:
+        print(f"[Critic Gate skipped]: {e}")
     title = storyboard["viral_title"]
 
     with tempfile.TemporaryDirectory() as tmp:
@@ -802,7 +809,9 @@ def main():
             seg_files.append(sf)
             seg_durs.append(get_audio_duration(sf))
 
-        # Add 0.45s tail on the last slide so ending doesn't clip abruptly
+        # Add 0.22s breathing pause between slides + 0.45s tail on the last slide
+        for i in range(len(seg_durs) - 1):
+            seg_durs[i] += 0.22
         seg_durs[-1] += 0.45
 
         audio_wav = tmp_dir / "concept_voice.wav"
@@ -811,7 +820,12 @@ def main():
         inputs = []
         for sf in seg_files:
             inputs.extend(["-i", str(sf)])
-        norm_chains = "".join(f"[{i}:a]aresample=24000,aformat=channel_layouts=mono[a{i}];" for i in range(n_segs))
+        norm_chains = "".join(
+            f"[{i}:a]aresample=24000,aformat=channel_layouts=mono"
+            + (",apad=pad_dur=0.22" if i < n_segs - 1 else "")
+            + f"[a{i}];"
+            for i in range(n_segs)
+        )
         concat_inputs = "".join(f"[a{i}]" for i in range(n_segs))
         filter_complex = (
             f"{norm_chains}"
@@ -853,7 +867,12 @@ def main():
         )
 
         if args.dry_run:
+            sample_path = Path(__file__).resolve().parent.parent / "shorts" / "sample_concept_short.mp4"
+            sample_path.parent.mkdir(parents=True, exist_ok=True)
+            import shutil
+            shutil.copy2(out_mp4, sample_path)
             print(f"[DRY RUN] Rendered Concept Short ({out_mp4.stat().st_size} bytes): {title}")
+            print(f"[DRY RUN] Saved sample to: {sample_path}")
             return
 
         youtube = get_youtube_service()

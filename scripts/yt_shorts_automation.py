@@ -1130,6 +1130,14 @@ def main():
             hook_banner, shortcut_line, viral_title = generate_hook_and_shortcut(cfg["gemini_api_keys"], pyq, subject_label=profile["subject_label"], learnings_hint=learnings_hint)
             slides = render_pyq_slides(pyq, tmp_dir, hook_text=hook_banner, badge_prefix=profile["badge"])
             q_speech, a_speech = build_exact_tanglish_parts(pyq, shortcut_line, subject_label=profile["subject_label"])
+            try:
+                from shorts_script_critic import review_and_approve_speeches
+
+                q_speech, a_speech = review_and_approve_speeches(
+                    cfg["gemini_api_keys"], [q_speech, a_speech], context_label=f"PYQ #{pyq['id']}", max_words=115
+                )
+            except Exception as e:
+                print(f"[Critic Gate skipped]: {e}")
 
             p1_wav, p1_mp3 = tmp_dir / "p1.wav", tmp_dir / "p1.mp3"
             p2_wav, p2_mp3 = tmp_dir / "p2.wav", tmp_dir / "p2.mp3"
@@ -1185,6 +1193,14 @@ def main():
             )
         else:
             slides_data, speeches = generate_post_slides_and_speech(cfg["gemini_api_keys"], post, learnings_hint=learnings_hint)
+            try:
+                from shorts_script_critic import review_and_approve_speeches
+
+                speeches = review_and_approve_speeches(
+                    cfg["gemini_api_keys"], speeches, context_label=f"Post #{post['id']}", max_words=105
+                )
+            except Exception as e:
+                print(f"[Critic Gate skipped]: {e}")
             slides = render_post_slides(post, slides_data, tmp_dir)
 
             seg_files = []
