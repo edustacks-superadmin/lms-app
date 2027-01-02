@@ -1,0 +1,20 @@
+[package]
+name = "mahesh-ies-academy-desktop"
+version = "1.1.0"
+description = "Mahesh IES Academy Lightweight Desktop App"
+authors = ["Mahesh IES Academy"]
+edition = "2021"
+
+[lib]
+name = "mahesh_ies_academy_desktop_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-shell = "2"
+tauri-plugin-notification = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

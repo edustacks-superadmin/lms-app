@@ -1,0 +1,14 @@
+{
+  "name": "mahesh-ies-academy-desktop-tauri",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Lightweight Tauri v2 Desktop App for Mahesh IES Academy",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.2.0"
+  }
+}
