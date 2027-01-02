@@ -39,7 +39,7 @@ export const RemotionRoot: React.FC = () => {
   return (
     <Composition
       id="ConceptShort"
-      component={ConceptShort as React.FC<Record<string, unknown>>}
+      component={ConceptShort as unknown as React.FC<Record<string, unknown>>}
       durationInFrames={300}
       fps={30}
       width={1080}
