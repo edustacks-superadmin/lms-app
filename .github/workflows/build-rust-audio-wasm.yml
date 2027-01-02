@@ -1,0 +1,36 @@
+name: Build Rust Audio VAD WASM
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'rust-audio-wasm/**'
+
+jobs:
+  build-wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust & wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Run Rust unit tests
+        working-directory: rust-audio-wasm
+        run: cargo test
+
+      - name: Install wasm-pack
+        run: cargo install wasm-pack
+
+      - name: Build WASM bundle for web
+        working-directory: rust-audio-wasm
+        run: wasm-pack build --target web --out-dir ../next-app/public/wasm/audio-vad
+
+      - name: Upload WASM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: rust-audio-vad-wasm
+          path: next-app/public/wasm/audio-vad
