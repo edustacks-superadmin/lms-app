@@ -167,6 +167,64 @@ def _mix_audio_with_sfx(
     )
 
 
+def _build_animated_xfade_video(
+    ffmpeg_bin: str,
+    slides: list[Path],
+    durations: list[float],
+    mixed_wav: Path,
+    out_mp4: Path,
+    ass_path: Path | None = None,
+):
+    """Render 1080x1920 30fps MP4 with subtle breathing pan motion and smooth xfade transitions."""
+    n = len(slides)
+    tx = 0.28 if all(d >= 1.2 for d in durations) else 0.15
+    transitions = ["slideleft", "wipeup", "smoothleft", "slidedown", "fade"]
+
+    inputs: list[str] = []
+    filter_parts: list[str] = []
+    for i, (slide, dur) in enumerate(zip(slides, durations)):
+        clip_dur = dur + (tx if i < n - 1 else 0.0)
+        inputs.extend(["-loop", "1", "-t", f"{clip_dur:.3f}", "-i", str(slide)])
+        filter_parts.append(
+            f"[{i}:v]scale=1112:1976:force_original_aspect_ratio=increase,"
+            f"crop=1080:1920:'(iw-ow)/2 + 6*sin(t*1.1)':'(ih-oh)/2 + 10*cos(t*0.9)',"
+            f"setsar=1,fps=30,format=yuv420p[v{i}]"
+        )
+
+    prev = "[v0]"
+    offset = 0.0
+    for i in range(n - 1):
+        offset += durations[i]
+        trans = transitions[i % len(transitions)]
+        nxt = f"[xf{i}]" if (i < n - 2 or ass_path is not None) else "[vout]"
+        filter_parts.append(
+            f"{prev}[v{i + 1}]xfade=transition={trans}:duration={tx:.3f}:offset={offset:.3f}{nxt}"
+        )
+        prev = nxt
+
+    if ass_path is not None:
+        escaped_ass = ass_path.as_posix().replace(":", "\\:")
+        filter_parts.append(f"{prev}ass='{escaped_ass}'[vout]")
+
+    audio_idx = n
+    inputs.extend(["-i", str(mixed_wav)])
+    subprocess.run(
+        [
+            ffmpeg_bin, "-y",
+            *inputs,
+            "-filter_complex", ";".join(filter_parts),
+            "-map", "[vout]", "-map", f"{audio_idx}:a",
+            "-c:v", "libx264", "-preset", "medium", "-crf", "20",
+            "-r", "30", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-b:a", "128k",
+            "-shortest", str(out_mp4),
+        ],
+        check=True,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.PIPE,
+    )
+
+
 def build_enhanced_short(
     ffmpeg_bin: str,
     slides: list[Path],
@@ -175,14 +233,26 @@ def build_enhanced_short(
     out_mp4: Path,
     slide_scripts: list[str] | None = None,
 ):
-    """Render 1080x1920 30fps MP4 with Ken Burns zoom, mixed SFX, and karaoke captions."""
+    """Render 1080x1920 30fps MP4 with smooth xfade transitions, breathing pan, mixed SFX, and karaoke captions."""
     with tempfile.TemporaryDirectory() as tmp:
         tmp_dir = Path(tmp)
         sfx = ensure_sfx_pack(tmp_dir)
         mixed_wav = tmp_dir / "mixed_audio.wav"
         _mix_audio_with_sfx(ffmpeg_bin, audio_path, durations, sfx, mixed_wav)
 
-        # Build slide concat + smooth subtle zoompan or direct concat
+        ass_path = None
+        if slide_scripts and any(str(s or "").strip() for s in slide_scripts):
+            ass_path = tmp_dir / "karaoke.ass"
+            build_karaoke_ass(durations, slide_scripts, ass_path)
+
+        if len(slides) >= 2 and all(d >= 0.75 for d in durations):
+            try:
+                _build_animated_xfade_video(ffmpeg_bin, slides, durations, mixed_wav, out_mp4, ass_path=ass_path)
+                return
+            except subprocess.CalledProcessError as e:
+                print(f"[xfade fallback to concat]: {e}")
+
+        # Fallback: direct concat
         concat_file = tmp_dir / "slides.txt"
         lines = []
         for slide, dur in zip(slides, durations):
@@ -192,9 +262,7 @@ def build_enhanced_short(
         concat_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
         vf_parts = ["scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920"]
-        if slide_scripts and any(str(s or "").strip() for s in slide_scripts):
-            ass_path = tmp_dir / "karaoke.ass"
-            build_karaoke_ass(durations, slide_scripts, ass_path)
+        if ass_path is not None:
             escaped_ass = ass_path.as_posix().replace(":", "\\:")
             vf_parts.append(f"ass='{escaped_ass}'")
 

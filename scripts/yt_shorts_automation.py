@@ -192,7 +192,28 @@ def render_html_slides(html_list: list[str], out_paths: list[Path]):
             browser = p.chromium.launch(headless=True, channel="chrome")
         page = browser.new_page(viewport={"width": WIDTH, "height": HEIGHT}, device_scale_factor=1)
         for html_str, out_path in zip(html_list, out_paths):
-            page.set_content(html_str, wait_until="load")
+            try:
+                page.set_content(html_str, wait_until="networkidle", timeout=12000)
+            except Exception:
+                page.set_content(html_str, wait_until="load")
+            try:
+                page.evaluate(
+                    """() => {
+                        if (window.renderMathInElement) {
+                            window.renderMathInElement(document.body, {
+                                delimiters: [
+                                    {left: '$$', right: '$$', display: true},
+                                    {left: '$', right: '$', display: false},
+                                    {left: '\\\\(', right: '\\\\)', display: false},
+                                    {left: '\\\\[', right: '\\\\]', display: true}
+                                ],
+                                throwOnError: false
+                            });
+                        }
+                    }"""
+                )
+            except Exception:
+                pass
             page.screenshot(path=str(out_path))
         browser.close()
 
@@ -202,7 +223,12 @@ def _wrap_short_html(inner_html: str) -> str:
 <html>
 <head>
 <meta charset="utf-8" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <style>
+  .katex {{ font-size: 1.06em; }}
+  .katex-display {{ margin: 8px 0; }}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{
     width: {WIDTH}px;

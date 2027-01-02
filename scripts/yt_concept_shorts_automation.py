@@ -218,7 +218,7 @@ def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str, lea
         '      "headline": "Key Formula & IS Code Rule (max 55 chars)",\n'
         '      "subhead": "Units, symbols & standard values (max 70 chars)",\n'
         '      "cards": [\n'
-        '        {"icon": "📐", "title": "Main Formula / Law", "body": "Use Unicode: ², ³, ×, ÷, ≤, ≥, σ, τ (max 82 chars)"},\n'
+        '        {"icon": "📐", "title": "Main Formula / Law", "body": "Use KaTeX LaTeX in $...$ e.g. $\\\\sigma = \\\\frac{M y}{I}$ or $\\\\sqrt{2gh}$ (max 95 chars)"},\n'
         '        {"icon": "📏", "title": "Units & Limits", "body": "Standard units & IS code limits (max 82 chars)"}\n'
         '      ],\n'
         '      "caption": "Note down every symbol & unit carefully!",\n'
@@ -290,7 +290,7 @@ def generate_concept_storyboard(gemini_keys, topic: str, subject_label: str, lea
         "(e.g. 'இந்த dam கொஞ்சம் கூட mortar use பண்ணாம build பண்ணிருக்காங்க', 'என்னன்னு பாக்கலாம்', 'மறக்காதீங்க'). "
         "NEVER write Tamil words in Roman/English letters (NEVER write 'indha', 'pannunga', 'irukku', 'pakalam', 'sollunga', 'kudukuthu'). "
         "Only English technical terms, acronyms, and numbers should be in English letters.\n"
-        "- Use clean Unicode math symbols (², ³, ×, ÷, ≤, ≥, σ, τ, π) instead of LaTeX.\n"
+        "- For math & physics equations on screen (`cards` body), wrap formulas in KaTeX `$...$` (e.g. `$F = m a$`, `$\\\\tau = \\\\frac{V Q}{I b}$`, `$\\\\int_0^L M(x)\\\\,dx$`). NEVER put `$...$` or LaTeX backslashes inside spoken `speech`.\n"
         f"{learnings_hint}"
     )
 
@@ -430,7 +430,12 @@ def _wrap_concept_html(inner_html: str, track_key: str = "civil") -> str:
 <html>
 <head>
 <meta charset="utf-8">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css" />
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <style>
+  .katex {{ font-size: 1.08em; color: #ffffff; }}
+  .katex-display {{ margin: 10px 0; }}
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   html, body {{
     width: 1080px;
