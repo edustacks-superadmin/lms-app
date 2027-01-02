@@ -1,4 +1,4 @@
-use tauri::Url;
+use tauri::{Manager, Url};
 use tauri_plugin_shell::ShellExt;
 
 const INTERNAL_HOSTS: &[&str] = &[

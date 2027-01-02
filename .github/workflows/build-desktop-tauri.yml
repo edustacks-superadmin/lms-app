@@ -40,9 +40,11 @@ jobs:
         with:
           workspaces: desktop-app-tauri/src-tauri
 
-      - name: Install Tauri CLI
+      - name: Install Tauri CLI and generate icons
         working-directory: desktop-app-tauri
-        run: npm install
+        run: |
+          npm install
+          npx tauri icon src-tauri/icons/icon.png
 
       - name: Build Tauri bundle
         uses: tauri-apps/tauri-action@v0
