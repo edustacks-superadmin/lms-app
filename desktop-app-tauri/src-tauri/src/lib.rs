@@ -1,5 +1,6 @@
 use tauri::{Manager, Url};
 use tauri_plugin_shell::ShellExt;
+use tauri_plugin_updater::UpdaterExt;
 
 const INTERNAL_HOSTS: &[&str] = &[
     "maheshiesacademy.edustacks.co.in",
@@ -29,6 +30,18 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            tauri::async_runtime::spawn(async move {
+                if let Ok(updater) = handle.updater() {
+                    if let Ok(Some(update)) = updater.check().await {
+                        let _ = update.download_and_install(|_, _| {}, || {}).await;
+                    }
+                }
+            });
+            Ok(())
+        })
         .on_page_load(|window, payload| {
             let url = payload.url();
             if !is_internal_url(url) {

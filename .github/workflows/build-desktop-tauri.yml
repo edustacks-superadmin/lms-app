@@ -54,6 +54,7 @@ jobs:
           args: ${{ matrix.args }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
 
       - name: Upload installers as workflow artifacts
         uses: actions/upload-artifact@v4
@@ -61,4 +62,7 @@ jobs:
           name: mahesh-ies-desktop-tauri-${{ matrix.platform }}
           path: |
             desktop-app-tauri/src-tauri/target/**/bundle/nsis/*.exe
+            desktop-app-tauri/src-tauri/target/**/bundle/nsis/*.sig
             desktop-app-tauri/src-tauri/target/**/bundle/dmg/*.dmg
+            desktop-app-tauri/src-tauri/target/**/bundle/macos/*.tar.gz
+            desktop-app-tauri/src-tauri/target/**/bundle/macos/*.sig
