@@ -127,6 +127,7 @@ def main():
     parser.add_argument("--dry-run", action="store_true", help="Count targets without sending.")
     parser.add_argument("--send", action="store_true", help="Actually send Push, Email, and WhatsApp.")
     parser.add_argument("--all-mobile", action="store_true", help="Send Mobile Push to all active push_tokens, not only desktop users.")
+    parser.add_argument("--whatsapp-only", action="store_true", help="Send only WhatsApp messages (skip Email & Push).")
     args = parser.parse_args()
 
     cfg = load_env()
@@ -183,7 +184,7 @@ def main():
         return
 
     # Dispatch Mobile Push
-    if push_tokens:
+    if push_tokens and not args.whatsapp_only:
         n_push = send_expo_push_batch(
             push_tokens,
             "⚡ New Lightweight Desktop App Ready (10 MB)!",
@@ -191,28 +192,42 @@ def main():
         )
         print(f"[Mobile Push] Sent to {n_push} devices.")
 
-    # Dispatch WhatsApp via OpenWA
+    # Dispatch WhatsApp via OpenWA (auto-resolve active 'ready' session if needed)
     wa_sent = 0
-    if cfg["openwa_url"] and cfg["openwa_session"]:
+    if cfg["openwa_url"]:
         headers = {"Content-Type": "application/json"}
         if cfg["openwa_key"]:
             headers["X-Api-Key"] = cfg["openwa_key"]
-        wa_endpoint = f"{cfg['openwa_url'].rstrip('/')}/api/sessions/{cfg['openwa_session']}/messages/send-text"
-        for m in phones:
-            first_name = (m.get("first_name") or m.get("display_name") or "Aspirant").strip().split()[0]
-            chat_id = f"{normalize_phone(m['phone_number'])}@c.us"
-            try:
-                r = requests.post(
-                    wa_endpoint,
-                    headers=headers,
-                    json={"chatId": chat_id, "text": build_whatsapp_text(first_name)},
-                    timeout=20,
-                )
-                if r.ok:
-                    wa_sent += 1
-            except Exception:
-                pass
+        active_sid = cfg["openwa_session"]
+        try:
+            sr = requests.get(f"{cfg['openwa_url'].rstrip('/')}/api/sessions", headers=headers, timeout=10)
+            if sr.ok:
+                for sess in sr.json() or []:
+                    if sess.get("status") == "ready" and sess.get("id"):
+                        active_sid = sess["id"]
+                        break
+        except Exception:
+            pass
+        if active_sid:
+            wa_endpoint = f"{cfg['openwa_url'].rstrip('/')}/api/sessions/{active_sid}/messages/send-text"
+            for m in phones:
+                first_name = (m.get("first_name") or m.get("display_name") or "Aspirant").strip().split()[0]
+                chat_id = f"{normalize_phone(m['phone_number'])}@c.us"
+                try:
+                    r = requests.post(
+                        wa_endpoint,
+                        headers=headers,
+                        json={"chatId": chat_id, "text": build_whatsapp_text(first_name)},
+                        timeout=20,
+                    )
+                    if r.ok:
+                        wa_sent += 1
+                except Exception:
+                    pass
     print(f"[WhatsApp] Sent: {wa_sent}/{len(phones)}")
+
+    if args.whatsapp_only:
+        return
 
     # Dispatch Email via SMTP (fall back to institute_settings in Supabase)
     if not cfg["smtp_user"] or not cfg["smtp_pass"]:
