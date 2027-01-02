@@ -718,7 +718,13 @@ def main():
         )
 
         out_mp4 = tmp_dir / "concept_short.mp4"
-        build_video(slides, seg_durs, audio_wav, out_mp4)
+        build_video(
+            slides,
+            seg_durs,
+            audio_wav,
+            out_mp4,
+            slide_scripts=[s.get("speech", "") for s in storyboard["slides"]],
+        )
 
         desc = (
             f"🎓 {track['badge']} (Tanglish) — Mahesh IES Academy\n\n"

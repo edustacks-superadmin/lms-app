@@ -740,30 +740,16 @@ def get_audio_duration(audio_path: Path) -> float:
     return 18.0
 
 
-def build_video(slides: list[Path], durations: list[float], audio_path: Path, out_mp4: Path):
-    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as f:
-        for slide, dur in zip(slides, durations):
-            f.write(f"file '{slide.as_posix()}'\n")
-            f.write(f"duration {dur:.2f}\n")
-        f.write(f"file '{slides[-1].as_posix()}'\n")
-        concat_file = Path(f.name)
+def build_video(
+    slides: list[Path],
+    durations: list[float],
+    audio_path: Path,
+    out_mp4: Path,
+    slide_scripts: list[str] | None = None,
+):
+    from shorts_enhancer import build_enhanced_short
 
-    try:
-        subprocess.run(
-            [
-                _get_ffmpeg_bin(), "-y",
-                "-f", "concat", "-safe", "0", "-i", str(concat_file),
-                "-i", str(audio_path),
-                "-c:v", "libx264", "-r", "30", "-pix_fmt", "yuv420p",
-                "-c:a", "aac", "-b:a", "128k",
-                "-shortest", str(out_mp4),
-            ],
-            check=True,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-        )
-    finally:
-        concat_file.unlink(missing_ok=True)
+    build_enhanced_short(_get_ffmpeg_bin(), slides, durations, audio_path, out_mp4, slide_scripts=slide_scripts)
 
 
 def get_youtube_service():
@@ -1129,7 +1115,7 @@ def main():
             d2 = get_audio_duration(p2_file)
             concat_audio_with_pause(p1_file, 5.0, p2_file, audio_wav)
             durations = [d1, 1.0, 1.0, 1.0, 1.0, 1.0, d2 + 0.45]
-            build_video(slides, durations, audio_wav, out_mp4)
+            build_video(slides, durations, audio_wav, out_mp4, slide_scripts=[q_speech, "", "", "", "", "", a_speech])
 
             key = f"q:{pyq['id']}"
             title = viral_title
@@ -1198,7 +1184,7 @@ def main():
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.PIPE,
             )
-            build_video(slides, seg_durs, audio_wav, out_mp4)
+            build_video(slides, seg_durs, audio_wav, out_mp4, slide_scripts=speeches)
 
             key = f"post:{post['id']}"
             title = f"{post['title'][:78]} #Shorts"
