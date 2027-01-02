@@ -66,3 +66,91 @@ jobs:
             desktop-app-tauri/src-tauri/target/**/bundle/dmg/*.dmg
             desktop-app-tauri/src-tauri/target/**/bundle/macos/*.tar.gz
             desktop-app-tauri/src-tauri/target/**/bundle/macos/*.sig
+
+  publish-to-r2:
+    needs: build-tauri
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download Windows & macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release_assets
+
+      - name: Generate latest.json & upload to Cloudflare R2
+        env:
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+          R2_PUBLIC_BASE: https://pub-7ebc64389e3648b195eaa7d615ca4216.r2.dev/downloads
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, pathlib, shutil
+
+          cfg = json.loads(pathlib.Path("desktop-app-tauri/src-tauri/tauri.conf.json").read_text())
+          version = cfg["version"]
+          base_url = os.environ["R2_PUBLIC_BASE"].rstrip("/")
+          out_dir = pathlib.Path("r2_upload")
+          out_dir.mkdir(exist_ok=True)
+
+          platforms = {}
+          for p in pathlib.Path("release_assets").rglob("*"):
+              if not p.is_file():
+                  continue
+              if p.name.endswith(".exe") and not p.name.endswith(".sig"):
+                  shutil.copy2(p, out_dir / p.name)
+                  sig = p.with_suffix(p.suffix + ".sig")
+                  if sig.exists():
+                      shutil.copy2(sig, out_dir / sig.name)
+                      platforms["windows-x86_64"] = {
+                          "signature": sig.read_text().strip(),
+                          "url": f"{base_url}/{p.name}",
+                      }
+              elif p.name.endswith(".dmg"):
+                  shutil.copy2(p, out_dir / p.name)
+              elif p.name.endswith(".app.tar.gz") and not p.name.endswith(".sig"):
+                  shutil.copy2(p, out_dir / p.name)
+                  sig = pathlib.Path(str(p) + ".sig")
+                  if sig.exists():
+                      shutil.copy2(sig, out_dir / sig.name)
+                      entry = {
+                          "signature": sig.read_text().strip(),
+                          "url": f"{base_url}/{p.name}",
+                      }
+                      platforms["darwin-universal"] = entry
+                      platforms["darwin-aarch64"] = entry
+                      platforms["darwin-x86_64"] = entry
+
+          manifest = {
+              "version": version,
+              "notes": f"Mahesh IES Academy Lightweight Desktop App v{version}",
+              "pub_date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "platforms": platforms,
+          }
+          (out_dir / "latest.json").write_text(json.dumps(manifest, indent=2))
+          print("Prepared R2 files:", [f.name for f in out_dir.iterdir()])
+          print("latest.json platforms:", list(platforms.keys()))
+          PY
+
+          if [ -z "$R2_ACCOUNT_ID" ] || [ -z "$R2_ACCESS_KEY_ID" ] || [ -z "$R2_SECRET_ACCESS_KEY" ] || [ -z "$R2_BUCKET" ]; then
+            echo "R2 secrets (R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET) not configured yet; skipping R2 upload."
+            exit 0
+          fi
+
+          export AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID"
+          export AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY"
+          export AWS_DEFAULT_REGION="auto"
+          ENDPOINT="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+
+          for f in r2_upload/*; do
+            fname=$(basename "$f")
+            if [ "$fname" = "latest.json" ]; then
+              aws s3 cp "$f" "s3://${R2_BUCKET}/downloads/${fname}" --endpoint-url "$ENDPOINT" --cache-control "no-cache, max-age=0" --content-type "application/json"
+            else
+              aws s3 cp "$f" "s3://${R2_BUCKET}/downloads/${fname}" --endpoint-url "$ENDPOINT"
+            fi
+          done
+          echo "Uploaded all Tauri installers and latest.json to R2!"
