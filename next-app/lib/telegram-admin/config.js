@@ -7,7 +7,6 @@ export const DEEPSEEK_API_KEY = process.env.DEEPSEEK_API_KEY || '';
 
 export const INSTITUTES = {
     10: { name: 'Mahesh IES Academy', slug: 'maheshiesacademy', id: 10 },
-    13: { name: "It's Time For TNPSC", slug: 'itstimefortnpsc', id: 13 },
 };
 
 // In-memory cache for ultra-fast lookup (0ms) backed by Supabase DB persistence
