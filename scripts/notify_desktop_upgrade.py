@@ -39,10 +39,11 @@ def load_env() -> dict:
     return {
         "supabase_url": get("NEXT_PUBLIC_SUPABASE_URL"),
         "supabase_key": get("SUPABASE_SERVICE_ROLE_KEY"),
-        "openwa_url": get("OPENWA_URL") or get("OPENWA_BASE_URL"),
+        "openwa_url": get("OPENWA_GATEWAY_URL") or get("OPENWA_URL") or "http://43.204.110.87:3000",
         "openwa_key": get("OPENWA_API_KEY") or get("OPENWA_SECRET"),
+        "openwa_session": get("OPENWA_SESSION_ID") or "345a5440-f70b-4a67-a75d-bd22c036a2cd",
         "smtp_host": get("SMTP_HOST") or "smtp.gmail.com",
-        "smtp_port": int(get("SMTP_PORT") or 587),
+        "smtp_port": int(get("SMTP_PORT") or 465),
         "smtp_user": get("SMTP_USER") or get("EMAIL_USER"),
         "smtp_pass": get("SMTP_PASS") or get("EMAIL_PASS"),
         "from_email": get("SMTP_FROM") or get("SMTP_USER") or "maheshiesacademy@gmail.com",
@@ -100,26 +101,22 @@ def build_email_html(first_name: str) -> str:
 
 def send_expo_push_batch(tokens: list[str], title: str, body: str) -> int:
     sent = 0
-    for i in range(0, len(tokens), 100):
-        batch = [
-            {
-                "to": t,
-                "sound": "default",
-                "title": title,
-                "body": body,
-                "data": {"type": "desktop_upgrade", "url": WIN_URL},
-            }
-            for t in tokens[i : i + 100]
-        ]
+    for t in tokens:
         try:
             r = requests.post(
                 "https://exp.host/--/api/v2/push/send",
                 headers={"Accept": "application/json", "Content-Type": "application/json"},
-                json=batch,
-                timeout=20,
+                json={
+                    "to": t,
+                    "sound": "default",
+                    "title": title,
+                    "body": body,
+                    "data": {"type": "desktop_upgrade", "url": WIN_URL},
+                },
+                timeout=15,
             )
             if r.ok:
-                sent += len(batch)
+                sent += 1
         except Exception as e:
             print(f"[Expo Push error]: {e}")
     return sent
@@ -194,21 +191,22 @@ def main():
         )
         print(f"[Mobile Push] Sent to {n_push} devices.")
 
-    # Dispatch WhatsApp via OpenWA if configured
+    # Dispatch WhatsApp via OpenWA
     wa_sent = 0
-    if cfg["openwa_url"]:
+    if cfg["openwa_url"] and cfg["openwa_session"]:
         headers = {"Content-Type": "application/json"}
         if cfg["openwa_key"]:
-            headers["x-api-key"] = cfg["openwa_key"]
+            headers["X-Api-Key"] = cfg["openwa_key"]
+        wa_endpoint = f"{cfg['openwa_url'].rstrip('/')}/api/sessions/{cfg['openwa_session']}/messages/send-text"
         for m in phones:
             first_name = (m.get("first_name") or m.get("display_name") or "Aspirant").strip().split()[0]
             chat_id = f"{normalize_phone(m['phone_number'])}@c.us"
             try:
                 r = requests.post(
-                    f"{cfg['openwa_url'].rstrip('/')}/sendText",
+                    wa_endpoint,
                     headers=headers,
-                    json={"args": {"to": chat_id, "content": build_whatsapp_text(first_name)}},
-                    timeout=10,
+                    json={"chatId": chat_id, "text": build_whatsapp_text(first_name)},
+                    timeout=20,
                 )
                 if r.ok:
                     wa_sent += 1
@@ -216,12 +214,36 @@ def main():
                 pass
     print(f"[WhatsApp] Sent: {wa_sent}/{len(phones)}")
 
-    # Dispatch Email via SMTP if configured
+    # Dispatch Email via SMTP (fall back to institute_settings in Supabase)
+    if not cfg["smtp_user"] or not cfg["smtp_pass"]:
+        try:
+            s_res = (
+                sb.table("institute_settings")
+                .select("smtp_host, smtp_port, smtp_user, smtp_password, smtp_from_email, gmail_app_credentials")
+                .eq("institute_id", 10)
+                .limit(1)
+                .execute()
+            )
+            if s_res.data:
+                st = s_res.data[0]
+                creds = st.get("gmail_app_credentials") or {}
+                if isinstance(creds, list) and creds:
+                    creds = creds[0]
+                cfg["smtp_host"] = st.get("smtp_host") or cfg["smtp_host"]
+                cfg["smtp_port"] = int(st.get("smtp_port") or cfg["smtp_port"] or 465)
+                cfg["smtp_user"] = (creds.get("email") if isinstance(creds, dict) else None) or st.get("smtp_user") or cfg["smtp_user"]
+                cfg["smtp_pass"] = (creds.get("app_password") or creds.get("password") if isinstance(creds, dict) else None) or st.get("smtp_password") or cfg["smtp_pass"]
+                cfg["from_email"] = st.get("smtp_from_email") or cfg["smtp_user"] or cfg["from_email"]
+        except Exception as e:
+            print(f"[SMTP settings lookup warning]: {e}")
+
     em_sent = 0
     if cfg["smtp_user"] and cfg["smtp_pass"] and emails:
         try:
-            with smtplib.SMTP(cfg["smtp_host"], cfg["smtp_port"], timeout=20) as srv:
-                srv.starttls()
+            smtp_cls = smtplib.SMTP_SSL if cfg["smtp_port"] == 465 else smtplib.SMTP
+            with smtp_cls(cfg["smtp_host"], cfg["smtp_port"], timeout=25) as srv:
+                if cfg["smtp_port"] != 465:
+                    srv.starttls()
                 srv.login(cfg["smtp_user"], cfg["smtp_pass"])
                 for m in emails:
                     first_name = (m.get("first_name") or m.get("display_name") or "Aspirant").strip().split()[0]
